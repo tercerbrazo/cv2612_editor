@@ -20,6 +20,11 @@ import {
   progPageCmd,
   MEM_FLASH,
   MEM_EEPROM,
+  universalCmd,
+  READ_LFUSE,
+  WRITE_LFUSE,
+  LFUSE_16MHZ_XTAL,
+  flashFirmware,
 } from '../src/utils/ispFlasher.ts'
 
 let passed = 0
@@ -125,6 +130,90 @@ const EOF_LINE = ':00000001FF'
   assert.equal(full[2], 0x80, 'len lo for 128')
   assert.equal(full.length, PAGE + 5, 'frame is header(4)+data+EOP')
   ok('progPageCmd: length header, mem-type, EOP')
+}
+
+// ---------------------------------------------------------------------------
+// fuse command bytes (freeze them) — 328PB Serial Programming Instruction Set
+// ---------------------------------------------------------------------------
+{
+  assert.deepEqual(
+    universalCmd(0xac, 0xa0, 0x00, 0xff),
+    [0x56, 0xac, 0xa0, 0x00, 0xff, 0x20],
+    'UNIVERSAL frame: 0x56 + 4 bytes + EOP',
+  )
+  assert.deepEqual([...READ_LFUSE], [0x50, 0x00, 0x00, 0x00], 'read fuse low')
+  assert.deepEqual(WRITE_LFUSE(0xff), [0xac, 0xa0, 0x00, 0xff], 'write fuse low')
+  assert.equal(LFUSE_16MHZ_XTAL, 0xff, '16MHz-crystal lfuse value')
+  ok('fuse opcodes: READ_LFUSE 0x50, WRITE_LFUSE 0xAC 0xA0, lfuse=0xFF')
+}
+
+// ---------------------------------------------------------------------------
+// end-to-end flash against a mock ATmega: the clock fuse is set on a virgin
+// chip (0x62 -> 0xFF) and left untouched when already correct. This is the
+// guard for the "verified but dead" bug: flash alone passes verify, so the
+// lfuse write is what actually revives a 1MHz-booting module.
+// ---------------------------------------------------------------------------
+const INSYNC = 0x14
+const OK = 0x10
+function mockPort(initialLfuse) {
+  let ctrl
+  const readable = new ReadableStream({ start: (c) => { ctrl = c } })
+  const state = { lfuse: initialLfuse, addr: 0, flash: new Map(), wroteLfuse: false }
+  const reply = (b) => ctrl.enqueue(Uint8Array.from(b))
+  const writable = new WritableStream({
+    write(chunk) {
+      const c = Array.from(chunk)
+      const op = c[0]
+      if (op === 0x75) return void reply([INSYNC, 0x1e, 0x95, 0x16, OK]) // signature
+      if (op === 0x55) { state.addr = c[1] | (c[2] << 8); return void reply([INSYNC, OK]) }
+      if (op === 0x64) { // prog page: [0x64, hi, lo, mem, ...data, EOP]
+        const len = (c[1] << 8) | c[2]
+        if (c[3] === MEM_FLASH) state.flash.set(state.addr, c.slice(4, 4 + len))
+        return void reply([INSYNC, OK])
+      }
+      if (op === 0x74) { // read page: [0x74, hi, lo, mem, EOP]
+        const len = (c[1] << 8) | c[2]
+        const data = state.flash.get(state.addr) ?? new Array(len).fill(0xff)
+        return void reply([INSYNC, ...data.slice(0, len), OK])
+      }
+      if (op === 0x56) { // universal: [0x56, a, b, c, d, EOP]
+        const [a, b, , d] = [c[1], c[2], c[3], c[4]]
+        if (a === 0xac && b === 0x80) return void reply([INSYNC, 0x00, OK]) // chip erase
+        if (a === 0x50) return void reply([INSYNC, state.lfuse, OK]) // read lfuse
+        if (a === 0xac && b === 0xa0) { state.lfuse = d; state.wroteLfuse = true; return void reply([INSYNC, d, OK]) }
+        return void reply([INSYNC, 0x00, OK])
+      }
+      reply([INSYNC, OK]) // sync / progmode / set_device / leave
+    },
+  })
+  return { port: { readable, writable, async setSignals() {}, getInfo: () => ({}) }, state }
+}
+
+// a valid >= MIN_IMAGE_BYTES image (9 pages)
+const img = new Uint8Array(1152)
+for (let i = 0; i < img.length; i++) img[i] = (i * 31 + 7) & 0xff
+const imgHex =
+  Array.from({ length: Math.ceil(img.length / 16) }, (_, k) =>
+    hexLine(k * 16, [...img.slice(k * 16, k * 16 + 16)]),
+  ).join('\n') + '\n' + EOF_LINE
+
+{
+  const { port, state } = mockPort(0x62) // virgin chip: internal 1MHz
+  const r = await flashFirmware(port, imgHex, () => {})
+  assert.equal(r.verifyBad, 0, 'flash verifies against the mock')
+  assert.equal(r.lfuseBefore, 0x62, 'read the virgin lfuse before erase')
+  assert.equal(r.lfuseAfter, 0xff, 'lfuse set to the crystal value')
+  assert.equal(state.lfuse, 0xff, 'the chip actually received the write')
+  assert.equal(state.wroteLfuse, true, 'a write happened')
+  ok('flashFirmware: virgin lfuse 0x62 -> 0xFF (revives the module)')
+}
+{
+  const { port, state } = mockPort(0xff) // already correct
+  const r = await flashFirmware(port, imgHex, () => {})
+  assert.equal(r.lfuseBefore, 0xff, 'read the already-correct lfuse')
+  assert.equal(r.lfuseAfter, 0xff, 'stays correct')
+  assert.equal(state.wroteLfuse, false, 'no needless fuse write when already correct')
+  ok('flashFirmware: correct lfuse 0xFF is left untouched')
 }
 
 console.log(`\n# ${passed} tests passed`)

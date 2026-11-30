@@ -47,11 +47,24 @@ export const progPageCmd = (mem: number, data: number[]): number[] => [
   0x64, (data.length >> 8) & 0xff, data.length & 0xff, mem, ...data, EOP,
 ]
 
+// Fuses via the stk500 UNIVERSAL (0x56) escape; opcodes are the 328PB Serial
+// Programming Instruction Set. lfuse selects the clock: a virgin 328PB boots at
+// the internal 1MHz, so unless it is set to the crystal value the firmware runs
+// dead (clock wrong) even though flash+verify pass (ISP clocks via SCK).
+export const universalCmd = (a: number, b: number, c: number, d: number): number[] => [
+  0x56, a, b, c, d, EOP,
+]
+export const READ_LFUSE = [0x50, 0x00, 0x00, 0x00] as const
+export const WRITE_LFUSE = (v: number) => [0xac, 0xa0, 0x00, v] as const
+export const LFUSE_16MHZ_XTAL = 0xff
+
 export interface FlashResult {
   bytesWritten: number
   pages: number
   verifyBad: number
   seconds: number
+  lfuseBefore: number
+  lfuseAfter: number
 }
 
 export type Progress = (phase: string, done: number, total: number) => void
@@ -168,6 +181,27 @@ class Stk500 {
       throw new Error(`chip_erase failed: [${r.map((x) => x.toString(16)).join(' ')}]`)
     await this.sleep(50)
   }
+  async universal(cmd: readonly number[]): Promise<number> {
+    await this.send(universalCmd(cmd[0], cmd[1], cmd[2], cmd[3]))
+    const r = await this.take(3, 2000)
+    if (r.length < 3 || r[0] !== INSYNC || r[2] !== OK)
+      throw new Error(`universal failed: [${r.map((x) => x.toString(16)).join(' ')}]`)
+    return r[1]
+  }
+  async writeFuseChecked(
+    label: string,
+    write: readonly number[],
+    read: readonly number[],
+    mask = 0xff,
+  ) {
+    await this.universal(write)
+    await this.sleep(10)
+    const got = await this.universal(read)
+    if ((got & mask) !== (write[3] & mask))
+      throw new Error(
+        `${label} verify failed: got 0x${got.toString(16)}, want 0x${(write[3] & 0xff).toString(16)}`,
+      )
+  }
   private async loadAddress(wordAddr: number) {
     await this.send(loadAddressCmd(wordAddr))
     await this.ok('load_address')
@@ -237,6 +271,9 @@ export async function flashFirmware(
   const stk = new Stk500(port)
   try {
     await enterIsp(stk, onProgress)
+    // read the clock fuse before erasing — a virgin chip boots at 1MHz and the
+    // flash alone (verify passes over SCK) would still run dead
+    const lfuseBefore = await stk.universal(READ_LFUSE)
     await stk.chipErase()
     const t0 = performance.now()
     for (let i = 0; i < pages; i++) {
@@ -256,7 +293,22 @@ export async function flashFirmware(
         }
       onProgress('verify', i + 1, pages)
     }
-    return { bytesWritten: len, pages, verifyBad, seconds: (performance.now() - t0) / 1000 }
+    // set the clock fuse only once the flash verified; writing lfuse can't
+    // disable ISP, so it is always recoverable
+    let lfuseAfter = lfuseBefore
+    if (verifyBad === 0 && lfuseBefore !== LFUSE_16MHZ_XTAL) {
+      onProgress('lfuse', 1, 1)
+      await stk.writeFuseChecked('lfuse', WRITE_LFUSE(LFUSE_16MHZ_XTAL), READ_LFUSE)
+      lfuseAfter = LFUSE_16MHZ_XTAL
+    }
+    return {
+      bytesWritten: len,
+      pages,
+      verifyBad,
+      seconds: (performance.now() - t0) / 1000,
+      lfuseBefore,
+      lfuseAfter,
+    }
   } finally {
     // leave programming mode on every path so a failed flash doesn't hold the
     // target in reset until a power cycle (best-effort: may be desynced)
