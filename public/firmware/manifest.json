@@ -1,0 +1,29 @@
+{
+  "bootloader": "bootloader.hex",
+  "firmwares": [
+    {
+      "id": "dev-6ee6e12",
+      "label": "dev (6ee6e12)",
+      "file": "cv2612-dev-6ee6e12.hex",
+      "bytes": 29172,
+      "enterCc": true,
+      "dev": true
+    },
+    {
+      "id": "v2.1-a85ddd6",
+      "label": "v2.1 (a85ddd6)",
+      "file": "cv2612-v2.1-a85ddd6.hex",
+      "bytes": 28826,
+      "enterCc": false,
+      "dev": false
+    },
+    {
+      "id": "v2.0-ad9cb64",
+      "label": "v2.0 (ad9cb64)",
+      "file": "cv2612-v2.0-ad9cb64.hex",
+      "bytes": 28608,
+      "enterCc": false,
+      "dev": false
+    }
+  ]
+}

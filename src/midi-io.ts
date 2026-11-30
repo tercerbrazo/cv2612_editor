@@ -1,6 +1,6 @@
 type SpeedPreset = 'turbo' | 'fast' | 'normal' | 'slow' | 'shitty'
 const state: {
-  ma?: WebMidi.MIDIAccess
+  ma?: MIDIAccess
   midiOutId: string
   speedPreset: SpeedPreset
 } = {
@@ -27,7 +27,7 @@ const getInterval = () => {
 }
 
 type EventMap = {
-  midiStateChanged: { outputs: WebMidi.MIDIOutput[] }
+  midiStateChanged: { outputs: MIDIOutput[] }
   midiOutProgress: { done: boolean }
 }
 
@@ -155,6 +155,8 @@ const sendRaw = (msg: number[]) => {
 
 const getMidiOutId = (): string => state.midiOutId
 
+const getOutputs = (): MIDIOutput[] => (state.ma ? Array.from(state.ma.outputs.values()) : [])
+
 // name of the currently selected output, or null if none/unavailable
 const getMidiOutName = (): string | null => {
   if (!state.ma) return null
@@ -174,5 +176,6 @@ export default {
   sendRaw,
   getMidiOutName,
   getMidiOutId,
+  getOutputs,
   init,
 }

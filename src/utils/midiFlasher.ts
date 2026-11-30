@@ -1,4 +1,4 @@
-// Firmware update over MIDI for the CV2612 SysEx bootloader. Mirrors
+// Flashing the firmware over MIDI through the CV2612 SysEx bootloader. Mirrors
 // cv2612_fw bootloader/fw2syx.py; scripts/fixtures/boot-vector.* pin the bytes.
 import {
   BOOT_CMD_COMMIT,
@@ -74,8 +74,10 @@ export function imageToFrames(image: Uint8Array): number[][] {
 export function hexToFrames(hexText: string): number[][] {
   const { mem, len } = parseIntelHex(hexText)
   if (len === 0) throw new Error('no data in the firmware hex')
-  return imageToFrames(appImage(mem))
+  return memToFrames(mem)
 }
+
+export const memToFrames = (mem: Uint8Array): number[][] => imageToFrames(appImage(mem))
 
 export const enterBootloaderMsg = (): number[] => [
   0xb0 | COMMANDS_CHANNEL,
@@ -87,7 +89,7 @@ export interface MidiSink {
   send(data: number[]): void
 }
 
-export interface UpdateResult {
+export interface MidiFlashResult {
   frames: number
   bytes: number
   seconds: number
@@ -97,12 +99,12 @@ const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 // One-way: the module cannot answer, its LED is the only feedback
 // (blue waiting, cyan/blue per page, red = rejected, green = committed).
-export async function midiUpdate(
+export async function flashOverMidi(
   out: MidiSink,
   frames: number[][],
   onProgress: (done: number, total: number) => void,
   sleep: (ms: number) => Promise<void> = realSleep,
-): Promise<UpdateResult> {
+): Promise<MidiFlashResult> {
   const t0 = performance.now()
   out.send(enterBootloaderMsg())
   await sleep(ENTER_WAIT_MS)

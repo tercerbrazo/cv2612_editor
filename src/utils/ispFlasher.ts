@@ -61,6 +61,7 @@ export const WRITE_LOCK = (v: number) => [0xac, 0xe0, 0x00, v] as const
 const HFUSE_RSTDISBL = 0x80 // 0 = RESET pin disabled: no more ISP
 const HFUSE_SPIEN = 0x20 // 1 = serial programming disabled
 const HFUSE_BOOTRST = 0x01
+export const HFUSE_EESAVE = 0x08 // 0 = EEPROM preserved through chip erase
 const LOCK_MASK = 0x3f // bits 7..6 are unimplemented and may read either way
 
 // hfuse for an image: with a bootloader, BOOTSZ/BOOTRST from bootProtocol;
@@ -276,12 +277,19 @@ async function clobberMagic(stk: Stk500) {
   await stk.writeEeprom(MAGIC_CLOBBER_START, new Array(MAGIC_CLOBBER_LEN).fill(0xff))
 }
 
+export type EepromMode = 'keep' | 'factory'
+
+// keep: EESAVE programmed across the chip erase (datasheet table 32-6), then
+// restored, so no fuse changes for good. factory: EEPROM erased + magic clobbered.
 export async function flashFirmware(
   port: FlashablePort,
-  hexText: string,
+  mem: Uint8Array,
   onProgress: Progress,
+  eeprom: EepromMode,
 ): Promise<FlashResult> {
-  const { mem, len } = parseIntelHex(hexText)
+  if (mem.length !== FLASH_SIZE) throw new Error(`image is ${mem.length} B, expected ${FLASH_SIZE}`)
+  let len = mem.length
+  while (len > 0 && mem[len - 1] === 0xff) len--
   // guard BEFORE the chip erase: a 404 HTML page, an empty file or a
   // dev-server fallback parses to zero data; erasing then writing nothing and
   // verifying zero pages would read as a false "flashed + verified".
@@ -290,11 +298,19 @@ export async function flashFirmware(
   const pages = pagesToWrite(mem, len)
   const bootloader = hasBootloader(mem)
   const stk = new Stk500(port)
+  let hfuseBefore = -1
+  let hfuseNow = -1
+  let finished = false
   try {
     await enterIsp(stk, onProgress)
     // read and plan the fuse BEFORE erasing: a refusal must leave the chip intact
-    const hfuseBefore = await stk.universal(READ_HFUSE)
+    hfuseBefore = await stk.universal(READ_HFUSE)
+    hfuseNow = hfuseBefore
     const hfuseAfter = planHfuse(hfuseBefore, bootloader)
+    if (eeprom === 'keep' && hfuseNow & HFUSE_EESAVE) {
+      hfuseNow &= ~HFUSE_EESAVE
+      await stk.writeFuseChecked('hfuse (EESAVE)', WRITE_HFUSE(hfuseNow), READ_HFUSE)
+    }
     await stk.chipErase()
     const t0 = performance.now()
     for (let i = 0; i < pages.length; i++) {
@@ -302,7 +318,7 @@ export async function flashFirmware(
       await stk.progFlashPage(addr >> 1, Array.from(mem.slice(addr, addr + PAGE)))
       onProgress('flash', i + 1, pages.length)
     }
-    await clobberMagic(stk)
+    if (eeprom === 'factory') await clobberMagic(stk)
     let verifyBad = 0
     for (let i = 0; i < pages.length; i++) {
       const addr = pages[i]
@@ -315,15 +331,19 @@ export async function flashFirmware(
       onProgress('verify', i + 1, pages.length)
     }
     let lock: number | null = null
+    // boot bits only after a verified image: a bad flash keeps the old reset vector
+    const hfuseFinal = verifyBad === 0 ? hfuseAfter : hfuseBefore
+    if (hfuseFinal !== hfuseNow) {
+      await stk.writeFuseChecked('hfuse', WRITE_HFUSE(hfuseFinal), READ_HFUSE)
+      hfuseNow = hfuseFinal
+    }
     if (verifyBad === 0) {
-      // fuses only after a verified image: a bad flash keeps the old reset vector
-      if (hfuseAfter !== hfuseBefore)
-        await stk.writeFuseChecked('hfuse', WRITE_HFUSE(hfuseAfter), READ_HFUSE)
       if (bootloader) {
         await stk.writeFuseChecked('lock', WRITE_LOCK(BOOT_LOCK_BITS), READ_LOCK, LOCK_MASK)
         lock = BOOT_LOCK_BITS
       }
     }
+    finished = true
     return {
       bytesWritten: len,
       pages: pages.length,
@@ -331,10 +351,17 @@ export async function flashFirmware(
       seconds: (performance.now() - t0) / 1000,
       bootloader,
       hfuseBefore,
-      hfuseAfter: verifyBad === 0 ? hfuseAfter : hfuseBefore,
+      hfuseAfter: hfuseFinal,
       lock,
     }
   } finally {
+    // a failure mid-way must not leave EESAVE changed (best-effort: may be desynced)
+    if (!finished && hfuseBefore >= 0 && hfuseNow !== hfuseBefore)
+      try {
+        await stk.writeFuseChecked('hfuse (restore)', WRITE_HFUSE(hfuseBefore), READ_HFUSE)
+      } catch {
+        /* reported by the original error */
+      }
     // leave programming mode on every path so a failed flash doesn't hold the
     // target in reset until a power cycle (best-effort: may be desynced)
     try {

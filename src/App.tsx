@@ -9,20 +9,24 @@ import Midi from './midi'
 import Patch from './patch'
 import Sequencer from './sequencer'
 import Slider from './slider'
-import { useMonitorUnlock } from './use-monitor-unlock'
+import { useHashView } from './use-hash-view'
 import './styles.sass'
 
-// Internal bench tool, lazy so it stays out of the initial bundle until #monitor.
+// Lazy so they stay out of the editor bundle until their hash is opened.
 const Monitor = lazy(() => import('./monitor'))
+const FirmwareFlasher = lazy(() => import('./flasher/FirmwareFlasher'))
 
-const Header = () => {
+const Header = ({ title, link }: { title: string; link: { href: string; label: string } }) => {
   return (
     <div className="two-cols">
       <div className="col">
         <img alt="" style={{ filter: 'invert(1)' }} src={logo} height="80px" />
       </div>
       <div className="col">
-        <h3 style={{ textAlign: 'right' }}>CV-2612 Editor</h3>
+        <h3 style={{ textAlign: 'right' }}>{title}</h3>
+        <a className="header-link" href={link.href}>
+          {link.label}
+        </a>
       </div>
     </div>
   )
@@ -53,29 +57,43 @@ const Settings = () => {
   )
 }
 
+const BENCH_TAB = { monitor: 'Monitor', programmer: 'Programmer' } as const
+
 const App = () => {
   const snap = useSnapshot(state)
-  const [view, setView] = useState<'editor' | 'monitor'>('editor')
-  const monitorUnlocked = useMonitorUnlock()
-  // when locked the Monitor tab does not exist, so a stale view falls back to editor
-  const activeView = monitorUnlocked ? view : 'editor'
+  const hashView = useHashView()
+  const [tab, setTab] = useState<'editor' | 'bench'>('editor')
+
+  if (hashView === 'firmware')
+    return (
+      <>
+        <Header title="CV-2612 Firmware" link={{ href: '/', label: '← Editor' }} />
+        <Suspense fallback={null}>
+          <FirmwareFlasher internal={false} />
+        </Suspense>
+      </>
+    )
+
+  // the bench tab exists only under its hash; a stale tab falls back to editor
+  const bench = hashView === 'monitor' || hashView === 'programmer' ? hashView : null
+  const activeView = bench ? tab : 'editor'
 
   return (
     <>
-      <Header />
-      {monitorUnlocked && (
+      <Header title="CV-2612 Editor" link={{ href: '#firmware', label: 'Firmware' }} />
+      {bench && (
         <nav className="view-tabs">
-          {(['editor', 'monitor'] as const).map((v) => (
+          {(['editor', 'bench'] as const).map((v) => (
             <a
               href="/"
               key={v}
-              className={view === v ? 'active' : ''}
+              className={tab === v ? 'active' : ''}
               onClick={(ev) => {
                 ev.preventDefault()
-                setView(v)
+                setTab(v)
               }}
             >
-              {v === 'editor' ? 'Editor' : 'Monitor'}
+              {v === 'editor' ? 'Editor' : BENCH_TAB[bench]}
             </a>
           ))}
         </nav>
@@ -89,10 +107,15 @@ const App = () => {
         <br />
         <Channel />
       </div>
-      {monitorUnlocked && (
+      {bench === 'monitor' && (
         <Suspense fallback={null}>
           {/* Monitor stays mounted so the serial connection survives tab switches */}
-          <Monitor visible={activeView === 'monitor'} />
+          <Monitor visible={activeView === 'bench'} />
+        </Suspense>
+      )}
+      {bench === 'programmer' && activeView === 'bench' && (
+        <Suspense fallback={null}>
+          <FirmwareFlasher internal />
         </Suspense>
       )}
     </>

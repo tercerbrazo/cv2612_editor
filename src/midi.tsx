@@ -52,7 +52,7 @@ const Midi = () => {
   const snap = useSnapshot(state)
   const [speed, setSpeed] = useState('normal')
   const [midiOutId, setMidiOutId] = useState('-')
-  const [midiOuts, setMidiOuts] = useState<WebMidi.MIDIOutput[]>([])
+  const [midiOuts, setMidiOuts] = useState<MIDIOutput[]>([])
   const knownOutIdsRef = useRef('')
   const [midiOutActivity, setMidiOutActivity] = useState(false)
 

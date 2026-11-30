@@ -1,0 +1,49 @@
+@use "../theme" as *
+
+#app
+  .flasher
+    border: 1px solid #333
+    border-radius: 4px
+    padding: 8px 10px
+    margin: 12px 0
+    text-align: left
+    font-size: 0.8em
+    h5
+      margin: 0 0 10px
+      color: $primary
+      font-weight: bold
+      font-size: 1em
+    .row
+      display: flex
+      flex-wrap: wrap
+      align-items: center
+      gap: 6px 14px
+      margin-bottom: 8px
+    .label
+      min-width: 90px
+      color: #999
+    .info
+      color: #999
+    .warn
+      color: #e8b23a
+    label
+      display: inline-flex
+      align-items: center
+      gap: 5px
+      cursor: pointer
+    label.file
+      border: 1px solid #444
+      padding: 2px 8px
+      input
+        display: none
+    button
+      padding: 0 1em
+      &.secondary
+        opacity: 0.8
+      &[disabled], &[disabled]:hover
+        color: #666
+        cursor: default
+    .status
+      color: $primary
+      &.error
+        color: #ff5252

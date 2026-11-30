@@ -1,5 +1,5 @@
 /*
- * Tests for the MIDI bootloader updater (src/utils/midiUpdater.ts) and the
+ * Tests for flashing over MIDI (src/utils/midiFlasher.ts) and the
  * ISP fuse planning (src/utils/ispFlasher.ts).
  * The golden vector comes from cv2612_fw bootloader/fw2syx.py, whose frames
  * the bootloader accepts in simulation: byte equality here = same protocol.
@@ -8,13 +8,13 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   hexToFrames,
-  midiUpdate,
+  flashOverMidi,
   enterBootloaderMsg,
   appImage,
   BYTE_MS,
   PACE,
   ENTER_WAIT_MS,
-} from '../src/utils/midiUpdater.ts'
+} from '../src/utils/midiFlasher.ts'
 import {
   planHfuse,
   pagesToWrite,
@@ -68,14 +68,14 @@ const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url)
     [0xf0, 1, 2, 0xf7],
     [0xf0, 3, 0xf7],
   ]
-  await midiUpdate({ send: (d) => sent.push(d) }, frames, () => {}, async (ms) => sleeps.push(ms))
+  await flashOverMidi({ send: (d) => sent.push(d) }, frames, () => {}, async (ms) => sleeps.push(ms))
   assert.deepEqual(sent[0], [0xbf, ENTER_BOOTLOADER_CC, 0x26], 'first message enters the bootloader')
   assert.deepEqual(sent[0], enterBootloaderMsg())
   assert.deepEqual(sent.slice(1), frames, 'frames in order, unmodified')
   assert.equal(sleeps[0], ENTER_WAIT_MS)
   assert.ok(PACE > 1, 'never faster than the wire')
   frames.forEach((f, i) => assert.ok(sleeps[i + 1] >= f.length * BYTE_MS, `frame ${i} paced below wire time`))
-  ok('midiUpdate: enter CC, wait, frames paced at >= wire time')
+  ok('flashOverMidi: enter CC, wait, frames paced at >= wire time')
 }
 
 {
