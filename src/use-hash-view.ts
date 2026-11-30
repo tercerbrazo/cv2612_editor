@@ -1,24 +1,29 @@
 import { useEffect, useState } from 'react'
 
-// Views reached only by URL hash. The URL is the whole state — no persisted
-// flag — so removing the hash hides them again.
-export const HASH_VIEWS = {
-  '#monitor': 'monitor', // internal bench: telemetry + calibration
-  '#programmer': 'programmer', // internal: flashing over ICSP and MIDI
-  '#firmware': 'firmware', // users: flashing over MIDI, releases only
+// Internal tools, reached only by URL hash. The URL is the whole state — no
+// persisted flag — so removing the hash hides them again.
+export const INTERNAL_HASHES = {
+  '#monitor': 'monitor', // telemetry + calibration
+  '#programmer': 'programmer', // flashing over ICSP and MIDI
 } as const
 
-export type HashView = (typeof HASH_VIEWS)[keyof typeof HASH_VIEWS]
+export type InternalTab = (typeof INTERNAL_HASHES)[keyof typeof INTERNAL_HASHES]
 
-const current = (): HashView | null =>
-  (HASH_VIEWS as Record<string, HashView>)[window.location.hash] ?? null
+// Public pages with their own path (shareable, linked from the header).
+export const FIRMWARE_PATH = '/firmware'
 
-export function useHashView(): HashView | null {
-  const [view, setView] = useState(current)
+const current = (): InternalTab | null =>
+  (INTERNAL_HASHES as Record<string, InternalTab>)[window.location.hash] ?? null
+
+export function useInternalTab(): InternalTab | null {
+  const [tab, setTab] = useState(current)
   useEffect(() => {
-    const onHashChange = () => setView(current())
+    const onHashChange = () => setTab(current())
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
-  return view
+  return tab
 }
+
+export const isFirmwarePage = (): boolean =>
+  window.location.pathname.replace(/\/+$/, '') === FIRMWARE_PATH

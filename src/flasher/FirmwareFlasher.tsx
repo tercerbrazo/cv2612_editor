@@ -2,7 +2,16 @@ import React, { useEffect, useState } from 'react'
 import MidiIO from '../midi-io'
 import { eraseEeprom, flashFirmware, EepromMode } from '../utils/ispFlasher'
 import { flashOverMidi, memToFrames, openSysexOutput } from '../utils/midiFlasher'
-import { getSerial, openBridgePort, BRIDGE_BAUD, SerialPortLike } from '../utils/serialBridge'
+import {
+  bridgeOwner,
+  BRIDGE_BAUD,
+  claimBridge,
+  getSerial,
+  onBridgeChange,
+  openBridgePort,
+  releaseBridge,
+  SerialPortLike,
+} from '../utils/serialBridge'
 import {
   appOnly,
   Catalog,
@@ -16,29 +25,33 @@ import {
 } from './firmwareCatalog'
 import './flasher.sass'
 
-type Via = 'icsp' | 'midi'
+type Route = 'icsp' | 'midi'
 type Source = { kind: 'release'; id: string } | { kind: 'file'; name: string; image: Image }
+type Status = { kind: 'busy' | 'ok' | 'error'; text: string; done?: number; total?: number }
 
-const VIA_LABEL: Record<Via, string> = { icsp: 'ICSP', midi: 'MIDI' }
-const VIA_INFO: Record<Via, string> = {
-  icsp: `Uno con ArduinoISP en el header ICSP · ${BRIDGE_BAUD} baud`,
-  midi: 'Interfaz MIDI al MIDI IN del módulo · 31250 baud, ~13 s',
+const ROUTE_LABEL: Record<Route, string> = { icsp: 'ICSP', midi: 'MIDI' }
+const ROUTE_INFO: Record<Route, string> = {
+  icsp: `Uno running ArduinoISP on the module's ICSP header · ${BRIDGE_BAUD} baud · ~40 s`,
+  midi: "MIDI interface into the module's MIDI IN · 31250 baud · ~13 s",
 }
-const LED_LEGEND = 'LED: azul esperando · cian/azul grabando · verde listo · rojo reintentar'
+const LED_LEGEND = 'blue waiting · cyan/blue writing · green done · red flash again'
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-// internal (#programmer): every way and option. public (#firmware): MIDI + releases.
+// internal (#programmer): every route and option. public (/firmware): MIDI + releases.
 export default function FirmwareFlasher({ internal }: { internal: boolean }) {
-  const vias: Via[] = internal ? ['icsp', 'midi'] : ['midi']
+  const routes: Route[] = internal ? ['icsp', 'midi'] : ['midi']
   const [catalog, setCatalog] = useState<Catalog | null>(null)
-  const [via, setVia] = useState<Via>(vias[0])
+  const [route, setRoute] = useState<Route>(routes[0])
   const [source, setSource] = useState<Source | null>(null)
   const [withBoot, setWithBoot] = useState(true)
   const [eeprom, setEeprom] = useState<EepromMode>('keep')
-  const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState<Status | null>(null)
   const [, setTick] = useState(0)
+  const busy = status?.kind === 'busy'
+  const refresh = () => setTick((v) => v + 1)
 
-  useEffect(() => MidiIO.sub('midiStateChanged', () => setTick((v) => v + 1)), [])
+  useEffect(() => MidiIO.sub('midiStateChanged', refresh), [])
+  useEffect(() => onBridgeChange(refresh), [])
   useEffect(() => {
     loadCatalog()
       .then((c) => {
@@ -46,7 +59,7 @@ export default function FirmwareFlasher({ internal }: { internal: boolean }) {
         const first = c.firmwares.find((f) => internal || !f.dev)
         if (first) setSource({ kind: 'release', id: first.id })
       })
-      .catch((e) => setStatus(`✕ ${e instanceof Error ? e.message : String(e)}`))
+      .catch((e) => setStatus({ kind: 'error', text: errText(e) }))
   }, [internal])
 
   const releases = (catalog?.firmwares ?? []).filter((f) => internal || !f.dev)
@@ -54,189 +67,224 @@ export default function FirmwareFlasher({ internal }: { internal: boolean }) {
     source?.kind === 'release' ? releases.find((f) => f.id === source.id) : undefined
   const outputs = MidiIO.getOutputs()
   const midiOutId = MidiIO.getMidiOutId()
+  const monitorHoldsUno = bridgeOwner() === 'monitor'
 
   const blocker =
-    !source ? 'elegí un firmware'
-    : via === 'icsp' && !getSerial() ? 'este navegador no tiene Web Serial (usá Chrome)'
-    : via === 'midi' && !outputs.some((o) => o.id === midiOutId) ? 'elegí una salida MIDI'
+    !source ? 'pick a firmware'
+    : route === 'icsp' && !getSerial() ? 'this browser has no Web Serial (use Chrome)'
+    : route === 'icsp' && monitorHoldsUno ? 'the Monitor holds the Uno: disconnect it first'
+    : route === 'midi' && !outputs.some((o) => o.id === midiOutId) ? 'pick a MIDI output'
     : null
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return
     try {
       setSource({ kind: 'file', name: file.name, image: imageFromHex(await file.text()) })
-      setStatus('')
+      setStatus(null)
     } catch (e) {
-      setStatus(`✕ ${file.name}: ${e instanceof Error ? e.message : String(e)}`)
+      setStatus({ kind: 'error', text: `${file.name}: ${errText(e)}` })
     }
   }
 
-  const withPort = async <T,>(fn: (port: SerialPortLike) => Promise<T>): Promise<T> => {
-    const port = await openBridgePort()
+  const withUno = async <T,>(fn: (port: SerialPortLike) => Promise<T>): Promise<T> => {
+    if (!claimBridge('programmer')) throw new Error('the Monitor holds the Uno: disconnect it first')
     try {
-      return await fn(port)
-    } finally {
+      const port = await openBridgePort()
       try {
-        await port.close()
-      } catch {
-        // already closed / device gone
+        return await fn(port)
+      } finally {
+        try {
+          await port.close()
+        } catch {
+          // already closed / device gone
+        }
       }
+    } finally {
+      releaseBridge('programmer')
     }
   }
 
-  const run = async (fn: () => Promise<string>) => {
+  const run = async (label: string, fn: (progress: (d: number, t: number, phase?: string) => void) => Promise<string>) => {
     if (busy) return
-    setBusy(true)
+    const progress = (done: number, total: number, phase?: string) =>
+      setStatus({ kind: 'busy', text: phase ? `${label} · ${phase}` : label, done, total })
+    setStatus({ kind: 'busy', text: label })
     try {
-      setStatus(await fn())
+      setStatus({ kind: 'ok', text: await fn(progress) })
     } catch (e) {
-      setStatus(`✕ ${e instanceof Error ? e.message : String(e)}`)
-    } finally {
-      setBusy(false)
+      setStatus({ kind: 'error', text: errText(e) })
     }
   }
 
   const flash = () =>
-    run(async () => {
-      if (!source || !catalog) throw new Error('elegí un firmware')
-      setStatus(`Flasheando por ${VIA_LABEL[via]}…`)
+    run(`Flashing over ${ROUTE_LABEL[route]}`, async (progress) => {
+      if (!source || !catalog) throw new Error('pick a firmware')
       const image = source.kind === 'file' ? source.image : await loadImage(entry!.file)
-      if (via === 'midi') {
+      if (route === 'midi') {
         const out = await openSysexOutput(midiOutId)
-        const frames = memToFrames(image.mem)
-        const r = await flashOverMidi(out, frames, (d, t) =>
-          setStatus(`Flasheando por MIDI… ${d}/${t}`),
-        )
-        return `✅ Firmware enviado por MIDI (${r.frames} páginas, ${r.seconds.toFixed(0)} s). Confirmá con el LED: verde y arranque = listo; rojo = flasheá de nuevo.`
+        const r = await flashOverMidi(out, memToFrames(image.mem), (d, t) => progress(d, t))
+        return `Firmware sent over MIDI (${r.frames} pages, ${r.seconds.toFixed(0)} s). Check the LED: green then normal boot = done; red = flash again.`
       }
       const img = withBoot ? withBootloader(image, await loadBootloader(catalog)) : appOnly(image)
-      const r = await withPort((port) =>
-        flashFirmware(port, img.mem, (ph, d, t) => setStatus(`Flasheando por ICSP… ${ph} ${d}/${t}`), eeprom),
-      )
+      const r = await withUno((port) => flashFirmware(port, img.mem, (ph, d, t) => progress(d, t, ph), eeprom))
       const fuse = `hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}`
-      if (r.verifyBad) return `✕ Verificación fallida en ${r.verifyBad} páginas (${fuse}). Flasheá de nuevo.`
-      return `✅ Firmware flasheado por ICSP (${r.pages} páginas, ${r.seconds.toFixed(0)} s, ${
-        r.bootloader ? 'con bootloader MIDI' : 'sin bootloader'
-      }, EEPROM ${eeprom === 'keep' ? 'conservada' : 'de fábrica'}, ${fuse}).`
+      if (r.verifyBad) throw new Error(`verify failed on ${r.verifyBad} pages (${fuse}): flash again`)
+      return `Firmware flashed over ICSP (${r.pages} pages, ${r.seconds.toFixed(0)} s, ${
+        r.bootloader ? 'with MIDI bootloader' : 'no bootloader'
+      }, EEPROM ${eeprom === 'keep' ? 'kept' : 'reset to factory'}, ${fuse}).`
     })
 
   const wipeEeprom = () =>
-    run(async () => {
-      setStatus('Borrando EEPROM por ICSP…')
-      await withPort((port) => eraseEeprom(port, (ph, d, t) => setStatus(`Borrando EEPROM… ${ph} ${d}/${t}`)))
-      return '✅ EEPROM borrada: el banco de fábrica se recarga al encender.'
+    run('Erasing EEPROM over ICSP', async (progress) => {
+      await withUno((port) => eraseEeprom(port, (ph, d, t) => progress(d, t, ph)))
+      return 'EEPROM erased: the factory bank reloads on the next power-up.'
     })
 
+  const sourceInfo =
+    source?.kind === 'file'
+      ? `${source.image.appBytes} B from ${source.name}${source.image.hasBootloader ? ' · carries its own bootloader' : ''}`
+      : entry && `${entry.bytes} B${entry.dev ? ' · development build' : ''}`
+
   return (
-    <div className="flasher">
-      <h5>Flashear firmware</h5>
+    <section className="flasher">
+      <h5>Flash firmware</h5>
+      <div className="grid">
+        {routes.length > 1 && (
+          <>
+            <span className="label">Route</span>
+            <div className="field">
+              {routes.map((r) => (
+                <label key={r} className="choice">
+                  <input type="radio" checked={route === r} disabled={busy} onChange={() => setRoute(r)} />
+                  {ROUTE_LABEL[r]}
+                </label>
+              ))}
+              <span className="info">{ROUTE_INFO[route]}</span>
+            </div>
+          </>
+        )}
+        {routes.length === 1 && (
+          <>
+            <span className="label">Route</span>
+            <div className="field">
+              <span className="info">{ROUTE_INFO[route]}</span>
+            </div>
+          </>
+        )}
 
-      {vias.length > 1 && (
-        <div className="row">
-          <span className="label">Vía</span>
-          {vias.map((v) => (
-            <label key={v}>
-              <input type="radio" checked={via === v} disabled={busy} onChange={() => setVia(v)} />
-              {VIA_LABEL[v]}
-            </label>
-          ))}
-        </div>
-      )}
-      <div className="row info">{VIA_INFO[via]}</div>
-
-      <div className="row">
         <span className="label">Firmware</span>
-        <select
-          disabled={busy || !releases.length}
-          value={source?.kind === 'release' ? source.id : ''}
-          onChange={(ev) => setSource({ kind: 'release', id: ev.target.value })}
-        >
-          {source?.kind === 'file' && <option value="">{source.name} (archivo)</option>}
-          {releases.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.label}
-            </option>
-          ))}
-        </select>
-        {internal && (
-          <label className="file">
-            Cargar archivo .hex…
-            <input type="file" accept=".hex" disabled={busy} onChange={(ev) => void pickFile(ev.target.files?.[0])} />
-          </label>
+        <div className="field">
+          <select
+            disabled={busy || !releases.length}
+            value={source?.kind === 'release' ? source.id : ''}
+            onChange={(ev) => setSource({ kind: 'release', id: ev.target.value })}
+          >
+            {source?.kind === 'file' && <option value="">{source.name}</option>}
+            {releases.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+          {internal && (
+            <label className={`file${busy ? ' disabled' : ''}`}>
+              Load .hex…
+              <input type="file" accept=".hex" disabled={busy} onChange={(ev) => void pickFile(ev.target.files?.[0])} />
+            </label>
+          )}
+          {sourceInfo && <span className="info">{sourceInfo}</span>}
+        </div>
+        {route === 'midi' && entry && !entry.enterCc && (
+          <>
+            <span />
+            <div className="field warn">
+              This firmware can't enter the bootloader by itself: power off the rack, hold the
+              module button and power on.
+            </div>
+          </>
+        )}
+
+        {route === 'icsp' && (
+          <>
+            <span className="label">Bootloader</span>
+            <div className="field">
+              <label className="choice">
+                <input type="checkbox" checked={withBoot} disabled={busy} onChange={(ev) => setWithBoot(ev.target.checked)} />
+                Include the MIDI bootloader
+              </label>
+            </div>
+            <span className="label">EEPROM</span>
+            <div className="field">
+              <label className="choice">
+                <input type="radio" checked={eeprom === 'keep'} disabled={busy} onChange={() => setEeprom('keep')} />
+                Keep patches
+              </label>
+              <label className="choice">
+                <input type="radio" checked={eeprom === 'factory'} disabled={busy} onChange={() => setEeprom('factory')} />
+                Reset to factory
+              </label>
+            </div>
+          </>
+        )}
+
+        {route === 'midi' && (
+          <>
+            <span className="label">MIDI output</span>
+            <div className="field">
+              <select
+                disabled={busy}
+                value={outputs.some((o) => o.id === midiOutId) ? midiOutId : ''}
+                onChange={(ev) => {
+                  MidiIO.setMidiOutId(ev.target.value)
+                  refresh()
+                }}
+              >
+                <option value="">—</option>
+                {outputs.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+              <span className="info">Keeps your patches.</span>
+            </div>
+            <span className="label">LED</span>
+            <div className="field info">The module can't answer over MIDI; watch its LED: {LED_LEGEND}.</div>
+          </>
         )}
       </div>
-      {source && (
-        <div className="row info">
-          {source.kind === 'file'
-            ? `${source.name}: ${source.image.appBytes} B${source.image.hasBootloader ? ', trae su propio bootloader' : ''}`
-            : entry && `${entry.bytes} B${entry.dev ? ' · build de desarrollo' : ''}`}
-          {via === 'midi' && entry && !entry.enterCc && (
-            <span className="warn">
-              {' '}
-              · Este firmware no entra solo al bootloader: apagá el rack, mantené el botón apretado y prendé.
-            </span>
-          )}
-        </div>
-      )}
 
-      {via === 'icsp' && (
-        <>
-          <div className="row">
-            <label>
-              <input type="checkbox" checked={withBoot} disabled={busy} onChange={(ev) => setWithBoot(ev.target.checked)} />
-              Incluir bootloader MIDI
-            </label>
-          </div>
-          <div className="row">
-            <span className="label">EEPROM</span>
-            <label>
-              <input type="radio" checked={eeprom === 'keep'} disabled={busy} onChange={() => setEeprom('keep')} />
-              conservar patches
-            </label>
-            <label>
-              <input type="radio" checked={eeprom === 'factory'} disabled={busy} onChange={() => setEeprom('factory')} />
-              volver a fábrica
-            </label>
-          </div>
-        </>
-      )}
-
-      {via === 'midi' && (
-        <>
-          <div className="row">
-            <span className="label">Salida MIDI</span>
-            <select
-              disabled={busy}
-              value={outputs.some((o) => o.id === midiOutId) ? midiOutId : ''}
-              onChange={(ev) => {
-                MidiIO.setMidiOutId(ev.target.value)
-                setTick((v) => v + 1)
-              }}
-            >
-              <option value="">—</option>
-              {outputs.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="row info">Conserva tus patches. El módulo no responde por MIDI: {LED_LEGEND}.</div>
-        </>
-      )}
-
-      <div className="row">
-        <button type="button" disabled={busy || blocker !== null} onClick={() => void flash()}>
-          Flashear firmware
+      <div className="actions">
+        <button type="button" className="primary" disabled={busy || blocker !== null} onClick={() => void flash()}>
+          Flash firmware
         </button>
-        {via === 'icsp' && (
-          <button type="button" className="secondary" disabled={busy || !getSerial()} onClick={() => void wipeEeprom()}>
-            Borrar EEPROM
+        {blocker && !busy && <span className="info">{blocker}</span>}
+        {route === 'icsp' && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || !getSerial() || monitorHoldsUno}
+            onClick={() => void wipeEeprom()}
+          >
+            Erase EEPROM
           </button>
         )}
-        {blocker && !busy && <span className="info">{blocker}</span>}
       </div>
-      {status && <div className={`row status${status.startsWith('✕') ? ' error' : ''}`}>{status}</div>}
-    </div>
+
+      {status && (
+        <div className={`status ${status.kind}`}>
+          {status.total ? (
+            <div className="bar">
+              <div style={{ width: `${(100 * (status.done ?? 0)) / status.total}%` }} />
+            </div>
+          ) : null}
+          <span>
+            {status.kind === 'ok' ? '✅ ' : status.kind === 'error' ? '✕ ' : ''}
+            {status.text}
+            {status.total ? ` ${status.done}/${status.total}` : status.kind === 'busy' ? '…' : ''}
+          </span>
+        </div>
+      )}
+    </section>
   )
 }

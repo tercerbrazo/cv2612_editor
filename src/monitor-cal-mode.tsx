@@ -237,23 +237,23 @@ export const CalibrationMode = ({
   const ySemi = spanSemitones(spanYRef.current)
   const zSemi = spanSemitones(spanZRef.current)
   const fmtRange = (s: { lo: number; hi: number }) =>
-    `${s.lo.toFixed(1)}..${s.hi >= 0 ? '+' : ''}${s.hi.toFixed(1)} semitonos`
+    `${s.lo.toFixed(1)}..${s.hi >= 0 ? '+' : ''}${s.hi.toFixed(1)} semitones`
 
   return (
     <div className="cal-mode">
       <div className="cal-mode-head">
-        <strong>Modo calibración</strong>
+        <strong>Calibration mode</strong>
         <span className="cal-progress">
-          paso {idx + 1}/{WIZARD_STEPS.length}
+          step {idx + 1}/{WIZARD_STEPS.length}
         </span>
         <button type="button" className="cal-exit" onClick={exit}>
-          Salir
+          Exit
         </button>
       </div>
 
       {!serialConnected && (
         <p className="cal-hint warn">
-          Conectá la telemetría (Connect serial) para ver los chequeos.
+          Connect the telemetry (Connect serial) to see the checks.
         </p>
       )}
 
@@ -283,24 +283,24 @@ export const CalibrationMode = ({
         {step.id === 'prepare' && (
           <div className="cal-checks">
             <p className="cal-hint">
-              Sacá los 4 CV y centrá los 3 trimmers. Un módulo sin calibrar puede
-              mostrar jacks "conectados" sin cable: es normal y no bloquea — la
-              calibración lo corrige.
+              Unplug the 4 CVs and center the 3 trimmers. An uncalibrated module can
+              show jacks as "connected" with no cable: that is normal and does not
+              block — calibration fixes it.
             </p>
             <CheckRow
               ok={pre.jacksOk}
-              label="jacks (lectura del módulo)"
+              label="jacks (module reading)"
               value={
                 !pre.latest
-                  ? 'sin datos'
+                  ? 'no data'
                   : pre.jacksOk
-                    ? 'desconectados'
-                    : 'detecta cable — normal sin calibrar'
+                    ? 'unplugged'
+                    : 'cable detected — normal when uncalibrated'
               }
             />
             <CheckRow
               ok={pre.centered}
-              label="trimmers al centro"
+              label="trimmers centered"
               value={
                 pre.latest
                   ? `aX/aY/aZ ${pre.latest.ax}/${pre.latest.ay}/${pre.latest.az}`
@@ -309,7 +309,7 @@ export const CalibrationMode = ({
             />
             <CheckRow
               ok={pre.quiet}
-              label="todo quieto (pp ≤2 en 2s)"
+              label="everything still (pp ≤2 over 2s)"
               value={
                 pre.pp
                   ? `P:${pre.pp.pitch} X/Y/Z:${pre.pp.x}/${pre.pp.y}/${pre.pp.z}`
@@ -326,18 +326,18 @@ export const CalibrationMode = ({
               disabled={noOut || !serialConnected || capture !== null}
               onClick={doCapture}
             >
-              ▶ Capturar reposo
+              ▶ Capture rest
             </button>
             {capture && (
               <CheckRow
                 ok={capture.afterCents != null}
-                label="firmware aplicó los reposos"
+                label="firmware applied the rests"
                 value={
                   capture.afterCents != null
                     ? `cents → ${capture.afterCents.toFixed(0)}`
                     : now - capture.sentAt > EFFECT_TIMEOUT_MS
-                      ? 'sin efecto visible (¿voces en telemetría?)'
-                      : 'esperando…'
+                      ? 'no visible effect (voices in telemetry?)'
+                      : 'waiting…'
                 }
               />
             )}
@@ -350,9 +350,9 @@ export const CalibrationMode = ({
               <CheckRow
                 key={ax}
                 ok={jackProbeOk(jacks[ax])}
-                label={`eje ${ax.toUpperCase()}: enchufar y sacar`}
-                value={`${jacks[ax].sawConnected ? 'conectó ✓' : 'conectar…'} · ${
-                  jacks[ax].sawDisconnected ? 'sacó ✓' : 'sacar…'
+                label={`axis ${ax.toUpperCase()}: plug and unplug`}
+                value={`${jacks[ax].sawConnected ? 'plugged ✓' : 'plug…'} · ${
+                  jacks[ax].sawDisconnected ? 'unplugged ✓' : 'unplug…'
                 }`}
               />
             ))}
@@ -363,7 +363,7 @@ export const CalibrationMode = ({
           <div className="cal-checks">
             <CheckRow
               ok={yOct}
-              label="Y llega a ±1 octava"
+              label="Y reaches ±1 octave"
               value={`modY ${spanYRef.current.min}..${spanYRef.current.max} (${fmtRange(ySemi)})`}
             />
           </div>
@@ -373,7 +373,7 @@ export const CalibrationMode = ({
           <div className="cal-checks">
             <CheckRow
               ok={zOct}
-              label="Z llega a ±1 octava"
+              label="Z reaches ±1 octave"
               value={`modZ ${spanZRef.current.min}..${spanZRef.current.max} (${fmtRange(zSemi)})`}
             />
           </div>
@@ -386,12 +386,12 @@ export const CalibrationMode = ({
               disabled={noOut || !serialConnected}
               onClick={holdA4}
             >
-              {a4HeldRef.current ? '■ Soltar A4' : '▶ Tocar A4'}
+              {a4HeldRef.current ? '■ Release A4' : '▶ Play A4'}
             </button>
             <CheckRow
               ok={inTune(cents)}
-              label="A4 afinado (±15 cents)"
-              value={cents != null ? `${cents.toFixed(0)} cents` : '— (sin voces)'}
+              label="A4 in tune (±15 cents)"
+              value={cents != null ? `${cents.toFixed(0)} cents` : '— (no voices)'}
             />
           </div>
         )}
@@ -405,8 +405,8 @@ export const CalibrationMode = ({
               {WIZARD_STEPS.filter((s) => s.id !== 'done').every(
                 (s) => pass[s.id],
               )
-                ? '✅ módulo verificado'
-                : 'quedaron pasos en rojo — revisá arriba'}
+                ? '✅ module verified'
+                : 'some steps are red — check above'}
             </p>
           </div>
         )}
@@ -415,12 +415,12 @@ export const CalibrationMode = ({
       <div className="row-btns cal-nav">
         {idx > 0 && step.id !== 'done' && (
           <button type="button" onClick={() => setIdx(idx - 1)}>
-            ◀ Atrás
+            ◀ Back
           </button>
         )}
         {step.id === 'done' ? (
           <button type="button" onClick={exit}>
-            Terminar
+            Finish
           </button>
         ) : (
           <button
@@ -429,7 +429,7 @@ export const CalibrationMode = ({
             disabled={!canAdvance(step.id)}
             onClick={advance}
           >
-            Siguiente ▶
+            Next ▶
           </button>
         )}
       </div>

@@ -38,11 +38,11 @@ const bootHex = pub(catalog.bootloader)
 }
 
 {
-  assert.throws(() => imageFromHex(bootHex), /sólo bootloader/, 'bootloader alone is not a firmware')
-  assert.throws(() => imageFromHex(''), /no tiene datos/)
-  assert.throws(() => bootloaderFromHex([hexLine(0, [1]), bootHex].join('\n')), /fuera de la sección/)
-  assert.throws(() => bootloaderFromHex(hexLine(0, [1])), /fuera de la sección/)
-  assert.throws(() => imageFromHex('<!doctype html><html>404</html>'), /no tiene datos/, 'HTML fallback')
+  assert.throws(() => imageFromHex(bootHex), /bootloader only/, 'bootloader alone is not a firmware')
+  assert.throws(() => imageFromHex(''), /has no data/)
+  assert.throws(() => bootloaderFromHex([hexLine(0, [1]), bootHex].join('\n')), /outside the boot section/)
+  assert.throws(() => bootloaderFromHex(hexLine(0, [1])), /outside the boot section/)
+  assert.throws(() => imageFromHex('<!doctype html><html>404</html>'), /has no data/, 'HTML fallback')
   ok('imageFromHex refuses empty, HTML and bootloader-only files')
 }
 
@@ -60,9 +60,9 @@ const bootHex = pub(catalog.bootloader)
 }
 
 {
-  assert.throws(() => parseCatalog({}), /inválido o vacío/)
-  assert.throws(() => parseCatalog({ bootloader: 'b', firmwares: [] }), /inválido o vacío/)
-  assert.throws(() => parseCatalog({ bootloader: 'b', firmwares: [{ id: 'x' }] }), /inválida/)
+  assert.throws(() => parseCatalog({}), /invalid or empty/)
+  assert.throws(() => parseCatalog({ bootloader: 'b', firmwares: [] }), /invalid or empty/)
+  assert.throws(() => parseCatalog({ bootloader: 'b', firmwares: [{ id: 'x' }] }), /invalid catalog entry/)
   ok('parseCatalog rejects malformed manifests')
 }
 

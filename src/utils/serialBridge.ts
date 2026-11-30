@@ -55,3 +55,29 @@ export async function openBridgePort(): Promise<SerialPortLike> {
   }
   return p
 }
+
+// One owner of the Uno at a time: the Monitor (telemetry) or the Programmer
+// (ICSP). Both tabs can be mounted together, the port cannot be shared.
+export type BridgeOwner = 'monitor' | 'programmer'
+let owner: BridgeOwner | null = null
+const listeners = new Set<() => void>()
+
+export const bridgeOwner = (): BridgeOwner | null => owner
+
+export function claimBridge(who: BridgeOwner): boolean {
+  if (owner && owner !== who) return false
+  owner = who
+  listeners.forEach((l) => l())
+  return true
+}
+
+export function releaseBridge(who: BridgeOwner): void {
+  if (owner !== who) return
+  owner = null
+  listeners.forEach((l) => l())
+}
+
+export function onBridgeChange(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}

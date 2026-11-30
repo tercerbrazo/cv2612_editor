@@ -17,7 +17,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { state as editorState } from './context'
 import instrumentBank from './instruments.json'
 import MidiIO from './midi-io'
-import { getSerial, openBridgePort, SerialPortLike } from './utils/serialBridge'
+import {
+  BRIDGE_BAUD,
+  claimBridge,
+  getSerial,
+  openBridgePort,
+  releaseBridge,
+  SerialPortLike,
+} from './utils/serialBridge'
 import {
   centsEffectSeen,
   EFFECT_TIMEOUT_MS,
@@ -1746,12 +1753,18 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     prevTrimOpenRef.current = null
     actRef.current = {}
     setConn('idle')
+    releaseBridge('monitor')
     pushLog(null, '--- serial disconnected ---')
   }
 
   const connect = async () => {
     const serial = getSerial()
     if (!serial) return
+    if (!claimBridge('monitor')) {
+      setConn('error')
+      setConnError('the Programmer is using the Uno')
+      return
+    }
     setConnError('')
     setConn('connecting')
     let port: SerialPortLike
@@ -1759,6 +1772,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
       port = await openBridgePort()
     } catch (err) {
       // NotFoundError = user dismissed the picker: not an error
+      releaseBridge('monitor')
       if (err instanceof DOMException && err.name === 'NotFoundError') {
         setConn('idle')
       } else {
@@ -1783,8 +1797,8 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     dropsTotalRef.current = 0
     lastDropRtRef.current = null
     setConn('connected')
-    console.log('[mon] connected @38400; midiOut =', MidiIO.getMidiOutName())
-    pushLog(null, '--- serial connected (38400 baud) ---')
+    console.log(`[mon] connected @${BRIDGE_BAUD}; midiOut =`, MidiIO.getMidiOutName())
+    pushLog(null, `--- serial connected (${BRIDGE_BAUD} baud) ---`)
     // prod ships OFF: enable on connect so the stream flows (needs a MIDI output)
     if (MidiIO.getMidiOutName() !== null) {
       sendToggleDebug(true)
@@ -1943,11 +1957,11 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           onClick={() => setCalMode((v) => !v)}
           title="guided calibration + verification wizard"
         >
-          Calibrar módulo
+          Calibrate module
         </button>
         <span className={`status ${conn}`}>
           {conn === 'connected'
-            ? '● connected 38400'
+            ? `● connected ${BRIDGE_BAUD}`
             : conn === 'connecting'
               ? '○ connecting…'
               : conn === 'error'

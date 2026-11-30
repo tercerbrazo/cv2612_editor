@@ -34,18 +34,18 @@ const lastData = (mem: Uint8Array, from: number, to: number): number => {
 
 export function imageFromHex(text: string): Image {
   const { mem, len } = parseIntelHex(text)
-  if (len === 0) throw new Error('el .hex no tiene datos')
+  if (len === 0) throw new Error('the .hex has no data')
   const appBytes = lastData(mem, 0, BOOT_START)
   const hasBootloader = lastData(mem, BOOT_START, mem.length) > 0
-  if (appBytes === 0) throw new Error('el .hex no tiene firmware (sólo bootloader)')
+  if (appBytes === 0) throw new Error('the .hex has no firmware (bootloader only)')
   return { mem, appBytes, hasBootloader }
 }
 
 // bootloader.hex: boot section only, nothing below BOOT_START.
 export function bootloaderFromHex(text: string): Image {
   const { mem } = parseIntelHex(text)
-  if (lastData(mem, 0, BOOT_START) > 0) throw new Error('bootloader.hex trae datos fuera de la sección de boot')
-  if (lastData(mem, BOOT_START, mem.length) === 0) throw new Error('bootloader.hex vacío')
+  if (lastData(mem, 0, BOOT_START) > 0) throw new Error('bootloader.hex has data outside the boot section')
+  if (lastData(mem, BOOT_START, mem.length) === 0) throw new Error('bootloader.hex is empty')
   return { mem, appBytes: 0, hasBootloader: true }
 }
 
@@ -58,7 +58,7 @@ export function appOnly(img: Image): Image {
 // An image that already carries a bootloader keeps its own.
 export function withBootloader(app: Image, boot: Image): Image {
   if (app.hasBootloader) return app
-  if (!boot.hasBootloader) throw new Error('bootloader.hex sin bootloader')
+  if (!boot.hasBootloader) throw new Error('bootloader.hex has no bootloader')
   const mem = app.mem.slice()
   mem.set(boot.mem.subarray(BOOT_START), BOOT_START)
   return { mem, appBytes: app.appBytes, hasBootloader: true }
@@ -67,16 +67,16 @@ export function withBootloader(app: Image, boot: Image): Image {
 export function parseCatalog(json: unknown): Catalog {
   const c = json as Catalog
   if (!c || typeof c.bootloader !== 'string' || !Array.isArray(c.firmwares) || c.firmwares.length === 0)
-    throw new Error('catálogo de firmwares inválido o vacío')
+    throw new Error('firmware catalog is invalid or empty')
   for (const f of c.firmwares)
     if (typeof f.id !== 'string' || typeof f.file !== 'string' || typeof f.enterCc !== 'boolean')
-      throw new Error(`entrada de catálogo inválida: ${JSON.stringify(f)}`)
+      throw new Error(`invalid catalog entry: ${JSON.stringify(f)}`)
   return c
 }
 
 async function fetchText(file: string): Promise<string> {
   const res = await fetch(FIRMWARE_BASE + file, { cache: 'no-store' })
-  if (!res.ok) throw new Error(`no se pudo bajar ${file} (${res.status})`)
+  if (!res.ok) throw new Error(`could not fetch ${file} (${res.status})`)
   return res.text()
 }
 

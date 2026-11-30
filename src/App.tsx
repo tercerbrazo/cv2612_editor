@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import Channel from './channel'
 import { state } from './context'
@@ -9,7 +9,7 @@ import Midi from './midi'
 import Patch from './patch'
 import Sequencer from './sequencer'
 import Slider from './slider'
-import { useHashView } from './use-hash-view'
+import { FIRMWARE_PATH, InternalTab, isFirmwarePage, useInternalTab } from './use-hash-view'
 import './styles.sass'
 
 // Lazy so they stay out of the editor bundle until their hash is opened.
@@ -57,14 +57,17 @@ const Settings = () => {
   )
 }
 
-const BENCH_TAB = { monitor: 'Monitor', programmer: 'Programmer' } as const
+const TAB_LABEL = { editor: 'Editor', monitor: 'Monitor', programmer: 'Programmer' } as const
+type Tab = 'editor' | InternalTab
 
 const App = () => {
   const snap = useSnapshot(state)
-  const hashView = useHashView()
-  const [tab, setTab] = useState<'editor' | 'bench'>('editor')
+  const internal = useInternalTab()
+  const [tab, setTab] = useState<Tab>(internal ?? 'editor')
+  // the hash opens its tab; without a hash there are no internal tabs at all
+  useEffect(() => setTab(internal ?? 'editor'), [internal])
 
-  if (hashView === 'firmware')
+  if (isFirmwarePage())
     return (
       <>
         <Header title="CV-2612 Firmware" link={{ href: '/', label: '← Editor' }} />
@@ -74,26 +77,24 @@ const App = () => {
       </>
     )
 
-  // the bench tab exists only under its hash; a stale tab falls back to editor
-  const bench = hashView === 'monitor' || hashView === 'programmer' ? hashView : null
-  const activeView = bench ? tab : 'editor'
+  const activeView: Tab = internal ? tab : 'editor'
 
   return (
     <>
-      <Header title="CV-2612 Editor" link={{ href: '#firmware', label: 'Firmware' }} />
-      {bench && (
+      <Header title="CV-2612 Editor" link={{ href: FIRMWARE_PATH, label: 'Firmware' }} />
+      {internal && (
         <nav className="view-tabs">
-          {(['editor', 'bench'] as const).map((v) => (
+          {(['editor', 'monitor', 'programmer'] as const).map((v) => (
             <a
-              href="/"
+              href={v === 'editor' ? '/' : `#${v}`}
               key={v}
-              className={tab === v ? 'active' : ''}
+              className={activeView === v ? 'active' : ''}
               onClick={(ev) => {
                 ev.preventDefault()
                 setTab(v)
               }}
             >
-              {v === 'editor' ? 'Editor' : BENCH_TAB[bench]}
+              {TAB_LABEL[v]}
             </a>
           ))}
         </nav>
@@ -107,15 +108,13 @@ const App = () => {
         <br />
         <Channel />
       </div>
-      {bench === 'monitor' && (
+      {internal && (
         <Suspense fallback={null}>
-          {/* Monitor stays mounted so the serial connection survives tab switches */}
-          <Monitor visible={activeView === 'bench'} />
-        </Suspense>
-      )}
-      {bench === 'programmer' && activeView === 'bench' && (
-        <Suspense fallback={null}>
-          <FirmwareFlasher internal />
+          {/* both stay mounted: the Monitor keeps its serial link across tab switches */}
+          <Monitor visible={activeView === 'monitor'} />
+          <div style={{ display: activeView === 'programmer' ? undefined : 'none' }}>
+            <FirmwareFlasher internal />
+          </div>
         </Suspense>
       )}
     </>
