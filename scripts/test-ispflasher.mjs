@@ -155,10 +155,10 @@ const EOF_LINE = ':00000001FF'
 // ---------------------------------------------------------------------------
 const INSYNC = 0x14
 const OK = 0x10
-function mockPort(initialLfuse) {
+function mockPort(initialLfuse, corrupt = false) {
   let ctrl
   const readable = new ReadableStream({ start: (c) => { ctrl = c } })
-  const state = { lfuse: initialLfuse, addr: 0, flash: new Map(), wroteLfuse: false }
+  const state = { lfuse: initialLfuse, addr: 0, flash: new Map(), wroteLfuse: false, corrupt, corrupted: false }
   const reply = (b) => ctrl.enqueue(Uint8Array.from(b))
   const writable = new WritableStream({
     write(chunk) {
@@ -173,8 +173,10 @@ function mockPort(initialLfuse) {
       }
       if (op === 0x74) { // read page: [0x74, hi, lo, mem, EOP]
         const len = (c[1] << 8) | c[2]
-        const data = state.flash.get(state.addr) ?? new Array(len).fill(0xff)
-        return void reply([INSYNC, ...data.slice(0, len), OK])
+        const data = (state.flash.get(state.addr) ?? new Array(len).fill(0xff)).slice(0, len)
+        // simulate a bad program on the first read-back: verify must catch it
+        if (state.corrupt && !state.corrupted) { data[0] ^= 0xff; state.corrupted = true }
+        return void reply([INSYNC, ...data, OK])
       }
       if (op === 0x56) { // universal: [0x56, a, b, c, d, EOP]
         const [a, b, , d] = [c[1], c[2], c[3], c[4]]
@@ -214,6 +216,16 @@ const imgHex =
   assert.equal(r.lfuseAfter, 0xff, 'stays correct')
   assert.equal(state.wroteLfuse, false, 'no needless fuse write when already correct')
   ok('flashFirmware: correct lfuse 0xFF is left untouched')
+}
+{
+  // a bad program must be caught by verify, and must NOT be reported as success
+  // or have the clock fuse touched — this is the honesty guard for the bug
+  const { port, state } = mockPort(0x62, true)
+  const r = await flashFirmware(port, imgHex, () => {})
+  assert.ok(r.verifyBad > 0, 'corrupted read-back is detected by verify')
+  assert.equal(state.wroteLfuse, false, 'a failed flash does not touch fuses')
+  assert.equal(r.lfuseAfter, 0x62, 'lfuse unchanged when the flash did not verify')
+  ok('flashFirmware: a bad program is caught (verifyBad>0), fuses left alone')
 }
 
 console.log(`\n# ${passed} tests passed`)
