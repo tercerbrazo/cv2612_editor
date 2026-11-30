@@ -2,9 +2,9 @@
   "bootloader": "bootloader.hex",
   "firmwares": [
     {
-      "id": "dev-6ee6e12",
-      "label": "dev (6ee6e12)",
-      "file": "cv2612-dev-6ee6e12.hex",
+      "id": "dev-ab4851c",
+      "label": "dev (ab4851c)",
+      "file": "cv2612-dev-ab4851c.hex",
       "bytes": 29172,
       "enterCc": true,
       "dev": true

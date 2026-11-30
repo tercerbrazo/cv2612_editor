@@ -11,4 +11,5 @@ export const BOOT_ENTER_CONFIRM = 0x26
 export const BOOT_HFUSE_MASK = 0x7
 export const BOOT_HFUSE_BITS = 0x4
 export const BOOT_LOCK_BITS = 0xEF
+export const BOARD_LFUSE = 0xFF
 export const ENTER_BOOTLOADER_CC = 116
