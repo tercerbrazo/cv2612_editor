@@ -153,6 +153,8 @@ const sendRaw = (msg: number[]) => {
   midiOut.send(msg.map((b, i) => (i === 0 ? b : b & 0x7f)))
 }
 
+const getMidiOutId = (): string => state.midiOutId
+
 // name of the currently selected output, or null if none/unavailable
 const getMidiOutName = (): string | null => {
   if (!state.ma) return null
@@ -171,5 +173,6 @@ export default {
   sendCC,
   sendRaw,
   getMidiOutName,
+  getMidiOutId,
   init,
 }

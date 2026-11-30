@@ -18,6 +18,7 @@ import { state as editorState } from './context'
 import instrumentBank from './instruments.json'
 import MidiIO from './midi-io'
 import { eraseEeprom, flashFirmware } from './utils/ispFlasher'
+import { hexToFrames, midiUpdate, openSysexOutput } from './utils/midiUpdater'
 import {
   centsEffectSeen,
   EFFECT_TIMEOUT_MS,
@@ -1912,10 +1913,34 @@ const Monitor = ({ visible }: { visible: boolean }) => {
       if (!res.ok) throw new Error(`firmware fetch failed (${res.status})`)
       const hex = await res.text()
       const r = await flashFirmware(port, hex, (ph, d, t) => prog(`${ph} ${d}/${t}`))
+      const fuse = `hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}`
       return r.verifyBad === 0
-        ? `✅ flashed + verified (${Math.round(r.bytesWritten / 1024)}KB, ${r.seconds.toFixed(0)}s)`
-        : `✕ verify failed: ${r.verifyBad} pages`
+        ? `✅ flashed + verified (${r.pages} pages, ${r.seconds.toFixed(0)}s, ` +
+            `${r.bootloader ? 'MIDI bootloader installed' : 'no bootloader'}, ${fuse})`
+        : `✕ verify failed: ${r.verifyBad} pages (fuses untouched)`
     })
+  // Same bundled image, app part only, over the selected MIDI output: no Uno.
+  const doMidiUpdate = async () => {
+    if (flashBusy) return
+    setFlashBusy(true)
+    try {
+      setFlashStatus('MIDI update: loading firmware…')
+      const res = await fetch(FW_HEX_URL, { cache: 'no-store' })
+      if (!res.ok) throw new Error(`firmware fetch failed (${res.status})`)
+      const frames = hexToFrames(await res.text())
+      const out = await openSysexOutput(MidiIO.getMidiOutId())
+      const r = await midiUpdate(out, frames, (d, t) =>
+        setFlashStatus(`MIDI update ${d}/${t} — LED blinks cyan/blue per page`),
+      )
+      setFlashStatus(
+        `✅ sent ${r.frames} frames in ${r.seconds.toFixed(0)}s — green LED then boot = done; red = resend`,
+      )
+    } catch (e) {
+      setFlashStatus(`✕ ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setFlashBusy(false)
+    }
+  }
   const doErase = () =>
     void runFlasher('erasing', async (port, prog) => {
       await eraseEeprom(port, (ph, d, t) => prog(`${ph} ${d}/${t}`))
@@ -2049,6 +2074,14 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           title="flash the shipped firmware to the module through the Uno (ArduinoISP)"
         >
           Flashear firmware
+        </button>
+        <button
+          type="button"
+          disabled={flashBusy || MidiIO.getMidiOutName() === null}
+          onClick={() => void doMidiUpdate()}
+          title="update the firmware through the MIDI out (needs the MIDI bootloader; LED: blue wait, cyan/blue pages, red error, green done)"
+        >
+          Actualizar por MIDI
         </button>
         <button
           type="button"

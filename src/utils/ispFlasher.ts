@@ -6,6 +6,8 @@
 // telemetry read loop first: flashing needs exclusive reader+writer plus
 // setSignals() for the DTR reset that restarts the Uno into ArduinoISP.
 
+import { BOOT_HFUSE_BITS, BOOT_HFUSE_MASK, BOOT_LOCK_BITS, BOOT_START } from './bootProtocol.gen.ts'
+
 export interface FlashablePort {
   readable: ReadableStream<Uint8Array> | null
   writable: WritableStream<Uint8Array> | null
@@ -47,11 +49,49 @@ export const progPageCmd = (mem: number, data: number[]): number[] => [
   0x64, (data.length >> 8) & 0xff, data.length & 0xff, mem, ...data, EOP,
 ]
 
+// Serial-programming instructions (ATmega328PB datasheet, Serial Programming
+// Instruction Set), sent through stk500 UNIVERSAL (0x56).
+export const universalCmd = (a: number, b: number, c: number, d: number): number[] => [
+  0x56, a, b, c, d, EOP,
+]
+export const READ_HFUSE = [0x58, 0x08, 0x00, 0x00] as const
+export const WRITE_HFUSE = (v: number) => [0xac, 0xa8, 0x00, v] as const
+export const READ_LOCK = [0x58, 0x00, 0x00, 0x00] as const
+export const WRITE_LOCK = (v: number) => [0xac, 0xe0, 0x00, v] as const
+const HFUSE_RSTDISBL = 0x80 // 0 = RESET pin disabled: no more ISP
+const HFUSE_SPIEN = 0x20 // 1 = serial programming disabled
+const HFUSE_BOOTRST = 0x01
+const LOCK_MASK = 0x3f // bits 7..6 are unimplemented and may read either way
+
+// hfuse for an image: with a bootloader, BOOTSZ/BOOTRST from bootProtocol;
+// app-only, BOOTRST unprogrammed so reset starts at 0x0000 as before.
+export function planHfuse(current: number, withBootloader: boolean): number {
+  if (!(current & HFUSE_RSTDISBL) || current & HFUSE_SPIEN)
+    throw new Error(`hfuse 0x${current.toString(16)} has ISP disabled bits: refusing to touch it`)
+  return withBootloader
+    ? (current & ~BOOT_HFUSE_MASK) | BOOT_HFUSE_BITS
+    : current | HFUSE_BOOTRST
+}
+
+export const hasBootloader = (mem: Uint8Array): boolean => mem.subarray(BOOT_START).some((b) => b !== 0xff)
+
+// Pages with data; chip erase already left the rest at 0xFF.
+export function pagesToWrite(mem: Uint8Array, len: number): number[] {
+  const pages: number[] = []
+  for (let addr = 0; addr < len; addr += PAGE)
+    if (mem.subarray(addr, addr + PAGE).some((b) => b !== 0xff)) pages.push(addr)
+  return pages
+}
+
 export interface FlashResult {
   bytesWritten: number
   pages: number
   verifyBad: number
   seconds: number
+  bootloader: boolean
+  hfuseBefore: number
+  hfuseAfter: number
+  lock: number | null
 }
 
 export type Progress = (phase: string, done: number, total: number) => void
@@ -185,6 +225,20 @@ class Stk500 {
       throw new Error('read_page failed')
     return r.slice(1, 1 + length)
   }
+  async universal(cmd: readonly number[]): Promise<number> {
+    await this.send(universalCmd(cmd[0], cmd[1], cmd[2], cmd[3]))
+    const r = await this.take(3, 2000)
+    if (r.length < 3 || r[0] !== INSYNC || r[2] !== OK)
+      throw new Error(`universal ${cmd.map((x) => x.toString(16)).join(' ')} failed`)
+    return r[1]
+  }
+  async writeFuseChecked(label: string, write: readonly number[], read: readonly number[], mask = 0xff) {
+    await this.universal(write)
+    await this.sleep(10) // tWD_FUSE 4.5 ms
+    const got = await this.universal(read)
+    if ((got & mask) !== (write[3] & mask))
+      throw new Error(`${label}: wrote 0x${write[3].toString(16)}, reads 0x${got.toString(16)}`)
+  }
   async writeEeprom(byteAddr: number, data: number[]) {
     await this.loadAddress(byteAddr >> 1) // ArduinoISP does start = here*2
     await this.send(progPageCmd(MEM_EEPROM, data))
@@ -233,30 +287,53 @@ export async function flashFirmware(
   // verifying zero pages would read as a false "flashed + verified".
   if (len < MIN_IMAGE_BYTES)
     throw new Error(`firmware image too small (${len} B) — refusing to erase`)
-  const pages = Math.ceil(len / PAGE)
+  const pages = pagesToWrite(mem, len)
+  const bootloader = hasBootloader(mem)
   const stk = new Stk500(port)
   try {
     await enterIsp(stk, onProgress)
+    // read and plan the fuse BEFORE erasing: a refusal must leave the chip intact
+    const hfuseBefore = await stk.universal(READ_HFUSE)
+    const hfuseAfter = planHfuse(hfuseBefore, bootloader)
     await stk.chipErase()
     const t0 = performance.now()
-    for (let i = 0; i < pages; i++) {
-      const addr = i * PAGE
+    for (let i = 0; i < pages.length; i++) {
+      const addr = pages[i]
       await stk.progFlashPage(addr >> 1, Array.from(mem.slice(addr, addr + PAGE)))
-      onProgress('flash', i + 1, pages)
+      onProgress('flash', i + 1, pages.length)
     }
     await clobberMagic(stk)
     let verifyBad = 0
-    for (let i = 0; i < pages; i++) {
-      const addr = i * PAGE
+    for (let i = 0; i < pages.length; i++) {
+      const addr = pages[i]
       const got = await stk.readFlashPage(addr >> 1, PAGE)
       for (let k = 0; k < PAGE; k++)
         if (got[k] !== mem[addr + k]) {
           verifyBad++
           break
         }
-      onProgress('verify', i + 1, pages)
+      onProgress('verify', i + 1, pages.length)
     }
-    return { bytesWritten: len, pages, verifyBad, seconds: (performance.now() - t0) / 1000 }
+    let lock: number | null = null
+    if (verifyBad === 0) {
+      // fuses only after a verified image: a bad flash keeps the old reset vector
+      if (hfuseAfter !== hfuseBefore)
+        await stk.writeFuseChecked('hfuse', WRITE_HFUSE(hfuseAfter), READ_HFUSE)
+      if (bootloader) {
+        await stk.writeFuseChecked('lock', WRITE_LOCK(BOOT_LOCK_BITS), READ_LOCK, LOCK_MASK)
+        lock = BOOT_LOCK_BITS
+      }
+    }
+    return {
+      bytesWritten: len,
+      pages: pages.length,
+      verifyBad,
+      seconds: (performance.now() - t0) / 1000,
+      bootloader,
+      hfuseBefore,
+      hfuseAfter: verifyBad === 0 ? hfuseAfter : hfuseBefore,
+      lock,
+    }
   } finally {
     // leave programming mode on every path so a failed flash doesn't hold the
     // target in reset until a power cycle (best-effort: may be desynced)
