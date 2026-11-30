@@ -18,6 +18,9 @@ export const BYTE_MS = 10 / 31.25 // one byte on the 31250-baud wire
 // The DIN link has no flow control: never hand the interface bytes faster
 // than the wire drains them, or a USB-MIDI cable's small buffer drops them.
 export const PACE = 1.15
+// Pause after each F7, as sysex updaters do (vendors use 40-250 ms): lets a
+// slow interface drain its buffer.
+export const FRAME_GAP_MS = 40
 export const ENTER_WAIT_MS = 500 // watchdog reset (16 ms) + bootloader start
 
 export function crc16xmodem(data: ArrayLike<number>): number {
@@ -79,6 +82,11 @@ export function hexToFrames(hexText: string): number[][] {
 
 export const memToFrames = (mem: Uint8Array): number[][] => imageToFrames(appImage(mem))
 
+export const frameDelayMs = (frame: number[]): number => frame.length * BYTE_MS * PACE + FRAME_GAP_MS
+
+export const estimateSeconds = (frames: number[][]): number =>
+  (ENTER_WAIT_MS + frames.reduce((s, f) => s + frameDelayMs(f), 0)) / 1000
+
 export const enterBootloaderMsg = (): number[] => [
   0xb0 | COMMANDS_CHANNEL,
   ENTER_BOOTLOADER_CC,
@@ -112,7 +120,7 @@ export async function flashOverMidi(
   for (let i = 0; i < frames.length; i++) {
     out.send(frames[i])
     bytes += frames[i].length
-    await sleep(frames[i].length * BYTE_MS * PACE)
+    await sleep(frameDelayMs(frames[i]))
     onProgress(i + 1, frames.length)
   }
   return { frames: frames.length, bytes, seconds: (performance.now() - t0) / 1000 }

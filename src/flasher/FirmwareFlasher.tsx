@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import MidiIO from '../midi-io'
 import { eraseEeprom, flashFirmware, EepromMode } from '../utils/ispFlasher'
-import { flashOverMidi, memToFrames, openSysexOutput } from '../utils/midiFlasher'
+import { estimateSeconds, flashOverMidi, memToFrames, openSysexOutput } from '../utils/midiFlasher'
 import {
   bridgeOwner,
   BRIDGE_BAUD,
@@ -31,8 +31,8 @@ type Status = { kind: 'busy' | 'ok' | 'error'; text: string; done?: number; tota
 
 const ROUTE_LABEL: Record<Route, string> = { icsp: 'ICSP', midi: 'MIDI' }
 const ROUTE_INFO: Record<Route, string> = {
-  icsp: `Uno running ArduinoISP on the module's ICSP header · ${BRIDGE_BAUD} baud · ~40 s`,
-  midi: "MIDI interface into the module's MIDI IN · 31250 baud · ~13 s",
+  icsp: `Uno running ArduinoISP on the module's ICSP header · ${BRIDGE_BAUD} baud`,
+  midi: "MIDI interface into the module's MIDI IN · 31250 baud",
 }
 const LED_LEGEND = 'blue waiting · cyan/blue writing · green done · red flash again'
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -47,6 +47,7 @@ export default function FirmwareFlasher({ internal }: { internal: boolean }) {
   const [eeprom, setEeprom] = useState<EepromMode>('keep')
   const [status, setStatus] = useState<Status | null>(null)
   const [, setTick] = useState(0)
+  const [midiSeconds, setMidiSeconds] = useState<number | null>(null)
   const busy = status?.kind === 'busy'
   const refresh = () => setTick((v) => v + 1)
 
@@ -61,6 +62,21 @@ export default function FirmwareFlasher({ internal }: { internal: boolean }) {
       })
       .catch((e) => setStatus({ kind: 'error', text: errText(e) }))
   }, [internal])
+
+  // MIDI time depends on the image: estimate it from the frames that would be sent
+  useEffect(() => {
+    let live = true
+    setMidiSeconds(null)
+    if (!source) return
+    const img = source.kind === 'file' ? Promise.resolve(source.image) : null
+    const entryFile = source.kind === 'release' ? catalog?.firmwares.find((f) => f.id === source.id)?.file : null
+    ;(img ?? (entryFile ? loadImage(entryFile) : Promise.reject(new Error('no image'))))
+      .then((i) => live && setMidiSeconds(estimateSeconds(memToFrames(i.mem))))
+      .catch(() => live && setMidiSeconds(null))
+    return () => {
+      live = false
+    }
+  }, [source, catalog])
 
   const releases = (catalog?.firmwares ?? []).filter((f) => internal || !f.dev)
   const entry: FirmwareEntry | undefined =
@@ -159,7 +175,10 @@ export default function FirmwareFlasher({ internal }: { internal: boolean }) {
                   {ROUTE_LABEL[r]}
                 </label>
               ))}
-              <span className="info">{ROUTE_INFO[route]}</span>
+              <span className="info">
+                {ROUTE_INFO[route]}
+                {route === 'midi' && midiSeconds !== null && ` · ~${Math.round(midiSeconds)} s`}
+              </span>
             </div>
           </>
         )}
@@ -167,7 +186,10 @@ export default function FirmwareFlasher({ internal }: { internal: boolean }) {
           <>
             <span className="label">Route</span>
             <div className="field">
-              <span className="info">{ROUTE_INFO[route]}</span>
+              <span className="info">
+                {ROUTE_INFO[route]}
+                {midiSeconds !== null && ` · ~${Math.round(midiSeconds)} s`}
+              </span>
             </div>
           </>
         )}

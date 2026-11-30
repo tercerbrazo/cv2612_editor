@@ -13,6 +13,7 @@ import {
   appImage,
   BYTE_MS,
   PACE,
+  FRAME_GAP_MS,
   ENTER_WAIT_MS,
 } from '../src/utils/midiFlasher.ts'
 import {
@@ -74,8 +75,11 @@ const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url)
   assert.deepEqual(sent.slice(1), frames, 'frames in order, unmodified')
   assert.equal(sleeps[0], ENTER_WAIT_MS)
   assert.ok(PACE > 1, 'never faster than the wire')
-  frames.forEach((f, i) => assert.ok(sleeps[i + 1] >= f.length * BYTE_MS, `frame ${i} paced below wire time`))
-  ok('flashOverMidi: enter CC, wait, frames paced at >= wire time')
+  assert.ok(FRAME_GAP_MS >= 40, 'gap after F7 below the 40 ms vendors use')
+  frames.forEach((f, i) =>
+    assert.ok(sleeps[i + 1] >= f.length * BYTE_MS + FRAME_GAP_MS, `frame ${i} paced below wire time + gap`),
+  )
+  ok('flashOverMidi: enter CC, wait, frames paced at >= wire time + gap after F7')
 }
 
 {
