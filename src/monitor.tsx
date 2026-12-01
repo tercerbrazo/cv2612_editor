@@ -1912,9 +1912,12 @@ const Monitor = ({ visible }: { visible: boolean }) => {
       if (!res.ok) throw new Error(`firmware fetch failed (${res.status})`)
       const hex = await res.text()
       const r = await flashFirmware(port, hex, (ph, d, t) => prog(`${ph} ${d}/${t}`))
-      return r.verifyBad === 0
-        ? `✅ flashed + verified (${Math.round(r.bytesWritten / 1024)}KB, ${r.seconds.toFixed(0)}s)`
-        : `✕ verify failed: ${r.verifyBad} pages`
+      if (r.verifyBad !== 0) return `✕ verify failed: ${r.verifyBad} pages`
+      const clock =
+        r.lfuseBefore !== r.lfuseAfter
+          ? ` · clock fuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)} fijado`
+          : ` · clock fuse 0x${r.lfuseAfter.toString(16)} OK`
+      return `✅ flashed + verified (${Math.round(r.bytesWritten / 1024)}KB, ${r.seconds.toFixed(0)}s)${clock}`
     })
   const doErase = () =>
     void runFlasher('erasing', async (port, prog) => {
