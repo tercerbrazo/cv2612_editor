@@ -73,6 +73,8 @@ import {
   TEST_NOTE_DEFAULT,
 } from './monitor-stimuli'
 import { CalibrationMode } from './monitor-cal-mode'
+import { FW_VERSION_LATEST, HW_REVISION } from './utils/firmwareVersion.gen'
+import { versionKey } from './flasher/firmwareCatalog'
 import type { WizSample } from './monitor-cal-wizard'
 import './monitor.sass'
 
@@ -2336,6 +2338,21 @@ const Monitor = ({ visible }: { visible: boolean }) => {
                 v={`${st.tl0} / ${st.tl3}`}
               />
               <Row k="loop / drops" v={`${st.loopRate}/s / ${st.dropCount}`} />
+              <Row
+                k="firmware"
+                v={
+                  <span
+                    className={`ram ${
+                      st.fwVersion === null || versionKey(st.fwVersion) < versionKey(FW_VERSION_LATEST)
+                        ? 'warn'
+                        : 'ok'
+                    }`}
+                    title={`latest release ${FW_VERSION_LATEST}, hardware ${HW_REVISION}`}
+                  >
+                    {st.fwVersion ?? `older than ${FW_VERSION_LATEST}`}
+                  </span>
+                }
+              />
               {st.stackFree !== null && (
                 <Row
                   k="free RAM"

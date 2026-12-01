@@ -7,6 +7,7 @@ export const FIRMWARE_BASE = '/firmware/'
 
 export interface FirmwareEntry {
   id: string
+  version: string // 'vX.Y', from the firmware's src/version.h
   label: string
   file: string
   bytes: number
@@ -64,12 +65,27 @@ export function withBootloader(app: Image, boot: Image): Image {
   return { mem, appBytes: app.appBytes, hasBootloader: true }
 }
 
+const VERSION_RE = /^v(\d+)\.(\d+)$/
+
+// 'vX.Y' -> a number that orders versions (X*1000 + Y)
+export function versionKey(v: string): number {
+  const m = VERSION_RE.exec(v)
+  if (!m) throw new Error(`not a firmware version: ${v}`)
+  return Number(m[1]) * 1000 + Number(m[2])
+}
+
 export function parseCatalog(json: unknown): Catalog {
   const c = json as Catalog
   if (!c || typeof c.bootloader !== 'string' || !Array.isArray(c.firmwares) || c.firmwares.length === 0)
     throw new Error('firmware catalog is invalid or empty')
   for (const f of c.firmwares)
-    if (typeof f.id !== 'string' || typeof f.file !== 'string' || typeof f.autoEnter !== 'boolean')
+    if (
+      typeof f.id !== 'string' ||
+      typeof f.file !== 'string' ||
+      typeof f.autoEnter !== 'boolean' ||
+      typeof f.version !== 'string' ||
+      !VERSION_RE.test(f.version)
+    )
       throw new Error(`invalid catalog entry: ${JSON.stringify(f)}`)
   return c
 }

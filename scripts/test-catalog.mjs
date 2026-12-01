@@ -63,6 +63,10 @@ const bootHex = pub(catalog.bootloader)
   assert.throws(() => parseCatalog({}), /invalid or empty/)
   assert.throws(() => parseCatalog({ bootloader: 'b', firmwares: [] }), /invalid or empty/)
   assert.throws(() => parseCatalog({ bootloader: 'b', firmwares: [{ id: 'x' }] }), /invalid catalog entry/)
+  const entry = { id: 'v2.2-abc', file: 'f.hex', autoEnter: true, version: 'v2.2' }
+  assert.equal(parseCatalog({ bootloader: 'b', firmwares: [entry] }).firmwares[0].version, 'v2.2')
+  for (const version of [undefined, '2.2', 'v2', 'dev'])
+    assert.throws(() => parseCatalog({ bootloader: 'b', firmwares: [{ ...entry, version }] }), /invalid catalog entry/)
   ok('parseCatalog rejects malformed manifests')
 }
 
