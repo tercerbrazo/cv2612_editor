@@ -8,7 +8,7 @@ import {
   BOOT_START,
   BOOT_SYX_HDR1,
   BOOT_SYX_HDR2,
-  BOOT_SYX_MFR,
+  BOOT_SYX_MFR_BYTES,
 } from './bootProtocol.gen.ts'
 import { parseIntelHex } from './ispFlasher.ts'
 
@@ -47,7 +47,7 @@ export function frame(cmd: number, index: number, data: ArrayLike<number>): numb
     throw new Error(`bad frame: ${data.length} B, index ${index}`)
   const body = [BOOT_SYX_HDR1, BOOT_SYX_HDR2, cmd, index, ...Array.from(data)]
   const crc = crc16xmodem(body)
-  return [0xf0, BOOT_SYX_MFR, ...pack7([...body, crc >> 8, crc & 0xff]), 0xf7]
+  return [0xf0, ...BOOT_SYX_MFR_BYTES, ...pack7([...body, crc >> 8, crc & 0xff]), 0xf7]
 }
 
 // The app part of a flash image: below BOOT_START, trailing erased bytes dropped.
@@ -88,7 +88,7 @@ export const estimateSeconds = (frames: number[][]): number =>
 // The app jumps to the bootloader on exactly this SysEx (fixture boot-enter.syx).
 export const enterBootloaderMsg = (): number[] => [
   0xf0,
-  BOOT_SYX_MFR,
+  ...BOOT_SYX_MFR_BYTES,
   ...pack7([BOOT_SYX_HDR1, BOOT_SYX_HDR2, BOOT_CMD_ENTER]),
   0xf7,
 ]
