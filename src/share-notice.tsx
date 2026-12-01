@@ -47,9 +47,11 @@ export async function copyShareLink(name: string, inst: Instrument) {
   }
 }
 
-export const ShareNotice = () => {
+// shown inside the library browser while it is open (the modal would cover it), above the app otherwise
+export const ShareNotice = ({ inBrowser = false }: { inBrowser?: boolean }) => {
   const ui = useSnapshot(shareUi)
-  if (!ui.text) return null
+  const snap = useSnapshot(state)
+  if (!ui.text || snap.browserOn !== inBrowser) return null
   return (
     <div className={`share-notice${ui.error ? ' error' : ''}`} role="status">
       <span>{ui.text}</span>

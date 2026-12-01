@@ -516,11 +516,38 @@ p
     overflow-y: scroll
     scrollbar-gutter: stable
   nav.instrument-entry
-    overflow-wrap: break-word
     border: 0
     font-size: 0.8em
+    align-items: center
+    a
+      min-width: 0
+      overflow: hidden
+      white-space: nowrap
+      text-overflow: ellipsis
+      text-align: center
+      padding: 0 0.4em
+    .toolbar
+      flex: none
+      display: flex
+      flex-wrap: nowrap
+      button
+        background: transparent
     &.shared
-      outline: 2px solid $primary
+      background: color.change($primary, $alpha: 0.18)
+      box-shadow: inset 3px 0 0 $primary
+      a
+        color: $primary
+        font-weight: bold
+  .share-notice
+    margin: 0 0 8px
+  .library-section
+    margin: 16px 0 8px
+    padding: 0.4em 0.8em
+    border: 1px solid $white
+    font-weight: normal
+    font-size: 0.9em
+    text-transform: uppercase
+    letter-spacing: 0.1em
     a, button
       &[title]:after
         width: auto

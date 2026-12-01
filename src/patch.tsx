@@ -1,4 +1,4 @@
-import { copyShareLink, shareUi } from './share-notice'
+import { copyShareLink, shareUi, ShareNotice } from './share-notice'
 import React, { useEffect, useRef, useState } from 'react'
 import * as zip from '@zip.js/zip.js'
 
@@ -119,69 +119,90 @@ const LibraryBrowser = () => {
   const snap = useSnapshot(state)
   const ui = useSnapshot(shareUi)
 
-  const cols = 4
-  const items = Object.values(snap.library)
-  const perCol = Math.ceil(items.length / cols)
-  const columns = Array.from({ length: cols }, (_, i) =>
-    items.slice(i * perCol, (i + 1) * perCol),
+  // a link-opened instrument lands in "Your instruments", below the fold: bring it into view
+  useEffect(() => {
+    document.querySelector('#browser .instrument-entry.shared')?.scrollIntoView({ block: 'nearest' })
+  }, [ui.highlight])
+
+  const entries = Object.values(snap.library)
+  const factory = entries.filter((e) => e.system)
+  const yours = entries.filter((e) => !e.system)
+
+  const entry = (inst: (typeof entries)[number]) => (
+    <nav
+      className={`instrument-entry${inst.id === ui.highlight ? ' shared' : ''}`}
+      key={inst.id}
+    >
+      <a
+        href="#"
+        title={inst.name}
+        onClick={(ev) => {
+          ev.preventDefault()
+          assignFromLibrary(inst.id)
+          state.browserOn = false
+        }}
+      >
+        {inst.name}
+      </a>
+      <div className="toolbar">
+        {!inst.system && (
+          <button
+            title="Rename"
+            onClick={() => {
+              const name = prompt(
+                'Instrument name:',
+                snap.library[inst.id].name,
+              )
+              if (!name) {
+                return
+              }
+              state.library[inst.id].name = name
+            }}
+          >
+            ✎
+          </button>
+        )}
+        <button
+          title="Preview"
+          onClick={() => {
+            previewInstrument(inst.instrument, String(inst.hash))
+          }}
+        >
+          ▶
+        </button>
+        <button
+          title="Copy share link"
+          onClick={() => copyShareLink(inst.name, snap.library[inst.id].instrument as Instrument)}
+        >
+          🔗
+        </button>
+      </div>
+    </nav>
   )
 
+  const grid = (items: typeof entries) => {
+    const cols = 4
+    const perCol = Math.ceil(items.length / cols)
+    return (
+      <div className="four-cols">
+        {Array.from({ length: cols }, (_, i) => (
+          <div className="col" key={i}>
+            {items.slice(i * perCol, (i + 1) * perCol).map(entry)}
+          </div>
+        ))}
+      </div>
+    )
+  }
+
   return (
-    <div className="four-cols instruments-list">
-      {columns.map((col, i) => (
-        <div className="col" key={i}>
-          {col.map((inst) => (
-            <nav
-              className={`instrument-entry${inst.id === ui.highlight ? ' shared' : ''}`}
-              key={inst.id}
-            >
-              <a
-                href="#"
-                onClick={(ev) => {
-                  ev.preventDefault()
-                  assignFromLibrary(inst.id)
-                  state.browserOn = false
-                }}
-              >
-                {inst.name}
-              </a>
-              <div className="toolbar">
-                {!inst.system && (
-                  <button
-                    title="Rename"
-                    onClick={() => {
-                      const name = prompt(
-                        'Instrument name:',
-                        snap.library[inst.id].name,
-                      )
-                      if (!name) {
-                        return
-                      }
-                      state.library[inst.id].name = name
-                    }}
-                  >
-                    ✎
-                  </button>
-                )}
-                <button
-                  title="Preview"
-                  onClick={() => {
-                    previewInstrument(inst.instrument, String(inst.hash))
-                  }}
-                >
-                  ▶
-                </button>
-                <button
-                  title="Copy share link"
-                  onClick={() => copyShareLink(inst.name, snap.library[inst.id].instrument as Instrument)}
-                >
-                  🔗
-                </button>
-              </div>
-            </nav>
-          ))}
-        </div>
-      ))}
+    <div className="instruments-list">
+      {grid(factory)}
+      {yours.length > 0 && (
+        <>
+          <h4 className="library-section">Your instruments</h4>
+          {grid(yours)}
+        </>
+      )}
     </div>
   )
 }
@@ -259,6 +280,7 @@ const Browser = () => {
     <div className="modal">
       <div className="modal-content">
         <div id="browser">
+          <ShareNotice inBrowser />
           <nav>
             {snap.browserType === 'library' ? (
               <>
