@@ -2,18 +2,16 @@
 // cv2612_fw bootloader/fw2syx.py; scripts/fixtures/boot-vector.* pin the bytes.
 import {
   BOOT_CMD_COMMIT,
+  BOOT_CMD_ENTER,
   BOOT_CMD_PAGE,
-  BOOT_ENTER_CONFIRM,
   BOOT_PAGE_SIZE,
   BOOT_START,
   BOOT_SYX_HDR1,
   BOOT_SYX_HDR2,
   BOOT_SYX_MFR,
-  ENTER_BOOTLOADER_CC,
 } from './bootProtocol.gen.ts'
 import { parseIntelHex } from './ispFlasher.ts'
 
-export const COMMANDS_CHANNEL = 15
 export const BYTE_MS = 10 / 31.25 // one byte on the 31250-baud wire
 // The DIN link has no flow control: never hand the interface bytes faster
 // than the wire drains them, or a USB-MIDI cable's small buffer drops them.
@@ -87,10 +85,12 @@ export const frameDelayMs = (frame: number[]): number => frame.length * BYTE_MS 
 export const estimateSeconds = (frames: number[][]): number =>
   (ENTER_WAIT_MS + frames.reduce((s, f) => s + frameDelayMs(f), 0)) / 1000
 
+// The app jumps to the bootloader on exactly this SysEx (fixture boot-enter.syx).
 export const enterBootloaderMsg = (): number[] => [
-  0xb0 | COMMANDS_CHANNEL,
-  ENTER_BOOTLOADER_CC,
-  BOOT_ENTER_CONFIRM,
+  0xf0,
+  BOOT_SYX_MFR,
+  ...pack7([BOOT_SYX_HDR1, BOOT_SYX_HDR2, BOOT_CMD_ENTER]),
+  0xf7,
 ]
 
 export interface MidiSink {

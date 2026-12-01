@@ -28,7 +28,7 @@ import {
   FLASH_SIZE,
   PAGE,
 } from '../src/utils/ispFlasher.ts'
-import { BOOT_START, BOOT_LOCK_BITS, ENTER_BOOTLOADER_CC } from '../src/utils/bootProtocol.gen.ts'
+import { BOOT_START, BOOT_LOCK_BITS } from '../src/utils/bootProtocol.gen.ts'
 
 let passed = 0
 const ok = (name) => {
@@ -70,7 +70,8 @@ const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url)
     [0xf0, 3, 0xf7],
   ]
   await flashOverMidi({ send: (d) => sent.push(d) }, frames, () => {}, async (ms) => sleeps.push(ms))
-  assert.deepEqual(sent[0], [0xbf, ENTER_BOOTLOADER_CC, 0x26], 'first message enters the bootloader')
+  const golden = [...readFileSync(fixture('boot-enter.syx'))]
+  assert.deepEqual(sent[0], golden, 'first message is the firmware\'s entry SysEx (fw2syx.enter_message)')
   assert.deepEqual(sent[0], enterBootloaderMsg())
   assert.deepEqual(sent.slice(1), frames, 'frames in order, unmodified')
   assert.equal(sleeps[0], ENTER_WAIT_MS)
@@ -79,7 +80,7 @@ const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url)
   frames.forEach((f, i) =>
     assert.ok(sleeps[i + 1] >= f.length * BYTE_MS + FRAME_GAP_MS, `frame ${i} paced below wire time + gap`),
   )
-  ok('flashOverMidi: enter CC, wait, frames paced at >= wire time + gap after F7')
+  ok('flashOverMidi: entry SysEx, wait, frames paced at >= wire time + gap after F7')
 }
 
 {

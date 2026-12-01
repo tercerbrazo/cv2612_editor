@@ -48,6 +48,9 @@ export default function FirmwareFlasher({
   ownMidiOutput?: boolean
 }) {
   const routes: Route[] = internal ? ['icsp', 'midi'] : ['midi']
+  // users only get releases that reach the bootloader by themselves: an older one
+  // would be a downgrade that then needs the button at power-up
+  const offered = (f: FirmwareEntry) => internal || (!f.dev && f.autoEnter)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [route, setRoute] = useState<Route>(routes[0])
   const [source, setSource] = useState<Source | null>(null)
@@ -66,7 +69,7 @@ export default function FirmwareFlasher({
     loadCatalog()
       .then((c) => {
         setCatalog(c)
-        const first = c.firmwares.find((f) => internal || !f.dev)
+        const first = c.firmwares.find(offered)
         if (first) setSource({ kind: 'release', id: first.id })
       })
       .catch((e) => setStatus({ kind: 'error', text: errText(e) }))
@@ -87,7 +90,7 @@ export default function FirmwareFlasher({
     }
   }, [source, catalog])
 
-  const releases = (catalog?.firmwares ?? []).filter((f) => internal || !f.dev)
+  const releases = (catalog?.firmwares ?? []).filter(offered)
   const entry: FirmwareEntry | undefined =
     source?.kind === 'release' ? releases.find((f) => f.id === source.id) : undefined
   const outputs = MidiIO.getOutputs()
@@ -95,7 +98,8 @@ export default function FirmwareFlasher({
   const monitorHoldsUno = bridgeOwner() === 'monitor'
 
   const blocker =
-    !source ? 'pick a firmware'
+    !releases.length && !internal ? 'no firmware for MIDI updates has been released yet'
+    : !source ? 'pick a firmware'
     : route === 'icsp' && !getSerial() ? 'this browser has no Web Serial (use Chrome)'
     : route === 'icsp' && monitorHoldsUno ? 'the Monitor holds the Uno: disconnect it first'
     : route === 'midi' && !outputs.some((o) => o.id === midiOutId) ? 'pick a MIDI output'
@@ -225,7 +229,7 @@ export default function FirmwareFlasher({
           )}
           {sourceInfo && <span className="info">{sourceInfo}</span>}
         </div>
-        {route === 'midi' && entry && !entry.enterCc && (
+        {route === 'midi' && entry && !entry.autoEnter && (
           <>
             <span />
             <div className="field warn">

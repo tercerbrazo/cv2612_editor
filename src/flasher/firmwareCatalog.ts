@@ -10,7 +10,7 @@ export interface FirmwareEntry {
   label: string
   file: string
   bytes: number
-  enterCc: boolean // the app enters the bootloader on CC116; else: button at power-up
+  autoEnter: boolean // carries the entry SysEx; else: button held at power-up
   dev: boolean
 }
 
@@ -69,7 +69,7 @@ export function parseCatalog(json: unknown): Catalog {
   if (!c || typeof c.bootloader !== 'string' || !Array.isArray(c.firmwares) || c.firmwares.length === 0)
     throw new Error('firmware catalog is invalid or empty')
   for (const f of c.firmwares)
-    if (typeof f.id !== 'string' || typeof f.file !== 'string' || typeof f.enterCc !== 'boolean')
+    if (typeof f.id !== 'string' || typeof f.file !== 'string' || typeof f.autoEnter !== 'boolean')
       throw new Error(`invalid catalog entry: ${JSON.stringify(f)}`)
   return c
 }
