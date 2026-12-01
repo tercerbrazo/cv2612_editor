@@ -1,17 +1,70 @@
-// Instrument share link: ?i=1.<base64url(JSON)>. Pure and strict: a link either
+// Instrument share link: ?i=<version>.<base64url>. Pure and strict: a link either
 // decodes to a complete, in-range instrument or throws; nothing half-loads.
+// v1 = JSON (read only). v2 = the parameters bit-packed in LAYOUT_V2 order, the
+// UTF-8 name, then a CRC-8 of everything before it.
 import { ChannelParamEnum, OperatorParamEnum } from '../enums.ts'
 import { getParamMeta } from './paramsHelpers.ts'
 import { sameInstrument } from './hashing.ts'
 
 export const SHARE_PARAM = 'i'
-const VERSION = '1'
+const VERSION = '2'
 export const NAME_MAX = 60
 
 const CHANNEL_KEYS = Object.values(ChannelParamEnum) as ChannelParam[]
 const OPERATOR_KEYS = Object.values(OperatorParamEnum) as OperatorParam[]
 
 export type SharedInstrument = { name: string; instrument: Instrument }
+
+// Frozen wire layout of v2: changing an entry breaks every link already shared.
+// scripts/test-share-link.mjs checks it covers every parameter at its editor bit width.
+export const LAYOUT_V2 = {
+  channel: [['al', 3], ['fb', 3], ['ams', 2], ['fms', 3]],
+  operator: [['ar', 5], ['d1', 5], ['sl', 4], ['d2', 5], ['rr', 4], ['tl', 7], ['mul', 4], ['det', 3], ['rs', 2], ['am', 1]],
+} as const
+const V2_BITS =
+  LAYOUT_V2.channel.reduce((n, [, b]) => n + b, 0) + 4 * LAYOUT_V2.operator.reduce((n, [, b]) => n + b, 0)
+const V2_PARAM_BYTES = Math.ceil(V2_BITS / 8)
+
+// CRC-8, polynomial 0x07: catches every single-bit error and every burst up to 8 bits
+export function crc8(bytes: Uint8Array): number {
+  let c = 0
+  for (const b of bytes) {
+    c ^= b
+    for (let i = 0; i < 8; i++) c = c & 0x80 ? ((c << 1) ^ 0x07) & 0xff : (c << 1) & 0xff
+  }
+  return c
+}
+
+function packV2(name: string, inst: Instrument): Uint8Array {
+  const nameBytes = new TextEncoder().encode(name)
+  const out = new Uint8Array(V2_PARAM_BYTES + nameBytes.length + 1)
+  let bit = 0
+  const put = (v: number, width: number) => {
+    for (let i = width - 1; i >= 0; i--, bit++) if ((v >> i) & 1) out[bit >> 3] |= 0x80 >> (bit & 7)
+  }
+  for (const [k, w] of LAYOUT_V2.channel) put(inst[k], w)
+  for (const op of inst.operators) for (const [k, w] of LAYOUT_V2.operator) put(op[k], w)
+  out.set(nameBytes, V2_PARAM_BYTES)
+  out[out.length - 1] = crc8(out.subarray(0, out.length - 1))
+  return out
+}
+
+function unpackV2(bytes: Uint8Array): unknown {
+  if (bytes.length < V2_PARAM_BYTES + 2) throw new Error('too short')
+  if (crc8(bytes.subarray(0, bytes.length - 1)) !== bytes[bytes.length - 1]) throw new Error('checksum mismatch')
+  let bit = 0
+  const get = (width: number) => {
+    let v = 0
+    for (let i = 0; i < width; i++, bit++) v = (v << 1) | ((bytes[bit >> 3] >> (7 - (bit & 7))) & 1)
+    return v
+  }
+  const obj: Record<string, unknown> = {}
+  for (const [k, w] of LAYOUT_V2.channel) obj[k] = get(w)
+  obj.operators = [0, 1, 2, 3].map(() => Object.fromEntries(LAYOUT_V2.operator.map(([k, w]) => [k, get(w)])))
+  if (get(V2_PARAM_BYTES * 8 - V2_BITS) !== 0) throw new Error('padding bits set')
+  obj.name = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(V2_PARAM_BYTES, bytes.length - 1))
+  return obj
+}
 
 function value(obj: Record<string, unknown>, key: string, where: string): number {
   const v = obj[key]
@@ -49,31 +102,36 @@ function checkInstrument(raw: unknown): SharedInstrument {
   return { name: checkName(obj.name), instrument }
 }
 
-const toB64url = (s: string): string => {
+const toB64url = (bytes: Uint8Array): string => {
   let bin = ''
-  for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b)
+  for (const b of bytes) bin += String.fromCharCode(b)
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-const fromB64url = (s: string): string => {
+const fromB64url = (s: string): Uint8Array => {
   if (!/^[A-Za-z0-9_-]+$/.test(s)) throw new Error('not base64url')
   const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'))
-  return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0))
+}
+
+const READERS: Record<string, (bytes: Uint8Array) => unknown> = {
+  '1': (bytes) => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
+  '2': unpackV2,
 }
 
 export function encodeInstrumentLink(name: string, inst: Instrument): string {
   const shared = checkInstrument({ name, ...inst })
-  return `${VERSION}.${toB64url(JSON.stringify({ name: shared.name, ...shared.instrument }))}`
+  return `${VERSION}.${toB64url(packV2(shared.name, shared.instrument))}`
 }
 
 export function decodeInstrumentLink(token: string): SharedInstrument {
   const dot = token.indexOf('.')
   if (dot < 0) throw new Error('this link has no version')
-  if (token.slice(0, dot) !== VERSION)
-    throw new Error(`this link is version ${token.slice(0, dot)}; this editor reads version ${VERSION}`)
+  const read = READERS[token.slice(0, dot)]
+  if (!read) throw new Error(`this link is version ${token.slice(0, dot)}; this editor reads ${Object.keys(READERS).join(', ')}`)
   let raw: unknown
   try {
-    raw = JSON.parse(fromB64url(token.slice(dot + 1)))
+    raw = read(fromB64url(token.slice(dot + 1)))
   } catch {
     throw new Error('this link is damaged (it does not decode)')
   }
