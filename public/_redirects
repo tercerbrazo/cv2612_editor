@@ -1,1 +1,3 @@
-/*  /index.html  200
+# SPA routes only: a missing asset must stay a 404, not index.html
+/firmware   /index.html  200
+/firmware/  /index.html  200
