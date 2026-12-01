@@ -1,3 +1,4 @@
+import { copyShareLink, shareUi } from './share-notice'
 import React, { useEffect, useRef, useState } from 'react'
 import * as zip from '@zip.js/zip.js'
 
@@ -116,6 +117,7 @@ const exportInstruments = async () => {
 
 const LibraryBrowser = () => {
   const snap = useSnapshot(state)
+  const ui = useSnapshot(shareUi)
 
   const cols = 4
   const items = Object.values(snap.library)
@@ -129,7 +131,10 @@ const LibraryBrowser = () => {
       {columns.map((col, i) => (
         <div className="col" key={i}>
           {col.map((inst) => (
-            <nav className="instrument-entry" key={inst.id}>
+            <nav
+              className={`instrument-entry${inst.id === ui.highlight ? ' shared' : ''}`}
+              key={inst.id}
+            >
               <a
                 href="#"
                 onClick={(ev) => {
@@ -165,6 +170,12 @@ const LibraryBrowser = () => {
                   }}
                 >
                   ▶
+                </button>
+                <button
+                  title="Copy share link"
+                  onClick={() => copyShareLink(inst.name, snap.library[inst.id].instrument as Instrument)}
+                >
+                  🔗
                 </button>
               </div>
             </nav>

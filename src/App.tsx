@@ -8,6 +8,7 @@ import logo from './logo.png'
 import Midi from './midi'
 import Patch from './patch'
 import Sequencer from './sequencer'
+import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
 import { InternalTab, isSystemPage, SYSTEM_PATH, useInternalTab } from './use-hash-view'
 import './styles.sass'
@@ -70,6 +71,7 @@ const App = () => {
   useEffect(() => {
     if (internal) setTab(internal)
   }, [internal])
+  useEffect(openSharedLinkOnce, [])
 
   // one tab bar everywhere: Editor | System, plus the internal tabs under their hash
   const tabs: Tab[] = internal ? ['editor', 'system', 'monitor', 'programmer'] : ['editor', 'system']
@@ -84,6 +86,7 @@ const App = () => {
   return (
     <>
       <Header />
+      <ShareNotice />
       <nav className="view-tabs">
         {tabs.map((v) => (
           <a

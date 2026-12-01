@@ -8,6 +8,7 @@ import MidiIO from './midi-io'
 import { calculate_crc32 } from './utils/checksum'
 import { buildSyncMessages } from './utils/syncMessages'
 import { hashInstrument } from './utils/hashing'
+import { placeInLibrary } from './utils/shareLink'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -550,6 +551,11 @@ function addToLibrary(name: string, inst?: Instrument) {
   return id
 }
 
+function addSharedInstrument(name: string, inst: Instrument): { id: string; reused: boolean } {
+  const place = placeInLibrary(Object.values(state.library), name, inst)
+  return 'reuse' in place ? { id: place.reuse, reused: true } : { id: addToLibrary(place.name, inst), reused: false }
+}
+
 function isChannelDirty(ch: Snapshot<Channel>, lib: Snapshot<Library>) {
   return hashInstrument(ch) !== lib[ch.origin].hash
 }
@@ -620,6 +626,7 @@ export {
   assignFromLibrary,
   assignFromChannel,
   addToLibrary,
+  addSharedInstrument,
   isChannelDirty,
   syncMidi,
   sendCrc32,

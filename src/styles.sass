@@ -519,6 +519,8 @@ p
     overflow-wrap: break-word
     border: 0
     font-size: 0.8em
+    &.shared
+      outline: 2px solid $primary
     a, button
       &[title]:after
         width: auto
@@ -539,3 +541,18 @@ p
     box-shadow: rgba(0, 0, 0, 0.2) 0 -1px 7px 1px, inset color.adjust($primary, $lightness: 20%) 0 -1px 9px, color.adjust($primary, $lightness: 40%) 0 2px 14px
   to
     background-color: $primary
+
+.share-notice
+  display: flex
+  gap: 1em
+  align-items: center
+  justify-content: space-between
+  margin: 8px auto
+  padding: 0.5em 1em
+  border: 2px solid $primary
+  color: $white
+  overflow-wrap: anywhere
+  &.error
+    border-color: #e5533d
+  button
+    flex: none
