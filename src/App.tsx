@@ -8,6 +8,7 @@ import logo from './logo.png'
 import Midi from './midi'
 import Patch from './patch'
 import Sequencer from './sequencer'
+import InstrumentCard from './instrument-card'
 import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
 import { InternalTab, isSystemPage, SYSTEM_PATH, useInternalTab } from './use-hash-view'
@@ -87,6 +88,7 @@ const App = () => {
     <>
       <Header />
       <ShareNotice />
+      <InstrumentCard />
       <nav className="view-tabs">
         {tabs.map((v) => (
           <a
