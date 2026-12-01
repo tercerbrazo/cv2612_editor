@@ -532,9 +532,20 @@ p
       flex-wrap: nowrap
       button
         background: transparent
+        &:not([title="Preview"])
+          display: none
+    &:hover, &:focus-within
+      .toolbar button
+        display: inline-block
+    @media (hover: none)
+      .toolbar button
+        display: inline-block
     &.shared
       background: color.change($primary, $alpha: 0.18)
       box-shadow: inset 3px 0 0 $primary
+      animation: sharedPulse 0.8s ease-in-out 3
+      @media (prefers-reduced-motion: reduce)
+        animation: none
       a
         color: $primary
         font-weight: bold
@@ -583,3 +594,8 @@ p
     border-color: #e5533d
   button
     flex: none
+
+@keyframes sharedPulse
+  50%
+    background: color.change($primary, $alpha: 0.55)
+    box-shadow: inset 3px 0 0 $primary, 0 0 12px color.change($primary, $alpha: 0.6)
