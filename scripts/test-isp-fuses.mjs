@@ -16,11 +16,13 @@ const ok = (name) => {
 const INSYNC = 0x14
 const OK = 0x10
 
-function fakeTarget({ hfuse, eepromFill = 0x42, corruptPage = -1, dieAfterPages = Infinity }) {
+function fakeTarget({ hfuse, lfuse = 0xff, eepromFill = 0x42, corruptPage = -1, dieAfterPages = Infinity }) {
   const chip = {
     flash: new Uint8Array(FLASH_SIZE).fill(0x00),
     eeprom: new Uint8Array(1024).fill(eepromFill),
     hfuse,
+    lfuse,
+    wroteLfuse: false,
     lock: 0xff,
   }
   let addr = 0
@@ -45,6 +47,8 @@ function fakeTarget({ hfuse, eepromFill = 0x42, corruptPage = -1, dieAfterPages 
             if (chip.hfuse & HFUSE_EESAVE) chip.eeprom.fill(0xff)
             return reply(0)
           }
+          if (a === 0x50 && b === 0x00) return reply(chip.lfuse)
+          if (a === 0xac && b === 0xa0) { chip.lfuse = d; chip.wroteLfuse = true; return reply(0) }
           if (a === 0x58 && b === 0x08) return reply(chip.hfuse)
           if (a === 0xac && b === 0xa8) { chip.hfuse = d; return reply(0) }
           if (a === 0x58 && b === 0x00) return reply(chip.lock | 0xc0)
@@ -113,12 +117,34 @@ const noop = () => {}
 }
 
 {
-  const { port, chip } = fakeTarget({ hfuse: 0xde, corruptPage: 3 })
+  const { port, chip } = fakeTarget({ hfuse: 0xde, lfuse: 0x62 }) // virgin chip: internal 1 MHz
+  const r = await flashFirmware(port, image(true), noop, 'factory')
+  assert.equal(r.verifyBad, 0, 'flash verifies against the fake')
+  assert.equal(r.lfuseBefore, 0x62, 'read the virgin lfuse before erase')
+  assert.equal(r.lfuseAfter, 0xff, 'lfuse set to the crystal value')
+  assert.equal(chip.lfuse, 0xff, 'the chip actually received the write')
+  assert.equal(chip.wroteLfuse, true, 'a write happened')
+  ok('virgin lfuse 0x62 -> 0xFF (revives the module)')
+}
+
+{
+  const { port, chip } = fakeTarget({ hfuse: 0xdc, lfuse: 0xff })
+  const r = await flashFirmware(port, image(true), noop, 'keep')
+  assert.equal(r.lfuseBefore, 0xff, 'read the already-correct lfuse')
+  assert.equal(r.lfuseAfter, 0xff, 'stays correct')
+  assert.equal(chip.wroteLfuse, false, 'no needless fuse write when already correct')
+  ok('correct lfuse 0xFF is left untouched')
+}
+
+{
+  const { port, chip } = fakeTarget({ hfuse: 0xde, lfuse: 0x62, corruptPage: 3 })
   const r = await flashFirmware(port, image(true), noop, 'keep')
   assert.ok(r.verifyBad > 0)
+  assert.equal(chip.wroteLfuse, false, 'a failed flash does not touch the clock fuse')
+  assert.equal(r.lfuseAfter, 0x62, 'lfuse unchanged when the flash did not verify')
   assert.equal(chip.hfuse, 0xde, 'verify failed: hfuse back to its original value')
   assert.equal(chip.lock, 0xff, 'verify failed: no lock')
-  ok('verify failure: boot bits and lock untouched, EESAVE restored')
+  ok('verify failure: lfuse, boot bits and lock untouched, EESAVE restored')
 }
 
 {

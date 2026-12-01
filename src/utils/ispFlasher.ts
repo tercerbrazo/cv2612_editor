@@ -6,7 +6,13 @@
 // telemetry read loop first: flashing needs exclusive reader+writer plus
 // setSignals() for the DTR reset that restarts the Uno into ArduinoISP.
 
-import { BOOT_HFUSE_BITS, BOOT_HFUSE_MASK, BOOT_LOCK_BITS, BOOT_START } from './bootProtocol.gen.ts'
+import {
+  BOARD_LFUSE,
+  BOOT_HFUSE_BITS,
+  BOOT_HFUSE_MASK,
+  BOOT_LOCK_BITS,
+  BOOT_START,
+} from './bootProtocol.gen.ts'
 
 export interface FlashablePort {
   readable: ReadableStream<Uint8Array> | null
@@ -58,6 +64,10 @@ export const READ_HFUSE = [0x58, 0x08, 0x00, 0x00] as const
 export const WRITE_HFUSE = (v: number) => [0xac, 0xa8, 0x00, v] as const
 export const READ_LOCK = [0x58, 0x00, 0x00, 0x00] as const
 export const WRITE_LOCK = (v: number) => [0xac, 0xe0, 0x00, v] as const
+export const READ_LFUSE = [0x50, 0x00, 0x00, 0x00] as const
+export const WRITE_LFUSE = (v: number) => [0xac, 0xa0, 0x00, v] as const
+// lfuse = clock: a virgin 328PB runs at 1 MHz RC; flash+verify still pass over SCK
+export const LFUSE_16MHZ_XTAL = BOARD_LFUSE
 const HFUSE_RSTDISBL = 0x80 // 0 = RESET pin disabled: no more ISP
 const HFUSE_SPIEN = 0x20 // 1 = serial programming disabled
 const HFUSE_BOOTRST = 0x01
@@ -93,6 +103,8 @@ export interface FlashResult {
   hfuseBefore: number
   hfuseAfter: number
   lock: number | null
+  lfuseBefore: number
+  lfuseAfter: number
 }
 
 export type Progress = (phase: string, done: number, total: number) => void
@@ -209,6 +221,27 @@ class Stk500 {
       throw new Error(`chip_erase failed: [${r.map((x) => x.toString(16)).join(' ')}]`)
     await this.sleep(50)
   }
+  async universal(cmd: readonly number[]): Promise<number> {
+    await this.send(universalCmd(cmd[0], cmd[1], cmd[2], cmd[3]))
+    const r = await this.take(3, 2000)
+    if (r.length < 3 || r[0] !== INSYNC || r[2] !== OK)
+      throw new Error(`universal failed: [${r.map((x) => x.toString(16)).join(' ')}]`)
+    return r[1]
+  }
+  async writeFuseChecked(
+    label: string,
+    write: readonly number[],
+    read: readonly number[],
+    mask = 0xff,
+  ) {
+    await this.universal(write)
+    await this.sleep(10)
+    const got = await this.universal(read)
+    if ((got & mask) !== (write[3] & mask))
+      throw new Error(
+        `${label} verify failed: got 0x${got.toString(16)}, want 0x${(write[3] & 0xff).toString(16)}`,
+      )
+  }
   private async loadAddress(wordAddr: number) {
     await this.send(loadAddressCmd(wordAddr))
     await this.ok('load_address')
@@ -225,20 +258,6 @@ class Stk500 {
     if (r.length < length + 2 || r[0] !== INSYNC || r[length + 1] !== OK)
       throw new Error('read_page failed')
     return r.slice(1, 1 + length)
-  }
-  async universal(cmd: readonly number[]): Promise<number> {
-    await this.send(universalCmd(cmd[0], cmd[1], cmd[2], cmd[3]))
-    const r = await this.take(3, 2000)
-    if (r.length < 3 || r[0] !== INSYNC || r[2] !== OK)
-      throw new Error(`universal ${cmd.map((x) => x.toString(16)).join(' ')} failed`)
-    return r[1]
-  }
-  async writeFuseChecked(label: string, write: readonly number[], read: readonly number[], mask = 0xff) {
-    await this.universal(write)
-    await this.sleep(10) // tWD_FUSE 4.5 ms
-    const got = await this.universal(read)
-    if ((got & mask) !== (write[3] & mask))
-      throw new Error(`${label}: wrote 0x${write[3].toString(16)}, reads 0x${got.toString(16)}`)
   }
   async writeEeprom(byteAddr: number, data: number[]) {
     await this.loadAddress(byteAddr >> 1) // ArduinoISP does start = here*2
@@ -301,6 +320,7 @@ export async function flashFirmware(
   let hfuseBefore = -1
   let hfuseNow = -1
   let finished = false
+  let lfuseBefore = -1
   try {
     await enterIsp(stk, onProgress)
     // read and plan the fuse BEFORE erasing: a refusal must leave the chip intact
@@ -311,6 +331,8 @@ export async function flashFirmware(
       hfuseNow &= ~HFUSE_EESAVE
       await stk.writeFuseChecked('hfuse (EESAVE)', WRITE_HFUSE(hfuseNow), READ_HFUSE)
     }
+    // the clock fuse is read before erasing too, written only over a verified image
+    lfuseBefore = await stk.universal(READ_LFUSE)
     await stk.chipErase()
     const t0 = performance.now()
     for (let i = 0; i < pages.length; i++) {
@@ -337,7 +359,13 @@ export async function flashFirmware(
       await stk.writeFuseChecked('hfuse', WRITE_HFUSE(hfuseFinal), READ_HFUSE)
       hfuseNow = hfuseFinal
     }
+    let lfuseAfter = lfuseBefore
     if (verifyBad === 0) {
+      if (lfuseBefore !== LFUSE_16MHZ_XTAL) {
+        onProgress('lfuse', 1, 1)
+        await stk.writeFuseChecked('lfuse', WRITE_LFUSE(LFUSE_16MHZ_XTAL), READ_LFUSE)
+        lfuseAfter = LFUSE_16MHZ_XTAL
+      }
       if (bootloader) {
         await stk.writeFuseChecked('lock', WRITE_LOCK(BOOT_LOCK_BITS), READ_LOCK, LOCK_MASK)
         lock = BOOT_LOCK_BITS
@@ -353,6 +381,8 @@ export async function flashFirmware(
       hfuseBefore,
       hfuseAfter: hfuseFinal,
       lock,
+      lfuseBefore,
+      lfuseAfter,
     }
   } finally {
     // a failure mid-way must not leave EESAVE changed (best-effort: may be desynced)

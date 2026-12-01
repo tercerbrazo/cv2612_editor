@@ -143,7 +143,7 @@ export default function FirmwareFlasher({ internal }: { internal: boolean }) {
       }
       const img = withBoot ? withBootloader(image, await loadBootloader(catalog)) : appOnly(image)
       const r = await withUno((port) => flashFirmware(port, img.mem, (ph, d, t) => progress(d, t, ph), eeprom))
-      const fuse = `hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}`
+      const fuse = `lfuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)}, hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}`
       if (r.verifyBad) throw new Error(`verify failed on ${r.verifyBad} pages (${fuse}): flash again`)
       return `Firmware flashed over ICSP (${r.pages} pages, ${r.seconds.toFixed(0)} s, ${
         r.bootloader ? 'with MIDI bootloader' : 'no bootloader'

@@ -20,6 +20,10 @@ import {
   progPageCmd,
   MEM_FLASH,
   MEM_EEPROM,
+  universalCmd,
+  READ_LFUSE,
+  WRITE_LFUSE,
+  LFUSE_16MHZ_XTAL,
 } from '../src/utils/ispFlasher.ts'
 
 let passed = 0
@@ -126,5 +130,22 @@ const EOF_LINE = ':00000001FF'
   assert.equal(full.length, PAGE + 5, 'frame is header(4)+data+EOP')
   ok('progPageCmd: length header, mem-type, EOP')
 }
+
+// ---------------------------------------------------------------------------
+// fuse command bytes (freeze them) — 328PB Serial Programming Instruction Set
+// ---------------------------------------------------------------------------
+{
+  assert.deepEqual(
+    universalCmd(0xac, 0xa0, 0x00, 0xff),
+    [0x56, 0xac, 0xa0, 0x00, 0xff, 0x20],
+    'UNIVERSAL frame: 0x56 + 4 bytes + EOP',
+  )
+  assert.deepEqual([...READ_LFUSE], [0x50, 0x00, 0x00, 0x00], 'read fuse low')
+  assert.deepEqual(WRITE_LFUSE(0xff), [0xac, 0xa0, 0x00, 0xff], 'write fuse low')
+  assert.equal(LFUSE_16MHZ_XTAL, 0xff, '16MHz-crystal lfuse value')
+  ok('fuse opcodes: READ_LFUSE 0x50, WRITE_LFUSE 0xAC 0xA0, lfuse=0xFF')
+}
+
+// end-to-end fuse scenarios (lfuse, hfuse, lock, EEPROM) live in test-isp-fuses.mjs
 
 console.log(`\n# ${passed} tests passed`)
