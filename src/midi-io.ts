@@ -29,6 +29,7 @@ const getInterval = () => {
 type EventMap = {
   midiStateChanged: { outputs: MIDIOutput[] }
   midiOutProgress: { done: boolean }
+  midiOutSelected: { id: string } // every view of the selection follows this
 }
 
 type Callback<T extends keyof EventMap> = (data: EventMap[T]) => void
@@ -55,7 +56,9 @@ const sub = <T extends keyof EventMap>(event: T, callback: Callback<T>) => {
 }
 
 const setMidiOutId = (midiOutId: string) => {
+  const changed = state.midiOutId !== midiOutId
   state.midiOutId = midiOutId
+  if (changed) pub('midiOutSelected', { id: midiOutId })
   try {
     localStorage.setItem('midiOutId', midiOutId)
   } catch {
@@ -166,7 +169,7 @@ const getMidiOutName = (): string | null => {
 // TODO: move this off module load
 init()
 
-export { SpeedPreset }
+export type { SpeedPreset }
 export default {
   pub,
   sub,

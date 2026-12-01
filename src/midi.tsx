@@ -3,7 +3,6 @@ import { reactLocalStorage } from 'reactjs-localstorage'
 import { useSnapshot } from 'valtio'
 import {
   bindAll,
-  calibrateRests,
   saveState,
   sendCrc32,
   state,
@@ -92,6 +91,8 @@ const Midi = () => {
         }
       },
     )
+    // a selection made elsewhere (System, Programmer) must show here too
+    const unsubMidiOutSelected = MidiIO.sub('midiOutSelected', ({ id }) => setMidiOutId(id))
     const unsubMidiOutProgress = MidiIO.sub('midiOutProgress', ({ done }) => {
       setMidiOutActivity(true)
       if (done) setTimeout(() => setMidiOutActivity(false), activityDuration)
@@ -99,6 +100,7 @@ const Midi = () => {
 
     return () => {
       unsubMidiStateChanged()
+      unsubMidiOutSelected()
       unsubMidiOutProgress()
     }
   }, [])
@@ -234,23 +236,6 @@ const Midi = () => {
         }}
       >
         SAVE STATE
-      </a>
-      <a
-        href="/"
-        title="Capture this unit's rest levels to its EEPROM (no CV cables connected, module at rest)"
-        className={noOut ? 'disabled' : ''}
-        onClick={(ev) => {
-          ev.preventDefault()
-          if (noOut) return
-          if (
-            window.confirm(
-              'Calibrate rests: disconnect all CV cables and leave the module at rest.\n\nContinue?',
-            )
-          )
-            calibrateRests()
-        }}
-      >
-        CALIBRATE
       </a>
     </nav>
   )

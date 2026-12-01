@@ -9,12 +9,13 @@ import Midi from './midi'
 import Patch from './patch'
 import Sequencer from './sequencer'
 import Slider from './slider'
-import { FIRMWARE_PATH, InternalTab, isFirmwarePage, useInternalTab } from './use-hash-view'
+import { InternalTab, isSystemPage, SYSTEM_PATH, useInternalTab } from './use-hash-view'
 import './styles.sass'
 
 // Lazy so they stay out of the editor bundle until their hash is opened.
 const Monitor = lazy(() => import('./monitor'))
 const FirmwareFlasher = lazy(() => import('./flasher/FirmwareFlasher'))
+const SystemPage = lazy(() => import('./flasher/SystemPage'))
 
 const Header = ({ title, link }: { title: string; link: { href: string; label: string } }) => {
   return (
@@ -67,12 +68,12 @@ const App = () => {
   // the hash opens its tab; without a hash there are no internal tabs at all
   useEffect(() => setTab(internal ?? 'editor'), [internal])
 
-  if (isFirmwarePage())
+  if (isSystemPage())
     return (
       <>
-        <Header title="CV-2612 Firmware" link={{ href: '/', label: '← Editor' }} />
+        <Header title="CV-2612 System" link={{ href: '/', label: '← Editor' }} />
         <Suspense fallback={null}>
-          <FirmwareFlasher internal={false} />
+          <SystemPage />
         </Suspense>
       </>
     )
@@ -81,7 +82,7 @@ const App = () => {
 
   return (
     <>
-      <Header title="CV-2612 Editor" link={{ href: FIRMWARE_PATH, label: 'Firmware' }} />
+      <Header title="CV-2612 Editor" link={{ href: SYSTEM_PATH, label: 'System' }} />
       {internal && (
         <nav className="view-tabs">
           {(['editor', 'monitor', 'programmer'] as const).map((v) => (

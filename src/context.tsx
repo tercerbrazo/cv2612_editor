@@ -473,10 +473,6 @@ const saveState = () => {
 // compiled defaults only fit one of them, so an uncalibrated module plays
 // sharp or flat by whatever its own offset is. Needs no telemetry, which
 // matters because production firmware ships without it.
-const calibrateRests = () => {
-  sendMidiCmd(MidiCommands.SET_CALIBRATION_STEP, 9)
-}
-
 const clearSequence = () => {
   sendMidiCmd(MidiCommands.CLEAR_SEQ)
   state.settings.sequence = emptySequence()
@@ -628,7 +624,6 @@ export {
   syncMidi,
   sendCrc32,
   saveState,
-  calibrateRests,
   resetChannel,
   resetOperator,
   createPatch,

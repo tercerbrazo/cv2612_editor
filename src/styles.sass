@@ -530,11 +530,21 @@ p
 #app
   nav.view-tabs
     margin: 12px auto
+  // same idiom as the nav links: no underline, white, inverted on hover
   a.header-link
-    display: block
-    text-align: right
+    float: right
+    clear: right
+    margin-top: 4px
+    padding: 0.35em 0.9em
+    border: 1px solid $white
+    color: $white
+    text-decoration: none
+    text-transform: uppercase
     font-size: 0.75em
-    color: #999
+    letter-spacing: 0.05em
+    &:hover
+      background: #ddd
+      color: $black
 
 @keyframes blinkLed
   from

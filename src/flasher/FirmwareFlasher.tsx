@@ -23,6 +23,7 @@ import {
   loadImage,
   withBootloader,
 } from './firmwareCatalog'
+import MidiOutputSelect from './MidiOutputSelect'
 import './flasher.sass'
 
 type Route = 'icsp' | 'midi'
@@ -37,8 +38,15 @@ const ROUTE_INFO: Record<Route, string> = {
 const LED_LEGEND = 'blue waiting · cyan/blue writing · green done · red flash again'
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-// internal (#programmer): every route and option. public (/firmware): MIDI + releases.
-export default function FirmwareFlasher({ internal }: { internal: boolean }) {
+// internal (#programmer): every route and option. public (/system): MIDI + releases,
+// with the MIDI output chosen once for the whole page (ownMidiOutput = false).
+export default function FirmwareFlasher({
+  internal,
+  ownMidiOutput = true,
+}: {
+  internal: boolean
+  ownMidiOutput?: boolean
+}) {
   const routes: Route[] = internal ? ['icsp', 'midi'] : ['midi']
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [route, setRoute] = useState<Route>(routes[0])
@@ -52,6 +60,7 @@ export default function FirmwareFlasher({ internal }: { internal: boolean }) {
   const refresh = () => setTick((v) => v + 1)
 
   useEffect(() => MidiIO.sub('midiStateChanged', refresh), [])
+  useEffect(() => MidiIO.sub('midiOutSelected', refresh), [])
   useEffect(() => onBridgeChange(refresh), [])
   useEffect(() => {
     loadCatalog()
@@ -251,27 +260,18 @@ export default function FirmwareFlasher({ internal }: { internal: boolean }) {
 
         {route === 'midi' && (
           <>
-            <span className="label">MIDI output</span>
-            <div className="field">
-              <select
-                disabled={busy}
-                value={outputs.some((o) => o.id === midiOutId) ? midiOutId : ''}
-                onChange={(ev) => {
-                  MidiIO.setMidiOutId(ev.target.value)
-                  refresh()
-                }}
-              >
-                <option value="">—</option>
-                {outputs.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
-              <span className="info">Keeps your patches.</span>
-            </div>
+            {ownMidiOutput && (
+              <>
+                <span className="label">MIDI output</span>
+                <div className="field">
+                  <MidiOutputSelect disabled={busy} />
+                </div>
+              </>
+            )}
             <span className="label">LED</span>
-            <div className="field info">The module can't answer over MIDI; watch its LED: {LED_LEGEND}.</div>
+            <div className="field info">
+              Keeps your patches. The module can't answer over MIDI; watch its LED: {LED_LEGEND}.
+            </div>
           </>
         )}
       </div>
