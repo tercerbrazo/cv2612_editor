@@ -53,32 +53,45 @@ const Settings = () => {
   )
 }
 
+// the user manual: a self-contained page in public/, in its own tab at /manual
+const MANUAL_PATH = '/manual'
+const onManualPath = () => window.location.pathname.replace(/\/+$/, '') === MANUAL_PATH
+const VIEW_LABEL = { editor: 'Editor', manual: 'Manual', monitor: 'Monitor' } as const
+type View = keyof typeof VIEW_LABEL
+
 const App = () => {
   const snap = useSnapshot(state)
-  const [view, setView] = useState<'editor' | 'monitor'>('editor')
+  const [view, setView] = useState<View>(onManualPath() ? 'manual' : 'editor')
   const monitorUnlocked = useMonitorUnlock()
+  const views: View[] = monitorUnlocked ? ['editor', 'manual', 'monitor'] : ['editor', 'manual']
   // when locked the Monitor tab does not exist, so a stale view falls back to editor
-  const activeView = monitorUnlocked ? view : 'editor'
+  const activeView = views.includes(view) ? view : 'editor'
+  const open = (v: View) => {
+    setView(v)
+    // /manual can be shared; the editor and the monitor stay at /
+    history.replaceState(null, '', (v === 'manual' ? MANUAL_PATH : '/') + location.hash)
+  }
 
   return (
     <>
       <Header />
-      {monitorUnlocked && (
-        <nav className="view-tabs">
-          {(['editor', 'monitor'] as const).map((v) => (
-            <a
-              href="/"
-              key={v}
-              className={view === v ? 'active' : ''}
-              onClick={(ev) => {
-                ev.preventDefault()
-                setView(v)
-              }}
-            >
-              {v === 'editor' ? 'Editor' : 'Monitor'}
-            </a>
-          ))}
-        </nav>
+      <nav className="view-tabs">
+        {views.map((v) => (
+          <a
+            href={v === 'manual' ? MANUAL_PATH : '/'}
+            key={v}
+            className={activeView === v ? 'active' : ''}
+            onClick={(ev) => {
+              ev.preventDefault()
+              open(v)
+            }}
+          >
+            {VIEW_LABEL[v]}
+          </a>
+        ))}
+      </nav>
+      {activeView === 'manual' && (
+        <iframe className="manual-frame" title="Manual" src={`/manual.html${onManualPath() ? location.hash : ''}`} />
       )}
       <div style={{ display: activeView === 'editor' ? undefined : 'none' }}>
         <Midi />
