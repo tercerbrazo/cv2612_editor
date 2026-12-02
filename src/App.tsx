@@ -11,7 +11,7 @@ import Sequencer from './sequencer'
 import InstrumentCard from './instrument-card'
 import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
-import { InternalTab, isSystemPage, SYSTEM_PATH, useInternalTab } from './use-hash-view'
+import { InternalTab, isManualPage, isSystemPage, MANUAL_PATH, SYSTEM_PATH, useInternalTab } from './use-hash-view'
 import './styles.sass'
 
 // Lazy so they stay out of the editor bundle until their hash is opened.
@@ -60,28 +60,31 @@ const Settings = () => {
 const TAB_LABEL = {
   editor: 'Editor',
   system: 'System',
+  manual: 'Manual',
   monitor: 'Monitor',
   programmer: 'Programmer',
 } as const
 type Tab = keyof typeof TAB_LABEL
+// public tabs have a path, so they can be shared; internal ones live under a hash
+const TAB_PATH: Partial<Record<Tab, string>> = { editor: '/', system: SYSTEM_PATH, manual: MANUAL_PATH }
 
 const App = () => {
   const snap = useSnapshot(state)
   const internal = useInternalTab()
-  const [tab, setTab] = useState<Tab>(isSystemPage() ? 'system' : (internal ?? 'editor'))
+  const [tab, setTab] = useState<Tab>(isSystemPage() ? 'system' : isManualPage() ? 'manual' : (internal ?? 'editor'))
   useEffect(() => {
     if (internal) setTab(internal)
   }, [internal])
   useEffect(openSharedLinkOnce, [])
 
   // one tab bar everywhere: Editor | System, plus the internal tabs under their hash
-  const tabs: Tab[] = internal ? ['editor', 'system', 'monitor', 'programmer'] : ['editor', 'system']
+  const tabs: Tab[] = internal ? ['editor', 'system', 'manual', 'monitor', 'programmer'] : ['editor', 'system', 'manual']
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   const open = (v: Tab) => {
     setTab(v)
     // the URL follows the public tabs so /system can be shared; hashes stay as they are
-    if (v === 'editor' || v === 'system')
-      history.replaceState(null, '', (v === 'system' ? SYSTEM_PATH : '/') + location.hash)
+    const path = TAB_PATH[v]
+    if (path) history.replaceState(null, '', path + location.hash)
   }
 
   return (
@@ -92,7 +95,7 @@ const App = () => {
       <nav className="view-tabs">
         {tabs.map((v) => (
           <a
-            href={v === 'system' ? SYSTEM_PATH : v === 'editor' ? '/' : `#${v}`}
+            href={TAB_PATH[v] ?? `#${v}`}
             key={v}
             className={activeView === v ? 'active' : ''}
             onClick={(ev) => {
@@ -113,6 +116,9 @@ const App = () => {
         <br />
         <Channel />
       </div>
+      {activeView === 'manual' && (
+        <iframe className="manual-frame" title="Manual" src={`/manual.html${isManualPage() ? location.hash : ''}`} />
+      )}
       {activeView === 'system' && (
         <Suspense fallback={null}>
           <SystemPage />
