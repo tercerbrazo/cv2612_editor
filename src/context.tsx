@@ -1,8 +1,11 @@
 import {
   ChannelParamEnum,
+  COMMANDS_CHANNEL,
   MidiCommands,
   OperatorParamEnum,
   SettingParamEnum,
+  TRANSPOSE_CENTER,
+  TUNING_CENTER,
 } from './enums'
 import MidiIO from './midi-io'
 import { calculate_crc32 } from './utils/checksum'
@@ -65,7 +68,7 @@ const BINDING_CMDS = [
 ] as const
 
 const sendMidiCmd = (cmd: MidiCommands, val = 127) => {
-  MidiIO.sendCC(15, cmd, val)
+  MidiIO.sendCC(COMMANDS_CHANNEL, cmd, val)
 }
 
 const emptySequence = () =>
@@ -86,9 +89,9 @@ const initialSettings = {
   // mirrors the firmware's DEFAULT_SETTINGS: a fresh editor and a fresh
   // module must agree, or the very first CRC check reads as a mismatch
   lb: 127,
-  tr: 64,
+  tr: TRANSPOSE_CENTER,
   pm: 0,
-  tu: 64,
+  tu: TUNING_CENTER,
   rc: 16,
   stp: 5, // firmware DEFAULT_SETTINGS.sequence_steps (last index, 0..5)
   vs: 64,

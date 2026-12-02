@@ -84,12 +84,23 @@ enum MidiChannelEnum {
   OMNI = 16,
 }
 
+// the module listens for settings and commands on these channels (firmware module.h)
+const SETTINGS_CHANNEL = MidiChannelEnum.CH15
+const COMMANDS_CHANNEL = MidiChannelEnum.CH16
+// transpose / tuning value meaning "no offset" (firmware TRANSPOSE_CENTER, TUNING_CENTER)
+const TRANSPOSE_CENTER = 64
+const TUNING_CENTER = 64
+
 export {
   ChannelParamEnum,
+  COMMANDS_CHANNEL,
   MidiChannelEnum,
+  SETTINGS_CHANNEL,
   MidiCommands,
   OperatorParamEnum,
   PlayModeEnum,
   SceneParamEnum,
   SettingParamEnum,
+  TRANSPOSE_CENTER,
+  TUNING_CENTER,
 }

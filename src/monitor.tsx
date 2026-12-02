@@ -74,6 +74,7 @@ import {
 } from './monitor-stimuli'
 import { CalibrationMode } from './monitor-cal-mode'
 import { FW_VERSION_LATEST, HW_REVISION } from './utils/firmwareVersion.gen'
+import { TRANSPOSE_CENTER, TUNING_CENTER } from './enums'
 import { versionKey } from './flasher/firmwareCatalog'
 import type { WizSample } from './monitor-cal-wizard'
 import './monitor.sass'
@@ -2073,8 +2074,8 @@ const Monitor = ({ visible }: { visible: boolean }) => {
               pitch breakdown (common to all voices):
             </span>{' '}
             pitch {fmtCents(pitchDevCents(st.pitchRaw, st.pitchRest))} | tune{' '}
-            {fmtCents((st.tu - 64) * 12.5)} | transpose{' '}
-            {`${st.tr - 64 >= 0 ? '+' : ''}${st.tr - 64}st`} | bend{' '}
+            {fmtCents((st.tu - TUNING_CENTER) * 12.5)} | transpose{' '}
+            {`${st.tr - TRANSPOSE_CENTER >= 0 ? '+' : ''}${st.tr - TRANSPOSE_CENTER}st`} | bend{' '}
             {bendDisplay(st.bend)}
           </div>
         )}

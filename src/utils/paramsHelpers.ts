@@ -1,6 +1,7 @@
 import {
   ChannelParamEnum,
   MidiChannelEnum,
+  SETTINGS_CHANNEL,
   OperatorParamEnum,
   SceneParamEnum,
   PlayModeEnum,
@@ -178,7 +179,7 @@ const getParamMidiCc = (
 ): { ch: number; cc: number } => {
   if (isSettingParam(id)) {
     const key = settingKey(id)
-    return { ch: 14, cc: SETTING_PARAM_MIDI_CC[key] }
+    return { ch: SETTINGS_CHANNEL, cc: SETTING_PARAM_MIDI_CC[key] }
   }
 
   const ch = cid + (sid < 2 ? 0 : 6)

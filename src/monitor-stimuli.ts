@@ -5,7 +5,8 @@
  * the stimuli use the SAME MIDI output the Editor tab has selected.
  * Only timing/sequencing here — the buttons live in monitor.tsx.
  */
-import { MidiCommands } from './enums'
+import { COMMANDS_CHANNEL, MidiCommands, PlayModeEnum, SettingParamEnum, TRANSPOSE_CENTER, TUNING_CENTER } from './enums'
+import { getParamMidiCc } from './utils/paramsHelpers'
 import MidiIO from './midi-io'
 import { CAPTURE_RESTS_VALUE } from './monitor-calibration'
 
@@ -15,12 +16,17 @@ export const NOTE_CH = 0
 export const NOTE_VELOCITY = 100
 export const TEST_NOTE_DEFAULT = 57 // A3
 
-// "Clean state": MONO, quantize off, transpose/tuning centered (ch14)
+const sendSetting = (id: SettingParamEnum, value: number) => {
+  const { ch, cc } = getParamMidiCc(id, 0, 0, 0)
+  MidiIO.sendCC(ch, cc, value)
+}
+
+// "Clean state": MONO, quantize off, transpose/tuning centered
 export const sendCleanState = () => {
-  MidiIO.sendCC(14, 20, 0) // play mode = MONO
-  MidiIO.sendCC(14, 34, 0) // quantize off
-  MidiIO.sendCC(14, 22, 64) // transpose centered
-  MidiIO.sendCC(14, 23, 64) // tuning centered
+  sendSetting(SettingParamEnum.PLAY_MODE, PlayModeEnum.MONO)
+  sendSetting(SettingParamEnum.QUANTIZE, 0)
+  sendSetting(SettingParamEnum.TRANSPOSE, TRANSPOSE_CENTER)
+  sendSetting(SettingParamEnum.TUNNING, TUNING_CENTER)
 }
 
 // "Sine patch": a single sine carrier on patch A, channel 1 (MIDI ch0)
@@ -59,11 +65,11 @@ export const sendSinePatch = () => {
 // block-averages all inputs (~60ms) and persists pitch/X/Y/Z rests plus the
 // trimmer centers to EEPROM.
 export const sendCaptureRests = () =>
-  MidiIO.sendCC(15, MidiCommands.SET_CALIBRATION_STEP, CAPTURE_RESTS_VALUE)
+  MidiIO.sendCC(COMMANDS_CHANNEL, MidiCommands.SET_CALIBRATION_STEP, CAPTURE_RESTS_VALUE)
 
 // telemetry ON/OFF via CC114 on the commands channel (val 1/0); stream returns over Web Serial
 export const sendToggleDebug = (on: boolean) =>
-  MidiIO.sendCC(15, MidiCommands.TOGGLE_DEBUG, on ? 1 : 0)
+  MidiIO.sendCC(COMMANDS_CHANNEL, MidiCommands.TOGGLE_DEBUG, on ? 1 : 0)
 
 export const noteOn = (note: number) =>
   MidiIO.sendRaw([0x90 | NOTE_CH, note & 0x7f, NOTE_VELOCITY])
