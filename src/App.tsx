@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import Channel from './channel'
 import { state } from './context'
@@ -9,11 +9,13 @@ import Midi from './midi'
 import Patch from './patch'
 import Sequencer from './sequencer'
 import Slider from './slider'
-import { useMonitorUnlock } from './use-monitor-unlock'
+import { InternalTab, isSystemPage, SYSTEM_PATH, useInternalTab } from './use-hash-view'
 import './styles.sass'
 
-// Internal bench tool, lazy so it stays out of the initial bundle until #monitor.
+// Lazy so they stay out of the editor bundle until their hash is opened.
 const Monitor = lazy(() => import('./monitor'))
+const FirmwareFlasher = lazy(() => import('./flasher/FirmwareFlasher'))
+const SystemPage = lazy(() => import('./flasher/SystemPage'))
 
 const Header = () => {
   return (
@@ -53,33 +55,50 @@ const Settings = () => {
   )
 }
 
+const TAB_LABEL = {
+  editor: 'Editor',
+  system: 'System',
+  monitor: 'Monitor',
+  programmer: 'Programmer',
+} as const
+type Tab = keyof typeof TAB_LABEL
+
 const App = () => {
   const snap = useSnapshot(state)
-  const [view, setView] = useState<'editor' | 'monitor'>('editor')
-  const monitorUnlocked = useMonitorUnlock()
-  // when locked the Monitor tab does not exist, so a stale view falls back to editor
-  const activeView = monitorUnlocked ? view : 'editor'
+  const internal = useInternalTab()
+  const [tab, setTab] = useState<Tab>(isSystemPage() ? 'system' : (internal ?? 'editor'))
+  useEffect(() => {
+    if (internal) setTab(internal)
+  }, [internal])
+
+  // one tab bar everywhere: Editor | System, plus the internal tabs under their hash
+  const tabs: Tab[] = internal ? ['editor', 'system', 'monitor', 'programmer'] : ['editor', 'system']
+  const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
+  const open = (v: Tab) => {
+    setTab(v)
+    // the URL follows the public tabs so /system can be shared; hashes stay as they are
+    if (v === 'editor' || v === 'system')
+      history.replaceState(null, '', (v === 'system' ? SYSTEM_PATH : '/') + location.hash)
+  }
 
   return (
     <>
       <Header />
-      {monitorUnlocked && (
-        <nav className="view-tabs">
-          {(['editor', 'monitor'] as const).map((v) => (
-            <a
-              href="/"
-              key={v}
-              className={view === v ? 'active' : ''}
-              onClick={(ev) => {
-                ev.preventDefault()
-                setView(v)
-              }}
-            >
-              {v === 'editor' ? 'Editor' : 'Monitor'}
-            </a>
-          ))}
-        </nav>
-      )}
+      <nav className="view-tabs">
+        {tabs.map((v) => (
+          <a
+            href={v === 'system' ? SYSTEM_PATH : v === 'editor' ? '/' : `#${v}`}
+            key={v}
+            className={activeView === v ? 'active' : ''}
+            onClick={(ev) => {
+              ev.preventDefault()
+              open(v)
+            }}
+          >
+            {TAB_LABEL[v]}
+          </a>
+        ))}
+      </nav>
       <div style={{ display: activeView === 'editor' ? undefined : 'none' }}>
         <Midi />
         <br />
@@ -89,10 +108,18 @@ const App = () => {
         <br />
         <Channel />
       </div>
-      {monitorUnlocked && (
+      {activeView === 'system' && (
         <Suspense fallback={null}>
-          {/* Monitor stays mounted so the serial connection survives tab switches */}
+          <SystemPage />
+        </Suspense>
+      )}
+      {internal && (
+        <Suspense fallback={null}>
+          {/* both stay mounted: the Monitor keeps its serial link across tab switches */}
           <Monitor visible={activeView === 'monitor'} />
+          <div style={{ display: activeView === 'programmer' ? undefined : 'none' }}>
+            <FirmwareFlasher internal />
+          </div>
         </Suspense>
       )}
     </>

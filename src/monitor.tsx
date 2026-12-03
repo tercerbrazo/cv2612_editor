@@ -17,7 +17,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { state as editorState } from './context'
 import instrumentBank from './instruments.json'
 import MidiIO from './midi-io'
-import { eraseEeprom, flashFirmware } from './utils/ispFlasher'
+import {
+  BRIDGE_BAUD,
+  claimBridge,
+  getSerial,
+  openBridgePort,
+  releaseBridge,
+  SerialPortLike,
+} from './utils/serialBridge'
 import {
   centsEffectSeen,
   EFFECT_TIMEOUT_MS,
@@ -70,39 +77,11 @@ import type { WizSample } from './monitor-cal-wizard'
 import './monitor.sass'
 
 // ---------------------------------------------------------------------------
-// minimal WebSerial typings (not in the project's TS lib set)
-// ---------------------------------------------------------------------------
-type SerialPortLike = {
-  readable: ReadableStream<Uint8Array> | null
-  writable: WritableStream<Uint8Array> | null
-  open: (options: { baudRate: number }) => Promise<void>
-  close: () => Promise<void>
-  setSignals: (signals: {
-    dataTerminalReady?: boolean
-    requestToSend?: boolean
-  }) => Promise<void>
-  getInfo?: () => { usbVendorId?: number; usbProductId?: number }
-}
-type SerialLike = {
-  requestPort: () => Promise<SerialPortLike>
-  getPorts: () => Promise<SerialPortLike[]>
-}
-
-const getSerial = (): SerialLike | undefined =>
-  (navigator as unknown as { serial?: SerialLike }).serial
-
-// ---------------------------------------------------------------------------
 // chart configuration
 // ---------------------------------------------------------------------------
 const WINDOW_MS = 30000 // strip charts show the last ~30s
 const MAX_LOG = 200
 const FRAME_MS = 33 // ~30fps
-// USB vendor ids of the bridge/programmer Uno — used to pick it out of other
-// serial devices on the bus. Arduino Srl 0x2a03, genuine 0x2341, CH340 clones
-// 0x1a86 (these enumerate as ttyUSB, not ttyACM; Web Serial opens both).
-const BRIDGE_USB_VENDORS = [0x2a03, 0x2341, 0x1a86]
-// firmware image shipped with the app (vite copies public/ to the site root)
-const FW_HEX_URL = '/cv2612.hex'
 // series colors follow the editor's convention: X=red, Y=green, Z=blue
 const C_PRIMARY = '#3ed107'
 const C_X = '#ff5252'
@@ -1344,9 +1323,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
   // flips CC114 (val 1/0); tracks the last command sent (the firmware has no readback)
   const [telemetryEnabled, setTelemetryEnabled] = useState(false)
   const [calMode, setCalMode] = useState(false)
-  // firmware flashing over the same Web Serial port (stk500 via ArduinoISP)
-  const [flashBusy, setFlashBusy] = useState(false)
-  const [flashStatus, setFlashStatus] = useState('')
   // keep the "no MIDI output" state fresh when the user picks an output
   useEffect(() => MidiIO.sub('midiStateChanged', () => setTick((v) => v + 1)), [])
 
@@ -1703,36 +1679,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     [],
   )
 
-  // reuse the single paired port (skip the picker), else prompt
-  const openBridgePort = async (): Promise<SerialPortLike> => {
-    const serial = getSerial()
-    if (!serial) throw new Error('Web Serial not supported')
-    const granted = await serial.getPorts()
-    console.log('[mon] openBridgePort: granted ports =', granted.length)
-    // pick the bridge Uno by USB id, never granted[0] blindly: other ACM
-    // devices on the bus (e.g. a Pico) would be read as the bridge and throw
-    const bridge = granted.find((gp) => {
-      const info = gp.getInfo?.()
-      return info && BRIDGE_USB_VENDORS.includes(info.usbVendorId as number)
-    })
-    if (bridge) console.log('[mon] matched bridge by USB vendor id')
-    const p =
-      bridge ??
-      (await serial.requestPort({
-        filters: BRIDGE_USB_VENDORS.map((usbVendorId) => ({ usbVendorId })),
-      }))
-    // reuse an already-open port (a fast reconnect can race the previous close)
-    if (!p.readable) {
-      console.log('[mon] opening port @38400')
-      // start reading immediately, default buffer: the demux resyncs past the
-      // reset-boot garbage on its own frame headers
-      await p.open({ baudRate: 38400 })
-    } else {
-      console.log('[mon] reusing an already-open port')
-    }
-    return p
-  }
-
   const readLoop = async (initialPort: SerialPortLike) => {
     // one demux per connection: binary frames and ASCII lines split here
     const demux = new FrameDemux()
@@ -1807,13 +1753,18 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     prevTrimOpenRef.current = null
     actRef.current = {}
     setConn('idle')
+    releaseBridge('monitor')
     pushLog(null, '--- serial disconnected ---')
   }
 
   const connect = async () => {
     const serial = getSerial()
     if (!serial) return
-    if (flashBusy) return // the flasher owns the port while flashing
+    if (!claimBridge('monitor')) {
+      setConn('error')
+      setConnError('the Programmer is using the Uno')
+      return
+    }
     setConnError('')
     setConn('connecting')
     let port: SerialPortLike
@@ -1821,6 +1772,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
       port = await openBridgePort()
     } catch (err) {
       // NotFoundError = user dismissed the picker: not an error
+      releaseBridge('monitor')
       if (err instanceof DOMException && err.name === 'NotFoundError') {
         setConn('idle')
       } else {
@@ -1845,8 +1797,8 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     dropsTotalRef.current = 0
     lastDropRtRef.current = null
     setConn('connected')
-    console.log('[mon] connected @38400; midiOut =', MidiIO.getMidiOutName())
-    pushLog(null, '--- serial connected (38400 baud) ---')
+    console.log(`[mon] connected @${BRIDGE_BAUD}; midiOut =`, MidiIO.getMidiOutName())
+    pushLog(null, `--- serial connected (${BRIDGE_BAUD} baud) ---`)
     // prod ships OFF: enable on connect so the stream flows (needs a MIDI output)
     if (MidiIO.getMidiOutName() !== null) {
       sendToggleDebug(true)
@@ -1877,53 +1829,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     sendToggleDebug(next)
     setTelemetryEnabled(next)
   }
-
-  // Flashing holds the port exclusively (reader + writer + DTR reset), so it
-  // runs only while telemetry is disconnected; it opens the Uno the same way.
-  const runFlasher = async (
-    label: string,
-    fn: (port: SerialPortLike, prog: (s: string) => void) => Promise<string>,
-  ) => {
-    // never while the telemetry read loop owns the port (connected) or is
-    // mid-open (connecting) — both would collide on the reader/writer lock
-    if (flashBusy || conn === 'connected' || conn === 'connecting') return
-    setFlashBusy(true)
-    setFlashStatus(`${label}…`)
-    let port: SerialPortLike | null = null
-    try {
-      port = await openBridgePort()
-      setFlashStatus(await fn(port, setFlashStatus))
-    } catch (e) {
-      setFlashStatus(`✕ ${e instanceof Error ? e.message : String(e)}`)
-    } finally {
-      try {
-        await port?.close()
-      } catch {
-        // already closed / device gone
-      }
-      setFlashBusy(false)
-    }
-  }
-  // Flash the firmware bundled with the app (public/cv2612.hex) — one click,
-  // no file picker, so the operator can't pick the wrong image.
-  const doFlash = () =>
-    void runFlasher('flashing', async (port, prog) => {
-      const res = await fetch(FW_HEX_URL, { cache: 'no-store' })
-      if (!res.ok) throw new Error(`firmware fetch failed (${res.status})`)
-      const hex = await res.text()
-      const r = await flashFirmware(port, hex, (ph, d, t) => prog(`${ph} ${d}/${t}`))
-      if (r.verifyBad !== 0) return `✕ verify failed: ${r.verifyBad} pages`
-      const clock =
-        r.lfuseBefore !== r.lfuseAfter
-          ? ` · clock fuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)} fijado`
-          : ` · clock fuse 0x${r.lfuseAfter.toString(16)} OK`
-      return `✅ flashed + verified (${Math.round(r.bytesWritten / 1024)}KB, ${r.seconds.toFixed(0)}s)${clock}`
-    })
-  const doErase = () =>
-    void runFlasher('erasing', async (port, prog) => {
-      await eraseEeprom(port, (ph, d, t) => prog(`${ph} ${d}/${t}`))
-      return '✅ EEPROM cleared — factory bank reseeds on next boot'
-    })
 
   // flush the event-log queue, refresh live values (~4Hz) and recompute
   // the serial bandwidth over ~1s windows
@@ -2025,7 +1930,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           <>
             <button
               type="button"
-              disabled={!serialSupported || conn === 'connecting' || flashBusy}
+              disabled={!serialSupported || conn === 'connecting'}
               onClick={connect}
             >
               Connect serial
@@ -2047,33 +1952,16 @@ const Monitor = ({ visible }: { visible: boolean }) => {
         </button>
         <button
           type="button"
-          disabled={conn !== 'idle' || flashBusy || !serialSupported}
-          onClick={doFlash}
-          title="flash the shipped firmware to the module through the Uno (ArduinoISP)"
-        >
-          Flashear firmware
-        </button>
-        <button
-          type="button"
-          disabled={conn !== 'idle' || flashBusy || !serialSupported}
-          onClick={doErase}
-          title="clear the module EEPROM (factory bank reseeds on next boot)"
-        >
-          Borrar EEPROM
-        </button>
-        <button
-          type="button"
           className={calMode ? 'active' : ''}
           disabled={conn !== 'connected'}
           onClick={() => setCalMode((v) => !v)}
           title="guided calibration + verification wizard"
         >
-          Calibrar módulo
+          Calibrate module
         </button>
-        {flashStatus && <span className="status">{flashStatus}</span>}
         <span className={`status ${conn}`}>
           {conn === 'connected'
-            ? '● connected 38400'
+            ? `● connected ${BRIDGE_BAUD}`
             : conn === 'connecting'
               ? '○ connecting…'
               : conn === 'error'
