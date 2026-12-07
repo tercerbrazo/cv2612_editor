@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { flashFirmware, FLASH_SIZE, HFUSE_EESAVE } from '../src/utils/ispFlasher.ts'
+import { CALIBRATION_ADDRESS, MAGIC_ADDRESS } from '../src/utils/eepromLayout.gen.ts'
 import { BOOT_START, BOOT_LOCK_BITS } from '../src/utils/bootProtocol.gen.ts'
 
 let passed = 0
@@ -104,14 +105,16 @@ const noop = () => {}
   assert.equal(r.bootloader, false)
   assert.equal(chip.hfuse, 0xdd, 'BOOTRST off for an app-only image')
   assert.equal(chip.lock, 0xff, 'no lock without bootloader')
-  assert.ok(chip.eeprom.every((b) => b === 0xff), 'EEPROM erased')
-  ok('factory + app only: hfuse 0xdc -> 0xdd, EEPROM erased, no lock')
+  assert.ok(chip.eeprom.slice(MAGIC_ADDRESS, MAGIC_ADDRESS + 2).every((b) => b === 0xff), 'magic clobbered: factory bank reseeds')
+  assert.ok(chip.eeprom.slice(CALIBRATION_ADDRESS).every((b) => b === 0x42), 'the calibration must survive a factory reset (DR-49)')
+  assert.ok(chip.eeprom.slice(0, MAGIC_ADDRESS).every((b) => b === 0x42), 'only the magic is clobbered, the rest is reseeded by the firmware')
+  ok('factory + app only: hfuse 0xdc -> 0xdd, calibration kept, magic clobbered, no lock')
 }
 
 {
   const { port, chip } = fakeTarget({ hfuse: 0xd6 }) // EESAVE already programmed
   await flashFirmware(port, image(false), noop, 'factory')
-  assert.ok(chip.eeprom.slice(690, 710).every((b) => b === 0xff), 'magic clobbered: factory bank reseeds')
+  assert.ok(chip.eeprom.slice(MAGIC_ADDRESS, MAGIC_ADDRESS + 2).every((b) => b === 0xff), 'magic clobbered: factory bank reseeds')
   assert.equal(chip.hfuse & HFUSE_EESAVE, 0, "the unit's own EESAVE is kept")
   ok('factory on an EESAVE unit: magic clobbered, fuse respected')
 }

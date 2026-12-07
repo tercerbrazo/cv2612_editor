@@ -192,7 +192,7 @@ export default function FirmwareFlasher({
   const wipeEeprom = () =>
     run('Erasing EEPROM over ICSP', async (progress) => {
       await withUno((port) => eraseEeprom(port, (ph, d, t) => progress(d, t, ph)))
-      return 'EEPROM erased: the factory bank reloads on the next power-up (firmware 2.2 keeps the calibration).'
+      return 'EEPROM reset: the factory bank reloads on the next power-up (firmware 2.2 keeps the calibration).'
     })
 
   const sourceInfo =

@@ -6,6 +6,7 @@
 // telemetry read loop first: flashing needs exclusive reader+writer plus
 // setSignals() for the DTR reset that restarts the Uno into ArduinoISP.
 
+import { CALIBRATION_ADDRESS, MAGIC_ADDRESS } from './eepromLayout.gen.ts'
 import {
   BOARD_LFUSE,
   BOOT_HFUSE_BITS,
@@ -29,12 +30,9 @@ export const PAGE = 128 // 328PB flash page (64 words)
 export const TARGET_SIGNATURE = '1e9516'
 // a valid image is ~29 KB; anything under this is an empty/error fetch
 export const MIN_IMAGE_BYTES = 1024
-// The firmware reseeds the factory bank when the EEPROM magic mismatches. We
-// don't trust a single computed offset (it drifts with struct layout), so we
-// clobber a range that covers it: magic sits just past patches+bindings+
-// settings+calibration (~byte 698 of the 700-byte used region).
-const MAGIC_CLOBBER_START = 690
-const MAGIC_CLOBBER_LEN = 20
+// The firmware reseeds patches/settings when the global magic mismatches; the calibration
+// has its own magic past it and must never be touched (layout generated from module.h).
+if (MAGIC_ADDRESS + 2 > CALIBRATION_ADDRESS) throw new Error('EEPROM layout: the global magic overlaps the calibration')
 
 const EOP = 0x20
 const INSYNC = 0x14
@@ -293,13 +291,13 @@ async function enterIsp(stk: Stk500, onProgress: Progress) {
 
 // Clobber the EEPROM magic so the firmware reseeds its factory bank on boot.
 async function clobberMagic(stk: Stk500) {
-  await stk.writeEeprom(MAGIC_CLOBBER_START, new Array(MAGIC_CLOBBER_LEN).fill(0xff))
+  await stk.writeEeprom(MAGIC_ADDRESS, [0xff, 0xff])
 }
 
 export type EepromMode = 'keep' | 'factory'
 
-// keep: EESAVE programmed across the chip erase (datasheet table 32-6), then
-// restored, so no fuse changes for good. factory: EEPROM erased + magic clobbered.
+// Both modes program EESAVE across the chip erase (datasheet table 32-6), then restore it:
+// the calibration (end of EEPROM) always survives; factory also clobbers the global magic.
 export async function flashFirmware(
   port: FlashablePort,
   mem: Uint8Array,
@@ -327,7 +325,7 @@ export async function flashFirmware(
     hfuseBefore = await stk.universal(READ_HFUSE)
     hfuseNow = hfuseBefore
     const hfuseAfter = planHfuse(hfuseBefore, bootloader)
-    if (eeprom === 'keep' && hfuseNow & HFUSE_EESAVE) {
+    if (hfuseNow & HFUSE_EESAVE) {
       hfuseNow &= ~HFUSE_EESAVE
       await stk.writeFuseChecked('hfuse (EESAVE)', WRITE_HFUSE(hfuseNow), READ_HFUSE)
     }
