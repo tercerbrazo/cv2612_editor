@@ -5,10 +5,9 @@
  * All decision logic lives in monitor-cal-wizard.ts (unit-tested); this file is
  * the view + the MIDI it sends.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { EFFECT_TIMEOUT_MS } from './monitor-calibration.ts'
+import React, { useEffect, useRef, useState } from 'react'
+import { EFFECT_TIMEOUT_MS, pitchRestCheck, rawAtCapture, restCheckText } from './monitor-calibration.ts'
 import {
-  centsEffectSeen,
   evalCapturePrecheck,
   emptyJackProbe,
   emptySpan,
@@ -25,21 +24,19 @@ import {
   WIZARD_STEPS,
 } from './monitor-cal-wizard.ts'
 import MidiIO from './midi-io'
-import { noteOff, noteOn, sendCaptureRests } from './monitor-stimuli'
+import { noteOff, noteOn, sendCaptureRests, sendCleanState } from './monitor-stimuli'
+import { settingCC } from './utils/settingsCC'
 
-const SETTINGS_CH = 14 // editor 0-based: settings channel
-const PLAY_MODE_CC = 20
 const MODE_MONO = 0
 const MODE_DUO = 1
 const MODE_TRIO = 2
 const A4_NOTE = 69
 
-const setPlayMode = (mode: number) => MidiIO.sendCC(SETTINGS_CH, PLAY_MODE_CC, mode)
+const setPlayMode = (mode: number) => MidiIO.sendCC(...settingCC('PLAY_MODE', mode))
 
 type CaptureState = {
   sentAt: number
-  beforeCents: number | null
-  afterCents: number | null
+  raw: number | null
 }
 
 const CheckRow = ({
@@ -87,7 +84,7 @@ export const CalibrationMode = ({
     z: emptyJackProbe(),
   })
   const [capture, setCapture] = useState<CaptureState | null>(null)
-  const [pass, setPass] = useState<Record<string, boolean>>({})
+  const [pass, setPass] = useState<Record<string, boolean | null>>({})
   const [, setTick] = useState(0)
   const a4HeldRef = useRef(false)
 
@@ -122,6 +119,7 @@ export const CalibrationMode = ({
   // entering a step prepares its side (mode + fresh trackers)
   useEffect(() => {
     const id = WIZARD_STEPS[idx].id
+    if (WIZARD_STEPS[idx].cleanState) sendCleanState()
     // leaving the tuning step: stop the held reference note
     if (id !== 'tuning' && a4HeldRef.current) {
       noteOff(A4_NOTE)
@@ -139,27 +137,13 @@ export const CalibrationMode = ({
         y: emptyJackProbe(),
         z: emptyJackProbe(),
       }
-    } else if (id === 'tuning') {
-      setPlayMode(MODE_MONO)
     }
   }, [idx])
 
-  // capture: watch the voices cents collapse to confirm the firmware applied it
-  useEffect(() => {
-    if (capture === null || capture.afterCents !== null) return
-    const t = setInterval(() => {
-      const cents = getCents()
-      if (centsEffectSeen(capture.beforeCents, cents)) {
-        setCapture((c) => (c ? { ...c, afterCents: cents } : c))
-        setPass((p) => ({ ...p, capture: true }))
-        pushLog(null, 'capture applied: rests + trimmer centers → EEPROM')
-      }
-    }, 150)
-    return () => clearInterval(t)
-  }, [capture, getCents, pushLog])
-
   const now =
     typeof performance !== 'undefined' ? performance.now() : Date.now()
+  const restCheck = capture && pitchRestCheck(capture.sentAt, capture.raw, samplesRef.current)
+  const restTimedOut = restCheck?.kind === 'waiting' && now - capture!.sentAt > EFFECT_TIMEOUT_MS
   const pre = evalCapturePrecheck(samplesRef.current, now)
   const yOct = reachedOctave(spanYRef.current)
   const zOct = reachedOctave(spanZRef.current)
@@ -167,12 +151,13 @@ export const CalibrationMode = ({
   const cents = getCents()
 
   // what the summary records: a real telemetry-derived pass for each step
-  const verified = (id: WizStepId): boolean => {
+  // null = could not be measured: never shown or counted as a pass
+  const verified = (id: WizStepId): boolean | null => {
     switch (id) {
       case 'prepare':
         return true // setup step: its rows are guidance, never a gate
       case 'capture':
-        return capture?.afterCents != null
+        return restCheck?.kind === 'unverifiable' ? null : restCheck?.kind === 'match'
       case 'jacks':
         return (
           jackProbeOk(jacks.x) && jackProbeOk(jacks.y) && jackProbeOk(jacks.z)
@@ -196,17 +181,16 @@ export const CalibrationMode = ({
   const canAdvance = (id: WizStepId): boolean => {
     if (id === 'capture')
       return (
-        capture != null &&
-        (capture.afterCents != null || now - capture.sentAt > EFFECT_TIMEOUT_MS)
+        restCheck != null && (restCheck.kind !== 'waiting' || restTimedOut)
       )
     return true
   }
 
   const doCapture = () => {
-    const before = getCents()
+    const raw = rawAtCapture(samplesRef.current, now)
     sendCaptureRests()
     pushLog(null, 'CC113 val 9 sent (capture rests)')
-    setCapture({ sentAt: now, beforeCents: before, afterCents: null })
+    setCapture({ sentAt: now, raw })
   }
 
   const advance = () => {
@@ -237,23 +221,23 @@ export const CalibrationMode = ({
   const ySemi = spanSemitones(spanYRef.current)
   const zSemi = spanSemitones(spanZRef.current)
   const fmtRange = (s: { lo: number; hi: number }) =>
-    `${s.lo.toFixed(1)}..${s.hi >= 0 ? '+' : ''}${s.hi.toFixed(1)} semitonos`
+    `${s.lo.toFixed(1)}..${s.hi >= 0 ? '+' : ''}${s.hi.toFixed(1)} semitones`
 
   return (
     <div className="cal-mode">
       <div className="cal-mode-head">
-        <strong>Modo calibración</strong>
+        <strong>Calibration mode</strong>
         <span className="cal-progress">
-          paso {idx + 1}/{WIZARD_STEPS.length}
+          step {idx + 1}/{WIZARD_STEPS.length}
         </span>
         <button type="button" className="cal-exit" onClick={exit}>
-          Salir
+          Exit
         </button>
       </div>
 
       {!serialConnected && (
         <p className="cal-hint warn">
-          Conectá la telemetría (Connect serial) para ver los chequeos.
+          Connect the telemetry (Connect serial) to see the checks.
         </p>
       )}
 
@@ -283,24 +267,24 @@ export const CalibrationMode = ({
         {step.id === 'prepare' && (
           <div className="cal-checks">
             <p className="cal-hint">
-              Sacá los 4 CV y centrá los 3 trimmers. Un módulo sin calibrar puede
-              mostrar jacks "conectados" sin cable: es normal y no bloquea — la
-              calibración lo corrige.
+              Unplug the 4 CVs and center the 3 trimmers. An uncalibrated module can
+              show jacks as "connected" with no cable: that is normal and does not
+              block — calibration fixes it.
             </p>
             <CheckRow
               ok={pre.jacksOk}
-              label="jacks (lectura del módulo)"
+              label="jacks (module reading)"
               value={
                 !pre.latest
-                  ? 'sin datos'
+                  ? 'no data'
                   : pre.jacksOk
-                    ? 'desconectados'
-                    : 'detecta cable — normal sin calibrar'
+                    ? 'unplugged'
+                    : 'cable detected — normal when uncalibrated'
               }
             />
             <CheckRow
               ok={pre.centered}
-              label="trimmers al centro"
+              label="trimmers centered"
               value={
                 pre.latest
                   ? `aX/aY/aZ ${pre.latest.ax}/${pre.latest.ay}/${pre.latest.az}`
@@ -309,7 +293,7 @@ export const CalibrationMode = ({
             />
             <CheckRow
               ok={pre.quiet}
-              label="todo quieto (pp ≤2 en 2s)"
+              label="everything still (pp ≤2 over 2s)"
               value={
                 pre.pp
                   ? `P:${pre.pp.pitch} X/Y/Z:${pre.pp.x}/${pre.pp.y}/${pre.pp.z}`
@@ -326,19 +310,13 @@ export const CalibrationMode = ({
               disabled={noOut || !serialConnected || capture !== null}
               onClick={doCapture}
             >
-              ▶ Capturar reposo
+              ▶ Capture rest
             </button>
             {capture && (
               <CheckRow
-                ok={capture.afterCents != null}
-                label="firmware aplicó los reposos"
-                value={
-                  capture.afterCents != null
-                    ? `cents → ${capture.afterCents.toFixed(0)}`
-                    : now - capture.sentAt > EFFECT_TIMEOUT_MS
-                      ? 'sin efecto visible (¿voces en telemetría?)'
-                      : 'esperando…'
-                }
+                ok={restCheck?.kind === 'match'}
+                label="stored pitch rest = input"
+                value={restTimedOut ? 'no keyframe since the capture: is the telemetry on?' : restCheckText(restCheck!)}
               />
             )}
           </div>
@@ -350,9 +328,9 @@ export const CalibrationMode = ({
               <CheckRow
                 key={ax}
                 ok={jackProbeOk(jacks[ax])}
-                label={`eje ${ax.toUpperCase()}: enchufar y sacar`}
-                value={`${jacks[ax].sawConnected ? 'conectó ✓' : 'conectar…'} · ${
-                  jacks[ax].sawDisconnected ? 'sacó ✓' : 'sacar…'
+                label={`axis ${ax.toUpperCase()}: plug and unplug`}
+                value={`${jacks[ax].sawConnected ? 'plugged ✓' : 'plug…'} · ${
+                  jacks[ax].sawDisconnected ? 'unplugged ✓' : 'unplug…'
                 }`}
               />
             ))}
@@ -363,7 +341,7 @@ export const CalibrationMode = ({
           <div className="cal-checks">
             <CheckRow
               ok={yOct}
-              label="Y llega a ±1 octava"
+              label="Y reaches ±1 octave"
               value={`modY ${spanYRef.current.min}..${spanYRef.current.max} (${fmtRange(ySemi)})`}
             />
           </div>
@@ -373,7 +351,7 @@ export const CalibrationMode = ({
           <div className="cal-checks">
             <CheckRow
               ok={zOct}
-              label="Z llega a ±1 octava"
+              label="Z reaches ±1 octave"
               value={`modZ ${spanZRef.current.min}..${spanZRef.current.max} (${fmtRange(zSemi)})`}
             />
           </div>
@@ -386,12 +364,12 @@ export const CalibrationMode = ({
               disabled={noOut || !serialConnected}
               onClick={holdA4}
             >
-              {a4HeldRef.current ? '■ Soltar A4' : '▶ Tocar A4'}
+              {a4HeldRef.current ? '■ Release A4' : '▶ Play A4'}
             </button>
             <CheckRow
               ok={inTune(cents)}
-              label="A4 afinado (±15 cents)"
-              value={cents != null ? `${cents.toFixed(0)} cents` : '— (sin voces)'}
+              label="A4 in tune (±15 cents)"
+              value={cents != null ? `${cents.toFixed(0)} cents` : '— (no voices)'}
             />
           </div>
         )}
@@ -399,14 +377,19 @@ export const CalibrationMode = ({
         {step.id === 'done' && (
           <div className="cal-summary">
             {WIZARD_STEPS.filter((s) => s.id !== 'done').map((s) => (
-              <CheckRow key={s.id} ok={pass[s.id] === true} label={s.title} />
+              <CheckRow
+                key={s.id}
+                ok={pass[s.id] === true}
+                label={s.title}
+                value={pass[s.id] === null ? 'not verified' : undefined}
+              />
             ))}
             <p className="cal-hint">
               {WIZARD_STEPS.filter((s) => s.id !== 'done').every(
                 (s) => pass[s.id],
               )
-                ? '✅ módulo verificado'
-                : 'quedaron pasos en rojo — revisá arriba'}
+                ? '✅ module verified'
+                : 'some steps are red — check above'}
             </p>
           </div>
         )}
@@ -415,12 +398,12 @@ export const CalibrationMode = ({
       <div className="row-btns cal-nav">
         {idx > 0 && step.id !== 'done' && (
           <button type="button" onClick={() => setIdx(idx - 1)}>
-            ◀ Atrás
+            ◀ Back
           </button>
         )}
         {step.id === 'done' ? (
           <button type="button" onClick={exit}>
-            Terminar
+            Finish
           </button>
         ) : (
           <button
@@ -429,7 +412,7 @@ export const CalibrationMode = ({
             disabled={!canAdvance(step.id)}
             onClick={advance}
           >
-            Siguiente ▶
+            Next ▶
           </button>
         )}
       </div>

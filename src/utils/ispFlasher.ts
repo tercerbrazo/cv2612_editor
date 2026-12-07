@@ -6,6 +6,14 @@
 // telemetry read loop first: flashing needs exclusive reader+writer plus
 // setSignals() for the DTR reset that restarts the Uno into ArduinoISP.
 
+import {
+  BOARD_LFUSE,
+  BOOT_HFUSE_BITS,
+  BOOT_HFUSE_MASK,
+  BOOT_LOCK_BITS,
+  BOOT_START,
+} from './bootProtocol.gen.ts'
+
 export interface FlashablePort {
   readable: ReadableStream<Uint8Array> | null
   writable: WritableStream<Uint8Array> | null
@@ -47,22 +55,54 @@ export const progPageCmd = (mem: number, data: number[]): number[] => [
   0x64, (data.length >> 8) & 0xff, data.length & 0xff, mem, ...data, EOP,
 ]
 
-// Fuses via the stk500 UNIVERSAL (0x56) escape; opcodes are the 328PB Serial
-// Programming Instruction Set. lfuse selects the clock: a virgin 328PB boots at
-// the internal 1MHz, so unless it is set to the crystal value the firmware runs
-// dead (clock wrong) even though flash+verify pass (ISP clocks via SCK).
+// Serial-programming instructions (ATmega328PB datasheet, Serial Programming
+// Instruction Set), sent through stk500 UNIVERSAL (0x56).
 export const universalCmd = (a: number, b: number, c: number, d: number): number[] => [
   0x56, a, b, c, d, EOP,
 ]
+export const READ_HFUSE = [0x58, 0x08, 0x00, 0x00] as const
+export const WRITE_HFUSE = (v: number) => [0xac, 0xa8, 0x00, v] as const
+export const READ_LOCK = [0x58, 0x00, 0x00, 0x00] as const
+export const WRITE_LOCK = (v: number) => [0xac, 0xe0, 0x00, v] as const
 export const READ_LFUSE = [0x50, 0x00, 0x00, 0x00] as const
 export const WRITE_LFUSE = (v: number) => [0xac, 0xa0, 0x00, v] as const
-export const LFUSE_16MHZ_XTAL = 0xff
+// lfuse = clock: a virgin 328PB runs at 1 MHz RC; flash+verify still pass over SCK
+export const LFUSE_16MHZ_XTAL = BOARD_LFUSE
+const HFUSE_RSTDISBL = 0x80 // 0 = RESET pin disabled: no more ISP
+const HFUSE_SPIEN = 0x20 // 1 = serial programming disabled
+const HFUSE_BOOTRST = 0x01
+export const HFUSE_EESAVE = 0x08 // 0 = EEPROM preserved through chip erase
+const LOCK_MASK = 0x3f // bits 7..6 are unimplemented and may read either way
+
+// hfuse for an image: with a bootloader, BOOTSZ/BOOTRST from bootProtocol;
+// app-only, BOOTRST unprogrammed so reset starts at 0x0000 as before.
+export function planHfuse(current: number, withBootloader: boolean): number {
+  if (!(current & HFUSE_RSTDISBL) || current & HFUSE_SPIEN)
+    throw new Error(`hfuse 0x${current.toString(16)} has ISP disabled bits: refusing to touch it`)
+  return withBootloader
+    ? (current & ~BOOT_HFUSE_MASK) | BOOT_HFUSE_BITS
+    : current | HFUSE_BOOTRST
+}
+
+export const hasBootloader = (mem: Uint8Array): boolean => mem.subarray(BOOT_START).some((b) => b !== 0xff)
+
+// Pages with data; chip erase already left the rest at 0xFF.
+export function pagesToWrite(mem: Uint8Array, len: number): number[] {
+  const pages: number[] = []
+  for (let addr = 0; addr < len; addr += PAGE)
+    if (mem.subarray(addr, addr + PAGE).some((b) => b !== 0xff)) pages.push(addr)
+  return pages
+}
 
 export interface FlashResult {
   bytesWritten: number
   pages: number
   verifyBad: number
   seconds: number
+  bootloader: boolean
+  hfuseBefore: number
+  hfuseAfter: number
+  lock: number | null
   lfuseBefore: number
   lfuseAfter: number
 }
@@ -256,60 +296,102 @@ async function clobberMagic(stk: Stk500) {
   await stk.writeEeprom(MAGIC_CLOBBER_START, new Array(MAGIC_CLOBBER_LEN).fill(0xff))
 }
 
+export type EepromMode = 'keep' | 'factory'
+
+// keep: EESAVE programmed across the chip erase (datasheet table 32-6), then
+// restored, so no fuse changes for good. factory: EEPROM erased + magic clobbered.
 export async function flashFirmware(
   port: FlashablePort,
-  hexText: string,
+  mem: Uint8Array,
   onProgress: Progress,
+  eeprom: EepromMode,
 ): Promise<FlashResult> {
-  const { mem, len } = parseIntelHex(hexText)
+  if (mem.length !== FLASH_SIZE) throw new Error(`image is ${mem.length} B, expected ${FLASH_SIZE}`)
+  let len = mem.length
+  while (len > 0 && mem[len - 1] === 0xff) len--
   // guard BEFORE the chip erase: a 404 HTML page, an empty file or a
   // dev-server fallback parses to zero data; erasing then writing nothing and
   // verifying zero pages would read as a false "flashed + verified".
   if (len < MIN_IMAGE_BYTES)
     throw new Error(`firmware image too small (${len} B) — refusing to erase`)
-  const pages = Math.ceil(len / PAGE)
+  const pages = pagesToWrite(mem, len)
+  const bootloader = hasBootloader(mem)
   const stk = new Stk500(port)
+  let hfuseBefore = -1
+  let hfuseNow = -1
+  let finished = false
+  let lfuseBefore = -1
   try {
     await enterIsp(stk, onProgress)
-    // read the clock fuse before erasing — a virgin chip boots at 1MHz and the
-    // flash alone (verify passes over SCK) would still run dead
-    const lfuseBefore = await stk.universal(READ_LFUSE)
+    // read and plan the fuse BEFORE erasing: a refusal must leave the chip intact
+    hfuseBefore = await stk.universal(READ_HFUSE)
+    hfuseNow = hfuseBefore
+    const hfuseAfter = planHfuse(hfuseBefore, bootloader)
+    if (eeprom === 'keep' && hfuseNow & HFUSE_EESAVE) {
+      hfuseNow &= ~HFUSE_EESAVE
+      await stk.writeFuseChecked('hfuse (EESAVE)', WRITE_HFUSE(hfuseNow), READ_HFUSE)
+    }
+    // the clock fuse is read before erasing too, written only over a verified image
+    lfuseBefore = await stk.universal(READ_LFUSE)
     await stk.chipErase()
     const t0 = performance.now()
-    for (let i = 0; i < pages; i++) {
-      const addr = i * PAGE
+    for (let i = 0; i < pages.length; i++) {
+      const addr = pages[i]
       await stk.progFlashPage(addr >> 1, Array.from(mem.slice(addr, addr + PAGE)))
-      onProgress('flash', i + 1, pages)
+      onProgress('flash', i + 1, pages.length)
     }
-    await clobberMagic(stk)
+    if (eeprom === 'factory') await clobberMagic(stk)
     let verifyBad = 0
-    for (let i = 0; i < pages; i++) {
-      const addr = i * PAGE
+    for (let i = 0; i < pages.length; i++) {
+      const addr = pages[i]
       const got = await stk.readFlashPage(addr >> 1, PAGE)
       for (let k = 0; k < PAGE; k++)
         if (got[k] !== mem[addr + k]) {
           verifyBad++
           break
         }
-      onProgress('verify', i + 1, pages)
+      onProgress('verify', i + 1, pages.length)
     }
-    // set the clock fuse only once the flash verified; writing lfuse can't
-    // disable ISP, so it is always recoverable
+    let lock: number | null = null
+    // boot bits only after a verified image: a bad flash keeps the old reset vector
+    const hfuseFinal = verifyBad === 0 ? hfuseAfter : hfuseBefore
+    if (hfuseFinal !== hfuseNow) {
+      await stk.writeFuseChecked('hfuse', WRITE_HFUSE(hfuseFinal), READ_HFUSE)
+      hfuseNow = hfuseFinal
+    }
     let lfuseAfter = lfuseBefore
-    if (verifyBad === 0 && lfuseBefore !== LFUSE_16MHZ_XTAL) {
-      onProgress('lfuse', 1, 1)
-      await stk.writeFuseChecked('lfuse', WRITE_LFUSE(LFUSE_16MHZ_XTAL), READ_LFUSE)
-      lfuseAfter = LFUSE_16MHZ_XTAL
+    if (verifyBad === 0) {
+      if (lfuseBefore !== LFUSE_16MHZ_XTAL) {
+        onProgress('lfuse', 1, 1)
+        await stk.writeFuseChecked('lfuse', WRITE_LFUSE(LFUSE_16MHZ_XTAL), READ_LFUSE)
+        lfuseAfter = LFUSE_16MHZ_XTAL
+      }
+      if (bootloader) {
+        await stk.writeFuseChecked('lock', WRITE_LOCK(BOOT_LOCK_BITS), READ_LOCK, LOCK_MASK)
+        lock = BOOT_LOCK_BITS
+      }
     }
+    finished = true
     return {
       bytesWritten: len,
-      pages,
+      pages: pages.length,
       verifyBad,
       seconds: (performance.now() - t0) / 1000,
+      bootloader,
+      hfuseBefore,
+      hfuseAfter: hfuseFinal,
+      lock,
       lfuseBefore,
       lfuseAfter,
     }
   } finally {
+    // a failure mid-way must not leave EESAVE changed (best-effort: may be desynced)
+    if (!finished && hfuseBefore >= 0 && hfuseNow !== hfuseBefore)
+      try {
+        await stk.writeFuseChecked('hfuse (restore)', WRITE_HFUSE(hfuseBefore), READ_HFUSE)
+      } catch {
+        /* reported by the original error */
+      }
     // leave programming mode on every path so a failed flash doesn't hold the
     // target in reset until a power cycle (best-effort: may be desynced)
     try {

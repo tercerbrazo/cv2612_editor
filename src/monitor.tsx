@@ -17,15 +17,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { state as editorState } from './context'
 import instrumentBank from './instruments.json'
 import MidiIO from './midi-io'
-import { eraseEeprom, flashFirmware } from './utils/ispFlasher'
 import {
-  centsEffectSeen,
-  EFFECT_TIMEOUT_MS,
-  evalPrecheck,
-  type RestSample,
-  STABILITY_PP_MAX,
-  STABILITY_WINDOW_MS,
-} from './monitor-calibration'
+  BRIDGE_BAUD,
+  claimBridge,
+  getSerial,
+  openBridgePort,
+  releaseBridge,
+  SerialPortLike,
+} from './utils/serialBridge'
 import {
   describeQuiet,
   describeSweep,
@@ -59,37 +58,16 @@ import {
   type Runner,
   runBendRamp,
   runNoteSweep,
-  sendCaptureRests,
   sendCleanState,
   sendSinePatch,
   sendToggleDebug,
   TEST_NOTE_DEFAULT,
 } from './monitor-stimuli'
 import { CalibrationMode } from './monitor-cal-mode'
+import { FW_VERSION_LATEST, HW_REVISION } from './utils/firmwareVersion.gen'
+import { versionKey } from './flasher/firmwareCatalog'
 import type { WizSample } from './monitor-cal-wizard'
 import './monitor.sass'
-
-// ---------------------------------------------------------------------------
-// minimal WebSerial typings (not in the project's TS lib set)
-// ---------------------------------------------------------------------------
-type SerialPortLike = {
-  readable: ReadableStream<Uint8Array> | null
-  writable: WritableStream<Uint8Array> | null
-  open: (options: { baudRate: number }) => Promise<void>
-  close: () => Promise<void>
-  setSignals: (signals: {
-    dataTerminalReady?: boolean
-    requestToSend?: boolean
-  }) => Promise<void>
-  getInfo?: () => { usbVendorId?: number; usbProductId?: number }
-}
-type SerialLike = {
-  requestPort: () => Promise<SerialPortLike>
-  getPorts: () => Promise<SerialPortLike[]>
-}
-
-const getSerial = (): SerialLike | undefined =>
-  (navigator as unknown as { serial?: SerialLike }).serial
 
 // ---------------------------------------------------------------------------
 // chart configuration
@@ -97,12 +75,6 @@ const getSerial = (): SerialLike | undefined =>
 const WINDOW_MS = 30000 // strip charts show the last ~30s
 const MAX_LOG = 200
 const FRAME_MS = 33 // ~30fps
-// USB vendor ids of the bridge/programmer Uno — used to pick it out of other
-// serial devices on the bus. Arduino Srl 0x2a03, genuine 0x2341, CH340 clones
-// 0x1a86 (these enumerate as ttyUSB, not ttyACM; Web Serial opens both).
-const BRIDGE_USB_VENDORS = [0x2a03, 0x2341, 0x1a86]
-// firmware image shipped with the app (vite copies public/ to the site root)
-const FW_HEX_URL = '/cv2612.hex'
 // series colors follow the editor's convention: X=red, Y=green, Z=blue
 const C_PRIMARY = '#3ed107'
 const C_X = '#ff5252'
@@ -789,222 +761,6 @@ const Stimuli = () => {
 }
 
 // ---------------------------------------------------------------------------
-// guided rest calibration ("Rest calibration"), helpers in
-// monitor-calibration.ts — pre-checks the module is truly at rest, sends
-// SET_CALIBRATION_STEP (CC113 ch15) value 9, then watches the voices-strip
-// cents for the firmware applying the new rests
-// ---------------------------------------------------------------------------
-type CalSubscribe = (fn: (s: RestSample) => void) => () => void
-
-type CaptureState = {
-  sentAt: number
-  beforePitch: number | null // pitchRaw snapshot at send time
-  beforeCents: number | null // voice-0 cents offset at send time
-  afterCents: number | null // set once the effect shows up
-}
-
-// one pre-check row: green check / red cross + label + live value
-const CalCheck = ({
-  ok,
-  label,
-  value,
-}: {
-  ok: boolean
-  label: string
-  value: string
-}) => (
-  <div className={ok ? 'cal-check ok' : 'cal-check bad'}>
-    <span className="st">{ok ? '✔' : '✘'}</span>
-    <span className="name">{label}</span>
-    <span className="val">{value}</span>
-  </div>
-)
-
-const RestCalibration = ({
-  subscribe,
-  getCents,
-  pushLog,
-  serialConnected,
-  pitchRest,
-}: {
-  subscribe: CalSubscribe
-  getCents: () => number | null
-  pushLog: (t: number | null, text: string) => void
-  serialConnected: boolean
-  // live calibration.pitch_rest from v2 keyframes (null on legacy firmware)
-  pitchRest: number | null
-}) => {
-  const samplesRef = useRef<RestSample[]>([])
-  const [capture, setCapture] = useState<CaptureState | null>(null)
-  const [, setTick] = useState(0)
-
-  // keep a rolling buffer slightly longer than the stability window
-  useEffect(
-    () =>
-      subscribe((s) => {
-        const arr = samplesRef.current
-        arr.push(s)
-        const cutoff = s.rt - STABILITY_WINDOW_MS - 1000
-        while (arr.length > 0 && arr[0].rt < cutoff) arr.shift()
-      }),
-    [subscribe],
-  )
-
-  // own ~4Hz tick: pre-checks and the effect wait track live telemetry
-  useEffect(() => {
-    const id = setInterval(() => setTick((v) => v + 1), 250)
-    return () => clearInterval(id)
-  }, [])
-
-  // after sending: poll the voices-strip cents until the firmware visibly
-  // applies the new rests (the change lands on the next note/CV update)
-  useEffect(() => {
-    if (capture === null || capture.afterCents !== null) return
-    const id = setInterval(() => {
-      const cents = getCents()
-      if (centsEffectSeen(capture.beforeCents, cents)) {
-        setCapture({ ...capture, afterCents: cents })
-        pushLog(
-          null,
-          `calibration applied: rest ${fmtCents(
-            capture.beforeCents as number,
-          )} → ${fmtCents(cents as number)}`,
-        )
-      }
-    }, 250)
-    return () => clearInterval(id)
-  }, [capture, getCents, pushLog])
-
-  const now = performance.now()
-  const pre = evalPrecheck(samplesRef.current, now)
-  const outName = MidiIO.getMidiOutName()
-  const noOut = outName === null
-
-  const capturar = () => {
-    const beforeCents = getCents()
-    const beforePitch = pre.latest?.pitchRaw ?? null
-    sendCaptureRests()
-    pushLog(
-      null,
-      'calibration: CC113 val 9 sent; capture rests (P/X/Y/Z + trimmers → EEPROM)',
-    )
-    setCapture({
-      sentAt: performance.now(),
-      beforePitch,
-      beforeCents,
-      afterCents: null,
-    })
-  }
-
-  const jackBits = pre.latest
-    ? `X${pre.latest.xConn ? '*' : '.'} Y${pre.latest.yConn ? '*' : '.'} Z${
-        pre.latest.zConn ? '*' : '.'
-      }`
-    : '—'
-  const waiting = capture !== null && capture.afterCents === null
-  const timedOut =
-    waiting && now - (capture as CaptureState).sentAt > EFFECT_TIMEOUT_MS
-
-  return (
-    <details className="rest-cal">
-      <summary>Rest calibration</summary>
-      <p className="cal-hint">
-        Captures the rest levels (pitch, X/Y/Z and trimmer centers) and persists
-        them to EEPROM. Leave the module at rest with no CV cables. An
-        uncalibrated module may show jacks "connected" with no cable — that is
-        normal and does not block; calibration fixes it.
-        {pitchRest !== null && ` · calibrated rest: ${pitchRest}`}
-      </p>
-      {!pre.hasData ? (
-        <p className="cal-hint">
-          waiting for telemetry; connect the serial to see the pre-checks…
-        </p>
-      ) : (
-        <div className="cal-checks">
-          <CalCheck
-            ok={pre.jacksOk}
-            label="jacks (module reading)"
-            value={
-              pre.jacksOk
-                ? jackBits
-                : `${jackBits}; remove any real cable — phantom jacks are normal before calibration`
-            }
-          />
-          <CalCheck
-            ok={pre.pitchStable}
-            label={`pitch stable (pp ≤${STABILITY_PP_MAX} over 2s)`}
-            value={
-              pre.latest && pre.pp
-                ? `P:${pre.latest.pitchRaw} pp:${pre.pp.pitch}`
-                : '—'
-            }
-          />
-          <CalCheck
-            ok={pre.xStable && pre.yStable && pre.zStable}
-            label={`X/Y/Z stable (pp ≤${STABILITY_PP_MAX} over 2s)`}
-            value={
-              pre.latest && pre.pp
-                ? `${pre.latest.x}/${pre.latest.y}/${pre.latest.z} pp:${pre.pp.x}/${pre.pp.y}/${pre.pp.z}`
-                : '—'
-            }
-          />
-          {!pre.enough && (
-            <p className="cal-hint">
-              gathering samples to measure stability…
-            </p>
-          )}
-        </div>
-      )}
-      <div className="row-btns">
-        <button
-          type="button"
-          disabled={noOut || !serialConnected}
-          onClick={capturar}
-        >
-          ▶ Capture rests
-        </button>
-        <span className="out-hint">
-          {noOut
-            ? 'no MIDI output; pick one in the Editor tab'
-            : !serialConnected
-              ? 'connect the serial to verify the pre-checks'
-              : !pre.quiet
-                ? `→ ${outName} · best captured while quiet`
-                : `→ ${outName}`}
-        </span>
-      </div>
-      {capture !== null && (
-        <div className="cal-result">
-          <span>
-            before: P raw {capture.beforePitch ?? '—'} · rest{' '}
-            {capture.beforeCents !== null
-              ? fmtCents(capture.beforeCents)
-              : '— (no voices frames)'}
-          </span>
-          {capture.afterCents !== null ? (
-            <span className="after ok">
-              after: rest {fmtCents(capture.afterCents)}
-            </span>
-          ) : capture.beforeCents === null ? (
-            <span className="after">
-              no v2 voices frames; cannot verify the effect
-            </span>
-          ) : timedOut ? (
-            <span className="after warn">
-              waiting for effect… (firmware supports it?)
-            </span>
-          ) : (
-            <span className="after">
-              waiting for effect… (shows on the next note/CV update)
-            </span>
-          )}
-        </div>
-      )}
-    </details>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // factory checklist ("Unit test"), evaluators in monitor-checklist.ts
 // ---------------------------------------------------------------------------
 
@@ -1344,9 +1100,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
   // flips CC114 (val 1/0); tracks the last command sent (the firmware has no readback)
   const [telemetryEnabled, setTelemetryEnabled] = useState(false)
   const [calMode, setCalMode] = useState(false)
-  // firmware flashing over the same Web Serial port (stk500 via ArduinoISP)
-  const [flashBusy, setFlashBusy] = useState(false)
-  const [flashStatus, setFlashStatus] = useState('')
   // keep the "no MIDI output" state fresh when the user picks an output
   useEffect(() => MidiIO.sub('midiStateChanged', () => setTick((v) => v + 1)), [])
 
@@ -1385,7 +1138,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     CHARTS.map((c) => c.series.map(() => null)),
   )
   const chkSubsRef = useRef<Set<(s: ChkSample) => void>>(new Set())
-  const calSubsRef = useRef<Set<(s: RestSample) => void>>(new Set())
   const wizSubsRef = useRef<Set<(s: WizSample) => void>>(new Set())
   const logQueueRef = useRef<LogEntry[]>([])
   const logKeyRef = useRef(0)
@@ -1414,7 +1166,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
   const visibleRef = useRef(visible)
   visibleRef.current = visible
 
-  // stable identity: RestCalibration keeps it in an effect dependency list
+  // stable identity: consumers keep it in effect dependency lists
   const pushLog = useCallback((t: number | null, text: string) => {
     logQueueRef.current.push({ key: logKeyRef.current++, t, text })
     if (logQueueRef.current.length > MAX_LOG)
@@ -1432,9 +1184,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     chkSubsRef.current.forEach((fn) => fn(s))
   }
 
-  const notifyCal = (s: RestSample) => {
-    calSubsRef.current.forEach((fn) => fn(s))
-  }
   const notifyWizard = (s: WizSample) => {
     wizSubsRef.current.forEach((fn) => fn(s))
   }
@@ -1520,16 +1269,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           k: p.k,
           pitchRaw: p.pitchRaw,
           note: p.note,
-        })
-        notifyCal({
-          rt,
-          pitchRaw: p.pitchRaw,
-          x: p.x,
-          y: p.y,
-          z: p.z,
-          xConn: p.xConn,
-          yConn: p.yConn,
-          zConn: p.zConn,
         })
         if (p.mode !== prevModeRef.current) {
           pushLog(p.t, `mode → [${p.mode}]`)
@@ -1631,19 +1370,10 @@ const Monitor = ({ visible }: { visible: boolean }) => {
       pitchRaw: st.pitchRaw,
       note: st.note,
     })
-    notifyCal({
-      rt,
-      pitchRaw: st.pitchRaw,
-      x: st.x,
-      y: st.y,
-      z: st.z,
-      xConn: st.xConn,
-      yConn: st.yConn,
-      zConn: st.zConn,
-    })
     notifyWizard({
       rt,
       pitchRaw: st.pitchRaw,
+      pitchRest: st.pitchRest,
       x: st.x,
       y: st.y,
       z: st.z,
@@ -1675,13 +1405,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     }
   }, [])
 
-  const subscribeCal = useCallback<CalSubscribe>((fn) => {
-    calSubsRef.current.add(fn)
-    return () => {
-      calSubsRef.current.delete(fn)
-    }
-  }, [])
-
   const subscribeWizard = useCallback((fn: (s: WizSample) => void) => {
     wizSubsRef.current.add(fn)
     return () => {
@@ -1702,36 +1425,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     () => latestCvRef.current?.note ?? latestStateRef.current?.note ?? null,
     [],
   )
-
-  // reuse the single paired port (skip the picker), else prompt
-  const openBridgePort = async (): Promise<SerialPortLike> => {
-    const serial = getSerial()
-    if (!serial) throw new Error('Web Serial not supported')
-    const granted = await serial.getPorts()
-    console.log('[mon] openBridgePort: granted ports =', granted.length)
-    // pick the bridge Uno by USB id, never granted[0] blindly: other ACM
-    // devices on the bus (e.g. a Pico) would be read as the bridge and throw
-    const bridge = granted.find((gp) => {
-      const info = gp.getInfo?.()
-      return info && BRIDGE_USB_VENDORS.includes(info.usbVendorId as number)
-    })
-    if (bridge) console.log('[mon] matched bridge by USB vendor id')
-    const p =
-      bridge ??
-      (await serial.requestPort({
-        filters: BRIDGE_USB_VENDORS.map((usbVendorId) => ({ usbVendorId })),
-      }))
-    // reuse an already-open port (a fast reconnect can race the previous close)
-    if (!p.readable) {
-      console.log('[mon] opening port @38400')
-      // start reading immediately, default buffer: the demux resyncs past the
-      // reset-boot garbage on its own frame headers
-      await p.open({ baudRate: 38400 })
-    } else {
-      console.log('[mon] reusing an already-open port')
-    }
-    return p
-  }
 
   const readLoop = async (initialPort: SerialPortLike) => {
     // one demux per connection: binary frames and ASCII lines split here
@@ -1807,13 +1500,18 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     prevTrimOpenRef.current = null
     actRef.current = {}
     setConn('idle')
+    releaseBridge('monitor')
     pushLog(null, '--- serial disconnected ---')
   }
 
   const connect = async () => {
     const serial = getSerial()
     if (!serial) return
-    if (flashBusy) return // the flasher owns the port while flashing
+    if (!claimBridge('monitor')) {
+      setConn('error')
+      setConnError('the ICSP flasher (System tab) is using the Uno')
+      return
+    }
     setConnError('')
     setConn('connecting')
     let port: SerialPortLike
@@ -1821,6 +1519,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
       port = await openBridgePort()
     } catch (err) {
       // NotFoundError = user dismissed the picker: not an error
+      releaseBridge('monitor')
       if (err instanceof DOMException && err.name === 'NotFoundError') {
         setConn('idle')
       } else {
@@ -1845,8 +1544,8 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     dropsTotalRef.current = 0
     lastDropRtRef.current = null
     setConn('connected')
-    console.log('[mon] connected @38400; midiOut =', MidiIO.getMidiOutName())
-    pushLog(null, '--- serial connected (38400 baud) ---')
+    console.log(`[mon] connected @${BRIDGE_BAUD}; midiOut =`, MidiIO.getMidiOutName())
+    pushLog(null, `--- serial connected (${BRIDGE_BAUD} baud) ---`)
     // prod ships OFF: enable on connect so the stream flows (needs a MIDI output)
     if (MidiIO.getMidiOutName() !== null) {
       sendToggleDebug(true)
@@ -1877,53 +1576,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     sendToggleDebug(next)
     setTelemetryEnabled(next)
   }
-
-  // Flashing holds the port exclusively (reader + writer + DTR reset), so it
-  // runs only while telemetry is disconnected; it opens the Uno the same way.
-  const runFlasher = async (
-    label: string,
-    fn: (port: SerialPortLike, prog: (s: string) => void) => Promise<string>,
-  ) => {
-    // never while the telemetry read loop owns the port (connected) or is
-    // mid-open (connecting) — both would collide on the reader/writer lock
-    if (flashBusy || conn === 'connected' || conn === 'connecting') return
-    setFlashBusy(true)
-    setFlashStatus(`${label}…`)
-    let port: SerialPortLike | null = null
-    try {
-      port = await openBridgePort()
-      setFlashStatus(await fn(port, setFlashStatus))
-    } catch (e) {
-      setFlashStatus(`✕ ${e instanceof Error ? e.message : String(e)}`)
-    } finally {
-      try {
-        await port?.close()
-      } catch {
-        // already closed / device gone
-      }
-      setFlashBusy(false)
-    }
-  }
-  // Flash the firmware bundled with the app (public/cv2612.hex) — one click,
-  // no file picker, so the operator can't pick the wrong image.
-  const doFlash = () =>
-    void runFlasher('flashing', async (port, prog) => {
-      const res = await fetch(FW_HEX_URL, { cache: 'no-store' })
-      if (!res.ok) throw new Error(`firmware fetch failed (${res.status})`)
-      const hex = await res.text()
-      const r = await flashFirmware(port, hex, (ph, d, t) => prog(`${ph} ${d}/${t}`))
-      if (r.verifyBad !== 0) return `✕ verify failed: ${r.verifyBad} pages`
-      const clock =
-        r.lfuseBefore !== r.lfuseAfter
-          ? ` · clock fuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)} fijado`
-          : ` · clock fuse 0x${r.lfuseAfter.toString(16)} OK`
-      return `✅ flashed + verified (${Math.round(r.bytesWritten / 1024)}KB, ${r.seconds.toFixed(0)}s)${clock}`
-    })
-  const doErase = () =>
-    void runFlasher('erasing', async (port, prog) => {
-      await eraseEeprom(port, (ph, d, t) => prog(`${ph} ${d}/${t}`))
-      return '✅ EEPROM cleared — factory bank reseeds on next boot'
-    })
 
   // flush the event-log queue, refresh live values (~4Hz) and recompute
   // the serial bandwidth over ~1s windows
@@ -2025,7 +1677,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           <>
             <button
               type="button"
-              disabled={!serialSupported || conn === 'connecting' || flashBusy}
+              disabled={!serialSupported || conn === 'connecting'}
               onClick={connect}
             >
               Connect serial
@@ -2047,33 +1699,16 @@ const Monitor = ({ visible }: { visible: boolean }) => {
         </button>
         <button
           type="button"
-          disabled={conn !== 'idle' || flashBusy || !serialSupported}
-          onClick={doFlash}
-          title="flash the shipped firmware to the module through the Uno (ArduinoISP)"
-        >
-          Flashear firmware
-        </button>
-        <button
-          type="button"
-          disabled={conn !== 'idle' || flashBusy || !serialSupported}
-          onClick={doErase}
-          title="clear the module EEPROM (factory bank reseeds on next boot)"
-        >
-          Borrar EEPROM
-        </button>
-        <button
-          type="button"
           className={calMode ? 'active' : ''}
           disabled={conn !== 'connected'}
           onClick={() => setCalMode((v) => !v)}
           title="guided calibration + verification wizard"
         >
-          Calibrar módulo
+          Calibrate module
         </button>
-        {flashStatus && <span className="status">{flashStatus}</span>}
         <span className={`status ${conn}`}>
           {conn === 'connected'
-            ? '● connected 38400'
+            ? `● connected ${BRIDGE_BAUD}`
             : conn === 'connecting'
               ? '○ connecting…'
               : conn === 'error'
@@ -2223,13 +1858,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           })}
         </div>
       </details>
-      <RestCalibration
-        subscribe={subscribeCal}
-        getCents={getRestCents}
-        pushLog={pushLog}
-        serialConnected={conn === 'connected'}
-        pitchRest={st?.pitchRest ?? null}
-      />
       <div className="monitor-body">
         <div className="charts">
           {CHARTS.map((cfg, i) => (
@@ -2448,6 +2076,21 @@ const Monitor = ({ visible }: { visible: boolean }) => {
                 v={`${st.tl0} / ${st.tl3}`}
               />
               <Row k="loop / drops" v={`${st.loopRate}/s / ${st.dropCount}`} />
+              <Row
+                k="firmware"
+                v={
+                  <span
+                    className={`ram ${
+                      st.fwVersion === null || versionKey(st.fwVersion) < versionKey(FW_VERSION_LATEST)
+                        ? 'warn'
+                        : 'ok'
+                    }`}
+                    title={`latest release ${FW_VERSION_LATEST}, hardware ${HW_REVISION}`}
+                  >
+                    {st.fwVersion ?? `older than ${FW_VERSION_LATEST}`}
+                  </span>
+                }
+              />
               {st.stackFree !== null && (
                 <Row
                   k="free RAM"

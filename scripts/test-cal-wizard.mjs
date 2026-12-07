@@ -20,6 +20,7 @@ import {
   WIZARD_STEPS,
 } from '../src/monitor-cal-wizard.ts'
 import { STABILITY_WINDOW_MS } from '../src/monitor-calibration.ts'
+import { cleanStateCCs, SETTINGS_MIDI_CH, TRANSPOSE_CENTER, TUNING_CENTER } from '../src/utils/settingsCC.ts'
 
 let passed = 0
 const check = (name, fn) => {
@@ -160,6 +161,15 @@ check('steps: ordered, unique, start at prepare and end at done', () => {
   assert.equal(ids[ids.length - 1], 'done')
   assert.equal(new Set(ids).size, ids.length)
   assert.ok(ids.includes('sweepY') && ids.includes('sweepZ'))
+})
+
+check('tuning step resets transpose and tuning: stored offsets read as detune', () => {
+  const tuning = WIZARD_STEPS.find((s) => s.id === 'tuning')
+  assert.equal(tuning.cleanState, true, 'the tuning step measures A4 against the bare MIDI note')
+  const sent = cleanStateCCs()
+  assert.ok(sent.some(([ch, cc, v]) => ch === SETTINGS_MIDI_CH && cc === 22 && v === TRANSPOSE_CENTER), 'transpose not centered')
+  assert.ok(sent.some(([ch, cc, v]) => ch === SETTINGS_MIDI_CH && cc === 23 && v === TUNING_CENTER), 'tuning not centered')
+  assert.deepEqual([SETTINGS_MIDI_CH, TRANSPOSE_CENTER, TUNING_CENTER], [14, 64, 64])
 })
 
 console.log(`\n${passed} checks passed`)

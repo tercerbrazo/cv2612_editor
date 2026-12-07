@@ -36,7 +36,7 @@ export default defineConfig({
         clientsClaim: true,
         // precache the firmware .hex too (the default globs skip it) so one
         // online load is enough to then flash the module fully offline
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,hex}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,hex,json}'],
       },
     }),
   ],

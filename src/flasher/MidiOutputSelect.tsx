@@ -1,0 +1,29 @@
+import React, { useEffect, useState } from 'react'
+import MidiIO from '../midi-io'
+
+// The editor's single MIDI output (MidiIO), shared by every panel that uses it.
+export default function MidiOutputSelect({ disabled = false }: { disabled?: boolean }) {
+  const [, setTick] = useState(0)
+  const refresh = () => setTick((v) => v + 1)
+  useEffect(() => MidiIO.sub('midiStateChanged', refresh), [])
+  useEffect(() => MidiIO.sub('midiOutSelected', refresh), [])
+  const outputs = MidiIO.getOutputs()
+  const id = MidiIO.getMidiOutId()
+  return (
+    <select
+      disabled={disabled}
+      value={outputs.some((o) => o.id === id) ? id : ''}
+      onChange={(ev) => MidiIO.setMidiOutId(ev.target.value)}
+    >
+      <option value="">—</option>
+      {outputs.map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.name}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+export const hasMidiOutput = (): boolean =>
+  MidiIO.getOutputs().some((o) => o.id === MidiIO.getMidiOutId())

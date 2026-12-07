@@ -50,7 +50,7 @@
 
     // every monitor panel — plain (h5 header) or collapsible (summary
     // header) — shares this box so they read as one family
-    .stimuli, .checklist, .voices, details.rest-cal, details.patch-live
+    .stimuli, .checklist, .voices, details.patch-live
       border: 1px solid #333
       border-radius: 4px
       padding: 8px 10px
@@ -219,43 +219,6 @@
           color: #555
           .idx
             color: #555
-
-    // guided rest calibration (shares chrome with .stimuli/.checklist)
-    details.rest-cal
-      .cal-hint
-        color: #888
-        margin: 6px 0
-      .cal-checks
-        margin: 6px 0 8px
-      .cal-check
-        display: flex
-        gap: 8px
-        line-height: 1.8
-        .st
-          display: inline-block
-          width: 1.4em
-          text-align: center
-        .name
-          min-width: 16em
-        .val
-          color: #888
-        &.ok .st
-          color: $primary
-        &.bad
-          .st, .val
-            color: #ff5252
-      .cal-result
-        margin-top: 8px
-        display: flex
-        gap: 16px
-        flex-wrap: wrap
-        color: #ccc
-        .after
-          color: #888
-          &.ok
-            color: $primary
-          &.warn
-            color: #e8b23a
 
     .cal-mode
       border: 1px solid $primary

@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'react'
+
+// Admin mode: what needs the Uno or can leave the module where a user can't recover it
+// (ICSP, dev builds, EEPROM, Monitor). URL-only, never persisted: drop the hash to leave.
+export const ADMIN_HASH = '#admin'
+
+// pre-admin bookmarks, mapped to the tab they used to open
+const LEGACY_ADMIN_HASHES: Record<string, 'system' | 'monitor'> = {
+  '#programmer': 'system',
+  '#monitor': 'monitor',
+}
+
+// Public page with its own path (shareable, linked from the header): what the user
+// does to the module itself (firmware, calibration), not to its sound.
+export const SYSTEM_PATH = '/system'
+
+// Rewrites a legacy hash to #admin once, returning the tab it pointed at.
+export function takeLegacyAdminTab(): 'system' | 'monitor' | null {
+  const tab = LEGACY_ADMIN_HASHES[window.location.hash] ?? null
+  if (tab) history.replaceState(null, '', window.location.pathname + window.location.search + ADMIN_HASH)
+  return tab
+}
+
+const isAdmin = (): boolean => window.location.hash === ADMIN_HASH
+
+export function useAdmin(onLegacyTab: (tab: 'system' | 'monitor') => void): boolean {
+  const [admin, setAdmin] = useState(isAdmin)
+  useEffect(() => {
+    const onHashChange = () => {
+      const tab = takeLegacyAdminTab()
+      if (tab) onLegacyTab(tab)
+      setAdmin(isAdmin())
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+  return admin
+}
+
+export const isSystemPage = (): boolean =>
+  window.location.pathname.replace(/\/+$/, '') === SYSTEM_PATH

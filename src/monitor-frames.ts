@@ -18,6 +18,7 @@
  *       len = 29 (v2): the legacy 27 bytes followed by u16 pitchRest — the
  *       firmware's calibration.pitch_rest, the per-unit calibrated resting
  *       level of the pitch input (inputs.pitch domain).
+ *       Later lengths (31/37/39/41) append fields: see KEY_LAYOUTS.
  *   'D' 0x44 delta (len = 3..21) — u16 bitmask (bit i = i-th field of the
  *       first 16 logical
  *       fields: pitchRaw,cv,bend,K,aX,aY,aZ,X,Y,Z,jackFlags,modW,modX,modY,
@@ -95,6 +96,7 @@ export type MonitorState = {
   rawY: number
   rawZ: number
   stackFree: number | null // free SRAM under the stack, bytes (v5 keyframes; null = pre-v5 fw)
+  fwVersion: string | null // 'vX.Y' from src/version.h (v6 keyframes; null = older fw)
 }
 
 export type StateFrame = {
@@ -138,6 +140,7 @@ export const FIELD_BITS = {
   rawY: 25,
   rawZ: 26,
   stackFree: 27,
+  fwVersion: 28,
 } as const
 
 export type EventFrame = {
@@ -421,11 +424,31 @@ const KEY_FIELDS_V4: Field[] = [
 // v5 keyframes append u16 stackFree: free SRAM at send depth (FreeStack, bench sizing)
 const KEY_FIELDS_V5: Field[] = [...KEY_FIELDS_V4, F('stackFree', 2)]
 
+// v6 keyframes append u8 fwMajor, u8 fwMinor (firmware src/version.h)
+const fwVersionField: Field = {
+  size: 2,
+  apply: (s, v) => {
+    s.fwVersion = `v${v & 0xff}.${v >> 8}`
+  },
+}
+const KEY_FIELDS_V6: Field[] = [...KEY_FIELDS_V5, fwVersionField]
+
+const fieldsLen = (fs: Field[]): number => fs.reduce((n, f) => n + f.size, 0)
+
+// every keyframe layout the firmware has sent, keyed by its wire length
+const KEY_LAYOUTS = new Map<number, Field[]>(
+  [KEY_FIELDS, KEY_FIELDS_V2, KEY_FIELDS_V3, KEY_FIELDS_V4, KEY_FIELDS_V5, KEY_FIELDS_V6].map((fs) => [
+    fieldsLen(fs),
+    fs,
+  ]),
+)
+
 export const KEYFRAME_LEN = KEY_FIELDS.reduce((n, f) => n + f.size, 0) // 27
 export const KEYFRAME_LEN_V2 = KEY_FIELDS_V2.reduce((n, f) => n + f.size, 0) // 29
 export const KEYFRAME_LEN_V3 = KEY_FIELDS_V3.reduce((n, f) => n + f.size, 0) // 31
 export const KEYFRAME_LEN_V4 = KEY_FIELDS_V4.reduce((n, f) => n + f.size, 0) // 37
 export const KEYFRAME_LEN_V5 = KEY_FIELDS_V5.reduce((n, f) => n + f.size, 0) // 39
+export const KEYFRAME_LEN_V6 = fieldsLen(KEY_FIELDS_V6) // 41
 const DELTA_FIELDS_LEN = DELTA_FIELDS.reduce((n, f) => n + f.size, 0) // 19
 const DELTA_MIN_LEN = 3 // bitmask + at least one 1-byte field
 const DELTA_MAX_LEN = 2 + DELTA_FIELDS_LEN // bitmask + all 16 fields
@@ -474,6 +497,7 @@ const ZERO_STATE: MonitorState = {
   rawY: 0,
   rawZ: 0,
   stackFree: null,
+  fwVersion: null,
 }
 
 // numeric fields compared by keyframe diffing, with their FIELD_BITS bit
@@ -520,6 +544,8 @@ const diffStates = (a: MonitorState, b: MonitorState): number => {
   if (a.rawX !== b.rawX) m |= 1 << FIELD_BITS.rawX
   if (a.rawY !== b.rawY) m |= 1 << FIELD_BITS.rawY
   if (a.rawZ !== b.rawZ) m |= 1 << FIELD_BITS.rawZ
+  if (a.stackFree !== b.stackFree) m |= 1 << FIELD_BITS.stackFree
+  if (a.fwVersion !== b.fwVersion) m |= 1 << FIELD_BITS.fwVersion
   return m
 }
 
@@ -613,13 +639,7 @@ export class FrameDemux {
   private lenValid(type: number, len: number): boolean {
     switch (type) {
       case TYPE_KEY:
-        return (
-          len === KEYFRAME_LEN ||
-          len === KEYFRAME_LEN_V2 ||
-          len === KEYFRAME_LEN_V3 ||
-          len === KEYFRAME_LEN_V4 ||
-          len === KEYFRAME_LEN_V5
-        )
+        return KEY_LAYOUTS.has(len)
       case TYPE_DELTA:
         return len >= DELTA_MIN_LEN && len <= DELTA_MAX_LEN
       case TYPE_EVENT:
@@ -645,19 +665,9 @@ export class FrameDemux {
       case TYPE_KEY: {
         const prev = this.state
         const s: MonitorState = { ...(prev ?? ZERO_STATE) }
-        // len picks the layout: 27 = legacy (pitchRest untouched, stays at
-        // its last known value / null), 29 = v2 with the calibrated rest,
-        // 31 = v3 with LED brightness + bind mask appended
-        const fields =
-          p.length === KEYFRAME_LEN_V5
-            ? KEY_FIELDS_V5
-            : p.length === KEYFRAME_LEN_V4
-              ? KEY_FIELDS_V4
-              : p.length === KEYFRAME_LEN_V3
-              ? KEY_FIELDS_V3
-              : p.length === KEYFRAME_LEN_V2
-                ? KEY_FIELDS_V2
-                : KEY_FIELDS
+        // len picks the layout; fields a shorter layout lacks keep their last value
+        const fields = KEY_LAYOUTS.get(p.length)
+        if (!fields) return null
         let o = 0
         for (const f of fields) {
           f.apply(s, readField(f, p, o))

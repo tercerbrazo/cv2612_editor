@@ -17,6 +17,7 @@ import {
   isSceneParam,
   isSettingParam,
 } from './utils/paramsHelpers'
+import { TRANSPOSE_CENTER, TUNING_CENTER } from './utils/settingsCC'
 
 import { Snapshot, proxy, subscribe, useSnapshot } from 'valtio'
 import {
@@ -85,9 +86,9 @@ const initialSettings = {
   // mirrors the firmware's DEFAULT_SETTINGS: a fresh editor and a fresh
   // module must agree, or the very first CRC check reads as a mismatch
   lb: 127,
-  tr: 64,
+  tr: TRANSPOSE_CENTER,
   pm: 0,
-  tu: 64,
+  tu: TUNING_CENTER,
   rc: 16,
   stp: 5, // firmware DEFAULT_SETTINGS.sequence_steps (last index, 0..5)
   vs: 64,
@@ -473,10 +474,6 @@ const saveState = () => {
 // compiled defaults only fit one of them, so an uncalibrated module plays
 // sharp or flat by whatever its own offset is. Needs no telemetry, which
 // matters because production firmware ships without it.
-const calibrateRests = () => {
-  sendMidiCmd(MidiCommands.SET_CALIBRATION_STEP, 9)
-}
-
 const clearSequence = () => {
   sendMidiCmd(MidiCommands.CLEAR_SEQ)
   state.settings.sequence = emptySequence()
@@ -628,7 +625,6 @@ export {
   syncMidi,
   sendCrc32,
   saveState,
-  calibrateRests,
   resetChannel,
   resetOperator,
   createPatch,

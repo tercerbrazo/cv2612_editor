@@ -1,0 +1,73 @@
+/*
+ * Tests for the firmware catalog (src/flasher/firmwareCatalog.ts) against the
+ * shipped public/firmware/ files: every listed image loads, no app overlaps
+ * the bootloader, and the merge only ever adds the boot section.
+ */
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { imageFromHex, bootloaderFromHex, appOnly, withBootloader, parseCatalog } from '../src/flasher/firmwareCatalog.ts'
+import { BOOT_START } from '../src/utils/bootProtocol.gen.ts'
+
+let passed = 0
+const ok = (name) => {
+  passed++
+  console.log(`ok - ${name}`)
+}
+const dir = new URL('../public/firmware/', import.meta.url)
+const pub = (f) => readFileSync(new URL(f, dir), 'utf8')
+const hexLine = (addr, bytes) => {
+  const b = [bytes.length, (addr >> 8) & 0xff, addr & 0xff, 0, ...bytes]
+  const cks = (0x100 - (b.reduce((a, c) => a + c, 0) & 0xff)) & 0xff
+  return ':' + [...b, cks].map((x) => x.toString(16).padStart(2, '0')).join('')
+}
+
+const catalog = parseCatalog(JSON.parse(pub('manifest.json')))
+const bootHex = pub(catalog.bootloader)
+
+{
+  const listed = new Set([catalog.bootloader, 'manifest.json', ...catalog.firmwares.map((f) => f.file)])
+  const onDisk = readdirSync(dir)
+  assert.deepEqual(onDisk.filter((f) => !listed.has(f)), [], 'files in public/firmware/ not in the catalog')
+  for (const f of catalog.firmwares) {
+    const img = imageFromHex(pub(f.file))
+    assert.equal(img.hasBootloader, false, `${f.id}: release hex carries a bootloader`)
+    assert.equal(img.appBytes, f.bytes, `${f.id}: manifest bytes != image`)
+    assert.ok(img.appBytes <= BOOT_START)
+  }
+  ok(`catalog: ${catalog.firmwares.length} firmwares load, sizes match, none overlaps the bootloader`)
+}
+
+{
+  assert.throws(() => imageFromHex(bootHex), /bootloader only/, 'bootloader alone is not a firmware')
+  assert.throws(() => imageFromHex(''), /has no data/)
+  assert.throws(() => bootloaderFromHex([hexLine(0, [1]), bootHex].join('\n')), /outside the boot section/)
+  assert.throws(() => bootloaderFromHex(hexLine(0, [1])), /outside the boot section/)
+  assert.throws(() => imageFromHex('<!doctype html><html>404</html>'), /has no data/, 'HTML fallback')
+  ok('imageFromHex refuses empty, HTML and bootloader-only files')
+}
+
+{
+  const app = imageFromHex(pub(catalog.firmwares[0].file))
+  const merged = withBootloader(app, bootloaderFromHex(bootHex))
+  assert.ok(merged.hasBootloader)
+  assert.deepEqual(merged.mem.subarray(0, BOOT_START), app.mem.subarray(0, BOOT_START), 'app part untouched')
+  assert.ok(merged.mem.subarray(BOOT_START).some((b) => b !== 0xff), 'boot section filled')
+  const back = appOnly(merged)
+  assert.equal(back.hasBootloader, false)
+  assert.ok(back.mem.subarray(BOOT_START).every((b) => b === 0xff), 'appOnly blanks the boot section')
+  assert.equal(withBootloader(merged, merged), merged, 'an image with its own bootloader is kept')
+  ok('withBootloader adds only the boot section; appOnly removes it')
+}
+
+{
+  assert.throws(() => parseCatalog({}), /invalid or empty/)
+  assert.throws(() => parseCatalog({ bootloader: 'b', firmwares: [] }), /invalid or empty/)
+  assert.throws(() => parseCatalog({ bootloader: 'b', firmwares: [{ id: 'x' }] }), /invalid catalog entry/)
+  const entry = { id: 'v2.2-abc', file: 'f.hex', autoEnter: true, version: 'v2.2' }
+  assert.equal(parseCatalog({ bootloader: 'b', firmwares: [entry] }).firmwares[0].version, 'v2.2')
+  for (const version of [undefined, '2.2', 'v2', 'dev'])
+    assert.throws(() => parseCatalog({ bootloader: 'b', firmwares: [{ ...entry, version }] }), /invalid catalog entry/)
+  ok('parseCatalog rejects malformed manifests')
+}
+
+console.log(`\n${passed} passed`)

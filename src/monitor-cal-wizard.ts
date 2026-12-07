@@ -14,13 +14,11 @@
  * the thing the ear hears, not the pot position.
  */
 import {
-  centsEffectSeen,
   evalPrecheck,
   type PrecheckResult,
   type RestSample,
 } from './monitor-calibration.ts'
 
-export { centsEffectSeen }
 
 // An attenuverter within this many counts of 0 counts as "centered". Capturing
 // the rests also stores the trimmer centers, so an off-center trimmer bakes a
@@ -153,38 +151,41 @@ export type WizStep = {
   id: WizStepId
   title: string
   hint: string
+  // measures absolute pitch: stored transpose/tuning would read as detune
+  cleanState?: true
 }
 
 export const WIZARD_STEPS: WizStep[] = [
   {
     id: 'prepare',
-    title: 'Preparar',
-    hint: 'Desenchufá los 4 CV, centrá los 3 trimmers y dejá todo quieto.',
+    title: 'Prepare',
+    hint: 'Unplug the 4 CVs, center the 3 trimmers and leave everything still.',
   },
   {
     id: 'capture',
-    title: 'Capturar reposo',
-    hint: 'Captura reposos + centros de trimmer a EEPROM.',
+    title: 'Capture rest',
+    hint: 'Stores the rest levels and trimmer centers to EEPROM.',
   },
   {
     id: 'jacks',
     title: 'Jack detection',
-    hint: 'Enchufá y sacá un cable (con señal) en X, Y y Z: el flag debe cambiar.',
+    hint: 'Plug and unplug a cable (with signal) on X, Y and Z: the flag must change.',
   },
   {
     id: 'sweepY',
-    title: 'Rango Y (DUO)',
-    hint: 'Girá el trimmer Y a fondo: el intervalo debe llegar a ±1 octava.',
+    title: 'Y range (DUO)',
+    hint: 'Turn the Y trimmer all the way: the interval must reach ±1 octave.',
   },
   {
     id: 'sweepZ',
-    title: 'Rango Z (TRIO)',
-    hint: 'Girá el trimmer Z a fondo: el intervalo debe llegar a ±1 octava.',
+    title: 'Z range (TRIO)',
+    hint: 'Turn the Z trimmer all the way: the interval must reach ±1 octave.',
   },
   {
     id: 'tuning',
-    title: 'Afinación',
-    hint: 'Tocá A4 (nota 69): debe dar 440 Hz (±15 cents).',
+    title: 'Tuning',
+    hint: 'Play A4 (note 69): it must read 440 Hz (±15 cents). Transpose and tuning are reset to center.',
+    cleanState: true,
   },
-  { id: 'done', title: 'Listo', hint: 'Resumen de la verificación.' },
+  { id: 'done', title: 'Done', hint: 'Verification summary.' },
 ]
