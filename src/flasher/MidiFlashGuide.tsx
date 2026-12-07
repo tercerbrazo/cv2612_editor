@@ -38,13 +38,23 @@ export default function MidiFlashGuide({
   if (step === 'not-blue')
     return (
       <div className="guide">
-        <p>The module didn't get the entry message. In order of likelihood:</p>
+        <p>
+          The module didn't enter the bootloader. Did its LED <b>blink grey</b> when you pressed Flash? (Firmware 2.2
+          blinks on every SysEx; press Flash again to look.)
+        </p>
         <ol>
           <li>
-            <b>The interface drops SysEx.</b> Run the interface test above; if it fails, use another interface.
+            <b>No blink: the SysEx is not reaching the module.</b> Run the interface test above; if it fails, use
+            another interface. If it passes, check the MIDI cable and the TRS adapter type.
           </li>
           <li>
-            <b>The firmware is older than 2.2</b> and can't enter by itself: power off the rack, hold the module
+            <b>It blinked but stayed off blue:</b> the module has no MIDI bootloader.{' '}
+            {internal
+              ? 'Flash it once over ICSP with “Include the MIDI bootloader”.'
+              : 'It needs a one-time flash at the workshop.'}
+          </li>
+          <li>
+            <b>The firmware is older than 2.2</b> (no blink, no entry by itself): power off the rack, hold the module
             button, power on. <LedDot code={BOOT_LED_WAITING} /> blue now?{' '}
             <button type="button" className="plain" onClick={onSend}>
               It's blue: send the firmware
