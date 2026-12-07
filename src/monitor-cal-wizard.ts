@@ -153,6 +153,8 @@ export type WizStep = {
   id: WizStepId
   title: string
   hint: string
+  // measures absolute pitch: stored transpose/tuning would read as detune
+  cleanState?: true
 }
 
 export const WIZARD_STEPS: WizStep[] = [
@@ -184,7 +186,8 @@ export const WIZARD_STEPS: WizStep[] = [
   {
     id: 'tuning',
     title: 'Tuning',
-    hint: 'Play A4 (note 69): it must read 440 Hz (±15 cents).',
+    hint: 'Play A4 (note 69): it must read 440 Hz (±15 cents). Transpose and tuning are reset to center.',
+    cleanState: true,
   },
   { id: 'done', title: 'Done', hint: 'Verification summary.' },
 ]

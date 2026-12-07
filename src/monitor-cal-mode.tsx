@@ -25,16 +25,15 @@ import {
   WIZARD_STEPS,
 } from './monitor-cal-wizard.ts'
 import MidiIO from './midi-io'
-import { noteOff, noteOn, sendCaptureRests } from './monitor-stimuli'
+import { noteOff, noteOn, sendCaptureRests, sendCleanState } from './monitor-stimuli'
+import { settingCC } from './utils/settingsCC'
 
-const SETTINGS_CH = 14 // editor 0-based: settings channel
-const PLAY_MODE_CC = 20
 const MODE_MONO = 0
 const MODE_DUO = 1
 const MODE_TRIO = 2
 const A4_NOTE = 69
 
-const setPlayMode = (mode: number) => MidiIO.sendCC(SETTINGS_CH, PLAY_MODE_CC, mode)
+const setPlayMode = (mode: number) => MidiIO.sendCC(...settingCC('PLAY_MODE', mode))
 
 type CaptureState = {
   sentAt: number
@@ -122,6 +121,7 @@ export const CalibrationMode = ({
   // entering a step prepares its side (mode + fresh trackers)
   useEffect(() => {
     const id = WIZARD_STEPS[idx].id
+    if (WIZARD_STEPS[idx].cleanState) sendCleanState()
     // leaving the tuning step: stop the held reference note
     if (id !== 'tuning' && a4HeldRef.current) {
       noteOff(A4_NOTE)
@@ -139,8 +139,6 @@ export const CalibrationMode = ({
         y: emptyJackProbe(),
         z: emptyJackProbe(),
       }
-    } else if (id === 'tuning') {
-      setPlayMode(MODE_MONO)
     }
   }, [idx])
 

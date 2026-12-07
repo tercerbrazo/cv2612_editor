@@ -17,6 +17,7 @@ import {
   isSceneParam,
   isSettingParam,
 } from './utils/paramsHelpers'
+import { TRANSPOSE_CENTER, TUNING_CENTER } from './utils/settingsCC'
 
 import { Snapshot, proxy, subscribe, useSnapshot } from 'valtio'
 import {
@@ -85,9 +86,9 @@ const initialSettings = {
   // mirrors the firmware's DEFAULT_SETTINGS: a fresh editor and a fresh
   // module must agree, or the very first CRC check reads as a mismatch
   lb: 127,
-  tr: 64,
+  tr: TRANSPOSE_CENTER,
   pm: 0,
-  tu: 64,
+  tu: TUNING_CENTER,
   rc: 16,
   stp: 5, // firmware DEFAULT_SETTINGS.sequence_steps (last index, 0..5)
   vs: 64,
