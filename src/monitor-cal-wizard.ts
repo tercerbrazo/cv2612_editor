@@ -14,13 +14,11 @@
  * the thing the ear hears, not the pot position.
  */
 import {
-  centsEffectSeen,
   evalPrecheck,
   type PrecheckResult,
   type RestSample,
 } from './monitor-calibration.ts'
 
-export { centsEffectSeen }
 
 // An attenuverter within this many counts of 0 counts as "centered". Capturing
 // the rests also stores the trimmer centers, so an off-center trimmer bakes a

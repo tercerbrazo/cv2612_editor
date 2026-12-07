@@ -6,9 +6,8 @@
  * the view + the MIDI it sends.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { EFFECT_TIMEOUT_MS } from './monitor-calibration.ts'
+import { EFFECT_TIMEOUT_MS, pitchRestCheck, rawAtCapture, restCheckText } from './monitor-calibration.ts'
 import {
-  centsEffectSeen,
   evalCapturePrecheck,
   emptyJackProbe,
   emptySpan,
@@ -37,8 +36,7 @@ const setPlayMode = (mode: number) => MidiIO.sendCC(...settingCC('PLAY_MODE', mo
 
 type CaptureState = {
   sentAt: number
-  beforeCents: number | null
-  afterCents: number | null
+  raw: number | null
 }
 
 const CheckRow = ({
@@ -86,7 +84,7 @@ export const CalibrationMode = ({
     z: emptyJackProbe(),
   })
   const [capture, setCapture] = useState<CaptureState | null>(null)
-  const [pass, setPass] = useState<Record<string, boolean>>({})
+  const [pass, setPass] = useState<Record<string, boolean | null>>({})
   const [, setTick] = useState(0)
   const a4HeldRef = useRef(false)
 
@@ -142,22 +140,10 @@ export const CalibrationMode = ({
     }
   }, [idx])
 
-  // capture: watch the voices cents collapse to confirm the firmware applied it
-  useEffect(() => {
-    if (capture === null || capture.afterCents !== null) return
-    const t = setInterval(() => {
-      const cents = getCents()
-      if (centsEffectSeen(capture.beforeCents, cents)) {
-        setCapture((c) => (c ? { ...c, afterCents: cents } : c))
-        setPass((p) => ({ ...p, capture: true }))
-        pushLog(null, 'capture applied: rests + trimmer centers → EEPROM')
-      }
-    }, 150)
-    return () => clearInterval(t)
-  }, [capture, getCents, pushLog])
-
   const now =
     typeof performance !== 'undefined' ? performance.now() : Date.now()
+  const restCheck = capture && pitchRestCheck(capture.sentAt, capture.raw, samplesRef.current)
+  const restTimedOut = restCheck?.kind === 'waiting' && now - capture!.sentAt > EFFECT_TIMEOUT_MS
   const pre = evalCapturePrecheck(samplesRef.current, now)
   const yOct = reachedOctave(spanYRef.current)
   const zOct = reachedOctave(spanZRef.current)
@@ -165,12 +151,13 @@ export const CalibrationMode = ({
   const cents = getCents()
 
   // what the summary records: a real telemetry-derived pass for each step
-  const verified = (id: WizStepId): boolean => {
+  // null = could not be measured: never shown or counted as a pass
+  const verified = (id: WizStepId): boolean | null => {
     switch (id) {
       case 'prepare':
         return true // setup step: its rows are guidance, never a gate
       case 'capture':
-        return capture?.afterCents != null
+        return restCheck?.kind === 'unverifiable' ? null : restCheck?.kind === 'match'
       case 'jacks':
         return (
           jackProbeOk(jacks.x) && jackProbeOk(jacks.y) && jackProbeOk(jacks.z)
@@ -194,17 +181,16 @@ export const CalibrationMode = ({
   const canAdvance = (id: WizStepId): boolean => {
     if (id === 'capture')
       return (
-        capture != null &&
-        (capture.afterCents != null || now - capture.sentAt > EFFECT_TIMEOUT_MS)
+        restCheck != null && (restCheck.kind !== 'waiting' || restTimedOut)
       )
     return true
   }
 
   const doCapture = () => {
-    const before = getCents()
+    const raw = rawAtCapture(samplesRef.current, now)
     sendCaptureRests()
     pushLog(null, 'CC113 val 9 sent (capture rests)')
-    setCapture({ sentAt: now, beforeCents: before, afterCents: null })
+    setCapture({ sentAt: now, raw })
   }
 
   const advance = () => {
@@ -328,15 +314,9 @@ export const CalibrationMode = ({
             </button>
             {capture && (
               <CheckRow
-                ok={capture.afterCents != null}
-                label="firmware applied the rests"
-                value={
-                  capture.afterCents != null
-                    ? `cents → ${capture.afterCents.toFixed(0)}`
-                    : now - capture.sentAt > EFFECT_TIMEOUT_MS
-                      ? 'no visible effect (voices in telemetry?)'
-                      : 'waiting…'
-                }
+                ok={restCheck?.kind === 'match'}
+                label="stored pitch rest = input"
+                value={restTimedOut ? 'no keyframe since the capture: is the telemetry on?' : restCheckText(restCheck!)}
               />
             )}
           </div>
@@ -397,7 +377,12 @@ export const CalibrationMode = ({
         {step.id === 'done' && (
           <div className="cal-summary">
             {WIZARD_STEPS.filter((s) => s.id !== 'done').map((s) => (
-              <CheckRow key={s.id} ok={pass[s.id] === true} label={s.title} />
+              <CheckRow
+                key={s.id}
+                ok={pass[s.id] === true}
+                label={s.title}
+                value={pass[s.id] === null ? 'not verified' : undefined}
+              />
             ))}
             <p className="cal-hint">
               {WIZARD_STEPS.filter((s) => s.id !== 'done').every(

@@ -6,9 +6,11 @@
 import assert from 'node:assert/strict'
 import {
   CAPTURE_RESTS_VALUE,
-  centsEffectSeen,
-  EFFECT_CENTS_MIN,
   evalPrecheck,
+  pitchRestCheck,
+  rawAtCapture,
+  REST_MATCH_TOL,
+  REST_SETTLE_MS,
   STABILITY_MIN_SAMPLES,
   STABILITY_PP_MAX,
   STABILITY_WINDOW_MS,
@@ -131,19 +133,55 @@ check('precheck: too few samples cannot claim stability', () => {
   assert.equal(r.ready, false)
 })
 
-// --- centsEffectSeen ---------------------------------------------------------
-check('effect: a big cents collapse counts (+163c → +2c)', () => {
-  assert.equal(centsEffectSeen(163, 2), true)
+// --- pitchRestCheck ----------------------------------------------------------
+// firmware pitch_rest = 64-read average of the same ADC pitchRaw reports
+const SENT = 50000
+const after = (ms, rest, raw = 512) => ({ rt: SENT + ms, pitchRaw: raw, pitchRest: rest })
+
+check('pitchRestCheck: rest equal to the input at capture is a match, even if it did not move', () => {
+  const r = pitchRestCheck(SENT, 512, [after(REST_SETTLE_MS + 10, 513)])
+  assert.equal(r.kind, 'match')
+  assert.deepEqual([r.rest, r.raw], [513, 512])
 })
 
-check('effect: sub-threshold jitter does not count', () => {
-  assert.equal(centsEffectSeen(163, 163 + EFFECT_CENTS_MIN - 1), false)
+check('pitchRestCheck: rest far from the input is a mismatch', () => {
+  const r = pitchRestCheck(SENT, 512, [after(REST_SETTLE_MS + 10, 512 + REST_MATCH_TOL + 1)])
+  assert.equal(r.kind, 'mismatch')
 })
 
-check('effect: unknown before/after never counts', () => {
-  assert.equal(centsEffectSeen(null, 0), false)
-  assert.equal(centsEffectSeen(163, null), false)
-  assert.equal(centsEffectSeen(null, null), false)
+check('pitchRestCheck: the tolerance edge still matches', () => {
+  assert.equal(pitchRestCheck(SENT, 512, [after(REST_SETTLE_MS, 512 - REST_MATCH_TOL)]).kind, 'match')
+})
+
+check('pitchRestCheck: frames before the next keyframe are not read as the result', () => {
+  assert.equal(pitchRestCheck(SENT, 512, [after(REST_SETTLE_MS - 1, 900)]).kind, 'waiting')
+  assert.equal(pitchRestCheck(SENT, 512, []).kind, 'waiting')
+})
+
+check('pitchRestCheck: firmware without pitchRest is unverifiable, never a fail', () => {
+  assert.equal(pitchRestCheck(SENT, 512, [after(REST_SETTLE_MS + 10, null)]).kind, 'unverifiable')
+})
+
+check('pitchRestCheck: text lines without the field do not hide a later keyframe', () => {
+  const text = { rt: SENT + REST_SETTLE_MS + 500, pitchRaw: 512 }
+  assert.equal(pitchRestCheck(SENT, 512, [after(REST_SETTLE_MS + 10, 512), text]).kind, 'match')
+  assert.equal(pitchRestCheck(SENT, 512, [text]).kind, 'unverifiable')
+})
+
+check('pitchRestCheck: no input reading at capture is unverifiable', () => {
+  assert.equal(pitchRestCheck(SENT, null, [after(REST_SETTLE_MS + 10, 512)]).kind, 'unverifiable')
+})
+
+check('pitchRestCheck: the latest settled keyframe wins', () => {
+  const r = pitchRestCheck(SENT, 512, [after(REST_SETTLE_MS + 10, 900), after(REST_SETTLE_MS + 1010, 511)])
+  assert.equal(r.kind, 'match')
+})
+
+check('rawAtCapture: median of the inputs read just before the capture', () => {
+  const s = [500, 511, 512, 513, 900].map((v, i) => ({ rt: SENT - 400 + i * 50, pitchRaw: v }))
+  assert.equal(rawAtCapture(s, SENT), 512)
+  assert.equal(rawAtCapture([{ rt: SENT + 5, pitchRaw: 1 }], SENT), null)
+  assert.equal(rawAtCapture([], SENT), null)
 })
 
 console.log(`\n${passed} checks passed`)

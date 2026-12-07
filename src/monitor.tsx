@@ -26,9 +26,11 @@ import {
   SerialPortLike,
 } from './utils/serialBridge'
 import {
-  centsEffectSeen,
   EFFECT_TIMEOUT_MS,
   evalPrecheck,
+  pitchRestCheck,
+  rawAtCapture,
+  restCheckText,
   type RestSample,
   STABILITY_PP_MAX,
   STABILITY_WINDOW_MS,
@@ -772,16 +774,14 @@ const Stimuli = () => {
 // ---------------------------------------------------------------------------
 // guided rest calibration ("Rest calibration"), helpers in
 // monitor-calibration.ts — pre-checks the module is truly at rest, sends
-// SET_CALIBRATION_STEP (CC113 ch15) value 9, then watches the voices-strip
-// cents for the firmware applying the new rests
+// SET_CALIBRATION_STEP (CC113 ch15) value 9, then checks the stored pitch
+// rest the next keyframe reports against the input at capture
 // ---------------------------------------------------------------------------
 type CalSubscribe = (fn: (s: RestSample) => void) => () => void
 
 type CaptureState = {
   sentAt: number
-  beforePitch: number | null // pitchRaw snapshot at send time
-  beforeCents: number | null // voice-0 cents offset at send time
-  afterCents: number | null // set once the effect shows up
+  raw: number | null // median pitchRaw just before the send
 }
 
 // one pre-check row: green check / red cross + label + live value
@@ -803,13 +803,11 @@ const CalCheck = ({
 
 const RestCalibration = ({
   subscribe,
-  getCents,
   pushLog,
   serialConnected,
   pitchRest,
 }: {
   subscribe: CalSubscribe
-  getCents: () => number | null
   pushLog: (t: number | null, text: string) => void
   serialConnected: boolean
   // live calibration.pitch_rest from v2 keyframes (null on legacy firmware)
@@ -837,44 +835,25 @@ const RestCalibration = ({
     return () => clearInterval(id)
   }, [])
 
-  // after sending: poll the voices-strip cents until the firmware visibly
-  // applies the new rests (the change lands on the next note/CV update)
-  useEffect(() => {
-    if (capture === null || capture.afterCents !== null) return
-    const id = setInterval(() => {
-      const cents = getCents()
-      if (centsEffectSeen(capture.beforeCents, cents)) {
-        setCapture({ ...capture, afterCents: cents })
-        pushLog(
-          null,
-          `calibration applied: rest ${fmtCents(
-            capture.beforeCents as number,
-          )} → ${fmtCents(cents as number)}`,
-        )
-      }
-    }, 250)
-    return () => clearInterval(id)
-  }, [capture, getCents, pushLog])
-
   const now = performance.now()
+  const check = capture && pitchRestCheck(capture.sentAt, capture.raw, samplesRef.current)
+  const verdict = check ? restCheckText(check) : null
+  useEffect(() => {
+    if (verdict && check?.kind !== 'waiting') pushLog(null, `calibration: ${verdict}`)
+  }, [verdict])
   const pre = evalPrecheck(samplesRef.current, now)
   const outName = MidiIO.getMidiOutName()
   const noOut = outName === null
 
   const capturar = () => {
-    const beforeCents = getCents()
-    const beforePitch = pre.latest?.pitchRaw ?? null
+    const sentAt = performance.now()
+    const raw = rawAtCapture(samplesRef.current, sentAt)
     sendCaptureRests()
     pushLog(
       null,
       'calibration: CC113 val 9 sent; capture rests (P/X/Y/Z + trimmers → EEPROM)',
     )
-    setCapture({
-      sentAt: performance.now(),
-      beforePitch,
-      beforeCents,
-      afterCents: null,
-    })
+    setCapture({ sentAt, raw })
   }
 
   const jackBits = pre.latest
@@ -882,9 +861,8 @@ const RestCalibration = ({
         pre.latest.zConn ? '*' : '.'
       }`
     : '—'
-  const waiting = capture !== null && capture.afterCents === null
   const timedOut =
-    waiting && now - (capture as CaptureState).sentAt > EFFECT_TIMEOUT_MS
+    check?.kind === 'waiting' && now - (capture as CaptureState).sentAt > EFFECT_TIMEOUT_MS
 
   return (
     <details className="rest-cal">
@@ -954,31 +932,13 @@ const RestCalibration = ({
                 : `→ ${outName}`}
         </span>
       </div>
-      {capture !== null && (
+      {check && (
         <div className="cal-result">
-          <span>
-            before: P raw {capture.beforePitch ?? '—'} · rest{' '}
-            {capture.beforeCents !== null
-              ? fmtCents(capture.beforeCents)
-              : '— (no voices frames)'}
+          <span
+            className={`after ${check.kind === 'match' ? 'ok' : check.kind === 'mismatch' || timedOut ? 'warn' : ''}`}
+          >
+            {timedOut ? 'no keyframe since the capture: is the telemetry on?' : verdict}
           </span>
-          {capture.afterCents !== null ? (
-            <span className="after ok">
-              after: rest {fmtCents(capture.afterCents)}
-            </span>
-          ) : capture.beforeCents === null ? (
-            <span className="after">
-              no v2 voices frames; cannot verify the effect
-            </span>
-          ) : timedOut ? (
-            <span className="after warn">
-              waiting for effect… (firmware supports it?)
-            </span>
-          ) : (
-            <span className="after">
-              waiting for effect… (shows on the next note/CV update)
-            </span>
-          )}
         </div>
       )}
     </details>
@@ -1612,6 +1572,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     notifyCal({
       rt,
       pitchRaw: st.pitchRaw,
+      pitchRest: st.pitchRest,
       x: st.x,
       y: st.y,
       z: st.z,
@@ -1622,6 +1583,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     notifyWizard({
       rt,
       pitchRaw: st.pitchRaw,
+      pitchRest: st.pitchRest,
       x: st.x,
       y: st.y,
       z: st.z,
@@ -2115,7 +2077,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
       </details>
       <RestCalibration
         subscribe={subscribeCal}
-        getCents={getRestCents}
         pushLog={pushLog}
         serialConnected={conn === 'connected'}
         pitchRest={st?.pitchRest ?? null}
