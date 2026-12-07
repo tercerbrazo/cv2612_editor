@@ -13,7 +13,8 @@ export default function SystemPage({ admin }: { admin: boolean }) {
         <span className="info">into the module's MIDI IN; used by everything on this page</span>
       </div>
       <FirmwareFlasher admin={admin} ownMidiOutput={false} />
-      <CalibrationPanel />
+      {/* factory step: a capture with a cable plugged detunes the unit */}
+      {admin && <CalibrationPanel />}
     </div>
   )
 }
