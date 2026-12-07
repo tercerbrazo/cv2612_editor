@@ -7,13 +7,13 @@ export type MidiStep = 'ask-blue' | 'not-blue' | 'ask-done' | 'red'
 
 export default function MidiFlashGuide({
   step,
-  internal,
+  admin,
   onSend,
   onStep,
   onDone,
 }: {
   step: MidiStep
-  internal: boolean
+  admin: boolean
   onSend: () => void
   onStep: (s: MidiStep | null) => void
   onDone: () => void
@@ -49,7 +49,7 @@ export default function MidiFlashGuide({
           </li>
           <li>
             <b>It blinked but stayed off blue:</b> the module has no MIDI bootloader.{' '}
-            {internal
+            {admin
               ? 'Flash it once over ICSP with “Include the MIDI bootloader”.'
               : 'It needs a one-time flash at the workshop.'}
           </li>
@@ -62,7 +62,7 @@ export default function MidiFlashGuide({
           </li>
           <li>
             <b>Not blue even with the button:</b> the module has no MIDI bootloader.{' '}
-            {internal
+            {admin
               ? 'Flash it once over ICSP with “Include the MIDI bootloader”.'
               : 'It needs a one-time flash at the workshop.'}
           </li>

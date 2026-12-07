@@ -40,19 +40,19 @@ const ROUTE_INFO: Record<Route, string> = {
 }
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-// internal (#programmer): every route and option. public (/system): MIDI + releases,
+// admin (#admin): every route and option. public (/system): MIDI + releases,
 // with the MIDI output chosen once for the whole page (ownMidiOutput = false).
 export default function FirmwareFlasher({
-  internal,
+  admin,
   ownMidiOutput = true,
 }: {
-  internal: boolean
+  admin: boolean
   ownMidiOutput?: boolean
 }) {
-  const routes: Route[] = internal ? ['icsp', 'midi'] : ['midi']
+  const routes: Route[] = admin ? ['icsp', 'midi'] : ['midi']
   // users only get releases that reach the bootloader by themselves: an older one
   // would be a downgrade that then needs the button at power-up
-  const offered = (f: FirmwareEntry) => internal || (!f.dev && f.autoEnter)
+  const offered = (f: FirmwareEntry) => admin || (!f.dev && f.autoEnter)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [route, setRoute] = useState<Route>(routes[0])
   const [source, setSource] = useState<Source | null>(null)
@@ -76,7 +76,7 @@ export default function FirmwareFlasher({
         if (first) setSource({ kind: 'release', id: first.id })
       })
       .catch((e) => setStatus({ kind: 'error', text: errText(e) }))
-  }, [internal])
+  }, [admin])
 
   // MIDI time depends on the image: estimate it from the frames that would be sent
   useEffect(() => {
@@ -101,7 +101,7 @@ export default function FirmwareFlasher({
   const monitorHoldsUno = bridgeOwner() === 'monitor'
 
   const blocker =
-    !releases.length && !internal ? 'no firmware for MIDI updates has been released yet'
+    !releases.length && !admin ? 'no firmware for MIDI updates has been released yet'
     : !source ? 'pick a firmware'
     : route === 'icsp' && !getSerial() ? 'this browser has no Web Serial (use Chrome)'
     : route === 'icsp' && monitorHoldsUno ? 'the Monitor holds the Uno: disconnect it first'
@@ -244,7 +244,7 @@ export default function FirmwareFlasher({
               </option>
             ))}
           </select>
-          {internal && (
+          {admin && (
             <label className={`file${busy ? ' disabled' : ''}`}>
               Load .hex…
               <input type="file" accept=".hex" disabled={busy} onChange={(ev) => void pickFile(ev.target.files?.[0])} />
@@ -345,7 +345,7 @@ export default function FirmwareFlasher({
       {midiStep && route === 'midi' && !busy && (
         <MidiFlashGuide
           step={midiStep}
-          internal={internal}
+          admin={admin}
           onSend={() => void sendMidi()}
           onStep={setMidiStep}
           onDone={() => {

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react'
+import React, { lazy, Suspense, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import Channel from './channel'
 import { state } from './context'
@@ -9,22 +9,31 @@ import Midi from './midi'
 import Patch from './patch'
 import Sequencer from './sequencer'
 import Slider from './slider'
-import { InternalTab, isSystemPage, SYSTEM_PATH, useInternalTab } from './use-hash-view'
+import { ADMIN_HASH, isSystemPage, SYSTEM_PATH, takeLegacyAdminTab, useAdmin } from './use-hash-view'
 import './styles.sass'
 
-// Lazy so they stay out of the editor bundle until their hash is opened.
+// Lazy so they stay out of the editor bundle until their tab is opened.
 const Monitor = lazy(() => import('./monitor'))
-const FirmwareFlasher = lazy(() => import('./flasher/FirmwareFlasher'))
 const SystemPage = lazy(() => import('./flasher/SystemPage'))
 
-const Header = () => {
+// before the first render: old #programmer / #monitor links land on #admin
+const LEGACY_TAB = takeLegacyAdminTab()
+
+const Header = ({ admin }: { admin: boolean }) => {
   return (
     <div className="two-cols">
       <div className="col">
         <img alt="" style={{ filter: 'invert(1)' }} src={logo} height="80px" />
       </div>
       <div className="col">
-        <h3 style={{ textAlign: 'right' }}>CV-2612 Editor</h3>
+        <h3 style={{ textAlign: 'right' }}>
+          CV-2612 Editor
+          {admin && (
+            <span className="admin-badge" title="workshop tools: remove #admin from the URL to leave">
+              ADMIN
+            </span>
+          )}
+        </h3>
       </div>
     </div>
   )
@@ -59,35 +68,31 @@ const TAB_LABEL = {
   editor: 'Editor',
   system: 'System',
   monitor: 'Monitor',
-  programmer: 'Programmer',
 } as const
 type Tab = keyof typeof TAB_LABEL
 
 const App = () => {
   const snap = useSnapshot(state)
-  const internal = useInternalTab()
-  const [tab, setTab] = useState<Tab>(isSystemPage() ? 'system' : (internal ?? 'editor'))
-  useEffect(() => {
-    if (internal) setTab(internal)
-  }, [internal])
+  const [tab, setTab] = useState<Tab>(LEGACY_TAB ?? (isSystemPage() ? 'system' : 'editor'))
+  const admin = useAdmin(setTab)
 
-  // one tab bar everywhere: Editor | System, plus the internal tabs under their hash
-  const tabs: Tab[] = internal ? ['editor', 'system', 'monitor', 'programmer'] : ['editor', 'system']
+  // one tab bar everywhere: Editor | System, plus the Monitor in admin mode
+  const tabs: Tab[] = admin ? ['editor', 'system', 'monitor'] : ['editor', 'system']
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   const open = (v: Tab) => {
     setTab(v)
-    // the URL follows the public tabs so /system can be shared; hashes stay as they are
+    // the URL follows the public tabs so /system can be shared; #admin stays as it is
     if (v === 'editor' || v === 'system')
       history.replaceState(null, '', (v === 'system' ? SYSTEM_PATH : '/') + location.hash)
   }
 
   return (
     <>
-      <Header />
+      <Header admin={admin} />
       <nav className="view-tabs">
         {tabs.map((v) => (
           <a
-            href={v === 'system' ? SYSTEM_PATH : v === 'editor' ? '/' : `#${v}`}
+            href={v === 'system' ? SYSTEM_PATH : v === 'editor' ? '/' : ADMIN_HASH}
             key={v}
             className={activeView === v ? 'active' : ''}
             onClick={(ev) => {
@@ -110,16 +115,13 @@ const App = () => {
       </div>
       {activeView === 'system' && (
         <Suspense fallback={null}>
-          <SystemPage />
+          <SystemPage admin={admin} />
         </Suspense>
       )}
-      {internal && (
+      {admin && (
         <Suspense fallback={null}>
-          {/* both stay mounted: the Monitor keeps its serial link across tab switches */}
+          {/* stays mounted: the Monitor keeps its serial link across tab switches */}
           <Monitor visible={activeView === 'monitor'} />
-          <div style={{ display: activeView === 'programmer' ? undefined : 'none' }}>
-            <FirmwareFlasher internal />
-          </div>
         </Suspense>
       )}
     </>

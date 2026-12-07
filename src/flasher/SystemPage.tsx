@@ -4,7 +4,7 @@ import FirmwareFlasher from './FirmwareFlasher'
 import MidiOutputSelect from './MidiOutputSelect'
 
 // /system: what the user does to the module itself, not to its sound.
-export default function SystemPage() {
+export default function SystemPage({ admin }: { admin: boolean }) {
   return (
     <div className="system-page">
       <div className="system-midi">
@@ -12,7 +12,7 @@ export default function SystemPage() {
         <MidiOutputSelect />
         <span className="info">into the module's MIDI IN; used by everything on this page</span>
       </div>
-      <FirmwareFlasher internal={false} ownMidiOutput={false} />
+      <FirmwareFlasher admin={admin} ownMidiOutput={false} />
       <CalibrationPanel />
     </div>
   )

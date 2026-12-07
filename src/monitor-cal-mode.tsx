@@ -5,7 +5,7 @@
  * All decision logic lives in monitor-cal-wizard.ts (unit-tested); this file is
  * the view + the MIDI it sends.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { EFFECT_TIMEOUT_MS, pitchRestCheck, rawAtCapture, restCheckText } from './monitor-calibration.ts'
 import {
   evalCapturePrecheck,

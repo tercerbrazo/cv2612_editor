@@ -26,16 +26,6 @@ import {
   SerialPortLike,
 } from './utils/serialBridge'
 import {
-  EFFECT_TIMEOUT_MS,
-  evalPrecheck,
-  pitchRestCheck,
-  rawAtCapture,
-  restCheckText,
-  type RestSample,
-  STABILITY_PP_MAX,
-  STABILITY_WINDOW_MS,
-} from './monitor-calibration'
-import {
   describeQuiet,
   describeSweep,
   evalNoteChange,
@@ -68,7 +58,6 @@ import {
   type Runner,
   runBendRamp,
   runNoteSweep,
-  sendCaptureRests,
   sendCleanState,
   sendSinePatch,
   sendToggleDebug,
@@ -772,180 +761,6 @@ const Stimuli = () => {
 }
 
 // ---------------------------------------------------------------------------
-// guided rest calibration ("Rest calibration"), helpers in
-// monitor-calibration.ts — pre-checks the module is truly at rest, sends
-// SET_CALIBRATION_STEP (CC113 ch15) value 9, then checks the stored pitch
-// rest the next keyframe reports against the input at capture
-// ---------------------------------------------------------------------------
-type CalSubscribe = (fn: (s: RestSample) => void) => () => void
-
-type CaptureState = {
-  sentAt: number
-  raw: number | null // median pitchRaw just before the send
-}
-
-// one pre-check row: green check / red cross + label + live value
-const CalCheck = ({
-  ok,
-  label,
-  value,
-}: {
-  ok: boolean
-  label: string
-  value: string
-}) => (
-  <div className={ok ? 'cal-check ok' : 'cal-check bad'}>
-    <span className="st">{ok ? '✔' : '✘'}</span>
-    <span className="name">{label}</span>
-    <span className="val">{value}</span>
-  </div>
-)
-
-const RestCalibration = ({
-  subscribe,
-  pushLog,
-  serialConnected,
-  pitchRest,
-}: {
-  subscribe: CalSubscribe
-  pushLog: (t: number | null, text: string) => void
-  serialConnected: boolean
-  // live calibration.pitch_rest from v2 keyframes (null on legacy firmware)
-  pitchRest: number | null
-}) => {
-  const samplesRef = useRef<RestSample[]>([])
-  const [capture, setCapture] = useState<CaptureState | null>(null)
-  const [, setTick] = useState(0)
-
-  // keep a rolling buffer slightly longer than the stability window
-  useEffect(
-    () =>
-      subscribe((s) => {
-        const arr = samplesRef.current
-        arr.push(s)
-        const cutoff = s.rt - STABILITY_WINDOW_MS - 1000
-        while (arr.length > 0 && arr[0].rt < cutoff) arr.shift()
-      }),
-    [subscribe],
-  )
-
-  // own ~4Hz tick: pre-checks and the effect wait track live telemetry
-  useEffect(() => {
-    const id = setInterval(() => setTick((v) => v + 1), 250)
-    return () => clearInterval(id)
-  }, [])
-
-  const now = performance.now()
-  const check = capture && pitchRestCheck(capture.sentAt, capture.raw, samplesRef.current)
-  const verdict = check ? restCheckText(check) : null
-  useEffect(() => {
-    if (verdict && check?.kind !== 'waiting') pushLog(null, `calibration: ${verdict}`)
-  }, [verdict])
-  const pre = evalPrecheck(samplesRef.current, now)
-  const outName = MidiIO.getMidiOutName()
-  const noOut = outName === null
-
-  const capturar = () => {
-    const sentAt = performance.now()
-    const raw = rawAtCapture(samplesRef.current, sentAt)
-    sendCaptureRests()
-    pushLog(
-      null,
-      'calibration: CC113 val 9 sent; capture rests (P/X/Y/Z + trimmers → EEPROM)',
-    )
-    setCapture({ sentAt, raw })
-  }
-
-  const jackBits = pre.latest
-    ? `X${pre.latest.xConn ? '*' : '.'} Y${pre.latest.yConn ? '*' : '.'} Z${
-        pre.latest.zConn ? '*' : '.'
-      }`
-    : '—'
-  const timedOut =
-    check?.kind === 'waiting' && now - (capture as CaptureState).sentAt > EFFECT_TIMEOUT_MS
-
-  return (
-    <details className="rest-cal">
-      <summary>Rest calibration</summary>
-      <p className="cal-hint">
-        Captures the rest levels (pitch, X/Y/Z and trimmer centers) and persists
-        them to EEPROM. Leave the module at rest with no CV cables. An
-        uncalibrated module may show jacks "connected" with no cable — that is
-        normal and does not block; calibration fixes it.
-        {pitchRest !== null && ` · calibrated rest: ${pitchRest}`}
-      </p>
-      {!pre.hasData ? (
-        <p className="cal-hint">
-          waiting for telemetry; connect the serial to see the pre-checks…
-        </p>
-      ) : (
-        <div className="cal-checks">
-          <CalCheck
-            ok={pre.jacksOk}
-            label="jacks (module reading)"
-            value={
-              pre.jacksOk
-                ? jackBits
-                : `${jackBits}; remove any real cable — phantom jacks are normal before calibration`
-            }
-          />
-          <CalCheck
-            ok={pre.pitchStable}
-            label={`pitch stable (pp ≤${STABILITY_PP_MAX} over 2s)`}
-            value={
-              pre.latest && pre.pp
-                ? `P:${pre.latest.pitchRaw} pp:${pre.pp.pitch}`
-                : '—'
-            }
-          />
-          <CalCheck
-            ok={pre.xStable && pre.yStable && pre.zStable}
-            label={`X/Y/Z stable (pp ≤${STABILITY_PP_MAX} over 2s)`}
-            value={
-              pre.latest && pre.pp
-                ? `${pre.latest.x}/${pre.latest.y}/${pre.latest.z} pp:${pre.pp.x}/${pre.pp.y}/${pre.pp.z}`
-                : '—'
-            }
-          />
-          {!pre.enough && (
-            <p className="cal-hint">
-              gathering samples to measure stability…
-            </p>
-          )}
-        </div>
-      )}
-      <div className="row-btns">
-        <button
-          type="button"
-          disabled={noOut || !serialConnected}
-          onClick={capturar}
-        >
-          ▶ Capture rests
-        </button>
-        <span className="out-hint">
-          {noOut
-            ? 'no MIDI output; pick one in the Editor tab'
-            : !serialConnected
-              ? 'connect the serial to verify the pre-checks'
-              : !pre.quiet
-                ? `→ ${outName} · best captured while quiet`
-                : `→ ${outName}`}
-        </span>
-      </div>
-      {check && (
-        <div className="cal-result">
-          <span
-            className={`after ${check.kind === 'match' ? 'ok' : check.kind === 'mismatch' || timedOut ? 'warn' : ''}`}
-          >
-            {timedOut ? 'no keyframe since the capture: is the telemetry on?' : verdict}
-          </span>
-        </div>
-      )}
-    </details>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // factory checklist ("Unit test"), evaluators in monitor-checklist.ts
 // ---------------------------------------------------------------------------
 
@@ -1323,7 +1138,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     CHARTS.map((c) => c.series.map(() => null)),
   )
   const chkSubsRef = useRef<Set<(s: ChkSample) => void>>(new Set())
-  const calSubsRef = useRef<Set<(s: RestSample) => void>>(new Set())
   const wizSubsRef = useRef<Set<(s: WizSample) => void>>(new Set())
   const logQueueRef = useRef<LogEntry[]>([])
   const logKeyRef = useRef(0)
@@ -1352,7 +1166,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
   const visibleRef = useRef(visible)
   visibleRef.current = visible
 
-  // stable identity: RestCalibration keeps it in an effect dependency list
+  // stable identity: consumers keep it in effect dependency lists
   const pushLog = useCallback((t: number | null, text: string) => {
     logQueueRef.current.push({ key: logKeyRef.current++, t, text })
     if (logQueueRef.current.length > MAX_LOG)
@@ -1370,9 +1184,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     chkSubsRef.current.forEach((fn) => fn(s))
   }
 
-  const notifyCal = (s: RestSample) => {
-    calSubsRef.current.forEach((fn) => fn(s))
-  }
   const notifyWizard = (s: WizSample) => {
     wizSubsRef.current.forEach((fn) => fn(s))
   }
@@ -1458,16 +1269,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           k: p.k,
           pitchRaw: p.pitchRaw,
           note: p.note,
-        })
-        notifyCal({
-          rt,
-          pitchRaw: p.pitchRaw,
-          x: p.x,
-          y: p.y,
-          z: p.z,
-          xConn: p.xConn,
-          yConn: p.yConn,
-          zConn: p.zConn,
         })
         if (p.mode !== prevModeRef.current) {
           pushLog(p.t, `mode → [${p.mode}]`)
@@ -1569,17 +1370,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
       pitchRaw: st.pitchRaw,
       note: st.note,
     })
-    notifyCal({
-      rt,
-      pitchRaw: st.pitchRaw,
-      pitchRest: st.pitchRest,
-      x: st.x,
-      y: st.y,
-      z: st.z,
-      xConn: st.xConn,
-      yConn: st.yConn,
-      zConn: st.zConn,
-    })
     notifyWizard({
       rt,
       pitchRaw: st.pitchRaw,
@@ -1612,13 +1402,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     chkSubsRef.current.add(fn)
     return () => {
       chkSubsRef.current.delete(fn)
-    }
-  }, [])
-
-  const subscribeCal = useCallback<CalSubscribe>((fn) => {
-    calSubsRef.current.add(fn)
-    return () => {
-      calSubsRef.current.delete(fn)
     }
   }, [])
 
@@ -1726,7 +1509,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     if (!serial) return
     if (!claimBridge('monitor')) {
       setConn('error')
-      setConnError('the Programmer is using the Uno')
+      setConnError('the ICSP flasher (System tab) is using the Uno')
       return
     }
     setConnError('')
@@ -2075,12 +1858,6 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           })}
         </div>
       </details>
-      <RestCalibration
-        subscribe={subscribeCal}
-        pushLog={pushLog}
-        serialConnected={conn === 'connected'}
-        pitchRest={st?.pitchRest ?? null}
-      />
       <div className="monitor-body">
         <div className="charts">
           {CHARTS.map((cfg, i) => (
