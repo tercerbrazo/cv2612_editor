@@ -9,6 +9,16 @@ export default function MidiOutputSelect({ disabled = false }: { disabled?: bool
   useEffect(() => MidiIO.sub('midiOutSelected', refresh), [])
   const outputs = MidiIO.getOutputs()
   const id = MidiIO.getMidiOutId()
+  const err = MidiIO.getAccessError()
+  if (err)
+    return (
+      <span className="midi-access-error">
+        no MIDI access ({err}): allow MIDI for this site in Chrome{' '}
+        <button type="button" className="plain" onClick={() => void MidiIO.init()}>
+          Retry
+        </button>
+      </span>
+    )
   return (
     <select
       disabled={disabled}

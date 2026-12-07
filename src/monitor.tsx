@@ -856,6 +856,7 @@ const Checklist = ({
   const [remaining, setRemaining] = useState(0)
   const [results, setResults] = useState<StepReport[]>([])
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
   const runIdRef = useRef(0)
   const noteClickRef = useRef<(() => void) | null>(null)
 
@@ -973,7 +974,8 @@ const Checklist = ({
         setCopied(true)
         setTimeout(() => setCopied(false), 1500)
       })
-      .catch(() => {})
+      // clipboard blocked: show the report as text to copy by hand
+      .catch(() => setCopyFailed(true))
   }
 
   const running = idx >= 0 && idx < STEPS.length
@@ -1057,6 +1059,9 @@ const Checklist = ({
             ↻ Repeat test
           </button>
         </div>
+      )}
+      {reportReady && copyFailed && (
+        <textarea className="report-fallback" readOnly value={formatReport(results)} onFocus={(e) => e.target.select()} />
       )}
     </div>
   )

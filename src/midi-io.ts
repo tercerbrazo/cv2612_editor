@@ -3,10 +3,12 @@ const state: {
   ma?: MIDIAccess
   midiOutId: string
   speedPreset: SpeedPreset
+  accessError: string | null
 } = {
   ma: undefined,
   midiOutId: '',
   speedPreset: 'normal',
+  accessError: null,
 }
 
 const MINIMUM_THROTTLE = 10
@@ -93,11 +95,16 @@ const init = async () => {
     } catch {
       // storage blocked
     }
+    state.accessError = null
     refresh()
   } catch (e) {
-    // do nothing
+    // an empty output list must say why: denied, unsupported browser, no MIDI service
+    state.accessError = e instanceof Error ? `${e.name}: ${e.message}` : String(e)
+    pub('midiStateChanged', { outputs: [] })
   }
 }
+
+const getAccessError = (): string | null => state.accessError
 
 let pendingCount = 0
 const messageQueue = new Map()
@@ -180,5 +187,6 @@ export default {
   getMidiOutName,
   getMidiOutId,
   getOutputs,
+  getAccessError,
   init,
 }
