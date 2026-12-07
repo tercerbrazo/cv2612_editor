@@ -2228,6 +2228,7 @@ __metadata:
     valtio: "npm:^2.3.1"
     vite: "npm:^8.0.2"
     vite-plugin-pwa: "npm:^1.2.0"
+    workbox-window: "npm:^7.4.0"
   languageName: unknown
   linkType: soft
 

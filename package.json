@@ -25,7 +25,8 @@
     "sass-embedded": "^1.98.0",
     "typescript": "^6.0.2",
     "vite": "^8.0.2",
-    "vite-plugin-pwa": "^1.2.0"
+    "vite-plugin-pwa": "^1.2.0",
+    "workbox-window": "^7.4.0"
   },
   "dependencies": {
     "@zip.js/zip.js": "^2.8.23",
