@@ -4,6 +4,7 @@ import {
   BOOT_CMD_COMMIT,
   BOOT_CMD_ENTER,
   BOOT_CMD_PAGE,
+  BOOT_FRAME_GAP_MIN_MS,
   BOOT_LED_DONE,
   BOOT_LED_PAGE_ODD,
   BOOT_LED_WAITING,
@@ -22,6 +23,7 @@ export const PACE = 1.15
 // Pause after each F7, as sysex updaters do (vendors use 40-250 ms): lets a
 // slow interface drain its buffer.
 export const FRAME_GAP_MS = 40
+if (FRAME_GAP_MS < BOOT_FRAME_GAP_MIN_MS) throw new Error('FRAME_GAP_MS is below the bootloader minimum (NRWW pages)')
 export const ENTER_WAIT_MS = 500 // watchdog reset (16 ms) + bootloader start
 
 export function crc16xmodem(data: ArrayLike<number>): number {

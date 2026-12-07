@@ -6,6 +6,7 @@ export const BOOT_CMD_PAGE = 0x1
 export const BOOT_CMD_COMMIT = 0x2
 export const BOOT_CMD_ENTER = 0x10
 export const BOOT_PAGE_SIZE = 0x80
+export const BOOT_FRAME_GAP_MIN_MS = 0xA
 export const BOOT_START = 0x7C00
 export const BOOT_HFUSE_MASK = 0x7
 export const BOOT_HFUSE_BITS = 0x4
