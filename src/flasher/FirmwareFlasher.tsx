@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import MidiIO from '../midi-io'
 import { eraseEeprom, flashFirmware, EepromMode } from '../utils/ispFlasher'
-import { estimateSeconds, flashOverMidi, memToFrames, openSysexOutput } from '../utils/midiFlasher'
+import { enterBootloader, estimateSeconds, expectedLed, memToFrames, openSysexOutput, sendFrames } from '../utils/midiFlasher'
 import {
   bridgeOwner,
   BRIDGE_BAUD,
@@ -23,6 +23,9 @@ import {
   loadImage,
   withBootloader,
 } from './firmwareCatalog'
+import InterfaceTest from './InterfaceTest'
+import LedDot, { LedLegend, LED_NAME } from './LedDot'
+import MidiFlashGuide, { MidiStep } from './MidiFlashGuide'
 import MidiOutputSelect from './MidiOutputSelect'
 import './flasher.sass'
 
@@ -35,7 +38,6 @@ const ROUTE_INFO: Record<Route, string> = {
   icsp: `Uno running ArduinoISP on the module's ICSP header · ${BRIDGE_BAUD} baud`,
   midi: "MIDI interface into the module's MIDI IN · 31250 baud",
 }
-const LED_LEGEND = 'blue waiting · cyan/blue writing · green done · red flash again'
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 // internal (#programmer): every route and option. public (/system): MIDI + releases,
@@ -59,6 +61,7 @@ export default function FirmwareFlasher({
   const [status, setStatus] = useState<Status | null>(null)
   const [, setTick] = useState(0)
   const [midiSeconds, setMidiSeconds] = useState<number | null>(null)
+  const [midiStep, setMidiStep] = useState<MidiStep | null>(null)
   const busy = status?.kind === 'busy'
   const refresh = () => setTick((v) => v + 1)
 
@@ -105,6 +108,13 @@ export default function FirmwareFlasher({
     : route === 'midi' && !outputs.some((o) => o.id === midiOutId) ? 'pick a MIDI output'
     : null
 
+  const currentImage = async (): Promise<Image> => {
+    if (!source) throw new Error('pick a firmware first')
+    if (source.kind === 'file') return source.image
+    if (!entry) throw new Error('pick a firmware first')
+    return loadImage(entry.file)
+  }
+
   const pickFile = async (file: File | undefined) => {
     if (!file) return
     try {
@@ -145,15 +155,28 @@ export default function FirmwareFlasher({
     }
   }
 
+  // MIDI is one-way: enter, let the user confirm the blue LED, then send the pages
+  const enterMidi = () =>
+    run('Asking the module to enter the bootloader', async () => {
+      setMidiStep(null)
+      await enterBootloader(await openSysexOutput(midiOutId))
+      setMidiStep('ask-blue')
+      return 'Entry message sent: look at the module.'
+    })
+
+  const sendMidi = () =>
+    run('Flashing over MIDI', async (progress) => {
+      setMidiStep(null)
+      const image = await currentImage()
+      const r = await sendFrames(await openSysexOutput(midiOutId), memToFrames(image.mem), (d, t) => progress(d, t))
+      setMidiStep('ask-done')
+      return `Firmware sent over MIDI (${r.frames} pages, ${r.seconds.toFixed(0)} s).`
+    })
+
   const flash = () =>
-    run(`Flashing over ${ROUTE_LABEL[route]}`, async (progress) => {
+    route === 'midi' ? enterMidi() : run(`Flashing over ${ROUTE_LABEL[route]}`, async (progress) => {
       if (!source || !catalog) throw new Error('pick a firmware')
-      const image = source.kind === 'file' ? source.image : await loadImage(entry!.file)
-      if (route === 'midi') {
-        const out = await openSysexOutput(midiOutId)
-        const r = await flashOverMidi(out, memToFrames(image.mem), (d, t) => progress(d, t))
-        return `Firmware sent over MIDI (${r.frames} pages, ${r.seconds.toFixed(0)} s). Check the LED: green then normal boot = done; red = flash again.`
-      }
+      const image = await currentImage()
       const img = withBoot ? withBootloader(image, await loadBootloader(catalog)) : appOnly(image)
       const r = await withUno((port) => flashFirmware(port, img.mem, (ph, d, t) => progress(d, t, ph), eeprom))
       const fuse = `lfuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)}, hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}`
@@ -272,9 +295,11 @@ export default function FirmwareFlasher({
                 </div>
               </>
             )}
+            <InterfaceTest outputId={midiOutId} image={currentImage} disabled={busy} />
             <span className="label">LED</span>
             <div className="field info">
-              Keeps your patches. The module can't answer over MIDI; watch its LED: {LED_LEGEND}.
+              <LedLegend />
+              <span>Keeps your patches; the module answers only with its LED.</span>
             </div>
           </>
         )}
@@ -309,7 +334,25 @@ export default function FirmwareFlasher({
             {status.text}
             {status.total ? ` ${status.done}/${status.total}` : status.kind === 'busy' ? '…' : ''}
           </span>
+          {busy && route === 'midi' && status.total ? (
+            <span className="led-now">
+              <LedDot code={expectedLed(status.done ?? 0, status.total)} /> module LED now:{' '}
+              {LED_NAME[expectedLed(status.done ?? 0, status.total)]}
+            </span>
+          ) : null}
         </div>
+      )}
+      {midiStep && route === 'midi' && !busy && (
+        <MidiFlashGuide
+          step={midiStep}
+          internal={internal}
+          onSend={() => void sendMidi()}
+          onStep={setMidiStep}
+          onDone={() => {
+            setMidiStep(null)
+            setStatus({ kind: 'ok', text: 'Firmware updated.' })
+          }}
+        />
       )}
     </section>
   )

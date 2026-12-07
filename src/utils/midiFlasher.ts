@@ -4,6 +4,9 @@ import {
   BOOT_CMD_COMMIT,
   BOOT_CMD_ENTER,
   BOOT_CMD_PAGE,
+  BOOT_LED_DONE,
+  BOOT_LED_PAGE_ODD,
+  BOOT_LED_WAITING,
   BOOT_PAGE_SIZE,
   BOOT_START,
   BOOT_SYX_HDR1,
@@ -114,8 +117,24 @@ export async function flashOverMidi(
   sleep: (ms: number) => Promise<void> = realSleep,
 ): Promise<MidiFlashResult> {
   const t0 = performance.now()
+  await enterBootloader(out, sleep)
+  const r = await sendFrames(out, frames, onProgress, sleep)
+  return { ...r, seconds: (performance.now() - t0) / 1000 }
+}
+
+// A module already in the bootloader ignores this message, so it is always safe to send.
+export async function enterBootloader(out: MidiSink, sleep: (ms: number) => Promise<void> = realSleep) {
   out.send(enterBootloaderMsg())
   await sleep(ENTER_WAIT_MS)
+}
+
+export async function sendFrames(
+  out: MidiSink,
+  frames: number[][],
+  onProgress: (done: number, total: number) => void,
+  sleep: (ms: number) => Promise<void> = realSleep,
+): Promise<MidiFlashResult> {
+  const t0 = performance.now()
   let bytes = 0
   for (let i = 0; i < frames.length; i++) {
     out.send(frames[i])
@@ -124,6 +143,13 @@ export async function flashOverMidi(
     onProgress(i + 1, frames.length)
   }
   return { frames: frames.length, bytes, seconds: (performance.now() - t0) / 1000 }
+}
+
+// The bootloader's LED code (bits R/G/B) after `done` of `total` frames: midi_boot.c
+// shows PAGE_ODD when the next expected page index (done + 1) is odd.
+export function expectedLed(done: number, total: number): number {
+  if (total > 0 && done >= total) return BOOT_LED_DONE
+  return done > 0 && (done + 1) & 1 ? BOOT_LED_PAGE_ODD : BOOT_LED_WAITING
 }
 
 // SysEx needs its own permission; the editor's normal access is CC-only.

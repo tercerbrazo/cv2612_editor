@@ -15,7 +15,10 @@ import {
   PACE,
   FRAME_GAP_MS,
   ENTER_WAIT_MS,
+  expectedLed,
+  enterBootloader,
 } from '../src/utils/midiFlasher.ts'
+import { BOOT_LED_WAITING, BOOT_LED_PAGE_ODD, BOOT_LED_DONE } from '../src/utils/bootProtocol.gen.ts'
 import {
   planHfuse,
   pagesToWrite,
@@ -109,6 +112,25 @@ const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url)
   mem[BOOT_START] = 0
   assert.deepEqual(pagesToWrite(mem, FLASH_SIZE), [0, 3 * PAGE, BOOT_START])
   ok('pagesToWrite skips erased pages')
+}
+
+{
+  // midi_boot.c, as the simulated bootloader showed it for a 229-frame upload
+  const W = BOOT_LED_WAITING, O = BOOT_LED_PAGE_ODD
+  assert.deepEqual([0, 1, 2, 3, 4].map((d) => expectedLed(d, 229)), [W, W, O, W, O])
+  assert.equal(expectedLed(228, 229), O)
+  assert.equal(expectedLed(229, 229), BOOT_LED_DONE)
+  ok('expectedLed: blue while waiting, then blue/cyan per page, green on commit')
+}
+
+{
+  const sent = []
+  const out = { send: (d) => sent.push(d) }
+  const sleeps = []
+  await enterBootloader(out, async (ms) => void sleeps.push(ms))
+  assert.deepEqual(sent, [enterBootloaderMsg()])
+  assert.deepEqual(sleeps, [ENTER_WAIT_MS])
+  ok('enterBootloader sends only the entry message, then waits for the reset')
 }
 
 console.log(`\n${passed} passed`)
