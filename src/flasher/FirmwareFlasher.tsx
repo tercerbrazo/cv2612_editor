@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import MidiIO from '../midi-io'
+import { holdReload } from '../utils/appUpdate'
 import { eraseEeprom, flashFirmware, EepromMode } from '../utils/ispFlasher'
 import { enterBootloader, estimateSeconds, expectedLed, memToFrames, openSysexOutput, sendFrames } from '../utils/midiFlasher'
 import {
@@ -63,6 +64,8 @@ export default function FirmwareFlasher({
   const [midiSeconds, setMidiSeconds] = useState<number | null>(null)
   const [midiStep, setMidiStep] = useState<MidiStep | null>(null)
   const busy = status?.kind === 'busy'
+  const flashing = busy || midiStep !== null
+  useEffect(() => (flashing ? holdReload() : undefined), [flashing])
   const refresh = () => setTick((v) => v + 1)
 
   useEffect(() => MidiIO.sub('midiStateChanged', refresh), [])

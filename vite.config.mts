@@ -8,8 +8,8 @@ export default defineConfig({
   preview: { port: 2612, strictPort: true },
   plugins: [
     VitePWA({
-      // autoUpdate + skipWaiting/clientsClaim: a new build takes over on the
-      // next ONLINE load; offline, the service worker serves the cached one.
+      // autoUpdate + skipWaiting/clientsClaim: an online page reloads into a new build
+      // (src/index.tsx, deferred while flashing); offline, the cached one runs.
       registerType: 'autoUpdate',
       includeAssets: ['icons/icon-192x192.png', 'icons/icon-512x512.png'],
       // installable as a standalone Chrome app
