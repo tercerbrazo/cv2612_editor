@@ -1,3 +1,5 @@
+import { SETTINGS_CHANNEL, TRANSPOSE_CENTER, TUNING_CENTER } from './utils/settingsCC.ts'
+
 // only enums
 enum SettingParamEnum {
   PLAY_MODE = 'pm',
@@ -84,12 +86,19 @@ enum MidiChannelEnum {
   OMNI = 16,
 }
 
+// the module listens for settings and commands on these channels (firmware module.h)
+const COMMANDS_CHANNEL = MidiChannelEnum.CH16
+
 export {
   ChannelParamEnum,
+  COMMANDS_CHANNEL,
   MidiChannelEnum,
+  SETTINGS_CHANNEL,
   MidiCommands,
   OperatorParamEnum,
   PlayModeEnum,
   SceneParamEnum,
   SettingParamEnum,
+  TRANSPOSE_CENTER,
+  TUNING_CENTER,
 }

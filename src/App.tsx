@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import Channel from './channel'
 import { state } from './context'
@@ -8,8 +8,10 @@ import logo from './logo.png'
 import Midi from './midi'
 import Patch from './patch'
 import Sequencer from './sequencer'
+import InstrumentCard from './instrument-card'
+import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
-import { ADMIN_HASH, isSystemPage, SYSTEM_PATH, takeLegacyAdminTab, useAdmin } from './use-hash-view'
+import { ADMIN_HASH, isManualPage, isSystemPage, MANUAL_PATH, SYSTEM_PATH, takeLegacyAdminTab, useAdmin } from './use-hash-view'
 import './styles.sass'
 
 // Lazy so they stay out of the editor bundle until their tab is opened.
@@ -67,32 +69,38 @@ const Settings = () => {
 const TAB_LABEL = {
   editor: 'Editor',
   system: 'System',
+  manual: 'Manual',
   monitor: 'Monitor',
 } as const
 type Tab = keyof typeof TAB_LABEL
+// public tabs have a path, so they can be shared; the Monitor lives under #admin
+const TAB_PATH: Partial<Record<Tab, string>> = { editor: '/', system: SYSTEM_PATH, manual: MANUAL_PATH }
 
 const App = () => {
   const snap = useSnapshot(state)
-  const [tab, setTab] = useState<Tab>(LEGACY_TAB ?? (isSystemPage() ? 'system' : 'editor'))
+  const [tab, setTab] = useState<Tab>(LEGACY_TAB ?? (isSystemPage() ? 'system' : isManualPage() ? 'manual' : 'editor'))
   const admin = useAdmin(setTab)
+  useEffect(openSharedLinkOnce, [])
 
-  // one tab bar everywhere: Editor | System, plus the Monitor in admin mode
-  const tabs: Tab[] = admin ? ['editor', 'system', 'monitor'] : ['editor', 'system']
+  // one tab bar everywhere: Editor | System | Manual, plus the Monitor in admin mode
+  const tabs: Tab[] = admin ? ['editor', 'system', 'manual', 'monitor'] : ['editor', 'system', 'manual']
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   const open = (v: Tab) => {
     setTab(v)
-    // the URL follows the public tabs so /system can be shared; #admin stays as it is
-    if (v === 'editor' || v === 'system')
-      history.replaceState(null, '', (v === 'system' ? SYSTEM_PATH : '/') + location.hash)
+    // the URL follows the public tabs so they can be shared; #admin stays as it is
+    const path = TAB_PATH[v]
+    if (path) history.replaceState(null, '', path + location.hash)
   }
 
   return (
     <>
       <Header admin={admin} />
+      <ShareNotice />
+      <InstrumentCard />
       <nav className="view-tabs">
         {tabs.map((v) => (
           <a
-            href={v === 'system' ? SYSTEM_PATH : v === 'editor' ? '/' : ADMIN_HASH}
+            href={TAB_PATH[v] ?? ADMIN_HASH}
             key={v}
             className={activeView === v ? 'active' : ''}
             onClick={(ev) => {
@@ -113,6 +121,9 @@ const App = () => {
         <br />
         <Channel />
       </div>
+      {activeView === 'manual' && (
+        <iframe className="manual-frame" title="Manual" src={`/manual.html${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`} />
+      )}
       {activeView === 'system' && (
         <Suspense fallback={null}>
           <SystemPage admin={admin} />

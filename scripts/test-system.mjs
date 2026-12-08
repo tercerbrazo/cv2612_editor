@@ -7,7 +7,9 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import MidiIO from '../src/midi-io.ts'
-import { SYSTEM_PATH } from '../src/use-hash-view.ts'
+import { MANUAL_PATH, SYSTEM_PATH } from '../src/use-hash-view.ts'
+
+const PUBLIC_PATHS = [SYSTEM_PATH, MANUAL_PATH]
 import { CAPTURE_RESTS_VALUE } from '../src/monitor-calibration.ts'
 
 let passed = 0
@@ -58,9 +60,10 @@ const srcFiles = (dir) =>
     .map((l) => l.split(/\s+/))
   assert.ok(!rules.some(([from]) => from.includes('*')), 'a wildcard turns missing assets into 200 HTML')
   const froms = rules.map(([from]) => from).sort()
-  assert.deepEqual(froms, [SYSTEM_PATH, `${SYSTEM_PATH}/`].sort(), '_redirects must cover exactly SYSTEM_PATH')
+  const want = PUBLIC_PATHS.flatMap((p) => [p, `${p}/`]).sort()
+  assert.deepEqual(froms, want, `_redirects must cover exactly ${PUBLIC_PATHS.join(', ')}`)
   assert.ok(rules.every(([, to, code]) => to === '/index.html' && code === '200'))
-  ok(`_redirects serves the app only at ${SYSTEM_PATH} (and ${SYSTEM_PATH}/)`)
+  ok(`_redirects serves the app only at ${PUBLIC_PATHS.join(', ')} (and their trailing /)`)
 }
 
 console.log(`\n${passed} passed`)

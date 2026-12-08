@@ -12,6 +12,9 @@ export const CARRIER_OPS: Record<number, number[]> = {
 }
 
 // editor op index → the chip S-digit drawn in the algorithm ASCII
+// the order the editor shows operators in: S1, S2, S3, S4
+export const OPERATOR_DISPLAY_ORDER = [0, 2, 1, 3] as const
+
 export const OP_TO_DIGIT: Record<number, string> = {
   0: '1',
   1: '3',

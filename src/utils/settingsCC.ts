@@ -1,7 +1,7 @@
 // Settings CCs (MIDI channel 15, 0-based 14). No enums: node imports this directly.
 import type { SettingParamEnum } from '../enums.ts'
 
-export const SETTINGS_MIDI_CH = 14 // 0-based
+export const SETTINGS_CHANNEL = 14 // 0-based
 // firmware module.h TRANSPOSE_CENTER / TUNING_CENTER: no offset
 export const TRANSPOSE_CENTER = 64
 export const TUNING_CENTER = 64
@@ -24,7 +24,7 @@ export const SETTING_PARAM_MIDI_CC: Record<keyof typeof SettingParamEnum, number
 }
 
 export const settingCC = (key: keyof typeof SettingParamEnum, value: number): [number, number, number] => [
-  SETTINGS_MIDI_CH,
+  SETTINGS_CHANNEL,
   SETTING_PARAM_MIDI_CC[key],
   value,
 ]

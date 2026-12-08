@@ -4,13 +4,16 @@
  * (paramsHelpers.ts / enums.ts), so it cannot drift from the code.
  *
  * Run with: node --experimental-transform-types scripts/gen-midi-chart.mjs [out.md]
+ *           ... gen-midi-chart.mjs --json   the same tables as data (the web manual reads it)
  */
 import { writeFileSync } from 'node:fs'
 import {
   ChannelParamEnum,
+  COMMANDS_CHANNEL,
   MidiCommands,
   OperatorParamEnum,
   SceneParamEnum,
+  SETTINGS_CHANNEL,
   SettingParamEnum,
 } from '../src/enums.ts'
 import {
@@ -18,6 +21,17 @@ import {
   getParamMidiCc,
 } from '../src/utils/paramsHelpers.ts'
 
+// the data behind every table below; --json prints it instead of the markdown
+const PERFORMANCE = [
+  { msg: 'Note on/off', effect: 'Play (mode-dependent voice allocation), velocity honored' },
+  { msg: 'Pitch bend', effect: '± bend range settings, applied on the quantized note' },
+  { cc: 1, msg: 'CC1 (mod wheel)', effect: 'Morph blend W (holds the knob until it moves again)' },
+  { cc: 2, msg: 'CC2 / CC3 / CC4', effect: 'Modulation X / Y / Z (holds the jack+trimmer per axis)' },
+  { cc: 5, msg: 'CC5', effect: 'LFO rate, live (unless the LFO is bound to a modulator)' },
+  { cc: 64, msg: 'CC64 (sustain)', effect: 'Pedal: releasing keeps only keys still held down' },
+  { cc: 120, msg: 'CC120 (all sound off)', effect: 'Panic + SEQ re-sync to the downbeat' },
+  { cc: 123, msg: 'CC123 (all notes off)', effect: 'Releases notes (respects the pedal)' },
+]
 const L = []
 const p = (s = '') => L.push(s)
 
@@ -78,14 +92,7 @@ p('## Performance MIDI (any receive channel)')
 p()
 p('| Message | Effect |')
 p('|---|---|')
-p('| Note on/off | Play (mode-dependent voice allocation), velocity honored |')
-p('| Pitch bend | ± bend range settings, applied on the quantized note |')
-p('| CC1 (mod wheel) | Morph blend W (holds the knob until it moves again) |')
-p('| CC2 / CC3 / CC4 | Modulation X / Y / Z (holds the jack+trimmer per axis) |')
-p('| CC5 | LFO rate, live (unless the LFO is bound to a modulator) |')
-p('| CC64 (sustain) | Pedal: releasing keeps only keys still held down |')
-p('| CC120 (all sound off) | Panic + SEQ re-sync to the downbeat |')
-p('| CC123 (all notes off) | Releases notes (respects the pedal) |')
+for (const r of PERFORMANCE) p(`| ${r.msg} | ${r.effect} |`)
 p()
 
 p('## Settings — channel 15')
@@ -99,10 +106,8 @@ const SETTING_RANGE = {
   mmx: '0-2 (unvalidated)', mmy: '0-2 (unvalidated)', mmz: '0-2 (unvalidated)',
   qz: '0-7 (clamped)',
 }
-for (const id of Object.values(SettingParamEnum)) {
-  const { cc } = getParamMidiCc(id, 0, 0, 0)
-  p(`| ${cc} | ${NAMES[id] ?? id} | ${SETTING_RANGE[id] ?? '0-127'} |`)
-}
+const settings = Object.values(SettingParamEnum).map((id) => ({ id, cc: getParamMidiCc(id, 0, 0, 0).cc, range: SETTING_RANGE[id] ?? '0-127' }))
+for (const s of settings) p(`| ${s.cc} | ${NAMES[s.id] ?? s.id} | ${s.range} |`)
 p()
 
 p('## Patch parameters — channels 1-12')
@@ -115,20 +120,11 @@ p('|---|---|---|---|---|')
 const sceneParams = Object.values(SceneParamEnum)
 const chParams = ['lr', ...Object.values(ChannelParamEnum)]
 const opParams = Object.values(OperatorParamEnum)
-for (const id of [...sceneParams, ...chParams]) {
-  const a = getParamMidiCc(id, 0, 0, 0)
-  const b = getParamMidiCc(id, 1, 0, 0)
-  const { bits, max } = getParamMeta(id)
-  p(`| ${a.cc} | ${b.cc} | ${NAMES[id] ?? id} | ${bits} | 0-${max} |`)
-}
-for (let op = 0; op < 4; op++) {
-  for (const id of opParams) {
-    const a = getParamMidiCc(id, 0, 0, op)
-    const b = getParamMidiCc(id, 1, 0, op)
-    const { bits, max } = getParamMeta(id)
-    p(`| ${a.cc} | ${b.cc} | Op${op + 1} ${NAMES[id] ?? id} | ${bits} | 0-${max} |`)
-  }
-}
+const patch = [
+  ...[...sceneParams, ...chParams].map((id) => ({ id, op: null })),
+  ...[0, 1, 2, 3].flatMap((op) => opParams.map((id) => ({ id, op }))),
+].map(({ id, op }) => ({ id, op, ccA: getParamMidiCc(id, 0, 0, op ?? 0).cc, ccB: getParamMidiCc(id, 1, 0, op ?? 0).cc, ...getParamMeta(id) }))
+for (const r of patch) p(`| ${r.ccA} | ${r.ccB} | ${r.op === null ? '' : `Op${r.op + 1} `}${NAMES[r.id] ?? r.id} | ${r.bits} | 0-${r.max} |`)
 p()
 
 p('## Commands — channel 16')
@@ -148,14 +144,15 @@ const CMD_DESC = {
   TOGGLE_DEBUG: ['Telemetry stream toggle', '0 = off, else on'],
   SEND_CRC32_CHUNK: ['Sync check, 8 nibbles', '(index<<4) | nibble, low first'],
 }
-for (const [name, val] of Object.entries(MidiCommands)) {
-  if (typeof val !== 'number') continue
-  const [desc, v] = CMD_DESC[name] ?? [name, '']
-  p(`| ${val} | ${desc} | ${v} |`)
-}
+const commands = Object.entries(MidiCommands).filter(([, v]) => typeof v === 'number').map(([name, cc]) => ({ name, cc, value: CMD_DESC[name]?.[1] ?? '' }))
+for (const c of commands) p(`| ${c.cc} | ${CMD_DESC[c.name]?.[0] ?? c.name} | ${c.value} |`)
 p()
 p('MIDI channels above are 1-based (wire channel 0 = "channel 1").')
 
+if (process.argv[2] === '--json') {
+  process.stdout.write(JSON.stringify({ settingsChannel: SETTINGS_CHANNEL + 1, commandsChannel: COMMANDS_CHANNEL + 1, performance: PERFORMANCE, settings, patch, commands }) + '\n')
+  process.exit(0)
+}
 const out = L.join('\n') + '\n'
 const dest = process.argv[2]
 if (dest) writeFileSync(dest, out)

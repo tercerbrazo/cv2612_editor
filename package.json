@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "check:netlify": "bash scripts/check-netlify-build.sh",
     "pre-commit": "lint-staged -v",
-    "test": "node scripts/test-import.mjs && node scripts/test-frames.mjs && node scripts/test-checklist.mjs && node scripts/test-calibration.mjs && node scripts/test-cal-wizard.mjs && node scripts/sim-uncalibrated-capture.mjs && node scripts/test-monitor-parser.mjs && node scripts/test-ispflasher.mjs && node scripts/test-midiflasher.mjs && node scripts/test-loopback.mjs && node scripts/test-catalog.mjs && node scripts/test-isp-fuses.mjs && node scripts/test-system.mjs && node scripts/gen-crc-vectors.mjs && node --experimental-transform-types scripts/gen-sync-stream.mjs && node scripts/test-app-update.mjs && node scripts/test-midi-access.mjs"
+    "test": "node scripts/test-import.mjs && node scripts/test-frames.mjs && node scripts/test-checklist.mjs && node scripts/test-calibration.mjs && node scripts/test-cal-wizard.mjs && node scripts/sim-uncalibrated-capture.mjs && node scripts/test-monitor-parser.mjs && node scripts/test-ispflasher.mjs && node scripts/test-midiflasher.mjs && node scripts/test-loopback.mjs && node scripts/test-catalog.mjs && node --experimental-transform-types scripts/test-share-link.mjs && node scripts/test-isp-fuses.mjs && node scripts/test-system.mjs && node scripts/gen-crc-vectors.mjs && node --experimental-transform-types scripts/gen-sync-stream.mjs && node scripts/test-app-update.mjs && node scripts/test-midi-access.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.8",
