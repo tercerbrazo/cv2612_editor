@@ -89,7 +89,13 @@ enum MidiChannelEnum {
 // the module listens for settings and commands on these channels (firmware module.h)
 const COMMANDS_CHANNEL = MidiChannelEnum.CH16
 
+// every channel / operator param, typed as the string ids the state paths carry
+const CHANNEL_PARAMS: readonly `${ChannelParamEnum}`[] = Object.values(ChannelParamEnum)
+const OPERATOR_PARAMS: readonly `${OperatorParamEnum}`[] = Object.values(OperatorParamEnum)
+
 export {
+  CHANNEL_PARAMS,
+  OPERATOR_PARAMS,
   ChannelParamEnum,
   COMMANDS_CHANNEL,
   MidiChannelEnum,

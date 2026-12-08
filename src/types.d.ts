@@ -11,6 +11,13 @@ import type {
 import Operator from './operator'
 
 declare global {
+  // public/scriptprocessor_player.min.js + backend_vgm.js, loaded as plain scripts
+  const ScriptNodePlayer: {
+    createInstance(backend: unknown, basePath: string, requiredFiles: string[], spectrum: boolean,
+      onPlayerReady: () => void, onTrackReadyToPlay: () => void, onTrackEnd: () => void): void
+    getInstance(): { prepareTrackForPlayback(name: string, data: ArrayLike<number>, options: object): void; play(): void }
+  }
+  const VgmBackendAdapter: new () => unknown
   type SceneId = 0 | 1 | 2 | 3
   type ChannelId = 0 | 1 | 2 | 3 | 4 | 5
   type OperatorId = 0 | 1 | 2 | 3

@@ -1,4 +1,6 @@
 import {
+  CHANNEL_PARAMS,
+  OPERATOR_PARAMS,
   ChannelParamEnum,
   COMMANDS_CHANNEL,
   MidiCommands,
@@ -38,8 +40,6 @@ const SC_IDXS = [0, 1, 2, 3] as const
 const CH_IDXS = [0, 1, 2, 3, 4, 5] as const
 const OP_IDXS = [0, 1, 2, 3] as const
 const SETTING_PARAMS = Object.values(SettingParamEnum)
-const CHANNEL_PARAMS = Object.values(ChannelParamEnum)
-const OPERATOR_PARAMS = Object.values(OperatorParamEnum)
 
 //TODO: redo library json with new data shape
 const initialLibrary: Library = Object.fromEntries(

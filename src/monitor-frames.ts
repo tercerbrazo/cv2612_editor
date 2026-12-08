@@ -333,7 +333,7 @@ type Field = {
 }
 
 type NumKey = {
-  [K in keyof MonitorState]: MonitorState[K] extends number ? K : never
+  [K in keyof MonitorState]: number extends MonitorState[K] ? (MonitorState[K] extends number | null ? K : never) : never
 }[keyof MonitorState]
 
 const F = (key: NumKey, size: 1 | 2 = 1, signed = false): Field => ({
@@ -366,14 +366,8 @@ const modeQuantField: Field = {
   },
 }
 
-// v2 keyframe tail: calibrated pitch rest (typed number | null on the state,
-// so it lives outside the NumKey-driven F() helper)
-const pitchRestField: Field = {
-  size: 2,
-  apply: (s, v) => {
-    s.pitchRest = v
-  },
-}
+// v2 keyframe tail: calibrated pitch rest
+const pitchRestField = F('pitchRest', 2)
 
 // the 16 delta-addressable fields, in bitmask bit order
 const DELTA_FIELDS: Field[] = [

@@ -36,7 +36,7 @@ function freqToYM(freq: number) {
 }
 
 function createVGM() {
-  const data = []
+  const data: number[] = []
   const w = (...b) => data.push(...b)
 
   const api = {
