@@ -13,6 +13,8 @@ const LEGACY_ADMIN_HASHES: Record<string, 'system' | 'monitor'> = {
 // Public page with its own path (shareable, linked from the header): what the user
 // does to the module itself (firmware, calibration), not to its sound.
 export const SYSTEM_PATH = '/system'
+// The user manual: a self-contained page in public/, shown in its own tab
+export const MANUAL_PATH = '/manual'
 
 // Rewrites a legacy hash to #admin once, returning the tab it pointed at.
 export function takeLegacyAdminTab(): 'system' | 'monitor' | null {
@@ -39,3 +41,6 @@ export function useAdmin(onLegacyTab: (tab: 'system' | 'monitor') => void): bool
 
 export const isSystemPage = (): boolean =>
   window.location.pathname.replace(/\/+$/, '') === SYSTEM_PATH
+
+export const isManualPage = (): boolean =>
+  window.location.pathname.replace(/\/+$/, '') === MANUAL_PATH

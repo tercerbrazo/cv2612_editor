@@ -5,7 +5,8 @@
  * the stimuli use the SAME MIDI output the Editor tab has selected.
  * Only timing/sequencing here — the buttons live in monitor.tsx.
  */
-import { MidiCommands } from './enums'
+import { COMMANDS_CHANNEL, MidiCommands, PlayModeEnum, SettingParamEnum } from './enums'
+import { getParamMidiCc } from './utils/paramsHelpers'
 import MidiIO from './midi-io'
 import { cleanStateCCs } from './utils/settingsCC'
 import { CAPTURE_RESTS_VALUE } from './monitor-calibration'
@@ -56,11 +57,11 @@ export const sendSinePatch = () => {
 // block-averages all inputs (~60ms) and persists pitch/X/Y/Z rests plus the
 // trimmer centers to EEPROM.
 export const sendCaptureRests = () =>
-  MidiIO.sendCC(15, MidiCommands.SET_CALIBRATION_STEP, CAPTURE_RESTS_VALUE)
+  MidiIO.sendCC(COMMANDS_CHANNEL, MidiCommands.SET_CALIBRATION_STEP, CAPTURE_RESTS_VALUE)
 
 // telemetry ON/OFF via CC114 on the commands channel (val 1/0); stream returns over Web Serial
 export const sendToggleDebug = (on: boolean) =>
-  MidiIO.sendCC(15, MidiCommands.TOGGLE_DEBUG, on ? 1 : 0)
+  MidiIO.sendCC(COMMANDS_CHANNEL, MidiCommands.TOGGLE_DEBUG, on ? 1 : 0)
 
 export const noteOn = (note: number) =>
   MidiIO.sendRaw([0x90 | NOTE_CH, note & 0x7f, NOTE_VELOCITY])
