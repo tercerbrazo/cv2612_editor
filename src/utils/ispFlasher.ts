@@ -6,7 +6,15 @@
 // telemetry read loop first: flashing needs exclusive reader+writer plus
 // setSignals() for the DTR reset that restarts the Uno into ArduinoISP.
 
-import { CALIBRATION_ADDRESS, MAGIC_ADDRESS } from './eepromLayout.gen.ts'
+import {
+  CAL_MAGIC,
+  CAL_MAGIC_ADDRESS,
+  CALIBRATION_ADDRESS,
+  CALIBRATION_BYTES,
+  LEGACY_CAL_EEPROM_MAGIC,
+  LEGACY_CALIBRATION_ADDRESS,
+  MAGIC_ADDRESS,
+} from './eepromLayout.gen.ts'
 import {
   BOARD_LFUSE,
   BOOT_HFUSE_BITS,
@@ -33,6 +41,9 @@ export const MIN_IMAGE_BYTES = 1024
 // The firmware reseeds patches/settings when the global magic mismatches; the calibration
 // has its own magic past it and must never be touched (layout generated from module.h).
 if (MAGIC_ADDRESS + 2 > CALIBRATION_ADDRESS) throw new Error('EEPROM layout: the global magic overlaps the calibration')
+// ArduinoISP addresses EEPROM by word (start = here * 2): an odd byte address is unreachable
+for (const a of [MAGIC_ADDRESS, CALIBRATION_ADDRESS, CAL_MAGIC_ADDRESS, LEGACY_CALIBRATION_ADDRESS])
+  if (a % 2) throw new Error(`EEPROM layout: address ${a} is odd, ArduinoISP cannot reach it`)
 
 const EOP = 0x20
 const INSYNC = 0x14
@@ -250,8 +261,14 @@ class Stk500 {
     await this.ok('prog_page')
   }
   async readFlashPage(wordAddr: number, length: number): Promise<number[]> {
+    return this.readPage(MEM_FLASH, wordAddr, length)
+  }
+  async readEeprom(byteAddr: number, length: number): Promise<number[]> {
+    return this.readPage(MEM_EEPROM, byteAddr >> 1, length)
+  }
+  private async readPage(mem: number, wordAddr: number, length: number): Promise<number[]> {
     await this.loadAddress(wordAddr)
-    await this.send([0x74, (length >> 8) & 0xff, length & 0xff, MEM_FLASH, EOP])
+    await this.send([0x74, (length >> 8) & 0xff, length & 0xff, mem, EOP])
     const r = await this.take(length + 2, 2000)
     if (r.length < length + 2 || r[0] !== INSYNC || r[length + 1] !== OK)
       throw new Error('read_page failed')
@@ -289,8 +306,22 @@ async function enterIsp(stk: Stk500, onProgress: Progress) {
   await stk.setDevice()
 }
 
+const u16 = (b: number[]) => b[0] | (b[1] << 8) // avr-gcc stores little-endian
+const le16 = (v: number) => [v & 0xff, v >> 8]
+
+// fw 2.2 migrates the v2.1 calibration only under the legacy magic, which the clobber destroys (DR-51)
+export function mustRescueLegacyCalibration(globalMagic: number, calMagic: number): boolean {
+  return globalMagic === LEGACY_CAL_EEPROM_MAGIC && calMagic !== CAL_MAGIC
+}
+
 // Clobber the EEPROM magic so the firmware reseeds its factory bank on boot.
 async function clobberMagic(stk: Stk500) {
+  const magic = u16(await stk.readEeprom(MAGIC_ADDRESS, 2))
+  const calMagic = u16(await stk.readEeprom(CAL_MAGIC_ADDRESS, 2))
+  if (mustRescueLegacyCalibration(magic, calMagic)) {
+    await stk.writeEeprom(CALIBRATION_ADDRESS, await stk.readEeprom(LEGACY_CALIBRATION_ADDRESS, CALIBRATION_BYTES))
+    await stk.writeEeprom(CAL_MAGIC_ADDRESS, le16(CAL_MAGIC))
+  }
   await stk.writeEeprom(MAGIC_ADDRESS, [0xff, 0xff])
 }
 

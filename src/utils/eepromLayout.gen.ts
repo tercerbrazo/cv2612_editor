@@ -4,3 +4,7 @@ export const MAGIC_ADDRESS = 698
 export const CALIBRATION_ADDRESS = 996
 export const CAL_MAGIC_ADDRESS = 1022
 export const EEPROM_BYTES = 1024
+export const CALIBRATION_BYTES = 26
+export const CAL_MAGIC = 51713
+export const LEGACY_CALIBRATION_ADDRESS = 672
+export const LEGACY_CAL_EEPROM_MAGIC = 9749
