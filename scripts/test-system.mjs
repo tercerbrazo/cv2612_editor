@@ -73,6 +73,7 @@ console.log(`\n${passed} passed`)
 {
   const manual = readFileSync(new URL('../public/manual.html', import.meta.url), 'utf8')
   assert.match(manual, /id="wip-banner"[^>]*>[^<]*en construcción/, 'manual.html must carry the under-construction banner')
-  assert.ok(manual.indexOf('id="wip-banner"') < manual.indexOf('<main>'), 'the banner goes above the content')
+  // .shell is a two-column grid: a sibling of <main> becomes a grid cell
+  assert.match(manual, /<main>\s*<div class="wip-banner"/, 'the banner must be the first child of <main>')
   console.log('manual banner ok')
 }
