@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import Channel from './channel'
 import { state } from './context'
@@ -82,6 +82,7 @@ const App = () => {
   const admin = useAdmin(setTab)
   useEffect(openSharedLinkOnce, [])
   // fixed at load: a src that followed the URL would reload the manual on every section change
+  const manualFrame = useRef<HTMLIFrameElement>(null)
   const [manualSrc] = useState(() => `${MANUAL_FILE}${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`)
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -89,8 +90,18 @@ const App = () => {
       const url = manualSectionUrl(location.pathname, location.hash, e.data?.manualSection)
       if (url) history.replaceState(null, '', url)
     }
+    // a section link pasted while already on /manual is a same-document hash change: pass it in
+    const onHash = () => {
+      const frame = manualFrame.current?.contentWindow
+      if (frame && manualSectionUrl(location.pathname, '', location.hash) && frame.location.hash !== location.hash)
+        frame.location.hash = location.hash
+    }
     window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
+    window.addEventListener('hashchange', onHash)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      window.removeEventListener('hashchange', onHash)
+    }
   }, [])
 
   // one tab bar everywhere: Editor | System | Manual, plus the Monitor in admin mode
@@ -133,7 +144,7 @@ const App = () => {
         <Channel />
       </div>
       {activeView === 'manual' && (
-        <iframe className="manual-frame" title="Manual" src={manualSrc} />
+        <iframe ref={manualFrame} className="manual-frame" title="Manual" src={manualSrc} />
       )}
       {activeView === 'system' && (
         <Suspense fallback={null}>
