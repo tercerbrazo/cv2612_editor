@@ -119,29 +119,62 @@ export interface FlashResult {
 export type Progress = (phase: string, done: number, total: number) => void
 
 // --- Intel HEX -> flash image (0xFF filled) ---
+// Strict: a damaged file throws with its line instead of becoming a wrong image. Text before ':'
+// is ignored (as the format says); the end record must come exactly once, last.
+const HEX_BYTE = /^[0-9a-f]{2}$/i
+
 export function parseIntelHex(text: string): { mem: Uint8Array; len: number } {
   const mem = new Uint8Array(FLASH_SIZE).fill(0xff)
   let base = 0
   let len = 0
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.startsWith(':')) continue
+  let ended = 0
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const at = raw.indexOf(':')
+    if (at < 0) return
+    const fail = (why: string): never => {
+      throw new Error(`.hex line ${i + 1}: ${why}`)
+    }
+    if (ended) fail('a record after the end-of-file record')
+    const digits = raw.slice(at + 1).trimEnd()
+    if (digits.length % 2) fail('odd number of hex digits (cut mid-line?)')
     const b: number[] = []
-    for (let i = 1; i + 1 < line.length; i += 2) b.push(parseInt(line.substr(i, 2), 16))
+    for (let k = 0; k < digits.length; k += 2) {
+      const pair = digits.slice(k, k + 2)
+      if (!HEX_BYTE.test(pair)) fail(`not hex: "${pair}"`)
+      b.push(parseInt(pair, 16))
+    }
+    if (b.length < 5) fail('too short for a record')
     const n = b[0]
+    if (b.length !== n + 5) fail(`says ${n} data bytes, carries ${b.length - 5}`)
+    if (b.reduce((s, v) => s + v, 0) & 0xff) fail('checksum mismatch')
     const addr = (b[1] << 8) | b[2]
     const type = b[3]
-    if (type === 0x00) {
-      for (let i = 0; i < n; i++) {
-        const a = base + addr + i
-        if (a < FLASH_SIZE) {
-          mem[a] = b[4 + i]
+    const data = b.slice(4, 4 + n)
+    switch (type) {
+      case 0x00:
+        data.forEach((v, k) => {
+          const a = base + addr + k
+          if (a >= FLASH_SIZE) fail(`address 0x${a.toString(16)} is past the end of flash`)
+          mem[a] = v
           if (a + 1 > len) len = a + 1
-        }
-      }
-    } else if (type === 0x02) base = ((b[4] << 8) | b[5]) << 4
-    else if (type === 0x04) base = ((b[4] << 8) | b[5]) << 16
-    else if (type === 0x01) break
-  }
+        })
+        break
+      case 0x01:
+        ended = i + 1
+        break
+      case 0x02:
+      case 0x04:
+        if (n !== 2) fail(`record type 0${type} needs 2 data bytes`)
+        base = ((data[0] << 8) | data[1]) << (type === 0x02 ? 4 : 16)
+        break
+      case 0x03:
+      case 0x05:
+        break // start address: meaningless for an AVR image
+      default:
+        fail(`record type ${type.toString(16).padStart(2, '0')} is not Intel HEX`)
+    }
+  })
+  if (!ended) throw new Error('.hex has no end-of-file record (truncated download, or not a .hex)')
   return { mem, len }
 }
 
