@@ -26,7 +26,20 @@ jobs:
           node-version: 22
       - run: corepack enable && yarn install --immutable
       - run: yarn test
-      - name: browser test (headless Chrome)
+
+  # its own job: a unit-test failure must not hide a browser failure
+  browser:
+    runs-on: ubuntu-24.04
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+      YARN_NODE_LINKER: node-modules
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable && yarn install --immutable
+      - name: headless Chrome against a production build
         run: CHROME=$(command -v google-chrome) yarn test:browser
 
   netlify-build:
