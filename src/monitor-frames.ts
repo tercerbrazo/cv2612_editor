@@ -199,7 +199,8 @@ export type PatchFrame = {
  *   [2+6i+4] op_d2r_t:        D2R bits 0-4
  *   [2+6i+5] op_d1l_rr_t:     RR bits 0-3 | D1L bits 4-7
  */
-export const CHANNEL_T_LEN = 26
+export { CHANNEL_T_LEN } from './utils/channelBytes.ts'
+import { CHANNEL_T_LEN } from './utils/channelBytes.ts'
 export const decodePatchChannel = (b: Uint8Array): PatchChannelState => ({
   al: b[0] & 7,
   fb: (b[0] >> 3) & 7,
