@@ -204,7 +204,7 @@ p
       a
         font-weight: bold
         // axis links: hovered or active, they fill with their colour (white text on it)
-        @each $axis, $c in (x: red, y: green, z: blue)
+        @each $axis, $c in (x: #fee, y: #efe, z: #eef)
           &.#{$axis}
             color: $c
             &.active, &:hover

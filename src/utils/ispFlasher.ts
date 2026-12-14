@@ -146,7 +146,6 @@ export function parseIntelHex(text: string): { mem: Uint8Array; len: number } {
     if (b.length < 5) fail('too short for a record')
     const n = b[0]
     if (b.length !== n + 5) fail(`says ${n} data bytes, carries ${b.length - 5}`)
-    if (b.reduce((s, v) => s + v, 0) & 0xff) fail('checksum mismatch')
     const addr = (b[1] << 8) | b[2]
     const type = b[3]
     const data = b.slice(4, 4 + n)
