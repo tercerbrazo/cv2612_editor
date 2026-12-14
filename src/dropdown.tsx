@@ -4,8 +4,7 @@ import { getParamMeta, getParamOptions } from './utils/paramsHelpers'
 
 type DropdownProps = {
   id: SettingParam
-  // extra explanation, shown as a native tooltip (the css `data-title`
-  // bubble is too narrow for a full sentence)
+  // extra explanation, shown under the label in the tooltip
   hint?: string
 }
 

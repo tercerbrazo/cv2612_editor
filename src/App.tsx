@@ -10,6 +10,7 @@ import Patch from './patch'
 import Sequencer from './sequencer'
 import InstrumentCard from './instrument-card'
 import { openSharedLinkOnce, ShareNotice } from './share-notice'
+import { TooltipLayer } from './tooltip'
 import Slider from './slider'
 import { ADMIN_HASH, isManualPage, isSystemPage, MANUAL_FILE, MANUAL_PATH, manualSectionUrl, SYSTEM_PATH, takeLegacyAdminTab, useAdmin } from './use-hash-view'
 import './styles.sass'
@@ -118,6 +119,7 @@ const App = () => {
     <>
       <Header admin={admin} />
       <ShareNotice />
+      <TooltipLayer />
       <InstrumentCard />
       <nav className="view-tabs">
         {tabs.map((v) => (

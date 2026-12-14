@@ -112,10 +112,16 @@ console.log(`\n${passed} passed`)
   console.log(`section links: ${h3.length} h3 with unique ids, relay rules ok`)
 }
 
-// a tooltip is copy, not an id: styling keyed on its text breaks silently when the text changes
+// tooltips come only from TooltipLayer: one drawn inside its element inherits that element's
+// filter and opacity, is clipped by scrolling lists, and anchors wherever the nearest positioned ancestor is
 {
   const css = readFileSync(new URL('../src/styles.sass', import.meta.url), 'utf8')
-  const keyed = css.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /\[title[~|^$*]?=/.test(l))
-  assert.deepEqual(keyed, [], `selectors keyed on tooltip text: ${keyed.map(([n, l]) => `styles.sass:${n} ${l.trim()}`)}`)
-  console.log('no style keyed on tooltip text')
+  const lines = css.split('\n').map((l, i) => [i + 1, l.trim()])
+  const keyed = lines.filter(([, l]) => /\[(data-)?title[~|^$*]?=/.test(l))
+  assert.deepEqual(keyed, [], `selectors keyed on tooltip text: ${keyed.map(([n, l]) => `styles.sass:${n} ${l}`)}`)
+  const drawn = lines.filter(([, l]) => /attr\((data-)?title\)|\[(data-)?title\][^\n]*:(:)?(after|before)/.test(l))
+  assert.deepEqual(drawn, [], `tooltips drawn in css instead of TooltipLayer: ${drawn.map(([n, l]) => `styles.sass:${n} ${l}`)}`)
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  assert.equal(app.match(/<TooltipLayer\s*\/>/g)?.length, 1, 'App mounts TooltipLayer exactly once')
+  console.log('tooltips: one layer, none drawn in css or keyed on their text')
 }
