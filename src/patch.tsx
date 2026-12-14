@@ -1,4 +1,4 @@
-import { previewInstrument } from './audio/preview'
+import { previewInstrument, previewUi } from './audio/preview'
 import { copyShareLink, say, shareUi, ShareNotice } from './share-notice'
 import React, { useEffect, useRef, useState } from 'react'
 import * as zip from '@zip.js/zip.js'
@@ -118,6 +118,7 @@ const exportInstruments = async () => {
 const LibraryBrowser = () => {
   const snap = useSnapshot(state)
   const ui = useSnapshot(shareUi)
+  const preview = useSnapshot(previewUi)
 
   // a link-opened instrument lands in "Your instruments", below the fold: bring it into view
   useEffect(() => {
@@ -163,9 +164,9 @@ const LibraryBrowser = () => {
           </button>
         )}
         <button
-          className="preview"
+          className={`preview${preview.playing === inst.id ? ' playing' : ''}`}
           title="Preview (emulated YM2612)"
-          onClick={() => previewInstrument(inst.instrument).catch((e) => say(`Preview failed: ${e.message}`, true))}
+          onClick={() => previewInstrument(inst.id, inst.instrument).catch((e) => say(`Preview failed: ${e.message}`, true))}
         >
           ▶
         </button>
