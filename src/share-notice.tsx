@@ -63,10 +63,11 @@ export async function copyShareLink(name: string, inst: Instrument) {
 }
 
 // shown inside the library browser while it is open (the modal would cover it), above the app otherwise
-export const ShareNotice = ({ inBrowser = false }: { inBrowser?: boolean }) => {
+// one notice on screen: the browser's while it is showing, else the page's
+export const ShareNotice = ({ inBrowser = false, editorShown = true }: { inBrowser?: boolean; editorShown?: boolean }) => {
   const ui = useSnapshot(shareUi)
   const snap = useSnapshot(state)
-  if (!ui.text || snap.browserOn !== inBrowser) return null
+  if (!ui.text || (snap.browserOn && editorShown) !== inBrowser) return null
   return (
     <div className={`share-notice${ui.error ? ' error' : ''}`} role="status">
       <span>{ui.text}</span>

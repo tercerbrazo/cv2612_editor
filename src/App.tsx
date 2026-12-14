@@ -120,7 +120,7 @@ const App = () => {
     <>
       <Header admin={admin} />
       <RescueNotice />
-      <ShareNotice />
+      <ShareNotice editorShown={activeView === 'editor'} />
       <TooltipLayer />
       <InstrumentCard />
       <nav className="view-tabs">
