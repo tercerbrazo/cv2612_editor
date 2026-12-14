@@ -1,0 +1,84 @@
+import React, { useEffect, useRef, useState } from 'react'
+
+// The one tooltip: shows `data-title` and `title` of whatever is hovered or focused, from a
+// layer outside it, so no ancestor's filter, opacity or overflow can dim, tint or clip it.
+const SOURCE = '[data-title], [title], [data-tip-title]'
+const GAP = 6
+
+type Tip = { text: string; x: number; y: number; below: boolean }
+
+export function tooltipText(el: Element): string {
+  const own = el.getAttribute('title') ?? el.getAttribute('data-tip-title')
+  return [el.getAttribute('data-title'), own].filter(Boolean).join('\n')
+}
+
+export const TooltipLayer = () => {
+  const [tip, setTip] = useState<Tip | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const anchor = useRef<Element | null>(null)
+
+  useEffect(() => {
+    // the native tooltip would show the same title a second time
+    const muteNative = (el: Element) => {
+      const t = el.getAttribute('title')
+      if (t === null) return
+      el.setAttribute('data-tip-title', t)
+      el.removeAttribute('title')
+    }
+    const restoreNative = (el: Element | null) => {
+      const t = el?.getAttribute('data-tip-title')
+      if (!el || t == null) return
+      el.setAttribute('title', t)
+      el.removeAttribute('data-tip-title')
+    }
+    const hide = () => {
+      restoreNative(anchor.current)
+      anchor.current = null
+      setTip(null)
+    }
+    const show = (ev: Event) => {
+      const el = (ev.target as Element | null)?.closest?.(SOURCE) ?? null
+      if (el === anchor.current) return
+      hide()
+      if (!el) return
+      const text = tooltipText(el)
+      if (!text) return
+      muteNative(el)
+      anchor.current = el
+      const r = el.getBoundingClientRect()
+      const below = r.top < 48
+      setTip({ text, x: r.left + r.width / 2, y: below ? r.bottom : r.top, below })
+    }
+    document.addEventListener('pointerover', show)
+    document.addEventListener('focusin', show)
+    document.addEventListener('pointerdown', hide)
+    document.addEventListener('scroll', hide, true)
+    window.addEventListener('blur', hide)
+    return () => {
+      document.removeEventListener('pointerover', show)
+      document.removeEventListener('focusin', show)
+      document.removeEventListener('pointerdown', hide)
+      document.removeEventListener('scroll', hide, true)
+      window.removeEventListener('blur', hide)
+      hide()
+    }
+  }, [])
+
+  // keep the bubble inside the viewport once its width is known
+  useEffect(() => {
+    const el = box.current
+    if (!el || !tip) return
+    const w = el.offsetWidth
+    const left = Math.max(GAP, Math.min(window.innerWidth - w - GAP, tip.x - w / 2))
+    el.style.left = `${left}px`
+    el.style.top = tip.below ? `${tip.y + GAP}px` : `${tip.y - el.offsetHeight - GAP}px`
+    el.style.visibility = 'visible'
+  }, [tip])
+
+  if (!tip) return null
+  return (
+    <div ref={box} className="tooltip-layer" role="tooltip" style={{ visibility: 'hidden' }}>
+      {tip.text}
+    </div>
+  )
+}

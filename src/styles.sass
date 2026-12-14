@@ -166,29 +166,7 @@ p
       &[disabled], &[disabled]:hover
         background: #222
         color: #666
-        &[title]:after
-          color: #666
 
-
-    a, button
-      &[title]:after
-        content: attr(title)
-        position: absolute
-        bottom: calc(100% + 4px)
-        padding: 4px
-        line-height: 1.3
-        right: 0
-        word-break: keep-all
-        width: 250px
-        border: 1px solid $white
-        background: $black
-        color: $primary
-        z-index: 10
-        opacity: 0
-        transition: opacity 0.3s linear
-        pointer-events: none
-      &[title]:hover:after
-        opacity: 0.99
 
     select
       font-size: 1em
@@ -261,8 +239,6 @@ p
       width: 32px
       height: 32px
       border-radius: 50%
-      &[title]:after
-        filter: none
 
   // muted channel (routing off): dim its whole editing area — edits are inaudible
   .channel.muted
@@ -320,25 +296,6 @@ p
       padding: 0
       border: 0
 
-    &[data-title]:after
-      font-size: 14px
-      content: attr(data-title)
-      position: absolute
-      top: -24px 
-      height: 24px
-      line-height: 24px
-      text-align: center
-      left: -32px
-      right: -32px
-      word-break: keep-all
-      z-index: 1000
-      background: $black
-      color: $primary
-      opacity: 0
-      transition: opacity 0.1s linear
-      pointer-events: none
-    &[data-title]:hover:after
-      opacity: 0.9
     label
       line-height: 10px
       width: 32px
@@ -531,15 +488,15 @@ p
       display: flex
       flex-wrap: nowrap
       button
-        background: transparent
-        &:not([title="Preview"])
-          display: none
+        // hidden, not removed: the row keeps its width when they appear
+        &:not(.preview)
+          visibility: hidden
     &:hover, &:focus-within
       .toolbar button
-        display: inline-block
+        visibility: visible
     @media (hover: none)
       .toolbar button
-        display: inline-block
+        visibility: visible
     &.shared
       background: color.change($primary, $alpha: 0.18)
       box-shadow: inset 3px 0 0 $primary
@@ -559,13 +516,6 @@ p
     font-size: 0.9em
     text-transform: uppercase
     letter-spacing: 0.1em
-    a, button
-      &[title]:after
-        width: auto
-        border: 0
-        padding: 0.5em
-        top: 0
-        right: 32px
 
 #app
   nav.view-tabs
@@ -634,7 +584,7 @@ p
       text-transform: uppercase
       letter-spacing: 0.12em
       opacity: 0.7
-    .card-add
+    .card-play, .card-add
       background: $primary
       color: $black
       border: 0
@@ -697,3 +647,23 @@ p
   height: calc(100vh - 120px)
   border: 0
   background: #f3f4f1
+
+.tooltip-layer
+  position: fixed
+  z-index: 100000
+  max-width: 320px
+  padding: 4px 8px
+  font-size: 14px
+  line-height: 1.3
+  white-space: pre-line
+  border: 1px solid $white
+  background: $black
+  color: $primary
+  pointer-events: none
+
+// any control whose sound is still playing
+@keyframes playing-blink
+  50%
+    opacity: 0.25
+button.playing
+  animation: playing-blink 0.6s step-end infinite

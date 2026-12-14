@@ -2,14 +2,17 @@ import React from 'react'
 import { useSnapshot } from 'valtio'
 import { AlgorithmView } from './algorithm'
 import { EnvelopeView } from './envelope'
-import { addPending, dismissPending, shareUi } from './share-notice'
+import { previewInstrument, previewUi } from './audio/preview'
+import { addPending, dismissPending, say, shareUi } from './share-notice'
 import { CARRIER_OPS, OPERATOR_DISPLAY_ORDER, OP_TO_DIGIT } from './utils/carriers'
 
+const CARD_PREVIEW = 'shared-card'
 const COLS = ['mul', 'tl', 'ar', 'd1', 'sl', 'd2', 'rr', 'det', 'rs', 'am'] as const
 
 // A shared instrument before it joins the library: hear it, see it, then decide.
 const InstrumentCard = () => {
   const ui = useSnapshot(shareUi)
+  const preview = useSnapshot(previewUi)
   const shared = ui.pending
   if (!shared) return null
   const inst = shared.instrument as Instrument
@@ -23,6 +26,12 @@ const InstrumentCard = () => {
             <div className="card-kicker">Shared instrument</div>
             <h2>{shared.name}</h2>
           </div>
+          <button
+            className={`card-play${preview.playing === CARD_PREVIEW ? ' playing' : ''}`}
+            onClick={() => previewInstrument(CARD_PREVIEW, inst).catch((e) => say(`Preview failed: ${e.message}`, true))}
+          >
+            ▶ Play
+          </button>
         </header>
 
         <div className="card-top">
