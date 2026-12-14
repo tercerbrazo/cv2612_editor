@@ -5,8 +5,16 @@
  * unless hfuse EESAVE (bit 3) is programmed (0).
  */
 import assert from 'node:assert/strict'
-import { flashFirmware, FLASH_SIZE, HFUSE_EESAVE } from '../src/utils/ispFlasher.ts'
-import { CALIBRATION_ADDRESS, MAGIC_ADDRESS } from '../src/utils/eepromLayout.gen.ts'
+import { eraseEeprom, flashFirmware, FLASH_SIZE, HFUSE_EESAVE } from '../src/utils/ispFlasher.ts'
+import {
+  CAL_MAGIC,
+  CAL_MAGIC_ADDRESS,
+  CALIBRATION_ADDRESS,
+  CALIBRATION_BYTES,
+  LEGACY_CAL_EEPROM_MAGIC,
+  LEGACY_CALIBRATION_ADDRESS,
+  MAGIC_ADDRESS,
+} from '../src/utils/eepromLayout.gen.ts'
 import { BOOT_START, BOOT_LOCK_BITS } from '../src/utils/bootProtocol.gen.ts'
 
 let passed = 0
@@ -70,7 +78,7 @@ function fakeTarget({ hfuse, lfuse = 0xff, eepromFill = 0x42, corruptPage = -1, 
         }
         case 0x74: {
           const n = (c[1] << 8) | c[2]
-          return reply(...chip.flash.slice(addr * 2, addr * 2 + n))
+          return reply(...(c[3] === 0x45 ? chip.eeprom : chip.flash).slice(addr * 2, addr * 2 + n))
         }
         default:
           throw new Error(`unexpected stk500 cmd 0x${c[0].toString(16)}`)
@@ -158,4 +166,52 @@ const noop = () => {}
   ok('link dies mid-flash: throws; residue is EESAVE only (EEPROM kept, boot bits untouched)')
 }
 
+
+// DR-51: a v2.1 unit keeps its calibration at the legacy slot under the legacy magic;
+// fw 2.2 migrates it only if that magic survives, so the factory reset must move it first
+{
+  const le16 = (v) => [v & 0xff, v >> 8]
+  const cal = Array.from({ length: CALIBRATION_BYTES }, (_, i) => (i * 13 + 5) & 0xff)
+  const v21 = (chip) => {
+    chip.eeprom.set(cal, LEGACY_CALIBRATION_ADDRESS)
+    chip.eeprom.set(le16(LEGACY_CAL_EEPROM_MAGIC), MAGIC_ADDRESS)
+    chip.eeprom.fill(0xff, CALIBRATION_ADDRESS) // v2.1 never wrote the new slot
+  }
+  const slot = (chip) => [...chip.eeprom.slice(CALIBRATION_ADDRESS, CALIBRATION_ADDRESS + CALIBRATION_BYTES)]
+  const calMagic = (chip) => chip.eeprom[CAL_MAGIC_ADDRESS] | (chip.eeprom[CAL_MAGIC_ADDRESS + 1] << 8)
+
+  for (const [how, run] of [
+    ['flash + factory', (port) => flashFirmware(port, image(true), noop, 'factory')],
+    ['Erase EEPROM', (port) => eraseEeprom(port, noop)],
+  ]) {
+    const { port, chip } = fakeTarget({ hfuse: 0xd6 })
+    v21(chip)
+    await run(port)
+    assert.deepEqual(slot(chip), cal, `${how} on a v2.1 unit: the legacy calibration must land in the new slot`)
+    assert.equal(calMagic(chip), CAL_MAGIC, `${how} on a v2.1 unit: CAL_MAGIC must mark the new slot valid`)
+    assert.deepEqual([...chip.eeprom.slice(MAGIC_ADDRESS, MAGIC_ADDRESS + 2)], [0xff, 0xff], `${how}: magic still clobbered`)
+    ok(`${how} on a v2.1 unit rescues the calibration before clobbering the magic (DR-51)`)
+  }
+
+  {
+    const { port, chip } = fakeTarget({ hfuse: 0xd6 })
+    v21(chip)
+    const migrated = cal.map((b) => b ^ 0x5a)
+    chip.eeprom.set(migrated, CALIBRATION_ADDRESS)
+    chip.eeprom.set(le16(CAL_MAGIC), CAL_MAGIC_ADDRESS)
+    await eraseEeprom(port, noop)
+    assert.deepEqual(slot(chip), migrated, 'an already migrated calibration is never overwritten by the legacy slot')
+    ok('already migrated: the new slot is left alone')
+  }
+
+  {
+    const { port, chip } = fakeTarget({ hfuse: 0xd6 })
+    chip.eeprom.set(cal, LEGACY_CALIBRATION_ADDRESS)
+    chip.eeprom.set([0x12, 0x34], MAGIC_ADDRESS) // not the legacy layout: 672 is not a calibration
+    const before = slot(chip)
+    await eraseEeprom(port, noop)
+    assert.deepEqual(slot(chip), before, 'without the legacy magic, 672 is not copied')
+    ok('unknown layout: nothing rescued')
+  }
+}
 console.log(`\n${passed} passed`)
