@@ -37,8 +37,10 @@ export const TooltipLayer = () => {
       setTip(null)
     }
     const show = (ev: Event) => {
+      // focus left behind by a click is not a request for help; keyboard focus is
+      if (ev.type === 'focusin' && !(ev.target as Element).matches?.(':focus-visible')) return
       const el = (ev.target as Element | null)?.closest?.(SOURCE) ?? null
-      if (el === anchor.current) return
+      if (el === anchor.current && el?.isConnected) return
       hide()
       if (!el) return
       const text = tooltipText(el)
@@ -49,6 +51,11 @@ export const TooltipLayer = () => {
       const below = r.top < 48
       setTip({ text, x: r.left + r.width / 2, y: below ? r.bottom : r.top, below })
     }
+    // the hovered element can unmount under the pointer (a closing modal); its tooltip goes with it
+    const gone = new MutationObserver(() => {
+      if (anchor.current && !anchor.current.isConnected) hide()
+    })
+    gone.observe(document.body, { childList: true, subtree: true })
     document.addEventListener('pointerover', show)
     document.addEventListener('focusin', show)
     document.addEventListener('pointerdown', hide)
@@ -60,6 +67,7 @@ export const TooltipLayer = () => {
       document.removeEventListener('pointerdown', hide)
       document.removeEventListener('scroll', hide, true)
       window.removeEventListener('blur', hide)
+      gone.disconnect()
       hide()
     }
   }, [])

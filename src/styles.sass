@@ -200,23 +200,22 @@ p
         color: #ff5252
       select.out.no-out
         border: 1px solid #ff5252
+        background: $black
       a
         font-weight: bold
-        &.x
-          color: red
-        &.y
-          color: green
-        &.z
-          color: blue
-        &.active,&.active:hover
-          background: #ddd
-        &:hover
-          background: #999
-        // action greyed out when there is no MIDI output to send to
+        // axis links: hovered or active, they fill with their colour (white text on it)
+        @each $axis, $c in (x: red, y: green, z: blue)
+          &.#{$axis}
+            color: $c
+            &.active, &:hover
+              background: $c
+              color: #fff
+        // action greyed out when there is no MIDI output to send to; it does not react
         &.disabled
           opacity: 0.35
           &:hover
             background: none
+            color: inherit
       input[type="text"]
         padding: 0.5em
         border: 0
