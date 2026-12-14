@@ -2,7 +2,8 @@ import React from 'react'
 import { useSnapshot } from 'valtio'
 import { AlgorithmView } from './algorithm'
 import { EnvelopeView } from './envelope'
-import { addPending, dismissPending, shareUi } from './share-notice'
+import { previewInstrument } from './audio/preview'
+import { addPending, dismissPending, say, shareUi } from './share-notice'
 import { CARRIER_OPS, OPERATOR_DISPLAY_ORDER, OP_TO_DIGIT } from './utils/carriers'
 
 const COLS = ['mul', 'tl', 'ar', 'd1', 'sl', 'd2', 'rr', 'det', 'rs', 'am'] as const
@@ -23,6 +24,9 @@ const InstrumentCard = () => {
             <div className="card-kicker">Shared instrument</div>
             <h2>{shared.name}</h2>
           </div>
+          <button className="card-play" onClick={() => previewInstrument(inst).catch((e) => say(`Preview failed: ${e.message}`, true))}>
+            ▶ Play
+          </button>
         </header>
 
         <div className="card-top">

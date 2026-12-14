@@ -11,7 +11,7 @@ export const shareUi = proxy<{ text: string; error: boolean; highlight: string; 
   pending: null,
 })
 
-const say = (text: string, error = false) => {
+export const say = (text: string, error = false) => {
   shareUi.text = text
   shareUi.error = error
 }

@@ -1,0 +1,12 @@
+This repository is MIT-licensed (see LICENSE), except for the parts below.
+
+vendor/nuked-opn2/ym3438.c, vendor/nuked-opn2/ym3438.h
+  Nuked OPN2, a cycle-accurate YM3438/YM2612 emulator.
+  Copyright (C) 2017-2022 Alexey Khokholov (Nuke.YKT).
+  GNU Lesser General Public License 2.1 or later: vendor/nuked-opn2/LICENSE.
+  Source: https://github.com/nukeykt/Nuked-OPN2 at 335747d78cb0abbc3b55b004e62dad9763140115, unmodified.
+  It is compiled with vendor/nuked-opn2/shim into src/audio/opn2.wasm by scripts/build-opn2.sh;
+  rebuild after replacing those files to run a modified emulator.
+
+public/manual-doc.html, the envelope generator in the FM labs (egNew, egTick)
+  Ported from Nuked OPN2 (ym3438.c) above; that portion is under the same LGPL-2.1.
