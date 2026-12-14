@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import Channel from './channel'
 import { state } from './context'
@@ -11,7 +11,7 @@ import Sequencer from './sequencer'
 import InstrumentCard from './instrument-card'
 import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
-import { ADMIN_HASH, isManualPage, isSystemPage, MANUAL_FILE, MANUAL_PATH, SYSTEM_PATH, takeLegacyAdminTab, useAdmin } from './use-hash-view'
+import { ADMIN_HASH, isManualPage, isSystemPage, MANUAL_FILE, MANUAL_PATH, manualSectionUrl, SYSTEM_PATH, takeLegacyAdminTab, useAdmin } from './use-hash-view'
 import './styles.sass'
 
 // Lazy so they stay out of the editor bundle until their tab is opened.
@@ -81,15 +81,37 @@ const App = () => {
   const [tab, setTab] = useState<Tab>(LEGACY_TAB ?? (isSystemPage() ? 'system' : isManualPage() ? 'manual' : 'editor'))
   const admin = useAdmin(setTab)
   useEffect(openSharedLinkOnce, [])
+  // fixed at load: a src that followed the URL would reload the manual on every section change
+  const manualFrame = useRef<HTMLIFrameElement>(null)
+  const [manualSrc] = useState(() => `${MANUAL_FILE}${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`)
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== location.origin) return
+      const url = manualSectionUrl(location.pathname, location.hash, e.data?.manualSection)
+      if (url) history.replaceState(null, '', url)
+    }
+    // a section link pasted while already on /manual is a same-document hash change: pass it in
+    const onHash = () => {
+      const frame = manualFrame.current?.contentWindow
+      if (frame && manualSectionUrl(location.pathname, '', location.hash) && frame.location.hash !== location.hash)
+        frame.location.hash = location.hash
+    }
+    window.addEventListener('message', onMessage)
+    window.addEventListener('hashchange', onHash)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      window.removeEventListener('hashchange', onHash)
+    }
+  }, [])
 
   // one tab bar everywhere: Editor | System | Manual, plus the Monitor in admin mode
   const tabs: Tab[] = admin ? ['editor', 'system', 'manual', 'monitor'] : ['editor', 'system', 'manual']
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   const open = (v: Tab) => {
     setTab(v)
-    // the URL follows the public tabs so they can be shared; #admin stays as it is
+    // the URL follows the public tabs so they can be shared; #admin stays, a manual section does not
     const path = TAB_PATH[v]
-    if (path) history.replaceState(null, '', path + location.hash)
+    if (path) history.replaceState(null, '', path + (location.hash === ADMIN_HASH ? ADMIN_HASH : ''))
   }
 
   return (
@@ -122,7 +144,7 @@ const App = () => {
         <Channel />
       </div>
       {activeView === 'manual' && (
-        <iframe className="manual-frame" title="Manual" src={`${MANUAL_FILE}${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`} />
+        <iframe ref={manualFrame} className="manual-frame" title="Manual" src={manualSrc} />
       )}
       {activeView === 'system' && (
         <Suspense fallback={null}>

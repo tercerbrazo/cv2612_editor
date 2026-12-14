@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import MidiIO from '../src/midi-io.ts'
-import { MANUAL_FILE, MANUAL_PATH, SYSTEM_PATH } from '../src/use-hash-view.ts'
+import { ADMIN_HASH, MANUAL_FILE, MANUAL_PATH, manualSectionUrl, SYSTEM_PATH } from '../src/use-hash-view.ts'
 
 const PUBLIC_PATHS = [SYSTEM_PATH, MANUAL_PATH]
 import { CAPTURE_RESTS_VALUE } from '../src/monitor-calibration.ts'
@@ -88,4 +88,26 @@ console.log(`\n${passed} passed`)
   assert.deepEqual(shadows, [], `public/ files shadow app routes: ${shadows}`)
   assert.ok(existsSync(new URL(`.${MANUAL_FILE}`, pub)), `MANUAL_FILE ${MANUAL_FILE} must exist in public/`)
   console.log('no public file shadows an app route')
+}
+
+// shareable sections: every heading has a unique id, and the copied link uses the editor's route
+{
+  const manual = readFileSync(new URL(`../public${MANUAL_FILE}`, import.meta.url), 'utf8')
+  const h3 = [...manual.matchAll(/<h3\b[^>]*>/g)].map((m) => m[0])
+  assert.ok(h3.length > 30, `only ${h3.length} h3 found`)
+  const missing = h3.filter((tag) => !/\sid="/.test(tag))
+  assert.deepEqual(missing, [], 'every h3 needs an id to be linkable')
+  const ids = [...manual.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])
+  const dup = ids.filter((id, i) => ids.indexOf(id) !== i)
+  assert.deepEqual(dup, [], `duplicate ids break section links: ${dup}`)
+  assert.equal(manual.match(/const MANUAL_ROUTE = '([^']+)'/)?.[1], MANUAL_PATH, 'the manual copies links to MANUAL_PATH')
+
+  assert.equal(manualSectionUrl('/manual', '', '#mod'), '/manual#mod')
+  assert.equal(manualSectionUrl('/manual/', '#chip', '#mod'), '/manual#mod')
+  assert.equal(manualSectionUrl('/manual', ADMIN_HASH, '#mod'), null, 'admin mode keeps #admin')
+  assert.equal(manualSectionUrl('/system', '', '#mod'), null, 'only on the manual tab')
+  assert.equal(manualSectionUrl('/manual', '', ADMIN_HASH), null, 'the manual cannot turn admin on')
+  assert.equal(manualSectionUrl('/manual', '', 'javascript:alert(1)'), null)
+  assert.equal(manualSectionUrl('/manual', '', 42), null)
+  console.log(`section links: ${h3.length} h3 with unique ids, relay rules ok`)
 }

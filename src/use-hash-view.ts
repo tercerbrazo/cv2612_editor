@@ -18,6 +18,13 @@ export const MANUAL_PATH = '/manual'
 // never `${MANUAL_PATH}.html`: Netlify and Workbox (cleanURLs) would serve it at MANUAL_PATH
 export const MANUAL_FILE = '/manual-doc.html'
 
+// The URL to show when the manual reports a section, or null to leave it alone (admin, other tab, junk).
+export function manualSectionUrl(pathname: string, hash: string, section: unknown): string | null {
+  if (hash === ADMIN_HASH || pathname.replace(/\/+$/, '') !== MANUAL_PATH) return null
+  if (typeof section !== 'string' || !/^#[a-z0-9-]*$/i.test(section) || section === ADMIN_HASH) return null
+  return MANUAL_PATH + section
+}
+
 // Rewrites a legacy hash to #admin once, returning the tab it pointed at.
 export function takeLegacyAdminTab(): 'system' | 'monitor' | null {
   const tab = LEGACY_ADMIN_HASHES[window.location.hash] ?? null
