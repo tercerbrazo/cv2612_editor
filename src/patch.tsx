@@ -15,7 +15,6 @@ import {
 } from './context'
 import { Stereo } from './stereo'
 import { readDmp } from './utils/readDmp'
-import { previewInstrument } from './utils/vgm'
 import { deepClone } from 'valtio/utils'
 import { hashInstrument } from './utils/hashing'
 import { readVGI } from './utils/readVgi'
@@ -162,14 +161,6 @@ const LibraryBrowser = () => {
             ✎
           </button>
         )}
-        <button
-          title="Preview"
-          onClick={() => {
-            previewInstrument(inst.instrument, String(inst.hash))
-          }}
-        >
-          ▶
-        </button>
         <button
           title="Copy share link"
           onClick={() => copyShareLink(inst.name, snap.library[inst.id].instrument as Instrument)}
