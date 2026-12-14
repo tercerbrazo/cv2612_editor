@@ -20,6 +20,8 @@ import {
   getParamMeta,
   getParamMidiCc,
 } from '../src/utils/paramsHelpers.ts'
+import { OPERATOR_DISPLAY_ORDER, OP_TO_DIGIT } from '../src/utils/carriers.ts'
+import { MOD_MODE_NAMES } from '../src/utils/modModes.ts'
 
 // the data behind every table below; --json prints it instead of the markdown
 const PERFORMANCE = [
@@ -46,9 +48,9 @@ const NAMES = {
   vs: 'Velocity sensitivity',
   pbu: 'Pitch bend range up (semitones)',
   pbd: 'Pitch bend range down (semitones)',
-  mmx: 'Modulation mode X (0 ABSOLUTE / 1 DIRECT / 2 LINKED)',
-  mmy: 'Modulation mode Y (0 ABSOLUTE / 1 DIRECT / 2 LINKED)',
-  mmz: 'Modulation mode Z (0 ABSOLUTE / 1 DIRECT / 2 LINKED)',
+  mmx: `Modulation mode X (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' / ')})`,
+  mmy: `Modulation mode Y (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' / ')})`,
+  mmz: `Modulation mode Z (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' / ')})`,
   qz: 'Quantize (0 off / 1 chromatic / 2-7 scales)',
   lfo: 'LFO (scene)',
   lr: 'Stereo routing L/R (⚠ writes ALL FOUR scenes at once)',
@@ -122,9 +124,16 @@ const chParams = ['lr', ...Object.values(ChannelParamEnum)]
 const opParams = Object.values(OperatorParamEnum)
 const patch = [
   ...[...sceneParams, ...chParams].map((id) => ({ id, op: null })),
-  ...[0, 1, 2, 3].flatMap((op) => opParams.map((id) => ({ id, op }))),
-].map(({ id, op }) => ({ id, op, ccA: getParamMidiCc(id, 0, 0, op ?? 0).cc, ccB: getParamMidiCc(id, 1, 0, op ?? 0).cc, ...getParamMeta(id) }))
-for (const r of patch) p(`| ${r.ccA} | ${r.ccB} | ${r.op === null ? '' : `Op${r.op + 1} `}${NAMES[r.id] ?? r.id} | ${r.bits} | 0-${r.max} |`)
+  ...OPERATOR_DISPLAY_ORDER.flatMap((op) => opParams.map((id) => ({ id, op }))),
+].map(({ id, op }) => ({
+  id,
+  // the number the editor and the algorithm drawings show, not the register-order index
+  opDigit: op === null ? null : OP_TO_DIGIT[op],
+  ccA: getParamMidiCc(id, 0, 0, op ?? 0).cc,
+  ccB: getParamMidiCc(id, 1, 0, op ?? 0).cc,
+  ...getParamMeta(id),
+}))
+for (const r of patch) p(`| ${r.ccA} | ${r.ccB} | ${r.opDigit === null ? '' : `Op${r.opDigit} `}${NAMES[r.id] ?? r.id} | ${r.bits} | 0-${r.max} |`)
 p()
 
 p('## Commands — channel 16')

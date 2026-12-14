@@ -29,7 +29,7 @@ const Header = ({ admin }: { admin: boolean }) => {
       </div>
       <div className="col">
         <h3 style={{ textAlign: 'right' }}>
-          CV-2612 Editor
+          CV2612 Editor
           {admin && (
             <span className="admin-badge" title="workshop tools: remove #admin from the URL to leave">
               ADMIN
