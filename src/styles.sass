@@ -532,7 +532,8 @@ p
       flex-wrap: nowrap
       button
         background: transparent
-        &:not([title="Preview"])
+        // the preview stays visible; the rest show on hover
+        &:not(.preview)
           display: none
     &:hover, &:focus-within
       .toolbar button

@@ -111,3 +111,11 @@ console.log(`\n${passed} passed`)
   assert.equal(manualSectionUrl('/manual', '', 42), null)
   console.log(`section links: ${h3.length} h3 with unique ids, relay rules ok`)
 }
+
+// a tooltip is copy, not an id: styling keyed on its text breaks silently when the text changes
+{
+  const css = readFileSync(new URL('../src/styles.sass', import.meta.url), 'utf8')
+  const keyed = css.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /\[title[~|^$*]?=/.test(l))
+  assert.deepEqual(keyed, [], `selectors keyed on tooltip text: ${keyed.map(([n, l]) => `styles.sass:${n} ${l.trim()}`)}`)
+  console.log('no style keyed on tooltip text')
+}

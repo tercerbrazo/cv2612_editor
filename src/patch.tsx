@@ -163,6 +163,7 @@ const LibraryBrowser = () => {
           </button>
         )}
         <button
+          className="preview"
           title="Preview (emulated YM2612)"
           onClick={() => previewInstrument(inst.instrument).catch((e) => say(`Preview failed: ${e.message}`, true))}
         >
