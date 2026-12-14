@@ -2,11 +2,11 @@
   "bootloader": "bootloader.hex",
   "firmwares": [
     {
-      "id": "dev-a453a05",
+      "id": "dev-b29fea2",
       "version": "v2.2",
-      "label": "v2.2-dev (a453a05)",
-      "file": "cv2612-dev-a453a05.hex",
-      "bytes": 29380,
+      "label": "v2.2-dev (b29fea2)",
+      "file": "cv2612-dev-b29fea2.hex",
+      "bytes": 29560,
       "autoEnter": true,
       "dev": true
     }

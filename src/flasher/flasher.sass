@@ -23,6 +23,33 @@
       margin-left: 0
     .status
       margin-left: 0
+  section.flasher.bank
+    > p
+      margin: 0 0 10px
+    .bank-slots
+      display: grid
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))
+      gap: 4px 16px
+    .bank-slot
+      display: flex
+      align-items: center
+      gap: 6px
+      padding-left: 6px
+      border-left: 3px solid transparent
+      &.changed
+        border-left-color: $primary
+      .pos
+        width: 2em
+        text-align: right
+        color: #999
+      select
+        flex: 1
+        min-width: 0
+      // hidden, not removed: every row keeps the same select width
+      button.back:disabled
+        visibility: hidden
+    .actions
+      margin-left: 0
   section.flasher
     border: 1px solid #333
     border-radius: 4px

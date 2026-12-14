@@ -2,9 +2,10 @@
 // Needs Chrome or Chromium (CHROME=/path overrides the lookup); without one it fails, never skips.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
 
 const PORT = 4612
@@ -222,6 +223,65 @@ await click(`[...document.querySelectorAll('.rescue-notice button')].find((b) =>
 assert.equal(await js(`localStorage.getItem('lastState.unreadable')`), null, 'dismiss clears it')
 assert.ok(await js(`!document.querySelector('.rescue-notice')`))
 ok('an unreadable save is kept across reloads and cleared only by Dismiss')
+
+// editable bank (DR-55): pick, hear, count, persist, restore; and the flasher refuses a firmware without the header
+{
+  await open(null)
+  await cdp('Page.navigate', { url: ORIGIN + '/system#admin' })
+  await until('the bank panel', () => js(`document.querySelectorAll('.bank-slot').length || null`))
+  const slots = await js(`[...document.querySelectorAll('.bank-slot .pos')].map((s) => s.textContent)`)
+  assert.deepEqual(slots, Array.from({ length: slots.length }, (_, i) => String(i + 1)), 'positions numbered 1..N in order')
+  assert.equal(slots.length, 43)
+  const SLOT = (i) => `document.querySelectorAll('.bank-slot')[${i}]`
+  const pick = (i, value) => js(`(() => { const s = ${SLOT(i)}.querySelector('select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(value)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+  const firstId = await js(`${SLOT(0)}.querySelector('select').value`)
+  const factory6 = await js(`${SLOT(6)}.querySelector('select').value`)
+  const state = () => js(`({ changed: document.querySelectorAll('.bank-slot.changed').length, panel: document.querySelector('.bank .actions .info').textContent, flasher: [...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Bank').nextElementSibling.textContent, blocker: document.querySelector('.flasher:not(.bank) .actions .info')?.textContent ?? '', saved: JSON.parse(localStorage.getItem('lastState') ?? '{}').bank })`)
+  await pick(6, firstId)
+  await until('the change to show', async () => (await state()).changed === 1 || null)
+  let s = await state()
+  assert.match(s.panel, /^1 of 43 positions changed$/)
+  assert.match(s.flasher, /your instrument bank \(1 of 43 positions changed\)/)
+  assert.doesNotMatch(s.blocker, /bank/, `the dev firmware carries the header: ${s.blocker}`)
+  assert.deepEqual(s.saved, { 6: firstId }, 'saved as one override')
+  await click(`${SLOT(6)}.querySelector('button.preview')`)
+  await until('the slot ▶ to blink', () => js(`${SLOT(6)}.querySelector('button.preview.playing') ? true : null`))
+  await cdp('Page.reload')
+  await until('the bank after a reload', () => js(`document.querySelectorAll('.bank-slot.changed').length === 1 || null`))
+  assert.equal(await js(`${SLOT(6)}.querySelector('select').value`), firstId, 'the choice survives a reload')
+  const widths = () => js(`[...document.querySelectorAll('.bank-slot select')].map((s) => Math.round(s.getBoundingClientRect().width))`)
+  assert.equal(new Set(await widths()).size, 1, 'a changed position keeps the same select width')
+  await click(`${SLOT(6)}.querySelector('button.back')`)
+  await until('↺ to restore the slot', async () => ((await state()).changed === 0 ? true : null))
+  assert.equal(await js(`${SLOT(6)}.querySelector('select').value`), factory6)
+  await pick(2, firstId)
+  await pick(9, firstId)
+  await until('two changes', async () => ((await state()).changed === 2 ? true : null))
+  // a firmware without the bank header: the flasher says why and does not flash
+  const noHeader = join(work, 'no-bank.hex')
+  const devHex = readFileSync(new URL(`../public/firmware/${JSON.parse(readFileSync(new URL('../public/firmware/manifest.json', import.meta.url), 'utf8')).firmwares[0].file}`, import.meta.url), 'utf8')
+  const magicHex = [0, 8, 16, 24].map((sh) => ((BANK_MAGIC >>> sh) & 0xff).toString(16).padStart(2, '0')).join('').toUpperCase()
+  const lines = devHex.split(/\r?\n/)
+  const hit = lines.findIndex((l) => l.toUpperCase().slice(9, -2).includes(magicHex))
+  assert.ok(hit >= 0, 'the magic sits inside one record of the dev .hex')
+  const rec = lines[hit].toUpperCase()
+  const body = rec.slice(1, -2).replace(magicHex, '00000000')
+  const bytes = body.match(/../g).map((h) => parseInt(h, 16))
+  const cks = ((0x100 - (bytes.reduce((a, b) => a + b, 0) & 0xff)) & 0xff).toString(16).padStart(2, '0').toUpperCase()
+  lines[hit] = ':' + body + cks
+  writeFileSync(noHeader, lines.join('\n'))
+  const { root } = await cdp('DOM.getDocument')
+  const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '.flasher label.file input[type=file]' })
+  await cdp('DOM.setFileInputFiles', { nodeId, files: [noHeader] })
+  await until('the flasher to refuse', async () => (/instrument bank can't go into this firmware: this firmware has no editable bank/.test((await state()).blocker) ? true : null))
+  assert.equal(await js(`document.querySelector('.flasher:not(.bank) .actions button.primary').disabled`), true, 'Flash firmware is disabled')
+  await click(`[...document.querySelectorAll('.bank .actions button')].find((b) => b.textContent === 'Restore factory bank')`)
+  await until('the factory bank', async () => ((await state()).changed === 0 ? true : null))
+  s = await state()
+  assert.equal(s.panel, 'factory bank')
+  await until('the bank blocker to clear: the factory bank flashes into any firmware', async () => (/bank/.test((await state()).blocker) ? null : true))
+  ok('bank: 43 positions; a change is marked, counted, saved, heard and kept on reload; ↺ and Restore undo it; a firmware without the header is refused with the reason')
+}
 
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
 console.log(`browser: ${groups} groups passed, no page errors`)

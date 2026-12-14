@@ -102,5 +102,8 @@ declare global {
 
     // instruments library
     library: Library
+
+    // instrument bank written into the module: slot -> library id, only where it differs from factory
+    bank: Record<number, string>
   }
 }

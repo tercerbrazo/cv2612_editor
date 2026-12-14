@@ -19,6 +19,8 @@ export const MIGRATIONS: readonly Migration[] = [
       if (e?.system) renamed.set(e.id, factoryId(e.name))
     return remapOrigins({ ...s, version: 16 }, (id) => renamed.get(id) ?? id)
   },
+  // 17: the instrument bank written into the module (slot -> library id); none = the factory bank
+  (s) => ({ ...s, bank: {}, version: 17 }),
 ]
 
 // a version exists only through its migration, so bumping it without one cannot be written
@@ -26,6 +28,8 @@ export const CURRENT_VERSION = OLDEST_READABLE + MIGRATIONS.length
 
 export const factoryId = (name: string): string =>
   'sys_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+
+export const factoryBankIds = (bank: readonly { name: string }[]): string[] => bank.map((b) => factoryId(b.name))
 
 export function factoryLibrary(bank: readonly (Instrument & { name: string })[]): Library {
   return Object.fromEntries(
@@ -64,7 +68,10 @@ export const isRestorableState = (s: any): boolean =>
   typeof s.settings === 'object' &&
   !!s.library &&
   typeof s.library === 'object' &&
-  Array.isArray(s.bindings)
+  Array.isArray(s.bindings) &&
+  !!s.bank &&
+  typeof s.bank === 'object' &&
+  !Array.isArray(s.bank)
 
 export type Restored = { ok: true; state: State; dangling: number } | { ok: false; reason: string }
 
@@ -88,10 +95,18 @@ export function restoreState(saved: unknown, factory: Library, defaults: { setti
     dangling++
     return INIT_INSTRUMENT_ID
   })
+  // a slot whose instrument is gone plays its factory instrument again
+  const bank = Object.fromEntries(
+    Object.entries<unknown>(s.bank).filter(([slot, id]) => {
+      const keep = /^\d+$/.test(slot) && typeof id === 'string' && id in library
+      if (!keep) dangling++
+      return keep
+    }),
+  )
   return {
     ok: true,
     dangling,
-    state: { ...fixed, library, settings: { ...defaults.settings, ...s.settings } } as State,
+    state: { ...fixed, library, bank, settings: { ...defaults.settings, ...s.settings } } as State,
   }
 }
 

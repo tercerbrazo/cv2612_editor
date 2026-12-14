@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import { useSnapshot } from 'valtio'
+import { FACTORY_BANK_IDS, state } from '../context'
 import MidiIO from '../midi-io'
 import { holdReload } from '../utils/appUpdate'
 import { eraseEeprom, flashFirmware, EepromMode } from '../utils/ispFlasher'
@@ -24,6 +26,7 @@ import {
   loadImage,
   withBootloader,
 } from './firmwareCatalog'
+import { BankError, withUserBank } from './bank'
 import InterfaceTest from './InterfaceTest'
 import LedDot, { LedLegend, LED_NAME } from './LedDot'
 import MidiFlashGuide, { MidiStep } from './MidiFlashGuide'
@@ -63,6 +66,10 @@ export default function FirmwareFlasher({
   const [, setTick] = useState(0)
   const [midiSeconds, setMidiSeconds] = useState<number | null>(null)
   const [midiStep, setMidiStep] = useState<MidiStep | null>(null)
+  const [bankError, setBankError] = useState<string | null>(null)
+  const snap = useSnapshot(state)
+  const bankChanged = Object.keys(snap.bank).length
+  const bankKey = JSON.stringify(snap.bank)
   const busy = status?.kind === 'busy'
   const flashing = busy || midiStep !== null
   useEffect(() => (flashing ? holdReload() : undefined), [flashing])
@@ -81,20 +88,6 @@ export default function FirmwareFlasher({
       .catch((e) => setStatus({ kind: 'error', text: errText(e) }))
   }, [admin])
 
-  // MIDI time depends on the image: estimate it from the frames that would be sent
-  useEffect(() => {
-    let live = true
-    setMidiSeconds(null)
-    if (!source) return
-    const img = source.kind === 'file' ? Promise.resolve(source.image) : null
-    const entryFile = source.kind === 'release' ? catalog?.firmwares.find((f) => f.id === source.id)?.file : null
-    ;(img ?? (entryFile ? loadImage(entryFile) : Promise.reject(new Error('no image'))))
-      .then((i) => live && setMidiSeconds(estimateSeconds(memToFrames(i.mem))))
-      .catch(() => live && setMidiSeconds(null))
-    return () => {
-      live = false
-    }
-  }, [source, catalog])
 
   const releases = (catalog?.firmwares ?? []).filter(offered)
   const entry: FirmwareEntry | undefined =
@@ -109,14 +102,31 @@ export default function FirmwareFlasher({
     : route === 'icsp' && !getSerial() ? 'this browser has no Web Serial (use Chrome)'
     : route === 'icsp' && monitorHoldsUno ? 'the Monitor holds the Uno: disconnect it first'
     : route === 'midi' && !outputs.some((o) => o.id === midiOutId) ? 'pick a MIDI output'
+    : bankError ? `your instrument bank can't go into this firmware: ${bankError}`
     : null
 
+  // every route flashes this: the chosen firmware carrying the user's bank
   const currentImage = async (): Promise<Image> => {
     if (!source) throw new Error('pick a firmware first')
-    if (source.kind === 'file') return source.image
-    if (!entry) throw new Error('pick a firmware first')
-    return loadImage(entry.file)
+    const base = source.kind === 'file' ? source.image : entry ? await loadImage(entry.file) : null
+    if (!base) throw new Error('pick a firmware first')
+    return withUserBank(base, state.bank, FACTORY_BANK_IDS, state.library)
   }
+
+  // estimated from what currentImage would really send, so a bank it can't carry shows up here
+  useEffect(() => {
+    let live = true
+    setMidiSeconds(null)
+    setBankError(null)
+    if (source)
+      currentImage().then(
+        (i) => live && setMidiSeconds(estimateSeconds(memToFrames(i.mem))),
+        (e) => live && e instanceof BankError && setBankError(e.message),
+      )
+    return () => {
+      live = false
+    }
+  }, [source, catalog, bankKey])
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return
@@ -254,6 +264,14 @@ export default function FirmwareFlasher({
             </label>
           )}
           {sourceInfo && <span className="info">{sourceInfo}</span>}
+        </div>
+        <span className="label">Bank</span>
+        <div className="field">
+          <span className={bankError ? 'warn' : 'info'}>
+            {bankChanged === 0
+              ? 'factory instrument bank'
+              : `your instrument bank (${bankChanged} of ${FACTORY_BANK_IDS.length} positions changed)`}
+          </span>
         </div>
         {route === 'midi' && entry && !entry.autoEnter && (
           <>

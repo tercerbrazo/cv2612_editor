@@ -14,7 +14,7 @@ import { calculate_crc32 } from './utils/checksum'
 import { buildSyncMessages } from './utils/syncMessages'
 import { hashInstrument } from './utils/hashing'
 import { placeInLibrary } from './utils/shareLink'
-import { bootFrom, CURRENT_VERSION, factoryLibrary, INIT_INSTRUMENT_ID, restoreState } from './utils/persist'
+import { bootFrom, CURRENT_VERSION, factoryBankIds, factoryLibrary, INIT_INSTRUMENT_ID, restoreState } from './utils/persist'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -42,6 +42,8 @@ const OP_IDXS = [0, 1, 2, 3] as const
 const SETTING_PARAMS = Object.values(SettingParamEnum)
 
 const initialLibrary: Library = factoryLibrary(initialLibraryJson as unknown as (Instrument & { name: string })[])
+// dial slot i plays FACTORY_BANK_IDS[i] unless state.bank says otherwise
+const FACTORY_BANK_IDS: readonly string[] = factoryBankIds(initialLibraryJson as { name: string }[])
 
 // TODO: simplify binding commands in the firm and update this logic
 const BINDING_CMDS = [
@@ -109,6 +111,7 @@ const initialState: State = {
   bindings: [[], [], []],
   settings: initialSettings,
   library: initialLibrary,
+  bank: {},
   patches: initialPatches,
   pid: initialPatch.id,
   selection: [{ sid: 0, cid: 0 }],
@@ -126,7 +129,7 @@ const getInitialState = (): State => {
     console.error('saved state not loaded:', boot.reason)
     if (localStorage.getItem(UNREADABLE_KEY) === null) localStorage.setItem(UNREADABLE_KEY, boot.unreadable)
   }
-  if (boot.dangling) console.warn(`${boot.dangling} channels pointed to a removed instrument; they now show as Init`)
+  if (boot.dangling) console.warn(`${boot.dangling} references to a removed instrument: channels show as Init, bank slots play their factory instrument`)
   return boot.state
 }
 
@@ -525,6 +528,15 @@ const assignFromLibrary = (id: string) => {
   })
 }
 
+const setBankSlot = (slot: number, id: string) => {
+  if (id === FACTORY_BANK_IDS[slot]) delete state.bank[slot]
+  else state.bank[slot] = id
+}
+
+const resetBank = () => {
+  state.bank = {}
+}
+
 const assignFromChannel = (sid: number, cid: number) => {
   const ch = state.patches[state.pid].scenes[sid].channels[cid]
   state.selection.forEach((s) => {
@@ -563,6 +575,9 @@ const loadBackup = (raw: string): string | null => {
 
 export {
   state,
+  FACTORY_BANK_IDS,
+  setBankSlot,
+  resetBank,
   loadBackup,
   channelName,
   useParam,
