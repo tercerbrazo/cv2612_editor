@@ -1,0 +1,111 @@
+// Loading a saved editor state (localStorage or a backup file) into this version of the editor.
+// Pure: no DOM, so scripts/test-persist.mjs runs exactly this code.
+import { hashInstrument } from './hashing.ts'
+
+export const INIT_INSTRUMENT_ID = 'sys_init'
+
+type Raw = Record<string, any>
+type Migration = (s: Raw) => Raw
+
+// the oldest saved version this editor can still read; older ones are kept for download, not loaded
+export const OLDEST_READABLE = 15
+
+// MIGRATIONS[i] turns a version OLDEST_READABLE + i state into the next version
+export const MIGRATIONS: readonly Migration[] = [
+  // 16: factory instruments get ids derived from their name, instead of new random ones per boot
+  (s) => {
+    const renamed = new Map<string, string>()
+    for (const e of Object.values<Raw>(s.library ?? {}))
+      if (e?.system) renamed.set(e.id, factoryId(e.name))
+    return remapOrigins({ ...s, version: 16 }, (id) => renamed.get(id) ?? id)
+  },
+]
+
+// a version exists only through its migration, so bumping it without one cannot be written
+export const CURRENT_VERSION = OLDEST_READABLE + MIGRATIONS.length
+
+export const factoryId = (name: string): string =>
+  'sys_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+
+export function factoryLibrary(bank: readonly (Instrument & { name: string })[]): Library {
+  return Object.fromEntries(
+    bank.map(({ name, ...instrument }) => {
+      const id = factoryId(name)
+      return [id, { id, name, instrument, system: true, hash: hashInstrument(instrument) } as LibraryEntry]
+    }),
+  )
+}
+
+function remapOrigins(s: Raw, to: (id: string) => string): Raw {
+  const patches = Object.fromEntries(
+    Object.entries<Raw>(s.patches ?? {}).map(([pid, p]) => [
+      pid,
+      { ...p, scenes: p.scenes?.map((sc: Raw) => ({ ...sc, channels: sc.channels?.map((ch: Raw) => ({ ...ch, origin: to(ch.origin) })) })) },
+    ]),
+  )
+  return { ...s, patches }
+}
+
+// the fields the first render reads; a truncated file must not get past this
+export const isRestorableState = (s: any): boolean =>
+  !!s &&
+  typeof s === 'object' &&
+  !Array.isArray(s) &&
+  s.version === CURRENT_VERSION &&
+  !!s.patches &&
+  typeof s.patches === 'object' &&
+  !Array.isArray(s.patches) &&
+  typeof s.pid === 'string' &&
+  s.pid in s.patches &&
+  Object.values<any>(s.patches).every((p) => Array.isArray(p?.scenes) && p.scenes.every((sc: any) => Array.isArray(sc?.channels))) &&
+  Array.isArray(s.selection) &&
+  s.selection.length > 0 &&
+  !!s.settings &&
+  typeof s.settings === 'object' &&
+  !!s.library &&
+  typeof s.library === 'object' &&
+  Array.isArray(s.bindings)
+
+export type Restored = { ok: true; state: State; dangling: number } | { ok: false; reason: string }
+
+// Migrates, validates, then takes the factory bank from this build and the user's own entries
+// from the save. Channels whose origin no longer exists point to Init, keeping their sound.
+export function restoreState(saved: unknown, factory: Library, defaults: { settings: Settings }): Restored {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return { ok: false, reason: 'not an editor state' }
+  let s = saved as Raw
+  const v = s.version
+  if (typeof v !== 'number' || !Number.isInteger(v)) return { ok: false, reason: 'no version' }
+  if (v > CURRENT_VERSION) return { ok: false, reason: `saved by a newer editor (version ${v}; this one is ${CURRENT_VERSION})` }
+  if (v < OLDEST_READABLE) return { ok: false, reason: `version ${v} is older than this editor can read (${OLDEST_READABLE})` }
+  for (let at = v; at < CURRENT_VERSION; at++) s = MIGRATIONS[at - OLDEST_READABLE](s)
+  if (!isRestorableState(s)) return { ok: false, reason: 'incomplete or corrupt' }
+
+  const mine = Object.fromEntries(Object.entries<Raw>(s.library).filter(([, e]) => e && !e.system))
+  const library = { ...factory, ...mine } as Library
+  let dangling = 0
+  const fixed = remapOrigins(s, (id) => {
+    if (id in library) return id
+    dangling++
+    return INIT_INSTRUMENT_ID
+  })
+  return {
+    ok: true,
+    dangling,
+    state: { ...fixed, library, settings: { ...defaults.settings, ...s.settings } } as State,
+  }
+}
+
+export type Boot = { state: State; unreadable: string | null; reason?: string; dangling?: number }
+
+// What to boot from a localStorage save: it, or a fresh state plus the save kept aside to download.
+export function bootFrom(raw: string | null, factory: Library, defaults: { settings: Settings }, fresh: () => State): Boot {
+  if (raw === null) return { state: fresh(), unreadable: null }
+  let saved: unknown = null
+  try {
+    saved = JSON.parse(raw)
+  } catch {
+    return { state: fresh(), unreadable: raw, reason: 'not valid JSON' }
+  }
+  const r = restoreState(saved, factory, defaults)
+  return r.ok ? { state: r.state, unreadable: null, dangling: r.dangling } : { state: fresh(), unreadable: raw, reason: r.reason }
+}

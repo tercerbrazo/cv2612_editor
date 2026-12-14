@@ -14,6 +14,7 @@ import { calculate_crc32 } from './utils/checksum'
 import { buildSyncMessages } from './utils/syncMessages'
 import { hashInstrument } from './utils/hashing'
 import { placeInLibrary } from './utils/shareLink'
+import { bootFrom, CURRENT_VERSION, factoryLibrary, INIT_INSTRUMENT_ID, restoreState } from './utils/persist'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -34,31 +35,13 @@ import initialLibraryJson from './instruments.json'
 
 // valtio v2: subscribe ops are opt-in
 unstable_enableOp()
-const INIT_INSTRUMENT_ID = 'sys_init'
 
 const SC_IDXS = [0, 1, 2, 3] as const
 const CH_IDXS = [0, 1, 2, 3, 4, 5] as const
 const OP_IDXS = [0, 1, 2, 3] as const
 const SETTING_PARAMS = Object.values(SettingParamEnum)
 
-//TODO: redo library json with new data shape
-const initialLibrary: Library = Object.fromEntries(
-  (initialLibraryJson as unknown as (Instrument & { name: string })[]).map(
-    ({ name, ...instrument }) => {
-      const id = name === 'Init' ? INIT_INSTRUMENT_ID : crypto.randomUUID()
-
-      const entry: LibraryEntry = {
-        id,
-        instrument,
-        name,
-        system: true,
-        hash: hashInstrument(instrument),
-      }
-
-      return [id, entry]
-    },
-  ),
-)
+const initialLibrary: Library = factoryLibrary(initialLibraryJson as unknown as (Instrument & { name: string })[])
 
 // TODO: simplify binding commands in the firm and update this logic
 const BINDING_CMDS = [
@@ -121,7 +104,6 @@ const initialPatches = {
   [initialPatch.id]: initialPatch,
 }
 
-const CURRENT_VERSION = 15
 const initialState: State = {
   version: CURRENT_VERSION,
   bindings: [[], [], []],
@@ -135,50 +117,17 @@ const initialState: State = {
   browserType: 'library',
 }
 
-// a persisted/backup state is safe to boot from only if these load-bearing
-// fields are structurally intact; a version match alone let a truncated file
-// through and bricked the first render (patch.tsx reads patches[pid].scenes)
-const isRestorableState = (s: any): boolean =>
-  !!s &&
-  typeof s === 'object' &&
-  !Array.isArray(s) &&
-  s.version === CURRENT_VERSION &&
-  !!s.patches &&
-  typeof s.patches === 'object' &&
-  !Array.isArray(s.patches) &&
-  typeof s.pid === 'string' &&
-  s.pid in s.patches &&
-  Array.isArray(s.selection) &&
-  s.selection.length > 0 &&
-  !!s.settings &&
-  typeof s.settings === 'object' &&
-  !!s.library &&
-  typeof s.library === 'object' &&
-  Array.isArray(s.bindings)
+// a save this editor cannot read is kept here, never overwritten, until the user downloads or dismisses it
+export const UNREADABLE_KEY = 'lastState.unreadable'
 
-const getInitialState = () => {
-  const lastStateStr = localStorage.getItem('lastState')
-  if (lastStateStr !== null) {
-    // bad JSON here would blank the app at load; tolerate it
-    let lastState: any = null
-    try {
-      lastState = JSON.parse(lastStateStr)
-    } catch {
-      console.error('lastState is corrupt, starting fresh')
-    }
-    if (isRestorableState(lastState)) {
-      // backfill settings added after this state was persisted, so a new
-      // setting is not `undefined` on load (it would be sent as NaN on sync)
-      return {
-        ...lastState,
-        settings: { ...initialSettings, ...lastState.settings },
-      } as State
-    } else if (lastState) {
-      // wrong version or structurally broken: boot fresh, never crash on it
-      console.error('lastState unusable, starting fresh', lastState.version)
-    }
+const getInitialState = (): State => {
+  const boot = bootFrom(localStorage.getItem('lastState'), initialLibrary, { settings: initialSettings }, () => deepClone(initialState))
+  if (boot.unreadable !== null) {
+    console.error('saved state not loaded:', boot.reason)
+    if (localStorage.getItem(UNREADABLE_KEY) === null) localStorage.setItem(UNREADABLE_KEY, boot.unreadable)
   }
-  return deepClone(initialState)
+  if (boot.dangling) console.warn(`${boot.dangling} channels pointed to a removed instrument; they now show as Init`)
+  return boot.state
 }
 
 const state = proxy(getInitialState())
@@ -596,12 +545,8 @@ const loadBackup = (raw: string): string | null => {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return 'Not an editor backup.'
   }
-  if (parsed.version !== CURRENT_VERSION) {
-    return `Backup is version ${parsed.version ?? '?'}; this editor is ${CURRENT_VERSION}.`
-  }
-  if (!isRestorableState(parsed)) {
-    return 'Backup is incomplete or corrupt; not loading it.'
-  }
+  const restored = restoreState(parsed, initialLibrary, { settings: initialSettings })
+  if (!restored.ok) return `Backup not loaded: ${restored.reason}.`
   if (
     !window.confirm(
       'Replace the current editor state with this backup? Unsaved changes are lost.',

@@ -1,4 +1,5 @@
 import { previewInstrument, previewUi } from './audio/preview'
+import { downloadBlob } from './utils/download'
 import { copyShareLink, say, shareUi, ShareNotice } from './share-notice'
 import React, { useEffect, useRef, useState } from 'react'
 import * as zip from '@zip.js/zip.js'
@@ -53,28 +54,8 @@ const restoreBackup = () => {
   fileInput.click()
 }
 
-const downloadBackup = () => {
-  // Convert the object to a JSON string
-  var jsonData = JSON.stringify(state)
-
-  // Create a Blob from the JSON data
-  var blob = new Blob([jsonData], { type: 'application/json' })
-
-  // Create a URL for the Blob
-  var url = URL.createObjectURL(blob)
-
-  // Create a download link
-  var a = document.createElement('a')
-  a.href = url
-  const date = new Date().toISOString().slice(0, 10)
-  a.download = `backup-${date}.json`
-
-  // Trigger the download
-  a.click()
-
-  // Clean up by revoking the URL
-  URL.revokeObjectURL(url)
-}
+const downloadBackup = () =>
+  downloadBlob(new Blob([JSON.stringify(state)], { type: 'application/json' }), `backup-${new Date().toISOString().slice(0, 10)}.json`)
 
 const exportInstruments = async () => {
   // create zip
@@ -104,15 +85,7 @@ const exportInstruments = async () => {
   // finalize zip
   const zipBlob = await zipWriter.close()
 
-  // download
-  const url = URL.createObjectURL(zipBlob)
-
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'library.zip'
-  a.click()
-
-  URL.revokeObjectURL(url)
+  downloadBlob(zipBlob, 'library.zip')
 }
 
 const LibraryBrowser = () => {
