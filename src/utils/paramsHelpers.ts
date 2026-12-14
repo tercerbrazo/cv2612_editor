@@ -1,12 +1,13 @@
 import {
   ChannelParamEnum,
   MidiChannelEnum,
+  SETTINGS_CHANNEL,
   OperatorParamEnum,
   SceneParamEnum,
   PlayModeEnum,
   SettingParamEnum,
 } from '../enums.ts'
-import { SETTING_PARAM_MIDI_CC, SETTINGS_MIDI_CH } from './settingsCC.ts'
+import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
 
 const PARAM_INDEXES = [
   // scene indexes
@@ -162,7 +163,7 @@ const getParamMidiCc = (
 ): { ch: number; cc: number } => {
   if (isSettingParam(id)) {
     const key = settingKey(id)
-    return { ch: SETTINGS_MIDI_CH, cc: SETTING_PARAM_MIDI_CC[key] }
+    return { ch: SETTINGS_CHANNEL, cc: SETTING_PARAM_MIDI_CC[key] }
   }
 
   const ch = cid + (sid < 2 ? 0 : 6)

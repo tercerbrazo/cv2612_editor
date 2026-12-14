@@ -4,10 +4,12 @@
  * rest-capture command, and the SPA redirect covers exactly the route.
  */
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import MidiIO from '../src/midi-io.ts'
-import { SYSTEM_PATH } from '../src/use-hash-view.ts'
+import { MANUAL_FILE, MANUAL_PATH, SYSTEM_PATH } from '../src/use-hash-view.ts'
+
+const PUBLIC_PATHS = [SYSTEM_PATH, MANUAL_PATH]
 import { CAPTURE_RESTS_VALUE } from '../src/monitor-calibration.ts'
 
 let passed = 0
@@ -58,9 +60,32 @@ const srcFiles = (dir) =>
     .map((l) => l.split(/\s+/))
   assert.ok(!rules.some(([from]) => from.includes('*')), 'a wildcard turns missing assets into 200 HTML')
   const froms = rules.map(([from]) => from).sort()
-  assert.deepEqual(froms, [SYSTEM_PATH, `${SYSTEM_PATH}/`].sort(), '_redirects must cover exactly SYSTEM_PATH')
-  assert.ok(rules.every(([, to, code]) => to === '/index.html' && code === '200'))
-  ok(`_redirects serves the app only at ${SYSTEM_PATH} (and ${SYSTEM_PATH}/)`)
+  const want = PUBLIC_PATHS.flatMap((p) => [p, `${p}/`]).sort()
+  assert.deepEqual(froms, want, `_redirects must cover exactly ${PUBLIC_PATHS.join(', ')}`)
+  // unforced, Netlify serves a same-named file in public/ instead of the app
+  assert.ok(rules.every(([, to, code]) => to === '/index.html' && code === '200!'), 'every app route must be forced (200!)')
+  ok(`_redirects serves the app only at ${PUBLIC_PATHS.join(', ')} (and their trailing /)`)
 }
 
 console.log(`\n${passed} passed`)
+
+// the manual ships unfinished: it must say so on top
+{
+  const manual = readFileSync(new URL(`../public${MANUAL_FILE}`, import.meta.url), 'utf8')
+  assert.match(manual, /id="wip-banner"[^>]*>[^<]*en construcción/, `${MANUAL_FILE} must carry the under-construction banner`)
+  // .shell is a two-column grid: a sibling of <main> becomes a grid cell
+  assert.match(manual, /<main>\s*<div class="wip-banner"/, 'the banner must be the first child of <main>')
+  console.log('manual banner ok')
+}
+
+// Workbox precache (cleanURLs) and Netlify both answer /x with public/x.html or public/x/index.html
+{
+  const pub = new URL('../public/', import.meta.url)
+  const shadows = readdirSync(pub, { recursive: true })
+    .filter((f) => String(f).endsWith('.html'))
+    .map((f) => '/' + String(f).replace(/(\/index)?\.html$/, ''))
+    .filter((route) => PUBLIC_PATHS.includes(route))
+  assert.deepEqual(shadows, [], `public/ files shadow app routes: ${shadows}`)
+  assert.ok(existsSync(new URL(`.${MANUAL_FILE}`, pub)), `MANUAL_FILE ${MANUAL_FILE} must exist in public/`)
+  console.log('no public file shadows an app route')
+}
