@@ -3,11 +3,10 @@ import { useSnapshot } from 'valtio'
 import Algorithm from './algorithm'
 import { state } from './context'
 import Operator from './operator'
-import { OPERATOR_DISPLAY_ORDER } from './utils/carriers'
 import Slider from './slider'
 import { CARRIER_OPS } from './utils/carriers'
 
-const operatorsOrder = OPERATOR_DISPLAY_ORDER
+const operatorsOrder = [0, 2, 1, 3] as const
 
 const Channel = () => {
   const snap = useSnapshot(state)

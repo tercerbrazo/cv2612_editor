@@ -2,18 +2,14 @@ import {
   CHANNEL_PARAMS,
   OPERATOR_PARAMS,
   ChannelParamEnum,
-  COMMANDS_CHANNEL,
   MidiCommands,
   OperatorParamEnum,
   SettingParamEnum,
-  TRANSPOSE_CENTER,
-  TUNING_CENTER,
 } from './enums'
 import MidiIO from './midi-io'
 import { calculate_crc32 } from './utils/checksum'
 import { buildSyncMessages } from './utils/syncMessages'
 import { hashInstrument } from './utils/hashing'
-import { placeInLibrary } from './utils/shareLink'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -23,6 +19,7 @@ import {
   isSceneParam,
   isSettingParam,
 } from './utils/paramsHelpers'
+import { TRANSPOSE_CENTER, TUNING_CENTER } from './utils/settingsCC'
 
 import { Snapshot, proxy, subscribe, useSnapshot } from 'valtio'
 import {
@@ -68,7 +65,7 @@ const BINDING_CMDS = [
 ] as const
 
 const sendMidiCmd = (cmd: MidiCommands, val = 127) => {
-  MidiIO.sendCC(COMMANDS_CHANNEL, cmd, val)
+  MidiIO.sendCC(15, cmd, val)
 }
 
 const emptySequence = () =>
@@ -554,11 +551,6 @@ function addToLibrary(name: string, inst?: Instrument) {
   return id
 }
 
-function addSharedInstrument(name: string, inst: Instrument): { id: string; reused: boolean } {
-  const place = placeInLibrary(Object.values(state.library), name, inst)
-  return 'reuse' in place ? { id: place.reuse, reused: true } : { id: addToLibrary(place.name, inst), reused: false }
-}
-
 function isChannelDirty(ch: Snapshot<Channel>, lib: Snapshot<Library>) {
   return hashInstrument(ch) !== lib[ch.origin].hash
 }
@@ -629,7 +621,6 @@ export {
   assignFromLibrary,
   assignFromChannel,
   addToLibrary,
-  addSharedInstrument,
   isChannelDirty,
   syncMidi,
   sendCrc32,
