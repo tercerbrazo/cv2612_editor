@@ -40,6 +40,7 @@ const hexLine = (addr, bytes, type = 0x00) => {
   return ':' + [...b, cks].map((x) => x.toString(16).padStart(2, '0')).join('')
 }
 const EOF_LINE = ':00000001FF'
+const withChecksum = (b) => ':' + [...b, (0x100 - (b.reduce((a, c) => a + c, 0) & 0xff)) & 0xff].map((x) => x.toString(16).padStart(2, '0')).join('')
 
 // ---------------------------------------------------------------------------
 // Intel HEX parser
@@ -49,7 +50,6 @@ const EOF_LINE = ':00000001FF'
     hexLine(0x0000, [0xde, 0xad, 0xbe, 0xef]),
     hexLine(0x0100, [0x12, 0x34]),
     EOF_LINE,
-    hexLine(0x0200, [0x99]), // after EOF: must be ignored
   ].join('\n')
   const { mem, len } = parseIntelHex(text)
   assert.equal(mem.length, FLASH_SIZE, 'image is full flash size')
@@ -58,8 +58,7 @@ const EOF_LINE = ':00000001FF'
   assert.equal(mem[4], 0xff, 'gap byte is 0xFF')
   assert.equal(mem[0x0fff], 0xff, 'gap before 0x100 is 0xFF')
   assert.equal(len, 0x102, 'len is the highest written address + 1')
-  assert.equal(mem[0x200], 0xff, 'record after EOF is ignored')
-  ok('parseIntelHex: addresses, gap fill, len, EOF stop')
+  ok('parseIntelHex: addresses, gap fill, len')
 }
 
 // round-trip: arbitrary bytes -> hex -> parse -> identical
@@ -83,13 +82,51 @@ const EOF_LINE = ':00000001FF'
   ok('parseIntelHex: tolerates comment/blank lines')
 }
 
-// an HTML error page / empty fetch parses to zero data; the flasher refuses to
-// chip-erase below MIN_IMAGE_BYTES so a 404 can't blank-brick a module (H1)
+// a damaged file is refused with its line, never flashed: each way a .hex arrives broken
 {
-  const html = parseIntelHex('<!doctype html><title>404 Not Found</title>')
-  assert.equal(html.len, 0, '404 HTML parses to zero data')
-  assert.ok(0 < MIN_IMAGE_BYTES, 'empty image is below the erase guard')
-  ok('parseIntelHex: garbage/404 -> len 0, under MIN_IMAGE_BYTES')
+  const good = [hexLine(0, [1, 2, 3, 4]), hexLine(4, [5, 6]), EOF_LINE]
+  const swap = (i, line) => good.map((l, j) => (j === i ? line : l)).join('\n')
+  const flip = (line, at) => line.slice(0, at) + (line[at] === '0' ? '1' : '0') + line.slice(at + 1)
+  const broken = {
+    'an HTML 404 page': ['<!doctype html><title>404 Not Found</title>', /no end-of-file record/],
+    'an empty download': ['', /no end-of-file record/],
+    'cut before the end record (truncated download)': [good.slice(0, 2).join('\n'), /no end-of-file record/],
+    'cut mid-byte': [good[0] + '\n' + good[1].slice(0, 10), /line 2: odd number of hex digits/],
+    'cut between bytes': [good[0] + '\n' + good[1].slice(0, 13), /line 2: says 2 data bytes, carries 1/],
+    'one data digit flipped': [swap(0, flip(good[0], 10)), /line 1: checksum/],
+    'checksum digit flipped': [swap(1, flip(good[1], good[1].length - 1)), /line 2: checksum/],
+    'a non-hex character': [swap(0, good[0].slice(0, 10) + 'zz' + good[0].slice(12)), /line 1: not hex/],
+    // count byte says 5, two bytes follow, and the checksum is right for that: only the length check sees it
+    'byte count larger than the line': [swap(1, withChecksum([5, 0, 4, 0, 5, 6])), /line 2: says 5 data bytes, carries 2/],
+    'data after the end record (two files glued)': [[...good, hexLine(8, [9])].join('\n'), /after the end-of-file record/],
+    'two end records': [[...good, EOF_LINE].join('\n'), /after the end-of-file record/],
+    'an unknown record type': [swap(1, hexLine(4, [5, 6], 0x07)), /line 2: record type 07/],
+    'data past the end of flash': [[':020000040001F9' /* base 0x10000 */, hexLine(0, [1]), EOF_LINE].join('\n'), /past the end of flash/],
+  }
+  for (const [what, [text, why]] of Object.entries(broken))
+    assert.throws(() => parseIntelHex(text), why, `${what} must be refused`)
+  assert.ok(0 < MIN_IMAGE_BYTES, 'and below the parser, the erase guard still holds')
+  ok(`parseIntelHex: ${Object.keys(broken).length} kinds of damaged file refused with their line`)
+}
+
+// what the spec allows still parses: text before ':', start-address records, LF or CRLF
+{
+  const { len } = parseIntelHex(['junk before the colon ' + hexLine(0, [7, 8]), ':0400000500000000F7', EOF_LINE].join('\r\n'))
+  assert.equal(len, 2)
+  ok('parseIntelHex: ignores text before the start code and start-address records')
+}
+
+// every .hex the editor ships parses strictly: the catalog firmware and the bootloader
+{
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const dir = new URL('../public/firmware/', import.meta.url)
+  const shipped = readdirSync(dir).filter((f) => f.endsWith('.hex'))
+  assert.ok(shipped.length >= 2, `public/firmware has ${shipped.length} .hex files`)
+  for (const f of shipped) {
+    const { len } = parseIntelHex(readFileSync(new URL(f, dir), 'utf8'))
+    assert.ok(len > 0, `${f} has data`)
+  }
+  ok(`parseIntelHex: the ${shipped.length} shipped .hex files parse strictly`)
 }
 
 // ---------------------------------------------------------------------------

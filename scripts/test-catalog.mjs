@@ -39,10 +39,11 @@ const bootHex = pub(catalog.bootloader)
 
 {
   assert.throws(() => imageFromHex(bootHex), /bootloader only/, 'bootloader alone is not a firmware')
-  assert.throws(() => imageFromHex(''), /has no data/)
+  assert.throws(() => imageFromHex(''), /no end-of-file record/)
+  assert.throws(() => imageFromHex(':00000001FF'), /has no data/, 'a valid .hex with no data records')
   assert.throws(() => bootloaderFromHex([hexLine(0, [1]), bootHex].join('\n')), /outside the boot section/)
-  assert.throws(() => bootloaderFromHex(hexLine(0, [1])), /outside the boot section/)
-  assert.throws(() => imageFromHex('<!doctype html><html>404</html>'), /has no data/, 'HTML fallback')
+  assert.throws(() => bootloaderFromHex(hexLine(0, [1]) + '\n:00000001FF'), /outside the boot section/)
+  assert.throws(() => imageFromHex('<!doctype html><html>404</html>'), /no end-of-file record/, 'HTML fallback')
   ok('imageFromHex refuses empty, HTML and bootloader-only files')
 }
 
