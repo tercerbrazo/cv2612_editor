@@ -4,7 +4,6 @@ import { AlgorithmView } from './algorithm'
 import { EnvelopeView } from './envelope'
 import { addPending, dismissPending, shareUi } from './share-notice'
 import { CARRIER_OPS, OPERATOR_DISPLAY_ORDER, OP_TO_DIGIT } from './utils/carriers'
-import { previewInstrument } from './utils/vgm'
 
 const COLS = ['mul', 'tl', 'ar', 'd1', 'sl', 'd2', 'rr', 'det', 'rs', 'am'] as const
 
@@ -24,9 +23,6 @@ const InstrumentCard = () => {
             <div className="card-kicker">Shared instrument</div>
             <h2>{shared.name}</h2>
           </div>
-          <button className="card-play" onClick={() => previewInstrument(inst, shared.name)}>
-            ▶ Play
-          </button>
         </header>
 
         <div className="card-top">
