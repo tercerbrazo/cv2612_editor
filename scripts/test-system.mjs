@@ -62,8 +62,17 @@ const srcFiles = (dir) =>
   const froms = rules.map(([from]) => from).sort()
   const want = PUBLIC_PATHS.flatMap((p) => [p, `${p}/`]).sort()
   assert.deepEqual(froms, want, `_redirects must cover exactly ${PUBLIC_PATHS.join(', ')}`)
-  assert.ok(rules.every(([, to, code]) => to === '/index.html' && code === '200'))
+  // unforced, Netlify serves a same-named file in public/ (manual.html) instead of the app
+  assert.ok(rules.every(([, to, code]) => to === '/index.html' && code === '200!'), 'every app route must be forced (200!)')
   ok(`_redirects serves the app only at ${PUBLIC_PATHS.join(', ')} (and their trailing /)`)
 }
 
 console.log(`\n${passed} passed`)
+
+// the manual ships unfinished: it must say so on top
+{
+  const manual = readFileSync(new URL('../public/manual.html', import.meta.url), 'utf8')
+  assert.match(manual, /id="wip-banner"[^>]*>[^<]*en construcción/, 'manual.html must carry the under-construction banner')
+  assert.ok(manual.indexOf('id="wip-banner"') < manual.indexOf('<main>'), 'the banner goes above the content')
+  console.log('manual banner ok')
+}

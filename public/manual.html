@@ -108,6 +108,7 @@ h3 { font: 650 var(--step-1)/1.2 var(--f-display); font-stretch: 100%; margin: 2
 /* callouts */
 .callout { border-left: 3px solid var(--warn); background: var(--panel); padding: 0.75rem 1rem; margin: 1rem 0; max-width: 42rem; border-radius: 0 4px 4px 0; }
 .callout strong { color: var(--warn); }
+.wip-banner { position: sticky; top: 0; z-index: 10; background: var(--warn); color: #fff; text-align: center; padding: 0.5rem 1rem; font-weight: 600; }
 
 /* placeholder */
 .ph { border: 1.5px dashed var(--placeholder); border-radius: 6px; padding: 1.25rem; margin: 1.25rem 0; color: var(--placeholder);
@@ -481,6 +482,7 @@ footer { color: var(--ink-2); font-size: var(--step--1); padding-block: 3rem; bo
   </ol>
 </nav>
 
+<div class="wip-banner" id="wip-banner" role="status">Manual en construcción: puede tener secciones incompletas o cambiar.</div>
 <main>
 <section class="cover" id="top">
   <div>
