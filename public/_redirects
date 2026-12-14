@@ -1,5 +1,5 @@
 # SPA routes only: a missing asset must stay a 404, not index.html.
-# Forced (!): Netlify would otherwise serve public/manual.html at /manual.
+# Forced (!): Netlify prefers a same-named file in public/ over an unforced rule.
 /system   /index.html  200!
 /system/  /index.html  200!
 /manual   /index.html  200!

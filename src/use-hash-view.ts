@@ -15,6 +15,8 @@ const LEGACY_ADMIN_HASHES: Record<string, 'system' | 'monitor'> = {
 export const SYSTEM_PATH = '/system'
 // The user manual: a self-contained page in public/, shown in its own tab
 export const MANUAL_PATH = '/manual'
+// never `${MANUAL_PATH}.html`: Netlify and Workbox (cleanURLs) would serve it at MANUAL_PATH
+export const MANUAL_FILE = '/manual-doc.html'
 
 // Rewrites a legacy hash to #admin once, returning the tab it pointed at.
 export function takeLegacyAdminTab(): 'system' | 'monitor' | null {

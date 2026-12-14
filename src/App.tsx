@@ -11,7 +11,7 @@ import Sequencer from './sequencer'
 import InstrumentCard from './instrument-card'
 import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
-import { ADMIN_HASH, isManualPage, isSystemPage, MANUAL_PATH, SYSTEM_PATH, takeLegacyAdminTab, useAdmin } from './use-hash-view'
+import { ADMIN_HASH, isManualPage, isSystemPage, MANUAL_FILE, MANUAL_PATH, SYSTEM_PATH, takeLegacyAdminTab, useAdmin } from './use-hash-view'
 import './styles.sass'
 
 // Lazy so they stay out of the editor bundle until their tab is opened.
@@ -122,7 +122,7 @@ const App = () => {
         <Channel />
       </div>
       {activeView === 'manual' && (
-        <iframe className="manual-frame" title="Manual" src={`/manual.html${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`} />
+        <iframe className="manual-frame" title="Manual" src={`${MANUAL_FILE}${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`} />
       )}
       {activeView === 'system' && (
         <Suspense fallback={null}>
