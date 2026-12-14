@@ -6,8 +6,10 @@
  * Change the sync order or encoding HERE and nowhere else.
  */
 import {
+  CHANNEL_PARAMS,
   ChannelParamEnum,
   MidiCommands,
+  OPERATOR_PARAMS,
   OperatorParamEnum,
   SettingParamEnum,
 } from '../enums.ts'
@@ -21,8 +23,6 @@ const SC_IDXS = [0, 1, 2, 3] as const
 const CH_IDXS = [0, 1, 2, 3, 4, 5] as const
 const OP_IDXS = [0, 1, 2, 3] as const
 const SETTING_PARAMS = Object.values(SettingParamEnum)
-const CHANNEL_PARAMS = Object.values(ChannelParamEnum)
-const OPERATOR_PARAMS = Object.values(OperatorParamEnum)
 const BINDING_CMDS = [
   MidiCommands.BIND_X,
   MidiCommands.BIND_Y,

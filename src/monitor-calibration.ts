@@ -21,16 +21,15 @@ export const STABILITY_PP_MAX = 2
 // arrive at ~20Hz, DBG_CV lines slower — 8 covers both without stalling)
 export const STABILITY_MIN_SAMPLES = 8
 
-// after sending the capture command: how long to wait for the voices-strip
-// cents to move before showing the "no effect seen" hint, and the minimum
-// cents change that counts as the firmware applying the new rests
+// after sending the capture command: give up waiting for a settled keyframe
 export const EFFECT_TIMEOUT_MS = 3000
-export const EFFECT_CENTS_MIN = 2
 
 // one telemetry sample, from either a DBG_CV line or a DBG_STATE frame
 export type RestSample = {
   rt: number // arrival time (performance.now() domain)
   pitchRaw: number // pitch ADC raw 0..1023
+  // stored calibration.pitch_rest: null = frame without it (older fw), absent = DBG_CV text line
+  pitchRest?: number | null
   x: number // mod CV inputs 0..255 (calibrated domain)
   y: number
   z: number
@@ -117,16 +116,49 @@ export const evalPrecheck = (
   }
 }
 
-/*
- * Did the firmware visibly apply the new rests? The voices-strip cents
- * offset should move (collapse toward ~0) once the calibrated rest enters
- * the pitch math. A change below EFFECT_CENTS_MIN is indistinguishable from
- * jitter; unknown values (no voices telemetry) never count as an effect.
- */
-export const centsEffectSeen = (
-  before: number | null,
-  current: number | null,
-): boolean =>
-  before !== null &&
-  current !== null &&
-  Math.abs(current - before) >= EFFECT_CENTS_MIN
+// pitch_rest is a 64-read average; one raw read dithers a couple of counts around it
+export const REST_MATCH_TOL = 3
+// pitchRest rides only on keyframes (1/s): wait past the next one
+export const REST_SETTLE_MS = 1500
+const RAW_WINDOW_MS = 1000
+
+export type RestCheck =
+  | { kind: 'waiting' }
+  | { kind: 'unverifiable'; why: string }
+  | { kind: 'match' | 'mismatch'; rest: number; raw: number }
+
+export const rawAtCapture = (samples: Pick<RestSample, 'rt' | 'pitchRaw'>[], sentAt: number): number | null => {
+  const v = samples
+    .filter((s) => s.rt <= sentAt && s.rt > sentAt - RAW_WINDOW_MS)
+    .map((s) => s.pitchRaw)
+    .sort((a, b) => a - b)
+  return v.length ? v[v.length >> 1] : null
+}
+
+export const restCheckText = (c: RestCheck): string => {
+  switch (c.kind) {
+    case 'waiting':
+      return 'waiting for the next keyframe…'
+    case 'unverifiable':
+      return `not verified: ${c.why}`
+    case 'match':
+      return `stored pitch rest ${c.rest} matches the input (${c.raw})`
+    case 'mismatch':
+      return `stored pitch rest ${c.rest} is not the input (${c.raw}): capture again with no cable`
+  }
+}
+
+export const pitchRestCheck = (
+  sentAt: number,
+  raw: number | null,
+  samples: Pick<RestSample, 'rt' | 'pitchRest'>[],
+): RestCheck => {
+  if (raw === null) return { kind: 'unverifiable', why: 'no pitch reading at capture' }
+  const settled = samples.filter((s) => s.rt >= sentAt + REST_SETTLE_MS)
+  if (!settled.length) return { kind: 'waiting' }
+  const carrying = settled.filter((s) => s.pitchRest !== undefined)
+  if (!carrying.length) return { kind: 'unverifiable', why: 'text telemetry carries no rest' }
+  const rest = carrying[carrying.length - 1].pitchRest
+  if (rest === null || rest === undefined) return { kind: 'unverifiable', why: 'firmware does not report its rest' }
+  return { kind: Math.abs(rest - raw) <= REST_MATCH_TOL ? 'match' : 'mismatch', rest, raw }
+}

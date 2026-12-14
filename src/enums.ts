@@ -84,7 +84,13 @@ enum MidiChannelEnum {
   OMNI = 16,
 }
 
+// every channel / operator param, typed as the string ids the state paths carry
+const CHANNEL_PARAMS: readonly `${ChannelParamEnum}`[] = Object.values(ChannelParamEnum)
+const OPERATOR_PARAMS: readonly `${OperatorParamEnum}`[] = Object.values(OperatorParamEnum)
+
 export {
+  CHANNEL_PARAMS,
+  OPERATOR_PARAMS,
   ChannelParamEnum,
   MidiChannelEnum,
   MidiCommands,

@@ -1,0 +1,38 @@
+// Settings CCs (MIDI channel 15, 0-based 14). No enums: node imports this directly.
+import type { SettingParamEnum } from '../enums.ts'
+
+export const SETTINGS_MIDI_CH = 14 // 0-based
+// firmware module.h TRANSPOSE_CENTER / TUNING_CENTER: no offset
+export const TRANSPOSE_CENTER = 64
+export const TUNING_CENTER = 64
+
+export const SETTING_PARAM_MIDI_CC: Record<keyof typeof SettingParamEnum, number> = {
+  PLAY_MODE: 20,
+  LED_BRIGHTNESS: 21,
+  TRANSPOSE: 22,
+  TUNNING: 23,
+  MIDI_RECEIVE_CHANNEL: 24,
+  SEQ_STEPS: 25,
+  PORTAMENTO: 26,
+  VELOCITY_SENSITIVITY: 27,
+  PITCH_BEND_UP: 28,
+  PITCH_BEND_DOWN: 29,
+  MODULATION_MODE_X: 30,
+  MODULATION_MODE_Y: 31,
+  MODULATION_MODE_Z: 32,
+  QUANTIZE: 34, // 33 was never assigned; 34 is what both sides ship
+}
+
+export const settingCC = (key: keyof typeof SettingParamEnum, value: number): [number, number, number] => [
+  SETTINGS_MIDI_CH,
+  SETTING_PARAM_MIDI_CC[key],
+  value,
+]
+
+// MONO, quantize off, transpose and tuning centered: pitch = the MIDI note alone
+export const cleanStateCCs = (): [number, number, number][] => [
+  settingCC('PLAY_MODE', 0),
+  settingCC('QUANTIZE', 0),
+  settingCC('TRANSPOSE', TRANSPOSE_CENTER),
+  settingCC('TUNNING', TUNING_CENTER),
+]

@@ -7,6 +7,7 @@
  */
 import { MidiCommands } from './enums'
 import MidiIO from './midi-io'
+import { cleanStateCCs } from './utils/settingsCC'
 import { CAPTURE_RESTS_VALUE } from './monitor-calibration'
 
 // notes/bend go out on channel 0: the module filters by midi_recv_channel,
@@ -15,12 +16,8 @@ export const NOTE_CH = 0
 export const NOTE_VELOCITY = 100
 export const TEST_NOTE_DEFAULT = 57 // A3
 
-// "Clean state": MONO, quantize off, transpose/tuning centered (ch14)
 export const sendCleanState = () => {
-  MidiIO.sendCC(14, 20, 0) // play mode = MONO
-  MidiIO.sendCC(14, 34, 0) // quantize off
-  MidiIO.sendCC(14, 22, 64) // transpose centered
-  MidiIO.sendCC(14, 23, 64) // tuning centered
+  for (const [ch, cc, v] of cleanStateCCs()) MidiIO.sendCC(ch, cc, v)
 }
 
 // "Sine patch": a single sine carrier on patch A, channel 1 (MIDI ch0)

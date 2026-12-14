@@ -11,8 +11,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "check:netlify": "bash scripts/check-netlify-build.sh",
+    "typecheck": "tsc --noEmit -p .",
     "pre-commit": "lint-staged -v",
-    "test": "node scripts/test-import.mjs && node scripts/test-frames.mjs && node scripts/test-checklist.mjs && node scripts/test-calibration.mjs && node scripts/test-cal-wizard.mjs && node scripts/sim-uncalibrated-capture.mjs && node scripts/test-monitor-parser.mjs && node scripts/test-ispflasher.mjs && node scripts/gen-crc-vectors.mjs && node --experimental-transform-types scripts/gen-sync-stream.mjs"
+    "test": "tsc --noEmit -p . && node scripts/test-import.mjs && node scripts/test-frames.mjs && node scripts/test-checklist.mjs && node scripts/test-calibration.mjs && node scripts/test-cal-wizard.mjs && node scripts/sim-uncalibrated-capture.mjs && node scripts/test-monitor-parser.mjs && node scripts/test-ispflasher.mjs && node scripts/test-midiflasher.mjs && node scripts/test-loopback.mjs && node scripts/test-catalog.mjs && node scripts/test-isp-fuses.mjs && node scripts/test-system.mjs && node scripts/gen-crc-vectors.mjs && node --experimental-transform-types scripts/gen-sync-stream.mjs && node scripts/test-app-update.mjs && node scripts/test-midi-access.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.8",
@@ -25,7 +27,8 @@
     "sass-embedded": "^1.98.0",
     "typescript": "^6.0.2",
     "vite": "^8.0.2",
-    "vite-plugin-pwa": "^1.2.0"
+    "vite-plugin-pwa": "^1.2.0",
+    "workbox-window": "^7.4.0"
   },
   "dependencies": {
     "@zip.js/zip.js": "^2.8.23",

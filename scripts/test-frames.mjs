@@ -21,6 +21,7 @@ import {
   KEYFRAME_LEN,
   KEYFRAME_LEN_V2,
   KEYFRAME_LEN_V5,
+  KEYFRAME_LEN_V6,
   modeName,
   PATCH_LEN,
   SLOT_NAMES,
@@ -112,6 +113,7 @@ const keyPayload = (over = {}) => {
       ? [...u16(v.rawX), ...u16(v.rawY), ...u16(v.rawZ)]
       : []), // v4
     ...(v.stackFree !== undefined ? u16(v.stackFree) : []), // v5
+    ...(v.fwMajor !== undefined ? [v.fwMajor, v.fwMinor] : []), // v6
   ])
 }
 
@@ -226,6 +228,28 @@ check('v5 keyframe (len 39) exposes led, bind mask, raw CVs and free RAM', () =>
   assert.equal(s.rawY, 512)
   assert.equal(s.rawZ, 900)
   assert.equal(s.stackFree, 210)
+})
+
+check('v6 keyframe (len 41) reports the firmware version, older ones leave it null', () => {
+  const tail = { pitchRest: 62, ledBright: 200, bindMask: 0, rawX: 1, rawY: 2, rawZ: 3, stackFree: 210 }
+  const payload = keyPayload({ ...tail, fwMajor: 2, fwMinor: 12 })
+  assert.equal(payload.length, KEYFRAME_LEN_V6)
+  assert.equal(KEYFRAME_LEN_V6, 41)
+  const d = new FrameDemux()
+  const [k] = d.feed(frame('K', payload)).frames
+  assert.equal(k.state.fwVersion, 'v2.12')
+  assert.equal(k.state.stackFree, 210)
+  const old = new FrameDemux().feed(frame('K', keyPayload(tail))).frames[0]
+  assert.equal(old.state.fwVersion, null)
+  const bumped = d.feed(frame('K', keyPayload({ ...tail, fwMajor: 3, fwMinor: 0 }))).frames[0]
+  assert.equal(bumped.state.fwVersion, 'v3.0')
+  assert.ok(bumped.changed & (1 << FIELD_BITS.fwVersion), 'a version change must show in the diff')
+})
+
+check('a keyframe of an unknown length is rejected, not half-parsed', () => {
+  const d = new FrameDemux()
+  const bad = Uint8Array.from([...keyPayload({ pitchRest: 1 }), 0])
+  assert.equal(d.feed(frame('K', bad)).frames.length, 0)
 })
 
 check(

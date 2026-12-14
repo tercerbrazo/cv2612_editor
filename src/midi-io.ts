@@ -1,12 +1,14 @@
 type SpeedPreset = 'turbo' | 'fast' | 'normal' | 'slow' | 'shitty'
 const state: {
-  ma?: WebMidi.MIDIAccess
+  ma?: MIDIAccess
   midiOutId: string
   speedPreset: SpeedPreset
+  accessError: string | null
 } = {
   ma: undefined,
   midiOutId: '',
   speedPreset: 'normal',
+  accessError: null,
 }
 
 const MINIMUM_THROTTLE = 10
@@ -27,8 +29,9 @@ const getInterval = () => {
 }
 
 type EventMap = {
-  midiStateChanged: { outputs: WebMidi.MIDIOutput[] }
+  midiStateChanged: { outputs: MIDIOutput[] }
   midiOutProgress: { done: boolean }
+  midiOutSelected: { id: string } // every view of the selection follows this
 }
 
 type Callback<T extends keyof EventMap> = (data: EventMap[T]) => void
@@ -55,7 +58,9 @@ const sub = <T extends keyof EventMap>(event: T, callback: Callback<T>) => {
 }
 
 const setMidiOutId = (midiOutId: string) => {
+  const changed = state.midiOutId !== midiOutId
   state.midiOutId = midiOutId
+  if (changed) pub('midiOutSelected', { id: midiOutId })
   try {
     localStorage.setItem('midiOutId', midiOutId)
   } catch {
@@ -90,11 +95,16 @@ const init = async () => {
     } catch {
       // storage blocked
     }
+    state.accessError = null
     refresh()
   } catch (e) {
-    // do nothing
+    // an empty output list must say why: denied, unsupported browser, no MIDI service
+    state.accessError = e instanceof Error ? `${e.name}: ${e.message}` : String(e)
+    pub('midiStateChanged', { outputs: [] })
   }
 }
+
+const getAccessError = (): string | null => state.accessError
 
 let pendingCount = 0
 const messageQueue = new Map()
@@ -153,6 +163,10 @@ const sendRaw = (msg: number[]) => {
   midiOut.send(msg.map((b, i) => (i === 0 ? b : b & 0x7f)))
 }
 
+const getMidiOutId = (): string => state.midiOutId
+
+const getOutputs = (): MIDIOutput[] => (state.ma ? Array.from(state.ma.outputs.values()) : [])
+
 // name of the currently selected output, or null if none/unavailable
 const getMidiOutName = (): string | null => {
   if (!state.ma) return null
@@ -162,7 +176,7 @@ const getMidiOutName = (): string | null => {
 // TODO: move this off module load
 init()
 
-export { SpeedPreset }
+export type { SpeedPreset }
 export default {
   pub,
   sub,
@@ -171,5 +185,8 @@ export default {
   sendCC,
   sendRaw,
   getMidiOutName,
+  getMidiOutId,
+  getOutputs,
+  getAccessError,
   init,
 }
