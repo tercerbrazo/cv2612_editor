@@ -10,7 +10,7 @@ export const SETTING_PARAM_MIDI_CC: Record<keyof typeof SettingParamEnum, number
   PLAY_MODE: 20,
   LED_BRIGHTNESS: 21,
   TRANSPOSE: 22,
-  TUNNING: 23,
+  TUNING: 23,
   MIDI_RECEIVE_CHANNEL: 24,
   SEQ_STEPS: 25,
   PORTAMENTO: 26,
@@ -34,5 +34,5 @@ export const cleanStateCCs = (): [number, number, number][] => [
   settingCC('PLAY_MODE', 0),
   settingCC('QUANTIZE', 0),
   settingCC('TRANSPOSE', TRANSPOSE_CENTER),
-  settingCC('TUNNING', TUNING_CENTER),
+  settingCC('TUNING', TUNING_CENTER),
 ]

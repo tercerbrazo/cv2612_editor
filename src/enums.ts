@@ -5,7 +5,7 @@ enum SettingParamEnum {
   PLAY_MODE = 'pm',
   LED_BRIGHTNESS = 'lb',
   TRANSPOSE = 'tr',
-  TUNNING = 'tu',
+  TUNING = 'tu',
   MIDI_RECEIVE_CHANNEL = 'rc',
   SEQ_STEPS = 'stp',
   PORTAMENTO = 'portamento',

@@ -60,7 +60,7 @@ const paramTitle: Record<Param, string> = {
   pm: 'Play Mode',
   lb: 'Led Brightness',
   tr: 'Transpose',
-  tu: 'Tunning',
+  tu: 'Tuning',
   rc: 'Midi Receive Channel',
   stp: 'Seq Mode steps',
   vs: 'Velocity Sensitivity',

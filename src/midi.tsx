@@ -10,6 +10,7 @@ import {
 } from './context'
 import { MenuDropdown } from './menu-dropdown'
 import MidiIO, { SpeedPreset } from './midi-io'
+import { MOD_MODE_NAMES } from './utils/modModes'
 import { getParamMidiCc } from './utils/paramsHelpers'
 
 const activityDuration = 80
@@ -19,18 +20,11 @@ const options = [
   { label: 'Bind All to X', value: 1 },
   { label: 'Bind All to Y', value: 2 },
   { label: 'Bind All to Z', value: 3 },
-  { label: 'X: Absolute', value: 10 },
-  { label: 'X: Direct Morph', value: 11 },
-  { label: 'X: Linked Morph', value: 12 },
-  { label: 'Y: Absolute', value: 13 },
-  { label: 'Y: Direct Morph', value: 14 },
-  { label: 'Y: Linked Morph', value: 15 },
-  { label: 'Z: Absolute', value: 16 },
-  { label: 'Z: Direct Morph', value: 17 },
-  { label: 'Z: Linked Morph', value: 18 },
+  // value 10 + 3 * axis + mode
+  ...[...'XYZ'].flatMap((axis, a) => MOD_MODE_NAMES.map((name, m) => ({ label: `${axis}: ${name}`, value: 10 + 3 * a + m }))),
 ]
 
-// indexed by mode value: ABSOLUTE=0 🎯, DIRECT_MORPH=1 ⚡, LINKED_MORPH=2 🔗
+// indexed by mode value: OVERRIDE 🎯, MORPH ⚡, PATCH+CV 🔗
 const modulation_mode_icons = ['🎯', '⚡', '🔗']
 
 const speedPresetOptions: { value: SpeedPreset; label: string }[] = [
