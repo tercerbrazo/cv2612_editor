@@ -37,7 +37,7 @@ const NavBar = () => {
 
   return (
     <nav className="section-bar">
-      <span>Patch:</span>
+      <span>Patch</span>
       <select onChange={handlePatchChange} value={snap.pid}>
         {Object.values(snap.patches).map((p) => (
           <option key={p.id} value={p.id}>
@@ -46,29 +46,37 @@ const NavBar = () => {
         ))}
       </select>
       <div className="toolbar">
-        <button type="button" title="Rename Patch" onClick={renamePatchAction}>
-          ✎
+        <button
+          type="button"
+          className="text"
+          title="Rename Patch"
+          onClick={renamePatchAction}
+        >
+          rename
         </button>
         <button
           type="button"
+          className="text"
           title="Create New Patch"
           onClick={createPatchAction}
         >
-          ✚
+          new
         </button>
         <button
           type="button"
+          className="text"
           title="Save Backup: every patch and the instrument library to a .json file"
           onClick={downloadBackup}
         >
-          💾
+          backup
         </button>
         <button
           type="button"
+          className="text"
           title="Load Backup: replace everything with a saved .json"
           onClick={restoreBackup}
         >
-          📂
+          restore
         </button>
       </div>
     </nav>

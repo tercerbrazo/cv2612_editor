@@ -2,7 +2,13 @@ import React from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import { PreviewButton } from './audio/PreviewButton'
-import { addToLibrary, channelName, isChannelDirty, state } from './context'
+import {
+  addToLibrary,
+  assignFromLibrary,
+  channelName,
+  isChannelDirty,
+  state,
+} from './context'
 import { hashInstrument } from './utils/hashing'
 import { copyName } from './utils/shareLink'
 
@@ -15,6 +21,9 @@ const InstrumentBar = () => {
 
   const dirty = isChannelDirty(ch, snap.library)
   const multiEdit = snap.selection.length !== 1
+  const libraryByName = Object.values(snap.library).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  )
 
   // an action shows only when it applies; a factory sound is never overwritten, only copied
   const show = {
@@ -75,11 +84,22 @@ const InstrumentBar = () => {
 
   return (
     <nav className="section-bar">
-      <span>Instrument:</span>
+      <span>Instrument</span>
       <span className="cell-ref">{where}</span>
-      <span className="instrument-name">
-        {multiEdit ? '' : channelName(ch, snap.library)}
-      </span>
+      <select
+        title="Load a library instrument into the selected cells"
+        value={multiEdit ? '' : ch.origin}
+        onChange={(ev) => assignFromLibrary(ev.target.value)}
+      >
+        {multiEdit && <option value="">—</option>}
+        {libraryByName.map((e) => (
+          <option key={e.id} value={e.id}>
+            {e.id === ch.origin && !multiEdit
+              ? channelName(ch, snap.library)
+              : e.name}
+          </option>
+        ))}
+      </select>
       <div className="toolbar">
         <PreviewButton id="editing" instrument={ch} />
         {show.save && (
@@ -114,10 +134,11 @@ const InstrumentBar = () => {
         )}
         <button
           type="button"
+          className="text"
           title="Create New Instrument"
           onClick={createAction}
         >
-          ✚
+          new
         </button>
         <button type="button" title="Browse Instruments" onClick={browseAction}>
           ≡

@@ -374,7 +374,7 @@ ok(
   // the Instrument bar names the cell and what is in it, and holds the instrument actions
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('nav.section-bar .cell-ref, nav.section-bar .instrument-name')].map((e) => e.textContent)`,
+      `[document.querySelector('nav.section-bar .cell-ref').textContent, document.querySelector('nav.section-bar .cell-ref + select').selectedOptions[0].textContent]`,
     ),
     ['A1', 'DX Piano 01'],
   )
@@ -413,14 +413,14 @@ ok(
   // save / save as… / revert: shown only when they apply; a factory sound is only ever copied
   const actions = () =>
     js(
-      `[...document.querySelectorAll('nav.section-bar .toolbar button.text')].map((b) => b.textContent)`,
+      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button.text')].map((b) => b.textContent).filter((t) => t !== 'new')`,
     )
   const setTl4 = (v) =>
     js(
       `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
     )
   const textButton = (t) =>
-    `[...document.querySelectorAll('nav.section-bar .toolbar button.text')].find((b) => b.textContent === '${t}')`
+    `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button.text')].find((b) => b.textContent === '${t}')`
   assert.deepEqual(
     await actions(),
     ['save as…'],
