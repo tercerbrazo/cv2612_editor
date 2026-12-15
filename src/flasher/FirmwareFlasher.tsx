@@ -3,7 +3,12 @@ import { useSnapshot } from 'valtio'
 import { DEFAULT_BANK_IDS, state } from '../context'
 import MidiIO from '../midi-io'
 import { holdReload } from '../utils/appUpdate'
-import { EepromMode, eraseEeprom, flashFirmware } from '../utils/ispFlasher'
+import { errorText } from '../utils/errorText'
+import {
+  type EepromMode,
+  eraseEeprom,
+  flashFirmware,
+} from '../utils/ispFlasher'
 import {
   enterBootloader,
   estimateSeconds,
@@ -21,7 +26,7 @@ import {
   onBridgeChange,
   openBridgePort,
   releaseBridge,
-  SerialPortLike,
+  type SerialPortLike,
 } from '../utils/serialBridge'
 import {
   BankError,
@@ -32,9 +37,9 @@ import {
 } from './bank'
 import {
   appOnly,
-  Catalog,
-  FirmwareEntry,
-  Image,
+  type Catalog,
+  type FirmwareEntry,
+  type Image,
   imageFromHex,
   loadBootloader,
   loadCatalog,
@@ -43,9 +48,9 @@ import {
 } from './firmwareCatalog'
 import InterfaceTest from './InterfaceTest'
 import LedDot, { LED_NAME, LedLegend } from './LedDot'
-import MidiFlashGuide, { MidiStep } from './MidiFlashGuide'
+import MidiFlashGuide, { type MidiStep } from './MidiFlashGuide'
 import MidiOutputSelect from './MidiOutputSelect'
-import { OnModule, recordFlash } from './onModule'
+import { type OnModule, recordFlash } from './onModule'
 import { saveOnModule } from './onModuleStore'
 import Panel from './Panel'
 import './flasher.sass'
@@ -66,7 +71,6 @@ const ROUTE_INFO: Record<Route, string> = {
   icsp: `Uno running ArduinoISP on the module's ICSP header · ${BRIDGE_BAUD} baud`,
   midi: "MIDI interface into the module's MIDI IN · 31250 baud",
 }
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 // admin (#admin): every route and option. public (/system): MIDI + releases,
 // with the MIDI output chosen once for the whole page (ownMidiOutput = false).
@@ -99,9 +103,13 @@ export default function FirmwareFlasher({
   useEffect(() => (flashing ? holdReload() : undefined), [flashing])
   const refresh = () => setTick((v) => v + 1)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh only bumps a counter; subscribe once
   useEffect(() => MidiIO.sub('midiStateChanged', refresh), [])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh only bumps a counter; subscribe once
   useEffect(() => MidiIO.sub('midiOutSelected', refresh), [])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh only bumps a counter; subscribe once
   useEffect(() => onBridgeChange(refresh), [])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: offered depends only on admin
   useEffect(() => {
     loadCatalog()
       .then((c) => {
@@ -109,7 +117,7 @@ export default function FirmwareFlasher({
         const first = c.firmwares.find(offered)
         if (first) setSource({ kind: 'release', id: first.id })
       })
-      .catch((e) => setStatus({ kind: 'error', text: errText(e) }))
+      .catch((e) => setStatus({ kind: 'error', text: errorText(e) }))
   }, [admin])
 
   const releases = (catalog?.firmwares ?? []).filter(offered)
@@ -173,6 +181,7 @@ export default function FirmwareFlasher({
   }
 
   // estimated from what currentImage would really send, so a bank it can't carry shows up here
+  // biome-ignore lint/correctness/useExhaustiveDependencies: catalog, bank and library are the triggers; currentImage reads state
   useEffect(() => {
     let live = true
     setMidiSeconds(null)
@@ -185,7 +194,7 @@ export default function FirmwareFlasher({
     return () => {
       live = false
     }
-  }, [source, catalog, bankKey])
+  }, [source, catalog, bankKey, snap.library])
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return
@@ -197,7 +206,7 @@ export default function FirmwareFlasher({
       })
       setStatus(null)
     } catch (e) {
-      setStatus({ kind: 'error', text: `${file.name}: ${errText(e)}` })
+      setStatus({ kind: 'error', text: `${file.name}: ${errorText(e)}` })
     }
   }
 
@@ -240,7 +249,7 @@ export default function FirmwareFlasher({
     try {
       setStatus({ kind: 'ok', text: await fn(progress) })
     } catch (e) {
-      setStatus({ kind: 'error', text: errText(e) })
+      setStatus({ kind: 'error', text: errorText(e) })
     }
   }
 

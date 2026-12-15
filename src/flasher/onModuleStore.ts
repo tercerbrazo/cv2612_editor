@@ -1,12 +1,11 @@
 import { proxy } from 'valtio'
-import { ON_MODULE_KEY, OnModule, parseOnModule } from './onModule'
+import { readItem, STORAGE_KEY, writeItem } from '../utils/storage'
+import { type OnModule, parseOnModule } from './onModule'
 
-export const onModule = proxy(
-  parseOnModule(localStorage.getItem(ON_MODULE_KEY)),
-)
+export const onModule = proxy(parseOnModule(readItem(STORAGE_KEY.onModule)))
 
 export function saveOnModule(record: OnModule) {
-  localStorage.setItem(ON_MODULE_KEY, JSON.stringify(record))
+  writeItem(STORAGE_KEY.onModule, JSON.stringify(record))
   onModule.record = record
   onModule.problem = null
 }

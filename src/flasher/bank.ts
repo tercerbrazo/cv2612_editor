@@ -66,7 +66,9 @@ export function withBank(img: Image, bank: readonly Instrument[]): Image {
   const mem = img.mem.slice()
   mem[data - BANK_HEADER_LEN + 4] = bank.length
   mem.fill(0, data, data + capacity * CHANNEL_T_LEN)
-  bankBytes(bank).forEach((b, i) => mem.set(b, data + i * CHANNEL_T_LEN))
+  bankBytes(bank).forEach((b, i) => {
+    mem.set(b, data + i * CHANNEL_T_LEN)
+  })
   return { ...img, mem }
 }
 

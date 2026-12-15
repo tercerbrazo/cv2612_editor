@@ -59,16 +59,6 @@
     {
       "includes": ["src/utils/storage.ts"],
       "linter": { "rules": { "style": { "noRestrictedGlobals": "off" } } }
-    },
-    {
-      // unlinted until the open on-module branch, which rewrites them, lands; last so it wins
-      "includes": [
-        "src/flasher/BankPanel.tsx",
-        "src/flasher/bank.ts",
-        "src/flasher/FirmwareFlasher.tsx",
-        "scripts/test-bank.mjs"
-      ],
-      "linter": { "enabled": false }
     }
   ],
   "javascript": {

@@ -1,8 +1,6 @@
 // What this browser last flashed into a module: the editor cannot read the module back.
-// Pure parsing and comparison; the valtio store and localStorage live in onModuleStore.ts.
+// Pure parsing and comparison; the valtio store lives in onModuleStore.ts.
 import { BankError, readBank } from './bank.ts'
-
-export const ON_MODULE_KEY = 'cv2612.onModule'
 
 export type OnModule = {
   v: 1
@@ -43,7 +41,7 @@ export type Parsed =
 // null raw = never flashed from here; anything unreadable is a problem, not "never flashed"
 export function parseOnModule(raw: string | null): Parsed {
   if (raw === null) return { record: null, problem: null }
-  let r: any
+  let r: Record<string, unknown> | null
   try {
     r = JSON.parse(raw)
   } catch {
@@ -53,7 +51,7 @@ export function parseOnModule(raw: string | null): Parsed {
     r?.bank === null ||
     (Array.isArray(r?.bank) &&
       r.bank.every(
-        (e: any) =>
+        (e: { name?: unknown; bytes?: unknown } | null) =>
           typeof e?.name === 'string' &&
           typeof e?.bytes === 'string' &&
           /^[0-9a-f]*$/.test(e.bytes),
@@ -70,7 +68,7 @@ export function parseOnModule(raw: string | null): Parsed {
       record: null,
       problem: 'the saved record is incomplete or corrupt',
     }
-  return { record: r as OnModule, problem: null }
+  return { record: r as unknown as OnModule, problem: null }
 }
 
 // positions whose instrument differs from what the module holds, counting a size change

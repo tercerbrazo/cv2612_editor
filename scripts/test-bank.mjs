@@ -39,7 +39,10 @@ import {
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 let groups = 0
-const ok = (what) => (groups++, console.log(`ok - ${what}`))
+const ok = (what) => {
+  groups++
+  console.log(`ok - ${what}`)
+}
 
 const factory = JSON.parse(read('../src/instruments.json'))
 const library = factoryLibrary(factory)
@@ -89,9 +92,8 @@ function user(size, overrides = {}) {
     DEFAULT_BANK.length,
     `firmware bank has ${bank.length} slots, DEFAULT_BANK ${DEFAULT_BANK.length}`,
   )
-  shipped.forEach((inst, i) =>
-    assert.deepEqual(bank[i], bytesOf(inst), `slot ${i} (${DEFAULT_BANK[i]})`),
-  )
+  for (const [i, inst] of shipped.entries())
+    assert.deepEqual(bank[i], bytesOf(inst), `slot ${i} (${DEFAULT_BANK[i]})`)
   const { [ids[3]]: _, ...without } = library
   assert.throws(
     () => defaultBankIds(without),
@@ -110,11 +112,9 @@ function user(size, overrides = {}) {
     for (const k of ['al', 'fb', 'fms', 'ams'])
       assert.equal(d[k], inst[k], `${inst.name}.${k}`)
     assert.equal(d.lr, BANK_LR)
-    d.ops.forEach((op, o) =>
-      Object.entries(op).forEach(([k, v]) =>
-        assert.equal(v, inst.operators[o][k], `${inst.name} op${o}.${k}`),
-      ),
-    )
+    for (const [o, op] of d.ops.entries())
+      for (const [k, v] of Object.entries(op))
+        assert.equal(v, inst.operators[o][k], `${inst.name} op${o}.${k}`)
   }
   assert.throws(
     () =>
@@ -160,12 +160,10 @@ function user(size, overrides = {}) {
       /says 43 instruments in room for 42/,
     ],
     'bank running past the app area': [
-      variant(
-        (m) => (
-          m.fill(0, head, head + 4),
-          m.set([...magic, 1, 42, CHANNEL_T_LEN], BOOT_START - 200)
-        ),
-      ),
+      variant((m) => {
+        m.fill(0, head, head + 4)
+        m.set([...magic, 1, 42, CHANNEL_T_LEN], BOOT_START - 200)
+      }),
       /past the app area/,
     ],
   }
@@ -199,7 +197,8 @@ function user(size, overrides = {}) {
         )
     const back = readBank(out.mem)
     assert.equal(back.length, bank.length)
-    back.forEach((b, i) => assert.deepEqual(b, bytesOf(bank[i]), `slot ${i}`))
+    for (const [i, b] of back.entries())
+      assert.deepEqual(b, bytesOf(bank[i]), `slot ${i}`)
     assert.ok(
       out.mem
         .slice(
@@ -237,13 +236,8 @@ function user(size, overrides = {}) {
     withUserBank(img, user(42, { 7: 'mine' }), ids, lib, INIT_INSTRUMENT_ID)
       .mem,
   )
-  one.forEach((b, i) =>
-    assert.deepEqual(
-      b,
-      bytesOf(i === 7 ? shipped[5] : shipped[i]),
-      `slot ${i}`,
-    ),
-  )
+  for (const [i, b] of one.entries())
+    assert.deepEqual(b, bytesOf(i === 7 ? shipped[5] : shipped[i]), `slot ${i}`)
   assert.deepEqual(
     bankIds(user(42, { 3: 'gone' }), ids, library, INIT_INSTRUMENT_ID)[3],
     ids[3],
@@ -259,13 +253,8 @@ function user(size, overrides = {}) {
     ).mem,
   )
   assert.equal(small.length, 5)
-  small.forEach((b, i) =>
-    assert.deepEqual(
-      b,
-      bytesOf(i === 2 ? shipped[5] : shipped[i]),
-      `slot ${i}`,
-    ),
-  )
+  for (const [i, b] of small.entries())
+    assert.deepEqual(b, bytesOf(i === 2 ? shipped[5] : shipped[i]), `slot ${i}`)
   assert.equal(
     readBank(withUserBank(img, user(0), ids, library, INIT_INSTRUMENT_ID).mem)
       .length,

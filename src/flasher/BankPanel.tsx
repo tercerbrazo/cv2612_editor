@@ -91,6 +91,7 @@ function AddToSlot({ slot, onDone }: { slot: number; onDone: () => void }) {
         }}
       >
         <input
+          // biome-ignore lint/a11y/noAutofocus: the field opens on the user's click on +
           autoFocus
           type="text"
           placeholder="Paste a share link"
@@ -163,6 +164,7 @@ export default function BankPanel() {
           onChange={(ev) => setBankSize(Number(ev.target.value))}
         >
           {Array.from({ length: BANK_CAPACITY + 1 }, (_, n) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the count is its identity
             <option key={n} value={n}>
               {n}
             </option>
@@ -182,6 +184,7 @@ export default function BankPanel() {
           const key = `bank-${slot}`
           return (
             <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: a dial position: the index is its identity
               key={slot}
               className={`bank-slot${own ? ' changed' : ''}${pending.has(slot) ? ' pending' : ''}`}
             >
@@ -222,6 +225,7 @@ export default function BankPanel() {
                 instrument={state.library[id].instrument}
               />
               <button
+                type="button"
                 className={`add${adding === slot ? ' open' : ''}`}
                 title="Add from a file or a share link"
                 aria-expanded={adding === slot}
@@ -230,6 +234,7 @@ export default function BankPanel() {
                 +
               </button>
               <button
+                type="button"
                 className="back"
                 title={
                   own ? `Back to ${snap.library[factoryId].name}` : undefined
