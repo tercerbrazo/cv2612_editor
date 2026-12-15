@@ -1,16 +1,14 @@
 import React from 'react'
 import Panel from './Panel'
 import { useSnapshot } from 'valtio'
-import { previewInstrument, previewUi } from '../audio/preview'
+import { PreviewButton } from '../audio/PreviewButton'
 import { DEFAULT_BANK_IDS, resetBank, setBankSize, setBankSlot, shippedAt, state } from '../context'
 import { BANK_CAPACITY } from '../utils/defaultBank.gen'
 import { bankSummary, isShippedBank } from './bank'
-import { say } from '../share-notice'
 
 // What the main knob dials in config mode; written into the firmware image the flasher sends.
 export default function BankPanel() {
   const snap = useSnapshot(state)
-  const preview = useSnapshot(previewUi)
   const entries = Object.values(snap.library)
   const factory = entries.filter((e) => e.system)
   const mine = entries.filter((e) => !e.system).sort((a, b) => a.name.localeCompare(b.name))
@@ -60,15 +58,7 @@ export default function BankPanel() {
                   </optgroup>
                 )}
               </select>
-              <button
-                className={`preview${preview.playing === key ? ' playing' : ''}`}
-                title="Preview (emulated YM2612)"
-                onClick={() =>
-                  previewInstrument(key, state.library[id].instrument).catch((e) => say(`Preview failed: ${e.message}`, true))
-                }
-              >
-                ▶
-              </button>
+              <PreviewButton id={key} instrument={state.library[id].instrument} />
               <button
                 className="back"
                 title={own ? `Back to ${snap.library[factoryId].name}` : undefined}

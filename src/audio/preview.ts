@@ -20,7 +20,17 @@ const load = () =>
     }))
 
 // One C3 on an emulated YM2612 (Nuked OPN2) at the module's clock; a new preview cuts the last one.
+let request = 0
+
+export function stopPreview() {
+  request++
+  playing?.stop()
+  playing = null
+  previewUi.playing = null
+}
+
 export async function previewInstrument(key: string, inst: Parameters<typeof renderNote>[1]) {
+  const mine = ++request
   previewUi.playing = key // from the click: loading and rendering take a moment
   let samples: Float32Array<ArrayBuffer>
   try {
@@ -29,9 +39,10 @@ export async function previewInstrument(key: string, inst: Parameters<typeof ren
     if (ctx.state === 'suspended') await ctx.resume()
     samples = renderNote(opn2, inst)
   } catch (e) {
-    if (previewUi.playing === key) previewUi.playing = null
+    if (mine === request) previewUi.playing = null
     throw e
   }
+  if (mine !== request) return // stopped or replaced while rendering
   const buffer = ctx.createBuffer(1, samples.length, YM_SAMPLE_RATE)
   buffer.copyToChannel(samples, 0)
   playing?.stop()
