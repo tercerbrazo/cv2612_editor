@@ -398,6 +398,17 @@ export function kWeighting(fs) {
   return [shelf, highpass]
 }
 
+// what every sound the user hears is levelled to: the editor's preview and the tutorial's labs
+export const TARGET_LUFS = -15
+export const MAX_GAIN_DB = 6 // a quiet sound is raised at most this much, so a silent one stays silent
+// a keyed carrier at TL 127 still leaks about -49 LUFS through the emulated DAC (ym3438.c:986): below this, no gain at all
+export const FLOOR_LUFS = -40
+/** Linear gain that brings a sound measured at `lufs` to TARGET_LUFS, within the cap and the floor. */
+export const levelGain = (/** @type {number} */ lufs) =>
+  lufs < FLOOR_LUFS
+    ? 1
+    : Math.min(10 ** (MAX_GAIN_DB / 20), 10 ** ((TARGET_LUFS - lufs) / 20))
+
 /**
  * Largest momentary loudness of a mono signal, in LUFS; -Infinity for digital silence.
  * @param {Float32Array} x

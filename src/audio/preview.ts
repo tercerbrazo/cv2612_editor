@@ -1,6 +1,6 @@
 import { proxy } from 'valtio'
 import wasmUrl from './opn2.wasm?url'
-import { Opn2, renderNote, YM_SAMPLE_RATE } from './opn2Core'
+import { Opn2, renderPreview, YM_SAMPLE_RATE } from './opn2Core'
 
 let chip: Promise<Opn2> | null = null
 let ctx: AudioContext | null = null
@@ -23,7 +23,7 @@ const load = () =>
       throw e
     }))
 
-// One C3 on an emulated YM2612 (Nuked OPN2) at the module's clock; a new preview cuts the last one.
+// C3 D3 E3 on an emulated YM2612 (Nuked OPN2) at the module's clock; a new preview cuts the last one.
 let request = 0
 
 export function stopPreview() {
@@ -35,7 +35,7 @@ export function stopPreview() {
 
 export async function previewInstrument(
   key: string,
-  inst: Parameters<typeof renderNote>[1],
+  inst: Parameters<typeof renderPreview>[1],
 ) {
   const mine = ++request
   previewUi.playing = key // from the click: loading and rendering take a moment
@@ -44,7 +44,7 @@ export async function previewInstrument(
     const opn2 = await load()
     ctx ??= new AudioContext()
     if (ctx.state === 'suspended') await ctx.resume()
-    samples = renderNote(opn2, inst)
+    samples = renderPreview(opn2, inst)
   } catch (e) {
     if (mine === request) previewUi.playing = null
     throw e

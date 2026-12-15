@@ -1,11 +1,7 @@
-import { makeChip, momentaryMax, renderSound, YM_SAMPLE_RATE } from './ym2612.js'
+import { levelGain, makeChip, momentaryMax, renderSound, YM_SAMPLE_RATE } from './ym2612.js'
 
 // Every lab sounds through here: one AudioContext, one chip worklet per sounding lab, levelled to TARGET_LUFS.
 // A lab is { scene(), measure?(), loudKey?(), btn?, idle?, onStart?(), onSilence?() }; scene = { writes, at?, loop?, seconds? }.
-export const TARGET_LUFS = -15
-export const MAX_GAIN_DB = 6 // a quiet sound is raised at most this much, so a silent one stays silent
-// a keyed carrier at TL 127 still leaks about -49 LUFS through the emulated DAC (ym3438.c:986): below this, no gain at all
-export const FLOOR_LUFS = -40
 const HOLD_S = 0.8 // a held sound is measured over this long: two momentary windows
 const MEASURE_IDLE_MS = 250 // a control that keeps moving keeps its level until it rests this long
 
@@ -45,9 +41,8 @@ function level(lab) {
   }
   return LEVELS.get(key)
 }
-const gainFor = (lufs) => (lufs < FLOOR_LUFS ? 1 : Math.min(10 ** (MAX_GAIN_DB / 20), 10 ** ((TARGET_LUFS - lufs) / 20)))
 // what the lab's node is sent: its scene and the gain that levels it
-const messageFor = (lab) => ({ scene: lab.scene(), gain: gainFor(level(lab)) })
+const messageFor = (lab) => ({ scene: lab.scene(), gain: levelGain(level(lab)) })
 
 function post(lab, m) {
   if (m.gain !== undefined) GAIN.set(lab, m.gain)
@@ -61,7 +56,7 @@ function update(lab, retrigger = false) {
   const key = loudKey(lab), pending = pendingMeasure.get(lab)
   if (pending?.key === key) return
   clearTimeout(pending?.timer)
-  pendingMeasure.set(lab, { key, timer: setTimeout(() => isSounding(lab) && post(lab, { gain: gainFor(level(lab)) }), MEASURE_IDLE_MS) })
+  pendingMeasure.set(lab, { key, timer: setTimeout(() => isSounding(lab) && post(lab, { gain: levelGain(level(lab)) }), MEASURE_IDLE_MS) })
 }
 // writes that land now, outside the scene: the voices lab's keys
 const live = (lab, writes) => post(lab, { live: writes, gain: GAIN.get(lab) })

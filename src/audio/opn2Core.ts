@@ -3,8 +3,10 @@
 import {
   channelWrites,
   keyWrite,
+  levelGain,
   makeChip,
   midiToHz,
+  momentaryMax,
   type Opn2Stream,
   pitchWrites,
   renderSound,
@@ -15,8 +17,11 @@ import {
 
 export { YM_CLOCK_HZ, YM_SAMPLE_RATE, ymPitch }
 
-// C3: the note the instrument preview plays and the envelope view is drawn for
-export const PREVIEW_NOTE = 48
+// the ▶ phrase: C3 D3 E3, each re-keyed, the last held; the envelope view is drawn for the first
+export const PREVIEW_NOTES = [48, 50, 52] as const
+export const PREVIEW_NOTE = PREVIEW_NOTES[0]
+export const PREVIEW_STEP_S = 0.4
+const REKEY_GAP_S = 0.03 // key off this long before the next note, so each one attacks again
 
 export type Opn2 = Opn2Stream & {
   opn2_write(port: number, reg: number, val: number): void
@@ -61,5 +66,42 @@ export function renderNote(
   // several carriers clip like the chip's DAC does
   for (let i = 0; i < out.length; i++)
     out[i] = Math.max(-1, Math.min(1, out[i]))
+  return out as Float32Array<ArrayBuffer>
+}
+
+// The ▶ phrase, levelled to TARGET_LUFS so every instrument previews at the same loudness.
+export function renderPreview(
+  opn2: Opn2,
+  inst: PreviewInstrument,
+  holdS = 1.5,
+  tailS = 1.5,
+): Float32Array<ArrayBuffer> {
+  const pitch = (note: number) => {
+    const { fnum, block } = ymPitch(midiToHz(note))
+    return pitchWrites(0, fnum, block)
+  }
+  const [first, ...rest] = PREVIEW_NOTES
+  const at: [number, ReturnType<typeof channelWrites>][] = rest.flatMap(
+    (note, k) => {
+      const t = (k + 1) * PREVIEW_STEP_S
+      return [
+        [t - REKEY_GAP_S, [keyWrite(0, false)]],
+        [t, [...pitch(note), keyWrite(0, true)]],
+      ]
+    },
+  )
+  const offS = rest.length * PREVIEW_STEP_S + holdS
+  at.push([offS, [keyWrite(0, false)]])
+  const out = renderSound(
+    makeChip(opn2),
+    {
+      writes: [...channelWrites(inst, 0), ...pitch(first), keyWrite(0, true)],
+      at,
+    },
+    offS + tailS,
+  )
+  const gain = levelGain(momentaryMax(out, YM_SAMPLE_RATE))
+  for (let i = 0; i < out.length; i++)
+    out[i] = Math.max(-1, Math.min(1, out[i] * gain))
   return out as Float32Array<ArrayBuffer>
 }

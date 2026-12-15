@@ -6,11 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   instrumentWrites,
+  PREVIEW_NOTES,
+  PREVIEW_STEP_S,
   renderNote,
+  renderPreview,
   YM_CLOCK_HZ,
   YM_SAMPLE_RATE,
   ymPitch,
 } from '../src/audio/opn2Core.ts'
+import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
 import { OP_TO_DIGIT } from '../src/utils/carriers.ts'
 
 const V = 'vendor/nuked-opn2'
@@ -166,6 +170,37 @@ const mute = library
   .map((i) => i.name)
 assert.deepEqual(mute, [], `instruments that preview silent: ${mute}`)
 console.log(`opn2: all ${library.length} instruments sound`)
+
+{
+  // the ▶ phrase: each note in tune, every instrument at the same loudness
+  const s = renderPreview(shipped, sine)
+  PREVIEW_NOTES.forEach((note, k) => {
+    const a = Math.round((k * PREVIEW_STEP_S + 0.05) * YM_SAMPLE_RATE),
+      b = Math.round((k * PREVIEW_STEP_S + 0.35) * YM_SAMPLE_RATE)
+    let up = 0
+    for (let i = a + 1; i < b; i++) if (s[i - 1] < 0 && s[i] >= 0) up++
+    const hz = up / ((b - a) / YM_SAMPLE_RATE),
+      want = 440 * 2 ** ((note - 69) / 12)
+    assert.ok(
+      Math.abs(hz - want) < 4,
+      `preview note ${k + 1}: ${hz.toFixed(1)} Hz, MIDI ${note} is ${want.toFixed(1)}`,
+    )
+  })
+  const off = library
+    .map((inst) => [
+      inst.name,
+      momentaryMax(renderPreview(shipped, inst), YM_SAMPLE_RATE),
+    ])
+    .filter(([, l]) => Math.abs(l - TARGET_LUFS) > 1)
+  assert.deepEqual(
+    off.map(([n, l]) => `${n} ${l.toFixed(1)} LUFS`),
+    [],
+    `previews more than 1 dB from ${TARGET_LUFS} LUFS`,
+  )
+  console.log(
+    `opn2: the preview plays MIDI ${PREVIEW_NOTES.join(' ')} in tune; all ${library.length} instruments within 1 dB of ${TARGET_LUFS} LUFS`,
+  )
+}
 
 // YM2612 register map: operator slots S1/S3/S2/S4 at +0/+4/+8/+C (datasheet); the editor numbers them via OP_TO_DIGIT
 {
