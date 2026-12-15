@@ -502,6 +502,12 @@ ok(
   await click(
     `document.querySelector('.algo-menu button[aria-label="algorithm 1"]')`,
   )
+  assert.ok(
+    await js(
+      `document.activeElement === document.querySelector('.algo-select')`,
+    ),
+    'picking an algorithm hands focus back to the al button',
+  )
   await until('algorithm 1 again', async () => (await activeAl()) === 1 || null)
   await click(`document.querySelector('a[title="Bind parameters to X"]')`)
   await click(`document.querySelector('.algo-select')`)
@@ -553,6 +559,22 @@ ok(
     ),
     'Pick a MIDI Out first',
     'with no MIDI Out the greyed actions say why',
+  )
+  // the ? beside Modulation opens the tutorial tab at its section, without reloading the editor
+  await js(`window.__stayed = true`)
+  await click(`document.querySelector('a.help')`)
+  await until('tutorial frame at #mod', () =>
+    js(
+      `(document.querySelector('iframe.manual-frame')?.getAttribute('src') ?? '').endsWith('#mod') || null`,
+    ),
+  )
+  assert.ok(
+    await js(`window.__stayed === true`),
+    'the ? does not reload the page',
+  )
+  assert.equal(await js(`location.pathname + location.hash`), '/manual#mod')
+  await click(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
   )
   assert.equal(await axisText('y'), 'bind · 0', 'none unbinds that axis')
   assert.ok(await js(`!document.querySelector('.learn-hint')`))

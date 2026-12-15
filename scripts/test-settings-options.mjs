@@ -5,6 +5,7 @@ import {
   MidiChannelEnum,
   SETTINGS_CHANNEL,
 } from '../src/enums.ts'
+import { MOD_MODE_NAMES } from '../src/utils/modModes.ts'
 import {
   getParamOptions,
   RESERVED_RECEIVE_CHANNELS,
@@ -40,3 +41,12 @@ assert.equal(omni.value, MidiChannelEnum.OMNI)
 console.log(
   'ok - settings menus: receive channel skips 15/16, values are what the module gets',
 )
+
+// the mode menus are reordered for reading; each option must still send its own mode's MIDI value
+for (const id of ['mmx', 'mmy', 'mmz'])
+  for (const o of getParamOptions(id, 0))
+    assert.equal(
+      MOD_MODE_NAMES[o.value],
+      o.label,
+      `${id}: ${o.label} sends ${o.value}, which the module reads as ${MOD_MODE_NAMES[o.value]}`,
+    )

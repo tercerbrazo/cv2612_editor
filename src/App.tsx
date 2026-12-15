@@ -114,7 +114,7 @@ const App = () => {
   useEffect(openSharedLinkOnce, [])
   // fixed at load: a src that followed the URL would reload the manual on every section change
   const manualFrame = useRef<HTMLIFrameElement>(null)
-  const [manualSrc] = useState(
+  const [manualSrc, setManualSrc] = useState(
     () =>
       `${MANUAL_FILE}${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`,
   )
@@ -162,6 +162,12 @@ const App = () => {
         path + (location.hash === ADMIN_HASH ? ADMIN_HASH : ''),
       )
   }
+  // in-app link to a tutorial section: the frame mounts with the tab, so it starts there, no reload
+  const openManualAt = (section: string) => {
+    setManualSrc(MANUAL_FILE + section)
+    open('manual')
+    history.replaceState(null, '', MANUAL_PATH + section)
+  }
 
   return (
     <>
@@ -200,6 +206,10 @@ const App = () => {
             <a
               className="help"
               href={`${MANUAL_PATH}#mod`}
+              onClick={(ev) => {
+                ev.preventDefault()
+                openManualAt('#mod')
+              }}
               title="How X, Y and Z modulate, in the tutorial"
             >
               ?

@@ -91,6 +91,7 @@ export const AlgorithmPicker = () => {
   const learn = bindingIndex !== undefined && bindingId !== undefined
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const select = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!open) return
     const away = (ev: Event) => {
@@ -98,8 +99,10 @@ export const AlgorithmPicker = () => {
         ev instanceof KeyboardEvent
           ? ev.key === 'Escape'
           : !box.current?.contains(ev.target as Node)
-      )
+      ) {
         setOpen(false)
+        if (ev instanceof KeyboardEvent) select.current?.focus()
+      }
     }
     addEventListener('pointerdown', away)
     addEventListener('keydown', away)
@@ -108,9 +111,13 @@ export const AlgorithmPicker = () => {
       removeEventListener('keydown', away)
     }
   }, [open])
+  const close = () => {
+    setOpen(false)
+    select.current?.focus()
+  }
   const pick = (al: number) => {
     updateParam('al', 0, al)
-    setOpen(false)
+    close()
   }
   return (
     <div className="algo-row" ref={box}>
@@ -121,7 +128,9 @@ export const AlgorithmPicker = () => {
       </label>
       <button
         type="button"
+        ref={select}
         className={`algo-select ${learn ? 'learn' : ''}`}
+        aria-haspopup="listbox"
         aria-expanded={open}
         data-title={`${getParamMeta('al').title} - ${ccHint}`}
         onClick={() => (learn ? toggleParamBinding('al', 0) : setOpen(!open))}
