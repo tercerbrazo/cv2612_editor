@@ -1,6 +1,7 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
+import { PreviewButton } from './audio/PreviewButton'
 import { addToLibrary, channelName, isChannelDirty, state } from './context'
 import { hashInstrument } from './utils/hashing'
 
@@ -75,6 +76,7 @@ const InstrumentBar = () => {
         {multiEdit ? '' : channelName(ch, snap.library)}
       </span>
       <div className="toolbar">
+        <PreviewButton id="editing" instrument={ch} />
         <button
           type="button"
           disabled={!capabilities.save}

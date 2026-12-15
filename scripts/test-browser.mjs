@@ -384,6 +384,32 @@ ok(
     ),
     'instrument actions sit in the Instrument bar, not the Patch bar',
   )
+  // ▶ in the Instrument bar plays what is being edited, unsaved changes included
+  await js(
+    `(() => { window.__edit = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { const d = this.buffer.getChannelData(0); let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + Math.round(d[i] * 1e4)) | 0; window.__edit.push({ n: d.length, h, peak: Math.max(...d.slice(0, 48000).map(Math.abs)) }); return start.apply(this, a) } })()`,
+  )
+  const play = async (n) => {
+    await click(`document.querySelector('nav.section-bar button.preview')`)
+    await until(`preview ${n}`, () =>
+      js(`window.__edit.length === ${n} || null`),
+    )
+    await click(`document.querySelector('nav.section-bar button.preview')`)
+  }
+  await play(1)
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '60'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await play(2)
+  const [heard, edited] = await js('window.__edit')
+  assert.ok(heard.peak > 0.01, `▶ is audible: peak ${heard.peak}`)
+  assert.notEqual(edited.h, heard.h, 'an unsaved edit changes what ▶ plays')
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '10'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await until(
+    'the edit undone',
+    async () => (await cellName()) === 'DX Piano 01' || null,
+  )
   // al is picked from its diagrams; in learn mode the same click binds al instead
   const activeAl = () =>
     js(
