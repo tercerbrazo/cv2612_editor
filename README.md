@@ -13,7 +13,7 @@ Edge: firmware updates need MIDI SysEx access, and the ISP flasher needs Web Ser
 
 | Path | |
 |---|---|
-| `/` | Patch editor: four patches × six voices, operators, envelopes, LFO, sequencer. Instrument library with ▶ preview on an emulated YM2612, import of `.dmp`, `.tfi`, `.vgi` and `.fui`, export, share links |
+| `/` | Patch editor: module settings and X/Y/Z bindings, four patches × six voices, operators, envelopes, LFO, sequencer. Instrument library with ▶ preview on an emulated YM2612, MIDI In to play the edited instrument from a keyboard, import of `.dmp`, `.tfi`, `.vgi` and `.fui`, export, share links |
 | `/system` | Firmware update over MIDI (SysEx bootloader) or ISP, calibration, and the instrument bank that the config-mode dial selects |
 | `/manual` | The tutorial, with interactive FM labs |
 | `#admin` | Monitor: live telemetry and the calibration wizard, for bench work |
@@ -57,6 +57,9 @@ locally. `yarn check:netlify` builds `HEAD` the same way; run it before pushing.
 - **Monitor** (`#admin`, `src/monitor/`): reads the debug build's telemetry through the same
   Arduino; `frames.ts` splits binary frames from text lines, `useTelemetry.ts` owns the port, and
   the calibration wizard and checklist are pure functions over the samples.
+- **MIDI In** (`src/midi-in.tsx`, `src/audio/live.ts`): notes from a chosen input play the
+  instrument being edited on the tutorial's chip worklet, six voices with ownership so a held note
+  is never stolen by a quick tap. Nothing is sent to the module.
 - **Emulator**: `src/audio/opn2.wasm` (Nuked OPN2) renders the instrument ▶ preview through
   `src/audio/opn2Core.ts`; `src/audio/ym2612.js` holds the envelope model, resampler and loudness
   meter that the editor and the tutorial share.
@@ -81,6 +84,8 @@ the output of any that fails and a summary. Each also runs alone, for example
 | `test-midiflasher`, `test-ispflasher`, `test-isp-fuses` | SysEx framing and pacing; stk500 bytes; fuses, lock and EEPROM against a fake ArduinoISP |
 | `test-loopback`, `test-midi-access` | the interface loopback test; why the output list is empty |
 | `test-system` | invariants of the `/system` page |
+| `test-param-display`, `test-settings-options` | MUL as a ratio, detune signed; the receive-channel menu skips the settings and command channels |
+| `test-copy-name`, `test-one-x`, `test-midi-io-replay` | save-as names; every × is the one XButton; late subscribers still learn the MIDI ports |
 | `test-frames`, `test-monitor-parser`, `test-checklist`, `test-calibration`, `test-cal-wizard`, `sim-uncalibrated-capture` | monitor telemetry decoding and the calibration logic |
 | `test-opn2`, `test-ym2612` | the wasm is Nuked OPN2 and in tune; the shared engine, resampler and meter |
 | `gen-crc-vectors`, `gen-sync-stream` | the sync checksum and byte stream against the vectors shared with the firmware |
