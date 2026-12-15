@@ -1,5 +1,6 @@
 // Loading a saved editor state (localStorage or a backup file) into this version of the editor.
 // Pure: no DOM, so scripts/test-persist.mjs runs exactly this code.
+import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
 import { hashInstrument } from './hashing.ts'
 
 export const INIT_INSTRUMENT_ID = 'sys_init'
@@ -19,8 +20,8 @@ export const MIGRATIONS: readonly Migration[] = [
       if (e?.system) renamed.set(e.id, factoryId(e.name))
     return remapOrigins({ ...s, version: 16 }, (id) => renamed.get(id) ?? id)
   },
-  // 17: the instrument bank written into the module (slot -> library id); none = the factory bank
-  (s) => ({ ...s, bank: {}, version: 17 }),
+  // 17: the instrument bank written into the module: its size and the slots that differ from the shipped one
+  (s) => ({ ...s, bank: { size: DEFAULT_BANK.length, overrides: {} }, version: 17 }),
 ]
 
 // a version exists only through its migration, so bumping it without one cannot be written
@@ -29,7 +30,13 @@ export const CURRENT_VERSION = OLDEST_READABLE + MIGRATIONS.length
 export const factoryId = (name: string): string =>
   'sys_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
 
-export const factoryBankIds = (bank: readonly { name: string }[]): string[] => bank.map((b) => factoryId(b.name))
+// the module's shipped dial, as library ids; a name missing from the library is a build error, not a silent Init
+export function defaultBankIds(library: Library): string[] {
+  const ids = DEFAULT_BANK.map(factoryId)
+  const missing = DEFAULT_BANK.filter((_, i) => !library[ids[i]])
+  if (missing.length) throw new Error(`the firmware's default bank names instruments the editor lacks: ${missing.join(', ')}`)
+  return ids
+}
 
 export function factoryLibrary(bank: readonly (Instrument & { name: string })[]): Library {
   return Object.fromEntries(
@@ -70,8 +77,12 @@ export const isRestorableState = (s: any): boolean =>
   typeof s.library === 'object' &&
   Array.isArray(s.bindings) &&
   !!s.bank &&
-  typeof s.bank === 'object' &&
-  !Array.isArray(s.bank)
+  Number.isInteger(s.bank.size) &&
+  s.bank.size >= 0 &&
+  s.bank.size <= BANK_CAPACITY &&
+  !!s.bank.overrides &&
+  typeof s.bank.overrides === 'object' &&
+  !Array.isArray(s.bank.overrides)
 
 export type Restored = { ok: true; state: State; dangling: number } | { ok: false; reason: string }
 
@@ -95,14 +106,15 @@ export function restoreState(saved: unknown, factory: Library, defaults: { setti
     dangling++
     return INIT_INSTRUMENT_ID
   })
-  // a slot whose instrument is gone plays its factory instrument again
-  const bank = Object.fromEntries(
-    Object.entries<unknown>(s.bank).filter(([slot, id]) => {
-      const keep = /^\d+$/.test(slot) && typeof id === 'string' && id in library
+  // a slot whose instrument is gone plays its shipped instrument again
+  const overrides = Object.fromEntries(
+    Object.entries<unknown>(s.bank.overrides).filter(([slot, id]) => {
+      const keep = /^\d+$/.test(slot) && Number(slot) < BANK_CAPACITY && typeof id === 'string' && id in library
       if (!keep) dangling++
       return keep
     }),
   )
+  const bank = { size: s.bank.size, overrides }
   return {
     ok: true,
     dangling,

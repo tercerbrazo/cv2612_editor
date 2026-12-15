@@ -14,7 +14,8 @@ import { calculate_crc32 } from './utils/checksum'
 import { buildSyncMessages } from './utils/syncMessages'
 import { hashInstrument } from './utils/hashing'
 import { placeInLibrary } from './utils/shareLink'
-import { bootFrom, CURRENT_VERSION, factoryBankIds, factoryLibrary, INIT_INSTRUMENT_ID, restoreState } from './utils/persist'
+import { bootFrom, CURRENT_VERSION, defaultBankIds, factoryLibrary, INIT_INSTRUMENT_ID, restoreState } from './utils/persist'
+import { defaultAt } from './flasher/bank'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -42,8 +43,9 @@ const OP_IDXS = [0, 1, 2, 3] as const
 const SETTING_PARAMS = Object.values(SettingParamEnum)
 
 const initialLibrary: Library = factoryLibrary(initialLibraryJson as unknown as (Instrument & { name: string })[])
-// dial slot i plays FACTORY_BANK_IDS[i] unless state.bank says otherwise
-const FACTORY_BANK_IDS: readonly string[] = factoryBankIds(initialLibraryJson as { name: string }[])
+// the module's shipped dial; slot i plays it unless state.bank.overrides says otherwise
+const DEFAULT_BANK_IDS: readonly string[] = defaultBankIds(initialLibrary)
+const shippedAt = (slot: number) => defaultAt(DEFAULT_BANK_IDS, slot, INIT_INSTRUMENT_ID)
 
 // TODO: simplify binding commands in the firm and update this logic
 const BINDING_CMDS = [
@@ -111,7 +113,7 @@ const initialState: State = {
   bindings: [[], [], []],
   settings: initialSettings,
   library: initialLibrary,
-  bank: {},
+  bank: { size: DEFAULT_BANK_IDS.length, overrides: {} },
   patches: initialPatches,
   pid: initialPatch.id,
   selection: [{ sid: 0, cid: 0 }],
@@ -529,12 +531,16 @@ const assignFromLibrary = (id: string) => {
 }
 
 const setBankSlot = (slot: number, id: string) => {
-  if (id === FACTORY_BANK_IDS[slot]) delete state.bank[slot]
-  else state.bank[slot] = id
+  if (id === shippedAt(slot)) delete state.bank.overrides[slot]
+  else state.bank.overrides[slot] = id
+}
+
+const setBankSize = (size: number) => {
+  state.bank.size = size
 }
 
 const resetBank = () => {
-  state.bank = {}
+  state.bank = { size: DEFAULT_BANK_IDS.length, overrides: {} }
 }
 
 const assignFromChannel = (sid: number, cid: number) => {
@@ -575,8 +581,10 @@ const loadBackup = (raw: string): string | null => {
 
 export {
   state,
-  FACTORY_BANK_IDS,
+  DEFAULT_BANK_IDS,
+  shippedAt,
   setBankSlot,
+  setBankSize,
   resetBank,
   loadBackup,
   channelName,

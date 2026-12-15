@@ -17,5 +17,5 @@ export const BOOT_LED_PAGE_ODD = 0x3
 export const BOOT_LED_ERROR = 0x4
 export const BOOT_LED_DONE = 0x2
 export const BANK_MAGIC = 0x324B4E42
-export const BANK_HEADER_LEN = 0x6
+export const BANK_HEADER_LEN = 0x7
 export const BOOT_SYX_MFR_BYTES: readonly number[] = [0x7D]

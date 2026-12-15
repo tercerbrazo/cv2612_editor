@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import Panel from './Panel'
 import { useSnapshot } from 'valtio'
-import { FACTORY_BANK_IDS, state } from '../context'
+import { DEFAULT_BANK_IDS, state } from '../context'
+import { INIT_INSTRUMENT_ID } from '../utils/persist'
 import MidiIO from '../midi-io'
 import { holdReload } from '../utils/appUpdate'
 import { eraseEeprom, flashFirmware, EepromMode } from '../utils/ispFlasher'
@@ -27,7 +28,7 @@ import {
   loadImage,
   withBootloader,
 } from './firmwareCatalog'
-import { BankError, withUserBank } from './bank'
+import { BankError, bankSummary, isShippedBank, withUserBank } from './bank'
 import InterfaceTest from './InterfaceTest'
 import LedDot, { LedLegend, LED_NAME } from './LedDot'
 import MidiFlashGuide, { MidiStep } from './MidiFlashGuide'
@@ -69,7 +70,7 @@ export default function FirmwareFlasher({
   const [midiStep, setMidiStep] = useState<MidiStep | null>(null)
   const [bankError, setBankError] = useState<string | null>(null)
   const snap = useSnapshot(state)
-  const bankChanged = Object.keys(snap.bank).length
+  const bankShipped = isShippedBank(snap.bank, DEFAULT_BANK_IDS)
   const bankKey = JSON.stringify(snap.bank)
   const busy = status?.kind === 'busy'
   const flashing = busy || midiStep !== null
@@ -111,7 +112,7 @@ export default function FirmwareFlasher({
     if (!source) throw new Error('pick a firmware first')
     const base = source.kind === 'file' ? source.image : entry ? await loadImage(entry.file) : null
     if (!base) throw new Error('pick a firmware first')
-    return withUserBank(base, state.bank, FACTORY_BANK_IDS, state.library)
+    return withUserBank(base, state.bank, DEFAULT_BANK_IDS, state.library, INIT_INSTRUMENT_ID)
   }
 
   // estimated from what currentImage would really send, so a bank it can't carry shows up here
@@ -268,9 +269,7 @@ export default function FirmwareFlasher({
         <span className="label">Bank</span>
         <div className="field">
           <span className={bankError ? 'warn' : 'info'}>
-            {bankChanged === 0
-              ? 'factory instrument bank'
-              : `your instrument bank (${bankChanged} of ${FACTORY_BANK_IDS.length} positions changed)`}
+            {bankShipped ? 'factory instrument bank' : `your instrument bank (${bankSummary(snap.bank, DEFAULT_BANK_IDS)})`}
           </span>
         </div>
         {route === 'midi' && entry && !entry.autoEnter && (
