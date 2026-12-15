@@ -7,7 +7,6 @@ import {
   assignFromChannel,
   assignFromLibrary,
   channelName,
-  loadBackup,
   state,
 } from './context'
 import { importInstrumentFiles } from './import-instruments'
@@ -31,41 +30,6 @@ const importInstruments = () => {
   )
   fileInput.click()
 }
-
-const restoreBackup = () => {
-  const fileInput = document.createElement('input')
-  fileInput.type = 'file'
-  fileInput.accept = '.json'
-
-  fileInput.addEventListener('change', (event) => {
-    const target = event.target as HTMLInputElement
-
-    const file = target.files?.[0]
-
-    if (file) {
-      const reader = new FileReader()
-
-      reader.onload = (e) => {
-        // loadBackup reloads on success; a returned string is the failure reason
-        const err = loadBackup(e.target?.result as string)
-        if (err) {
-          console.error('Load Backup:', err)
-          alert(err)
-        }
-      }
-
-      reader.readAsText(file)
-    }
-  })
-
-  fileInput.click()
-}
-
-const downloadBackup = () =>
-  downloadBlob(
-    new Blob([JSON.stringify(state)], { type: 'application/json' }),
-    `backup-${new Date().toISOString().slice(0, 10)}.json`,
-  )
 
 const exportInstruments = async () => {
   // create zip
@@ -315,16 +279,6 @@ export const Browser = () => {
             )}
 
             <div className="toolbar">
-              <button
-                type="button"
-                title="Save Backup"
-                onClick={downloadBackup}
-              >
-                💾
-              </button>
-              <button type="button" title="Load Backup" onClick={restoreBackup}>
-                📂
-              </button>
               <button
                 type="button"
                 title={`Import instruments — ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}

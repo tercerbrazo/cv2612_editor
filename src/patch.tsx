@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
+import { downloadBackup, restoreBackup } from './backup'
 import { channelName, createPatch, state } from './context'
 import { Browser } from './instrument-browser'
 import { Stereo } from './stereo'
@@ -54,6 +55,20 @@ const NavBar = () => {
           onClick={createPatchAction}
         >
           ✚
+        </button>
+        <button
+          type="button"
+          title="Save Backup: every patch and the instrument library to a .json file"
+          onClick={downloadBackup}
+        >
+          💾
+        </button>
+        <button
+          type="button"
+          title="Load Backup: replace everything with a saved .json"
+          onClick={restoreBackup}
+        >
+          📂
         </button>
       </div>
     </nav>
