@@ -1,0 +1,50 @@
+import { css } from './draw.js'
+
+// a bipolar panel knob, -128..127 with 0 at 12 o'clock over the panel's 300 degrees: drag, wheel, arrows.
+// opts.scenes: colours of A..D, drawn where the morph puts them (PATCH knob); opts.ends: [left, right] colours
+function bipolarKnob(svg, onChange, opts = {}) {
+  const SWEEP = 150, R = 34, rad = (d) => ((d - 90) * Math.PI) / 180, ang = (v) => ((v + 0.5) / 127.5) * SWEEP
+  let val = 0
+  function draw() {
+    let g = ''
+    if (opts.scenes) [-128, -43, 42, 127].forEach((t, i) => {
+      const d = ang(t), x = Math.cos(rad(d)) * (R + 11), y = Math.sin(rad(d)) * (R + 11), lx = Math.cos(rad(d)) * (R + 22), ly = Math.sin(rad(d)) * (R + 22)
+      g += `<circle cx="${x}" cy="${y}" r="4" fill="${opts.scenes[i]}" stroke="#141614" stroke-width="1"/><text x="${lx}" y="${ly + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#141614">${'ABCD'[i]}</text>`
+    })
+    else for (let d = -SWEEP; d <= SWEEP; d += 30) {
+      if (opts.ends && Math.abs(d) === SWEEP) {
+        const x = Math.cos(rad(d)) * (R + 12), y = Math.sin(rad(d)) * (R + 12)
+        g += `<circle cx="${x}" cy="${y}" r="6" fill="${opts.ends[d < 0 ? 0 : 1]}" stroke="#141614" stroke-width="1"/>`
+        continue
+      }
+      const r0 = R + 6, r1 = R + (d === 0 ? 15 : 11)
+      g += `<line x1="${Math.cos(rad(d)) * r0}" y1="${Math.sin(rad(d)) * r0}" x2="${Math.cos(rad(d)) * r1}" y2="${Math.sin(rad(d)) * r1}" stroke="#141614" stroke-width="${d === 0 ? 3 : 1.6}"/>`
+    }
+    g += `<g transform="rotate(${ang(val)})"><circle r="${R}" fill="${opts.scenes ? css('--knob-hw') : '#2a2d2a'}"/><circle r="${R * 0.72}" fill="${opts.scenes ? css('--knob-hw-2') : '#3a3e3a'}"/><line x1="0" y1="-6" x2="0" y2="${-R * 0.82}" stroke="#f3f4f1" stroke-width="5" stroke-linecap="round"/></g>`
+    svg.innerHTML = g
+    svg.setAttribute('aria-valuenow', val)
+  }
+  function set(v) { val = Math.max(-128, Math.min(127, Math.round(v))); draw(); onChange(val) }
+  svg.addEventListener('pointerdown', (e) => {
+    svg.setPointerCapture(e.pointerId)
+    const move = (ev) => {
+      const r = svg.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2
+      let d = (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI + 90
+      if (d > 180) d -= 360
+      set((Math.max(-SWEEP, Math.min(SWEEP, d)) / SWEEP) * 127.5 - 0.5)
+    }
+    move(e); svg.onpointermove = move
+    svg.onpointerup = svg.onpointercancel = () => { svg.onpointermove = null }
+  })
+  svg.addEventListener('wheel', (e) => { e.preventDefault(); set(val + (e.deltaY < 0 ? 4 : -4)) }, { passive: false })
+  svg.addEventListener('keydown', (e) => {
+    const st = { ArrowRight: 2, ArrowUp: 2, ArrowLeft: -2, ArrowDown: -2, PageUp: 16, PageDown: -16 }[e.key]
+    if (st) { e.preventDefault(); set(val + st) }
+    if (e.key === 'Home') set(-128)
+    if (e.key === 'End') set(127)
+  })
+  draw()
+  return { get: () => val, set }
+}
+
+export { bipolarKnob }

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import MidiIO from '../src/midi-io.ts'
+import { manualSources } from './manual-sources.mjs'
 import { ADMIN_HASH, MANUAL_FILE, MANUAL_PATH, manualSectionUrl, SYSTEM_PATH } from '../src/use-hash-view.ts'
 
 const PUBLIC_PATHS = [SYSTEM_PATH, MANUAL_PATH]
@@ -92,7 +93,7 @@ console.log(`\n${passed} passed`)
 
 // shareable sections: every heading has a unique id, and the copied link uses the editor's route
 {
-  const manual = readFileSync(new URL(`../public${MANUAL_FILE}`, import.meta.url), 'utf8')
+  const manual = manualSources().text
   const h3 = [...manual.matchAll(/<h3\b[^>]*>/g)].map((m) => m[0])
   assert.ok(h3.length > 30, `only ${h3.length} h3 found`)
   const missing = h3.filter((tag) => !/\sid="/.test(tag))

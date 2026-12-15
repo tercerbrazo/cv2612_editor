@@ -1,0 +1,13 @@
+// Import order is run order: labs register their redraws in page order.
+import './fm-operators.js'
+import './fm-algorithms.js'
+import './morph.js'
+import './envelope.js'
+import './modes-lab.js'
+import './midi-chart.js'
+import './xyz-lab.js'
+import './led-mix.js'
+import './recipes.js'
+import './config-dial.js'
+import './toc.js'
+import './share-links.js'

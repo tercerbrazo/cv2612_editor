@@ -1,9 +1,9 @@
 // Diagram hygiene in the manual: every arrowhead comes from one shared set, and a connector
 // carrying a head is a single stroke (a marker-end on a multi-M path only tips the last piece).
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { manualSources } from './manual-sources.mjs'
 
-const html = readFileSync(new URL('../public/manual-doc.html', import.meta.url), 'utf8')
+const html = manualSources().text
 
 const shared = html.match(/<svg class="arrow-defs"[\s\S]*?<\/svg>/)
 assert.ok(shared, 'the shared arrow <svg class="arrow-defs"> is missing')

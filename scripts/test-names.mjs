@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { MOD_MODE_NAMES } from '../src/utils/modModes.ts'
+import { manualSources } from './manual-sources.mjs'
 
-const manual = readFileSync(new URL('../public/manual-doc.html', import.meta.url), 'utf8')
+const manual = manualSources().text
 
 for (const name of MOD_MODE_NAMES)
   assert.ok(manual.includes(`<tr><td><b>${name}</b>`), `the manual's mode table must have a ${name} row`)
@@ -19,7 +20,7 @@ assert.deepEqual([...label[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), [
 
 const RETIRED = /\b(Absolute|Direct Morph|Linked Morph|LINKED|DIRECT|ABSOLUTE|Tunning|TUNNING)\b|CV-2612/
 const files = execFileSync('git', ['ls-files', 'src', 'scripts', 'public', 'index.html'], { encoding: 'utf8' })
-  .split('\n').filter((f) => f && f !== 'scripts/test-names.mjs' && /\.(tsx?|mjs|html|json)$/.test(f))
+  .split('\n').filter((f) => f && f !== 'scripts/test-names.mjs' && /\.(tsx?|m?js|html|json|css)$/.test(f))
 assert.ok(files.length > 30, `git ls-files listed only ${files.length} files`)
 const stale = files.flatMap((f) => readFileSync(f, 'utf8').split('\n').map((l, i) => [f, i + 1, l]))
   .filter(([, , l]) => RETIRED.test(l)).map(([f, n, l]) => `${f}:${n}: ${l.trim().slice(0, 80)}`)

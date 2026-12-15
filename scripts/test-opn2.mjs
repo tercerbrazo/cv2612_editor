@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { instrumentWrites, renderNote, ymPitch, YM_CLOCK_HZ, YM_SAMPLE_RATE } from '../src/audio/opn2Core.ts'
 import { OP_TO_DIGIT } from '../src/utils/carriers.ts'
+import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 
 const V = 'vendor/nuked-opn2'
 const load = async (path) => (await WebAssembly.instantiate(readFileSync(path))).instance.exports
@@ -79,8 +80,11 @@ console.log(`opn2: all ${library.length} instruments sound`)
 
 // envelope times scale with the clock: the preview must run the chip at the module's clock, as the manual's labs do
 {
-  const m = readFileSync('public/manual-doc.html', 'utf8').match(/const CHIP_FS = ([\d.e]+) \/ 144/)
-  assert.ok(m, 'the manual must declare CHIP_FS')
+  const src = manualSources().modules.get(join(MANUAL_DIR, 'opn2.js'))
+  const m = src?.match(/const CHIP_FS = ([\d.e]+) \/ 144/)
+  assert.ok(m, 'the manual must declare CHIP_FS in manual-doc/opn2.js')
   assert.equal(YM_CLOCK_HZ, Number(m[1]), 'preview clock = manual clock')
+  const { CHIP_FS } = await import('../public/manual-doc/opn2.js')
+  assert.equal(CHIP_FS, YM_CLOCK_HZ / 144, 'the labs run the chip at the preview clock')
   console.log(`opn2: clock ${YM_CLOCK_HZ} Hz, same as the manual`)
 }

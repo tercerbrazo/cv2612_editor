@@ -1,0 +1,122 @@
+import { toggleSound } from './audio.js'
+import { css, drawSpectrum, drawWave, REDRAW, reserveText } from './draw.js'
+import { FB, wave } from './opn2.js'
+
+// lab 1: two operators = algorithm 2 with slots 2 and 3 silent, so slot 1 modulates slot 4
+;(() => {
+  const $ = (id) => document.getElementById(id)
+  const idx = $('lab-index'), rat = $('lab-ratio'), fbk = $('lab-fb'), say = $('lab-say')
+  if (!idx) return
+  const mulOf = (m) => (m === 0 ? 0.5 : m) // MUL 0 = x1/2 (p.26)
+  const lab = { node: null, params: () => ({ alg: 2, mul: [0, mulOf(+rat.value), 0, 0, 1], lvl: [0, +idx.value, 0, 0, 0], fb: +fbk.value }) }
+  const MSG = {
+    none: 'Sin modulación: un seno puro, un solo armónico.',
+    half: 'Multiplier ½: aparecen armónicos entre medio de los de la nota (barras rojas). Suena una octava más grave y más hueco.',
+    high: 'Relación entera alta: los armónicos siguen cayendo en múltiplos de la nota, pero lejos y con huecos. Suena metálico, tipo campana afinada.',
+    int: 'Relación entera: los armónicos caen en múltiplos de la nota (barras negras). Suena afinado.',
+    noisy: ' Feedback alto: el espectro se llena, tiende a ruido.',
+  }
+  const message = (P) => (P.lvl[1] === 0 ? MSG.none : P.mul[1] === 0.5 ? MSG.half : P.mul[1] >= 5 ? MSG.high : MSG.int) + (P.fb >= 6 ? MSG.noisy : '')
+  const allMessages = () => [MSG.none, MSG.half, MSG.high, MSG.int].flatMap((m) => [m, m + MSG.noisy])
+  function draw() {
+    const P = lab.params(), mul = P.mul[1]
+    $('lab-index-o').textContent = P.lvl[1].toFixed(1)
+    $('lab-ratio-o').textContent = '×' + (mul === 0.5 ? '½' : mul)
+    $('lab-fb-o').textContent = P.fb
+    const w = wave(P, 4); drawWave($('lab-wave'), w); drawSpectrum($('lab-spec'), w, 4)
+    say.textContent = message(P)
+    diagram(P)
+    lab.node?.port.postMessage(P)
+  }
+  // modulator -> carrier -> speaker. The two links are the signals themselves, moving:
+  // M->P is the modulator wave (height = level, density = multiplier), P->speaker is the
+  // modulated output. Same phase-modulation formula as step4, drawn at a visible speed.
+  const svgEl = $('lab-diagram')
+  const FB_TXT = ['0', 'π/16', 'π/8', 'π/4', 'π/2', 'π', '2π', '4π'] // depth per step, YM2608 manual p.21
+  const bumpFb = () => { fbk.value = (+fbk.value + 1) % 8; draw() }
+  svgEl.addEventListener('click', (e) => { if (e.target.closest('.fb-hit')) bumpFb() })
+  svgEl.addEventListener('keydown', (e) => { if (e.target.closest('.fb-hit') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); bumpFb() } })
+  let diagP = null, tAnim = 0, visible = false, raf = 0
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  function diagram(P) {
+    diagP = P
+    const fb = P.fb, mul = P.mul[1], ink = css('--ink'), green = css('--knob'), font = css('--f-display'), mono = css('--f-mono'), on = !!lab.node
+    const op = (x, fill, txt, label) => `<circle cx="${x}" cy="62" r="26" fill="${fill}"/>
+      <text x="${x}" y="69" text-anchor="middle" font-size="20" font-weight="700" fill="#fff" font-family="${font}">${txt}</text>
+      <text x="${x}" y="112" text-anchor="middle" font-size="15" fill="${ink}" font-family="${font}">${label}</text>`
+    const speaker = `<g transform="translate(470 62)">
+      <path d="M-14 -9 h9 l13 -12 v42 l-13 -12 h-9 z" fill="${ink}"/>
+      <path d="M14 -9 q8 9 0 18" fill="none" stroke="${ink}" stroke-width="2.5" stroke-linecap="round" opacity="${on ? 1 : 0.35}"/>
+      <path d="M20 -16 q14 16 0 32" fill="none" stroke="${ink}" stroke-width="2.5" stroke-linecap="round" opacity="${on ? 1 : 0.2}"/></g>`
+    svgEl.innerHTML = `
+      <g class="fb-hit" role="button" tabindex="0" aria-label="Subir el feedback">
+        <title>Feedback: la salida de la moduladora vuelve a entrar en ella misma (hoja de datos del YM2608, p. 21). Tocá para subirlo.</title>
+        <path d="M94 56 C 118 4, 18 4, 42 56" fill="none" stroke="transparent" stroke-width="22"/>
+        <path id="fb-loop" d="M94 56 C 118 4, 18 4, 42 56" fill="none" stroke="var(--brand)" stroke-width="1.5" ${fb ? 'opacity="0.35"' : 'stroke-dasharray="3 5" opacity="0.45"'} marker-end="url(#arrow-brand)"/>
+        <polyline id="trace-fb" fill="none" stroke="var(--brand)" stroke-width="${1.5 + fb * 0.3}" stroke-linejoin="round"/>
+        <text x="68" y="2" text-anchor="middle" font-size="13" fill="var(--brand)" font-family="${font}">${fb ? `feedback ${fb} · ${FB_TXT[fb]}` : 'feedback 0'}</text>
+      </g>
+      <text x="196" y="40" text-anchor="middle" font-size="13" fill="${ink}" font-family="${font}" opacity="0.8">${P.lvl[1] === 0 ? 'sin modulación' : 'nivel ' + P.lvl[1].toFixed(1)}</text>
+      <polyline id="trace-mod" fill="none" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>
+      <polyline id="trace-out" fill="none" stroke="${green}" stroke-width="2.5" stroke-linejoin="round"/>
+      ${op(68, ink, 'M', 'moduladora ×' + (mul === 0.5 ? '½' : mul))}
+      ${op(326, green, 'P', 'portadora ×1')}
+      ${speaker}`
+    traces()
+  }
+  // modulator output with its own feedback, sampled finely (200 per carrier period) so the
+  // feedback shape is the real one; same recursion as step4 (out = sin(phase + FB * previous))
+  const SPP = 200
+  function modSeries(n, ph0, m, fbDepth) {
+    const out = new Float32Array(n), warm = SPP
+    let prev = 0
+    for (let i = -warm; i < n; i++) {
+      const v = Math.sin(2 * Math.PI * m * (ph0 + i / SPP) + fbDepth * prev)
+      prev = v
+      if (i >= 0) out[i] = v
+    }
+    return out
+  }
+  // point at parameter u of the loop's cubic, and its unit normal
+  const LOOP = [[94, 56], [118, 4], [18, 4], [42, 56]]
+  function onLoop(u) {
+    const [a, b, c, d] = LOOP, k = 1 - u
+    const pt = (i) => k * k * k * a[i] + 3 * k * k * u * b[i] + 3 * k * u * u * c[i] + u * u * u * d[i]
+    const dv = (i) => 3 * k * k * (b[i] - a[i]) + 6 * k * u * (c[i] - b[i]) + 3 * u * u * (d[i] - c[i])
+    const dx = dv(0), dy = dv(1), len = Math.hypot(dx, dy) || 1
+    return [pt(0), pt(1), -dy / len, dx / len]
+  }
+  function traces() {
+    if (!diagP) return
+    const P = diagP, I = P.lvl[1], m = P.mul[1], fbd = FB[P.fb], amp = Math.min(22, I * 6), L = 56 // px per carrier period
+    // one signal for the whole picture: the modulator as it leaves M, starting at the current time
+    const span = (298 - 96) / L, sig = modSeries(Math.ceil(span * SPP) + 2, -tAnim, m, fbd)
+    const at = (periods) => sig[Math.min(sig.length - 1, Math.max(0, Math.round(periods * SPP)))]
+    let a = '', b = '', c = ''
+    for (let x = 96; x <= 298; x += 2) a += `${x},${(62 - amp * at((x - 96) / L)).toFixed(1)} `
+    // the output at the carrier: sin(carrier phase + level x modulator)
+    const out = modSeries(Math.ceil(((446 - 354) / L) * SPP) + 2, -tAnim, m, fbd)
+    for (let x = 354; x <= 446; x += 2) {
+      const per = (x - 354) / L, mv = out[Math.min(out.length - 1, Math.round(per * SPP))]
+      b += `${x},${(62 - 16 * Math.sin(2 * Math.PI * (per - tAnim) + I * mv)).toFixed(1)} `
+    }
+    // the feedback loop carries the modulator output back to its own input
+    if (P.fb) for (let i = 0; i <= 40; i++) {
+      const u = i / 40, [x, y, nx, ny] = onLoop(u), v = at(u * 1.5) * (2 + P.fb * 0.6)
+      c += `${(x + nx * v).toFixed(1)},${(y + ny * v).toFixed(1)} `
+    }
+    svgEl.querySelector('#trace-mod')?.setAttribute('points', a)
+    svgEl.querySelector('#trace-out')?.setAttribute('points', b)
+    svgEl.querySelector('#trace-fb')?.setAttribute('points', c)
+  }
+  function tick() { raf = 0; if (!visible || still) return; tAnim += 0.012; traces(); raf = requestAnimationFrame(tick) }
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible && !raf) raf = requestAnimationFrame(tick) }).observe(svgEl)
+  $('lab-play').addEventListener('click', async () => { await toggleSound($('lab-play'), lab); diagram(lab.params()) })
+  ;[idx, rat, fbk].forEach((el) => el.addEventListener('input', draw))
+  document.querySelectorAll('#fmlab [data-p]').forEach((b) => b.addEventListener('click', () => {
+    const [i, r, f] = b.dataset.p.split(',').map(Number); idx.value = i; rat.value = r; fbk.value = f; draw()
+  }))
+  REDRAW.push(() => { reserveText(say, allMessages()); draw() })
+  reserveText(say, allMessages())
+  draw()
+})()
