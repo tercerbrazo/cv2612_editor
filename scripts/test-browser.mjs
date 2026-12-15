@@ -841,6 +841,65 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
+// the admin Monitor, with no serial attached: every panel mounts and waits
+{
+  await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
+  await until('the Monitor tab', () =>
+    js(
+      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+    ),
+  )
+  await click(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Monitor')`,
+  )
+  await until('the Monitor', () =>
+    js(`!!document.querySelector('.monitor nav.monitor-bar') || null`),
+  )
+  const m = await js(`(() => {
+    const root = document.querySelector('.monitor')
+    const all = (s) => [...root.querySelectorAll(s)]
+    return {
+      visible: getComputedStyle(root).display !== 'none',
+      bar: all('nav.monitor-bar button').map((b) => b.textContent),
+      status: root.querySelector('nav.monitor-bar .status').textContent,
+      voices: all('.voices .cells .cell').map((c) => c.textContent),
+      patch: all('.patch-live .pch.empty').length,
+      charts: all('.chart').map((c) => [c.querySelector('h5').textContent, c.querySelectorAll('canvas').length, c.querySelectorAll('.legend > span').length, c.querySelectorAll('.stats > span').length]),
+      live: root.querySelector('.live').textContent,
+      stimuli: !!root.querySelector('.stimuli'),
+      checklist: !!root.querySelector('.checklist'),
+      log: root.querySelector('.event-log').textContent,
+    }
+  })()`)
+  assert.ok(m.visible, 'the Monitor view is hidden')
+  assert.deepEqual(
+    m.bar,
+    ['Connect serial', 'Telemetry OFF', 'Calibrate module'],
+    'monitor bar buttons',
+  )
+  assert.equal(m.status, '○ disconnected')
+  assert.deepEqual(
+    m.voices,
+    ['0—', '1—', '2—', '3—', '4—', '5—'],
+    'six empty voice cells',
+  )
+  assert.equal(m.patch, 6, 'six empty live-patch rows')
+  assert.ok(
+    m.charts.length >= 4 &&
+      m.charts.every(
+        ([, canvas, legend, stats]) =>
+          canvas === 1 && legend > 0 && legend === stats,
+      ),
+    `each chart has a canvas and one legend chip and stat per series: ${JSON.stringify(m.charts)}`,
+  )
+  assert.match(m.live, /waiting for telemetry/)
+  assert.ok(m.stimuli && m.checklist, 'stimuli and checklist panels mount')
+  assert.match(m.log, /event log empty/)
+  ok(
+    `monitor: ${m.charts.length} charts, 6 voices, 6 patch rows, live values, stimuli, checklist and log mount with no serial`,
+  )
+}
+
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
 console.log(`browser: ${groups} groups passed, no page errors`)
 ws.close()
