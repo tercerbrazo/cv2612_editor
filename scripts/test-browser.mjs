@@ -336,6 +336,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await submit()
     await until('the same link on position 11', async () => ((await js(`${SLOT(10)}.querySelector('select').value`)) === (await idOf('Pasted Bell')) || null))
     assert.equal(await libSize(), n0 + 1, 'the same instrument again reuses its entry')
+    assert.equal(await notice(), 'already in your library: Pasted Bell×', 'a reused instrument is reported as such')
 
     const setFile = async (path) => {
       const { root } = await cdp('DOM.getDocument')
@@ -350,6 +351,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await setFile(dmp)
     await until('the file on position 12', async () => (await idOf('File Lead')) && (await js(`${SLOT(11)}.querySelector('select').value`)) === (await idOf('File Lead')) || null)
     assert.equal(await libSize(), n0 + 2)
+    assert.equal(await notice(), 'Imported: File Lead×')
 
     const broken = join(work, 'broken.tfi')
     writeFileSync(broken, Buffer.from([1, 2, 3]))

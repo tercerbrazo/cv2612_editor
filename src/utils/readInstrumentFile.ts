@@ -1,9 +1,11 @@
+import { ImportReport } from './importReport.ts'
+import { getParamMeta } from './paramsHelpers.ts'
 import { readDmp } from './readDmp.ts'
 import { readFui } from './readFui.ts'
 import { readTfi } from './readTfi.ts'
 import { readVGI } from './readVgi.ts'
 
-const READERS: Record<string, (data: Uint8Array) => Instrument | null> = {
+const READERS: Record<string, (data: Uint8Array, r: ImportReport) => Instrument | null> = {
   dmp: readDmp,
   fui: readFui,
   tfi: readTfi,
@@ -14,13 +16,34 @@ export const INSTRUMENT_FILE_ACCEPT = Object.keys(READERS)
   .map((ext) => `.${ext}`)
   .join(',')
 
-// throws with the reason, so a rejected file is reported instead of dropped
-export function readInstrumentFile(fileName: string, data: Uint8Array): { name: string; instrument: Instrument } {
+// past this many losses a file is noise, not an instrument with a few odd values
+const MAX_NOTES = 8
+
+const CHANNEL = ['al', 'fb', 'fms', 'ams'] as const
+const OPERATOR = ['mul', 'tl', 'ar', 'd1', 'd2', 'sl', 'rr', 'am', 'rs', 'det'] as const
+
+// every reader's output meets the editor's ranges, so a reader bug fails here instead of reaching the module
+function assertInRange(inst: Instrument) {
+  const check = (where: string, k: (typeof CHANNEL)[number] | (typeof OPERATOR)[number], v: unknown) => {
+    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > getParamMeta(k).max)
+      throw new Error(`reader produced ${where}${k} = ${v}`)
+  }
+  for (const k of CHANNEL) check('', k, inst[k])
+  if (inst.operators?.length !== 4) throw new Error(`reader produced ${inst.operators?.length} operators`)
+  inst.operators.forEach((op, i) => OPERATOR.forEach((k) => check(`operator ${i + 1} `, k, op[k])))
+}
+
+// throws with the reason a file is refused; notes are what an accepted file lost on the way in
+export function readInstrumentFile(fileName: string, data: Uint8Array): { name: string; instrument: Instrument; notes: string[] } {
   const dot = fileName.lastIndexOf('.')
   const ext = dot < 0 ? '' : fileName.slice(dot + 1).toLowerCase()
   const read = READERS[ext]
   if (!read) throw new Error(`${fileName}: not an instrument file (${INSTRUMENT_FILE_ACCEPT})`)
-  const instrument = read(data)
-  if (!instrument) throw new Error(`${fileName}: not a valid .${ext} instrument`)
-  return { name: fileName.slice(0, dot), instrument }
+  const report = new ImportReport()
+  const instrument = read(data, report)
+  if (!instrument) throw new Error(`${fileName}: not a valid .${ext} instrument: ${report.reason}`)
+  if (report.notes.length > MAX_NOTES)
+    throw new Error(`${fileName}: ${report.notes.length} values don't fit; this does not look like a .${ext} instrument`)
+  assertInRange(instrument)
+  return { name: fileName.slice(0, dot), instrument, notes: report.notes }
 }

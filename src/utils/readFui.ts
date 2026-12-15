@@ -1,243 +1,121 @@
-import { clampFileDt } from './detune.ts'
+import { ImportReport, OP_NAMES } from './importReport.ts'
 
-// helpers
+// Furnace instrument, old (-Furnace instr.-) and new (FINS) layouts, as Furnace reads them:
+// https://github.com/tildearrow/furnace/blob/master/papers/newIns.md and papers/oldIns.md
 const readU16 = (d: Uint8Array, o: number) => d[o] | (d[o + 1] << 8)
-const readU32 = (d: Uint8Array, o: number) =>
-  d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)
+const readU32 = (d: Uint8Array, o: number) => (d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)) >>> 0
 
 const enc = new TextEncoder()
-
-// strings -> u8[]
 const MAGIC_LEGACY = enc.encode('-Furnace instr.-')
 const MAGIC_FINS = enc.encode('FINS')
 const MAGIC_INST = enc.encode('INST')
-
 const CODE_FM = 0x4d46 // 'FM'
 const CODE_EN = 0x4e45 // 'EN'
+const TYPE_OPN = 1
+const MUTED_TL = 127 // Furnace mutes a disabled operator rather than dropping it
 
-const matchBytes = (
-  data: Uint8Array,
-  offset: number,
-  magic: Uint8Array,
-): boolean => {
-  if (offset + magic.length > data.length) return false
+const matchBytes = (data: Uint8Array, offset: number, magic: Uint8Array) =>
+  offset + magic.length <= data.length && magic.every((b, i) => data[offset + i] === b)
 
-  for (let i = 0; i < magic.length; i++) {
-    if (data[offset + i] !== magic[i]) return false
-  }
-  return true
-}
-
-const isLegacyFui = (data: Uint8Array) => {
-  return matchBytes(data, 0, MAGIC_LEGACY)
-}
-
-const isNewFui = (data: Uint8Array) => {
-  return matchBytes(data, 0, MAGIC_FINS)
-}
-
-const readFuiLegacy = (data: Uint8Array): Instrument | null => {
-  let pos = readU32(data, 0x14)
-
-  if (!matchBytes(data, pos, MAGIC_INST)) {
-    return null
-  }
-  pos += MAGIC_INST.length
-
-  // skip instrument metadata
-  pos += 4 // 4  | size of this block
-  pos += 2 // 2  | format version (see header)
-  const type = data[pos++] // 1  | instrument type
-
-  if (type !== 0x01) return null
-
-  pos += 1 // 1  | reserved
-
-  // skip name — bound to length: an unterminated name field would spin forever
-  // (data[pos] is undefined past EOF, never === 0), hanging the tab synchronously
-  while (pos < data.length && data[pos] !== 0) pos++
-  if (pos >= data.length) return null
-  pos++
-
-  // FM instrument header
-  const al = data[pos++]
-  const fb = data[pos++]
-  const fms = data[pos++]
-  const ams = data[pos++]
-
-  pos++ // operator count
-  pos++ // opll preset
-  pos += 2 // reserved
-
-  const operators: Operator[] = []
-
-  for (let op = 0; op < 4; op++) {
-    const o = pos + op * 32
-
-    operators.push({
-      am: data[o + 0],
-      ar: data[o + 1],
-      d1: data[o + 2],
-      mul: data[o + 3],
-      rr: data[o + 4],
-      sl: data[o + 5],
-      tl: data[o + 6],
-      rs: data[o + 8],
-      det: clampFileDt(data[o + 9]),
-      d2: data[o + 10],
-    })
-  }
-
-  return {
-    al,
-    fb,
-    fms,
-    ams,
-    operators,
-  } as Instrument
-}
-
-const readFuiNew = (data: Uint8Array): Instrument | null => {
-  let pos = 0
-
-  // "FINS"
-  pos += 4
-
+const readFuiLegacy = (data: Uint8Array, r: ImportReport): Instrument | null => {
+  let pos = data.length >= 0x18 ? readU32(data, 0x14) : data.length
+  if (!matchBytes(data, pos, MAGIC_INST)) return r.reject('its instrument block is missing')
+  pos += 4 + 4 // "INST", block size
   const version = readU16(data, pos)
   pos += 2
-  const type = readU16(data, pos)
-  pos += 2
-
-  // only FM
-  if (type !== 0x0001) return null
-
-  let result: Instrument | null = null
-
-  while (pos + 4 <= data.length) {
-    const code = readU16(data, pos)
-    pos += 2
-    const len = readU16(data, pos)
-    pos += 2
-
-    if (pos + len > data.length) return null
-
-    if (code === CODE_EN) break
-
-    const slice = data.subarray(pos, pos + len)
-
-    switch (code) {
-      case CODE_FM:
-        result = parseFMBlock(slice, version)
-        break
-    }
-
-    pos += len
-  }
-
-  return result
-}
-
-// ------------------------
-// FM BLOCK (packed)
-// ------------------------
-//
-
-const parseFMBlock = (d: Uint8Array, _version: number): Instrument | null => {
-  let pos = 0
-
-  // --- minimal size sanity ---
-  if (d.length < 4) return null
-
-  // --- flags ---
-  const flags = d[pos++]
-  const opCount = flags & 0x0f
-  const opEnable = (flags >> 4) & 0x0f
-
-  if (opCount !== 4) return null
-
-  // --- base data ---
-  const b0 = d[pos++]
-  const al = (b0 >> 4) & 0x07
-  const fb = b0 & 0x07
-
-  const b1 = d[pos++]
-  const fms = (b1 & 0x07) | (((b1 >> 5) & 0x01) << 3)
-  const ams = (b1 >> 3) & 0x03
-
-  // third base byte (AM2 + LLPatch) — ignored
+  const type = data[pos]
+  if (type !== TYPE_OPN) return r.reject(`a type ${type} instrument; only FM (OPN, type 1) fits the YM2612`)
+  pos += 2 // type, reserved
+  while (pos < data.length && data[pos] !== 0) pos++ // name
   pos++
+  if (pos + 8 + 4 * 32 > data.length) return r.reject('cut short inside the FM data')
 
-  // optional 4th base byte (Block) for version >= 224
-  if (_version >= 224) {
-    if (pos >= d.length) return null
-    pos++
-  }
+  const al = r.field('algorithm', data[pos], 3)
+  const fb = r.field('feedback', data[pos + 1], 3)
+  const fms = r.field('FMS', data[pos + 2], 3)
+  const ams = r.field('AMS', data[pos + 3], 2)
+  if (data[pos + 4] !== 4) return r.reject(`a ${data[pos + 4]}-operator instrument; the YM2612 needs 4`)
+  pos += 8
 
-  // --- operators ---
-  const operators: Operator[] = []
-
-  for (let i = 0; i < 4; i++) {
-    // bounds check per operator
-    if (pos + 8 > d.length) return null
-
-    const b0 = d[pos++]
-    const ksr = (b0 >> 7) & 0x01
-    const det = clampFileDt((b0 >> 4) & 0x07)
-    const mul = b0 & 0x0f
-
-    const b1 = d[pos++]
-    const sus = (b1 >> 7) & 0x01
-    const tl = b1 & 0x7f
-
-    const b2 = d[pos++]
-    const rs = (b2 >> 6) & 0x03
-    const vib = (b2 >> 5) & 0x01
-    const ar = b2 & 0x1f
-
-    const b3 = d[pos++]
-    const am = (b3 >> 7) & 0x01
-    const ksl = (b3 >> 5) & 0x03
-    const dr = b3 & 0x1f
-
-    const b4 = d[pos++]
-    const egt = (b4 >> 7) & 0x01
-    const kvs = (b4 >> 5) & 0x03
-    const d2r = b4 & 0x1f
-
-    const b5 = d[pos++]
-    const sl = (b5 >> 4) & 0x0f
-    const rr = b5 & 0x0f
-
-    pos++ // DVB / SSG (skip)
-    pos++ // DAM / DT2 / WS (skip)
-
-    // optionally skip disabled operators
-    if (((opEnable >> i) & 1) === 0) continue
-
-    operators.push({
-      am,
-      ar,
-      d1: dr, // mapped from DR
-      d2: d2r,
-      rr,
-      sl,
-      tl,
-      rs,
-      mul,
-      det,
-    })
-  }
-
-  // optional sanity check (debug only)
-  // if (pos !== d.length) console.warn('FM block not fully consumed', pos, d.length)
-
+  const operators: Operator[] = OP_NAMES.map((name, i) => {
+    const o = pos + i * 32
+    r.unsupported(name, 'DT2', data[o + 7])
+    r.unsupported(name, 'SSG-EG', data[o + 11])
+    const enabled = version < 114 || data[o + 20] !== 0
+    if (!enabled) r.note(`${name} is disabled in the file; it is muted (level ${MUTED_TL})`)
+    return {
+      am: r.field(`${name} AM`, data[o + 0], 1),
+      ar: r.field(`${name} attack`, data[o + 1], 5),
+      d1: r.field(`${name} decay`, data[o + 2], 5),
+      mul: r.field(`${name} multiplier`, data[o + 3], 4),
+      rr: r.field(`${name} release`, data[o + 4], 4),
+      sl: r.field(`${name} sustain level`, data[o + 5], 4),
+      tl: enabled ? r.field(`${name} level`, data[o + 6], 7) : MUTED_TL,
+      rs: r.field(`${name} rate scaling`, data[o + 8], 2),
+      det: r.detune(name, data[o + 9]),
+      d2: r.field(`${name} decay 2`, data[o + 10], 5),
+    }
+  })
   return { al, fb, fms, ams, operators } as Instrument
 }
 
-const readFui = (data: Uint8Array): Instrument | null => {
-  if (isLegacyFui(data)) return readFuiLegacy(data)
-  if (isNewFui(data)) return readFuiNew(data)
-  return null
+const parseFMBlock = (d: Uint8Array, version: number, r: ImportReport): Instrument | null => {
+  const flags = d[0]
+  if ((flags & 0x0f) !== 4) return r.reject(`a ${flags & 0x0f}-operator instrument; the YM2612 needs 4`)
+  const base = version >= 224 ? 5 : 4
+  if (d.length < base + 4 * 8) return r.reject('cut short inside the FM data')
+
+  const al = (d[1] >> 4) & 0x07
+  const fb = d[1] & 0x07
+  let fms = d[2] & 0x07
+  const ams = (d[2] >> 3) & 0x03
+  // before version 251 bits 5-7 were a second FMS; Furnace keeps the greater one
+  if (version < 251) fms = Math.max(fms, (d[2] >> 5) & 0x07)
+
+  const operators: Operator[] = OP_NAMES.map((name, i) => {
+    const o = base + i * 8
+    const enabled = ((flags >> (4 + i)) & 1) === 1
+    if (!enabled) r.note(`${name} is disabled in the file; it is muted (level ${MUTED_TL})`)
+    r.unsupported(name, 'SSG-EG', d[o + 6] & 0x0f)
+    r.unsupported(name, 'DT2', (d[o + 7] >> 3) & 0x03)
+    return {
+      det: r.detune(name, (d[o] >> 4) & 0x07),
+      mul: d[o] & 0x0f,
+      tl: enabled ? d[o + 1] & 0x7f : MUTED_TL,
+      rs: (d[o + 2] >> 6) & 0x03,
+      ar: d[o + 2] & 0x1f,
+      am: (d[o + 3] >> 7) & 0x01,
+      d1: d[o + 3] & 0x1f,
+      d2: d[o + 4] & 0x1f,
+      sl: (d[o + 5] >> 4) & 0x0f,
+      rr: d[o + 5] & 0x0f,
+    }
+  })
+  return { al, fb, fms, ams, operators } as Instrument
+}
+
+const readFuiNew = (data: Uint8Array, r: ImportReport): Instrument | null => {
+  if (data.length < 8) return r.reject('cut short in the header')
+  const version = readU16(data, 4)
+  const type = readU16(data, 6)
+  if (type !== TYPE_OPN) return r.reject(`a type ${type} instrument; only FM (OPN, type 1) fits the YM2612`)
+  for (let pos = 8; pos + 2 <= data.length; ) {
+    const code = readU16(data, pos)
+    if (code === CODE_EN) break
+    if (pos + 4 > data.length) return r.reject('cut short in a block header')
+    const len = readU16(data, pos + 2)
+    pos += 4
+    if (pos + len > data.length) return r.reject('cut short inside a block')
+    if (code === CODE_FM) return parseFMBlock(data.subarray(pos, pos + len), version, r)
+    pos += len
+  }
+  return r.reject('it has no FM data')
+}
+
+const readFui = (data: Uint8Array, r = new ImportReport()): Instrument | null => {
+  if (matchBytes(data, 0, MAGIC_LEGACY)) return readFuiLegacy(data, r)
+  if (matchBytes(data, 0, MAGIC_FINS)) return readFuiNew(data, r)
+  return r.reject('not a Furnace instrument (no -Furnace instr.- or FINS header)')
 }
 
 export { readFui }

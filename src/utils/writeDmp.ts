@@ -1,11 +1,9 @@
-import { clampFileDt } from './detune.ts'
-
 /*
  * DMP (DefleMask preset) writer — the library's export format.
  * Version 9 layout, the same shape readDmp accepts back: version, mode=1,
  * reserved, then fms/fb/al/ams and 4 operators x 11 bytes
  * (mul, tl, ar, dr, sl, rr, am, rs, dt, d2r, ssg). Detune stays in the
- * file's 0..6-center-3 domain end to end (see detune.ts), so a patch
+ * file's 0..7-centre-3 domain end to end (7 = -0, like 3), so a patch
  * round-trips and the file means the same thing in DefleMask/Furnace.
  */
 const writeDmp = (inst: Instrument): number[] => {
@@ -33,7 +31,7 @@ const writeDmp = (inst: Instrument): number[] => {
     bytes.push(op.rr)
     bytes.push(op.am)
     bytes.push(op.rs)
-    bytes.push(clampFileDt(op.det))
+    bytes.push(op.det)
     bytes.push(op.d2)
 
     // SSG-EG (not modeled)
