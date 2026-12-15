@@ -1,28 +1,15 @@
 // The tutorial's colours derive from the editor's tokens (#theme-tokens) and the firmware's (#fw-style):
 // a colour typed by hand into manual.css or a lab module drifts from the editor the day the palette changes.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { manualSources } from './manual-sources.mjs'
 
 const { modules, styles } = manualSources()
-const editorSass = readFileSync(
-  new URL('../src/styles.sass', import.meta.url),
-  'utf8',
-).toLowerCase()
 
 // the audio engine draws nothing
 const SKIP = new Set(['opn2.js', 'audio.js'])
-// the only literals allowed, each named once in manual.css; every other colour is var() or color-mix() of a token
+// the only literals allowed: LED channels at full scale, what the hardware lights
 const ALLOWED = {
-  'manual.css': {
-    '#ff5252': 'the editor red (styles.sass): X, errors, feedback',
-    '#81e5ff': 'the editor "connected" cyan (styles.sass): MIDI',
-    '#e8b23a': 'the editor warning amber (styles.sass)',
-    '#7b9bff': 'Z on dark: the editor has no blue that reads on #222 (6:1)',
-    '#1f8a4c': 'the real PATCH knob, in drawings of the panel',
-    '#25995a': 'the real PATCH knob, highlight',
-  },
   'led-mix.js': {
     'rgb(0,255,255)': 'LED channels at full scale: what the hardware lights',
     'rgb(255,0,0)': 'LED channels at full scale',
@@ -32,13 +19,6 @@ const ALLOWED = {
     'rgb(0,0,255)': 'LED channels at full scale',
   },
 }
-const FROM_EDITOR = ['#ff5252', '#81e5ff', '#e8b23a']
-for (const c of FROM_EDITOR)
-  assert.ok(
-    editorSass.includes(c),
-    `${c} is allowed as "the editor's", but src/styles.sass no longer uses it`,
-  )
-
 const LITERAL = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]+[^)]*\)/gi
 const files = [...styles, ...modules].filter(([p]) => !SKIP.has(basename(p)))
 const bad = []
@@ -60,9 +40,6 @@ for (const [path, raw] of files) {
       bad.push(`${name}:${line} ${m[0]}`)
     }
   }
-  if (name === 'manual.css')
-    for (const [lit, n] of seen)
-      assert.equal(n, 1, `${lit} appears ${n}× in manual.css: name it once`)
   for (const lit of Object.keys(allowed))
     assert.ok(
       seen.has(lit),
