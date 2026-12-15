@@ -243,52 +243,66 @@ const CMD_DESC = {
     'Bind/unbind parameter to X',
     '64+index binds, index unbinds',
     'Asignar o desasignar un parámetro a X',
+    '64+índice asigna, índice desasigna',
   ],
-  BIND_Y: ['Bind/unbind parameter to Y', 'idem', 'Ídem, a Y'],
-  BIND_Z: ['Bind/unbind parameter to Z', 'idem', 'Ídem, a Z'],
+  BIND_Y: ['Bind/unbind parameter to Y', 'idem', 'Ídem, a Y', 'ídem'],
+  BIND_Z: ['Bind/unbind parameter to Z', 'idem', 'Ídem, a Z', 'ídem'],
   SET_SEQ_STEP_ON: [
     'Sequencer step on',
     'voice*16 + step',
     'Prender un paso del secuenciador',
+    'voz*16 + paso',
   ],
   SET_SEQ_STEP_OFF: [
     'Sequencer step off',
     'voice*16 + step',
     'Apagar un paso del secuenciador',
+    'voz*16 + paso',
   ],
   SAVE_STATE: [
     'Save everything to EEPROM',
     'any',
     'Guardar todo en la memoria',
+    'cualquiera',
   ],
-  CLEAR_SEQ: ['Clear the sequence', 'any', 'Borrar la secuencia'],
+  CLEAR_SEQ: ['Clear the sequence', 'any', 'Borrar la secuencia', 'cualquiera'],
   CLEAR_BINDINGS: [
     'Clear all bindings',
     'any',
     'Borrar todas las asignaciones',
+    'cualquiera',
   ],
   SET_CALIBRATION_STEP: [
     'Calibration step',
     '1-8 span capture, 9 rest capture, 0 exit',
     'Paso de calibración',
+    '1-8 captura de rango, 9 reposos, 0 sale',
   ],
   TOGGLE_DEBUG: [
     'Telemetry stream toggle',
     '0 = off, else on',
     'Telemetría prendida / apagada',
+    '0 = apagada, otro = prendida',
   ],
   SEND_CRC32_CHUNK: [
     'Sync check, 8 nibbles',
     '(index<<4) | nibble, low first',
     'Chequeo de sincronía con el editor',
+    '(índice<<4) | nibble, el bajo primero',
   ],
 }
 const commands = Object.entries(MidiCommands)
   .filter(([, v]) => typeof v === 'number')
   .map(([name, cc]) => {
-    if (!CMD_DESC[name]?.[2])
+    if (!CMD_DESC[name]?.[3])
       throw new Error(`gen-midi-chart: no Spanish for command ${name}`)
-    return { name, cc, value: CMD_DESC[name][1], es: CMD_DESC[name][2] }
+    return {
+      name,
+      cc,
+      value: CMD_DESC[name][1],
+      es: CMD_DESC[name][2],
+      valueEs: CMD_DESC[name][3],
+    }
   })
 for (const c of commands)
   p(`| ${c.cc} | ${CMD_DESC[c.name]?.[0] ?? c.name} | ${c.value} |`)

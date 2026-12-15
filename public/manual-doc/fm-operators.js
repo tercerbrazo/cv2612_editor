@@ -14,10 +14,10 @@ const FB = [0, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4].map((k) => k * Math.PI) // 
   const chipInst = () => inst(4, +fbk.value, [op({ tl: tlForIndex(+idx.value), mul: +rat.value }), MUTED, op({}), MUTED])
   const lab = register('fmlab', { params: () => ({ alg: 4, mul: [0, mulOf(+rat.value), 1, 0, 0], lvl: [0, +idx.value, 0, 0, 0], fb: +fbk.value }), scene: () => noteScene(chipInst()) })
   const MSG = {
-    none: 'Sin modulación: un seno puro, un solo armónico.',
+    none: 'Sin modulación: casi un seno puro; las barritas chicas son del propio chip.',
     half: 'Multiplier ½: aparecen armónicos entre medio de los de la nota (barras rojas). Suena una octava más grave y más hueco.',
     high: 'Relación alta: los armónicos siguen en múltiplos de la nota, pero lejos y con huecos. Metálico, campana afinada.',
-    int: 'Relación entera: los armónicos caen en múltiplos de la nota (barras negras). Suena afinado.',
+    int: 'Relación entera: los armónicos caen en múltiplos de la nota (barras blancas). Suena afinado.',
     noisy: ' Feedback alto: el espectro se llena, tiende a ruido.',
   }
   const message = (P) => (P.lvl[1] === 0 ? MSG.none : P.mul[1] === 0.5 ? MSG.half : P.mul[1] >= 5 ? MSG.high : MSG.int) + (P.fb >= 6 ? MSG.noisy : '')
