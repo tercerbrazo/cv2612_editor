@@ -10,13 +10,15 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
 import { instrumentLinkUrl } from '../src/utils/shareLink.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
+import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 
-const PORT = 4612
+// BROWSER_TEST_PORT: run beside another checkout's test
+const PORT = Number(process.env.BROWSER_TEST_PORT) || 4612
 const ORIGIN = `http://127.0.0.1:${PORT}`
 const fixtureV15 = readFileSync(
   new URL('./fixtures/state-v15.json', import.meta.url),
@@ -897,6 +899,215 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   assert.match(m.log, /event log empty/)
   ok(
     `monitor: ${m.charts.length} charts, 6 voices, 6 patch rows, live values, stimuli, checklist and log mount with no serial`,
+  )
+}
+
+// the tutorial's labs: every preset and state sounds at the same level, through the worklet the page plays
+{
+  const sw = readFileSync(join(outDir, 'sw.js'), 'utf8')
+  const { modules, styles, fetched } = manualSources()
+  const unCached = [...modules.keys(), ...styles.keys(), ...fetched]
+    .map((f) => relative(join(MANUAL_DIR, '..'), f))
+    .filter((f) => !sw.includes(`"${f}"`))
+  assert.deepEqual(
+    unCached,
+    [],
+    `the PWA does not precache, so /manual offline lacks: ${unCached}`,
+  )
+
+  await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+  await until('the tutorial labs', () =>
+    js(`!!document.querySelector('#oplab #op-sliders input') || null`),
+  )
+  const consoleErrors = []
+  ws.addEventListener('message', (m) => {
+    const d = JSON.parse(m.data)
+    if (
+      d.method === 'Runtime.consoleAPICalled' &&
+      ['error', 'warning'].includes(d.params.type)
+    )
+      consoleErrors.push(
+        d.params.args.map((a) => a.value ?? a.description).join(' '),
+      )
+  })
+  await cdp('Runtime.enable')
+  // render what audio.js would send a lab now, offline through the page's own worklet at 48 kHz, and meter it
+  await js(`window.labLevel = async (id) => {
+    const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
+    const lab = a.LABS.get(id), { gain } = a.messageFor(lab)
+    let worst = -Infinity
+    for (const scene of lab.measure?.() ?? [lab.scene()]) {
+      const secs = (scene.seconds ?? scene.loop ?? 0.8) + 0.05
+      const ctx = new OfflineAudioContext(1, Math.round(48000 * secs), 48000)
+      await ctx.audioWorklet.addModule(a.WORKLET)
+      const node = new AudioWorkletNode(ctx, 'chip', { outputChannelCount: [1], processorOptions: { module: await a.wasmModule } })
+      node.connect(ctx.destination)
+      // posted after rendering starts, or the message lands once it is over and the meter reads silence
+      ctx.suspend(0.01).then(() => { node.port.postMessage({ scene, gain, retrigger: true }); ctx.resume() })
+      worst = Math.max(worst, Y.momentaryMax((await ctx.startRendering()).getChannelData(0), 48000))
+    }
+    return worst
+  }`)
+  // the voices lab plays by writes sent after its scene (keys, pitches): silent before them, sounding after
+  const [beforeKeys, afterKeys] = await js(`(async () => {
+    const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
+    const lab = a.LABS.get('modeslab'), scene = lab.scene(), keys = lab.measure()[0].writes.slice(scene.writes.length)
+    const ctx = new OfflineAudioContext(1, 48000 * 1.4, 48000)
+    await ctx.audioWorklet.addModule(a.WORKLET)
+    const node = new AudioWorkletNode(ctx, 'chip', { outputChannelCount: [1], processorOptions: { module: await a.wasmModule } })
+    node.connect(ctx.destination)
+    ctx.suspend(0.01).then(() => { node.port.postMessage({ scene, gain: 1, retrigger: true }); ctx.resume() })
+    ctx.suspend(0.6).then(() => { node.port.postMessage({ live: keys, gain: 1 }); ctx.resume() })
+    const x = (await ctx.startRendering()).getChannelData(0)
+    return [Y.momentaryMax(x.subarray(0, 28000), 48000), Y.momentaryMax(x.subarray(29000), 48000)]
+  })()`)
+  assert.ok(
+    beforeKeys < -45 && afterKeys > -30,
+    `voices lab: ${beforeKeys} LUFS before its key writes, ${afterKeys} after`,
+  )
+  // what the page plays (worklet, 48 kHz) = what the editor's preview renders (chip rate), partial by partial
+  const heardVsEditor = await js(`(async () => {
+    const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
+    const op = (o) => ({ ar: 31, d1: 0, sl: 0, d2: 0, rr: 8, tl: 0, mul: 1, rs: 0, am: 0, det: 0, ...o })
+    const pair = (car, mod, fb, al) => ({ al, fb, fms: 0, ams: 0, operators: [mod, op({ tl: 127 }), car, op({ tl: 127 })] })
+    const p = Y.ymPitch(Y.midiToHz(57)), hz = Y.chipHz(p.fnum, p.block), LEAD = 128 / 48000
+    const partials = (x, fs, t0) => Array.from({ length: 12 }, (_, k) => {
+      const N = Math.round((Math.floor(0.25 * hz) * fs) / hz), s0 = Math.round(t0 * fs)
+      let re = 0, im = 0
+      for (let i = 0; i < N; i++) { const ph = (2 * Math.PI * (k + 1) * hz * i) / fs; re += x[s0 + i] * Math.cos(ph); im -= x[s0 + i] * Math.sin(ph) }
+      return 20 * Math.log10(Math.hypot(re, im) / (N / 2) + 1e-9)
+    })
+    let worst = 0
+    for (const inst of [pair(op({}), op({ tl: 24 }), 0, 4), pair(op({ tl: 127 }), op({}), 7, 7)]) {
+      const scene = { writes: [...Y.channelWrites(inst, 0), ...Y.pitchWrites(0, p.fnum, p.block), Y.keyWrite(0, true)] }
+      const ctx = new OfflineAudioContext(1, 48000, 48000)
+      await ctx.audioWorklet.addModule(a.WORKLET)
+      const node = new AudioWorkletNode(ctx, 'chip', { outputChannelCount: [1], processorOptions: { module: await a.wasmModule } })
+      node.connect(ctx.destination)
+      ctx.suspend(LEAD).then(() => { node.port.postMessage({ scene, gain: 1, retrigger: true }); ctx.resume() })
+      const heard = partials((await ctx.startRendering()).getChannelData(0), 48000, 0.3 + LEAD)
+      const editor = partials(a.renderScene(scene, 1), Y.YM_SAMPLE_RATE, 0.3)
+      editor.forEach((v, i) => { if (v > -50) worst = Math.max(worst, Math.abs(v - heard[i])) })
+    }
+    return worst
+  })()`)
+  assert.ok(
+    heardVsEditor < 0.1,
+    `the tutorial's worklet departs from the editor's render by ${heardVsEditor} dB`,
+  )
+  // [lab id, selector of the controls whose every state is metered]
+  const PRESETS = [
+    ['fmlab', '#fmlab [data-p]'],
+    ['algolab', '#algos button'],
+    ['envlab', '#envlab [data-e]'],
+    ['oplab', '#oplab [data-preset]'],
+    ['modlab', '#mod-steps button'],
+    ['modeslab', '#mode-tabs button'],
+  ]
+  const levels = []
+  const meter = async (lab, state) => {
+    const l = await js(`labLevel(${JSON.stringify(lab)})`)
+    levels.push([`${lab} ${state}`, l])
+    // LAB_LEVELS=1: each state's level before the gain, and after
+    if (process.env.LAB_LEVELS) {
+      const g = await js(
+        `import('/manual-doc/audio.js').then((a) => a.messageFor(a.LABS.get(${JSON.stringify(lab)})).gain)`,
+      )
+      console.log(
+        `${lab} | ${state} | ${(l - 20 * Math.log10(g)).toFixed(1)} | ${l.toFixed(1)}`,
+      )
+    }
+  }
+  for (const [lab, sel] of PRESETS) {
+    const n = await js(
+      `document.querySelectorAll(${JSON.stringify(sel)}).length`,
+    )
+    assert.ok(n > 0, `${lab}: nothing matches ${sel}`)
+    for (let i = 0; i < n; i++) {
+      const name = await js(
+        `(() => { const b = document.querySelectorAll(${JSON.stringify(sel)})[${i}]; b.click(); return b.textContent.trim() })()`,
+      )
+      await meter(lab, name)
+    }
+  }
+  for (const v of [0, 42, 85, 170, 255]) {
+    await js(
+      `(() => { const k = document.getElementById('morph-knob'); k.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' })); for (let i = 0; i < ${v}; i++) k.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })) })()`,
+    )
+    await meter('morphlab', `knob ${v}`)
+  }
+  for (const m of ['MORPH', 'OVERRIDE']) {
+    await js(
+      `document.querySelector('#mod-steps button[data-s="2"]').click(); document.querySelector('#mod-tabs [data-m="${m}"]').click()`,
+    )
+    await meter('modlab', `step 2 in ${m}`)
+  }
+  for (const id of ['rc-epiano', 'rc-bell', 'rc-arp', 'rc-morph'])
+    await meter(id, 'recipe')
+  const off = levels.filter(([, l]) => !(Math.abs(l + 15) <= 3))
+  assert.deepEqual(
+    off,
+    [],
+    `labs off -15 ±3 LUFS momentary max: ${JSON.stringify(off)}`,
+  )
+  assert.ok(levels.length >= 40, `only ${levels.length} lab states metered`)
+  // a carrier at TL 127 is silence, and the +6 dB cap keeps it silent
+  await js(
+    `document.querySelector('#oplab [data-preset="pluck"]').click(); document.querySelector('#oplab [data-op="car"]').click()`,
+  )
+  await js(
+    `(() => { const i = [...document.querySelectorAll('#op-sliders label')].find((l) => / · tl /.test(l.textContent)).querySelector('input'); i.value = 127; i.dispatchEvent(new Event('input')) })()`,
+  )
+  const silent = await js(`labLevel('oplab')`)
+  const silentGain = await js(
+    `import('/manual-doc/audio.js').then((a) => a.messageFor(a.LABS.get('oplab')).gain)`,
+  )
+  // the YM2612's DAC leaks a +-1 LSB square from a keyed, fully attenuated operator (about -49 LUFS)
+  assert.ok(
+    silent < -45 && silentGain === 1,
+    `a carrier at TL 127 plays at ${silent} LUFS with gain ${silentGain}: the floor must not be raised`,
+  )
+  // every lab's ▶ starts the chip without an error, one at a time, and the keyboard of the voices lab plays it
+  const PLAY = `[...document.querySelectorAll('.lab .play:not(#modes-play), .recipe button.play')]`
+  const sounding = () =>
+    js(
+      `import('/manual-doc/audio.js').then((a) => [...a.LABS].filter(([, l]) => a.isSounding(l)).map(([id]) => id))`,
+    )
+  const plays = await js(`${PLAY}.length`)
+  const started = []
+  for (let i = 0; i < plays; i++) {
+    await js(`${PLAY}[${i}].click()`)
+    await sleep(200)
+    started.push(...(await sounding()))
+  }
+  // the tutorial scrolls smoothly: jump there first, or the pointer lands where the key used to be
+  await js(
+    `document.querySelector('#mode-kbd [data-n="60"]').scrollIntoView({ block: 'center', behavior: 'instant' })`,
+  )
+  await click(`document.querySelector('#mode-kbd [data-n="60"]')`)
+  await until('the voices lab sounding', async () =>
+    (await sounding()).includes('modeslab') ? true : null,
+  )
+  assert.deepEqual(
+    [...new Set(started)].sort(),
+    [
+      ...(await js(
+        `import('/manual-doc/audio.js').then((a) => [...a.LABS.keys()])`,
+      )),
+    ]
+      .filter((id) => id !== 'modeslab')
+      .sort(),
+    'each ▶ starts its own lab',
+  )
+  await sleep(300)
+  assert.deepEqual(
+    consoleErrors,
+    [],
+    `console errors in the tutorial: ${consoleErrors.join(' | ')}`,
+  )
+  const range = levels.map(([, l]) => l)
+  ok(
+    `tutorial: ${levels.length} lab states at ${Math.min(...range).toFixed(1)}..${Math.max(...range).toFixed(1)} LUFS through the worklet, TL 127 at ${silent === -Infinity ? 'digital silence' : silent.toFixed(1)}, ${plays} ▶ and the voices keyboard start clean, engine and wasm precached, worklet = editor render within ${heardVsEditor.toFixed(3)} dB`,
   )
 }
 

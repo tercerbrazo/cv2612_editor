@@ -231,6 +231,28 @@
       <tr><td class="mono">am</td><td class="mono">0–1</td><td>Deja que el LFO le mueva el volumen a este operador.</td><td class="mono">p. 33</td></tr>
     </tbody>
   </table></div>
+  <div class="lab" id="oplab">
+    <div class="lab-head"><div><span class="lab-kicker">Laboratorio</span><h4>Un operador por dentro</h4></div><button class="btn play" id="op-play" type="button" aria-pressed="false">▶ Escuchar</button></div>
+    <div class="lab-body">
+      <div class="lab-controls">
+        <div class="presets" aria-label="Qué operador">
+          <button class="btn" type="button" data-op="car" aria-pressed="true">Portadora</button>
+          <button class="btn" type="button" data-op="mod" aria-pressed="false">Moduladora</button>
+        </div>
+        <div class="presets" aria-label="Ejemplos">
+          <button class="btn" type="button" data-preset="pluck">Cuerda pulsada</button>
+          <button class="btn" type="button" data-preset="organ">Órgano</button>
+          <button class="btn" type="button" data-preset="pad">Pad</button>
+          <button class="btn" type="button" data-preset="bell">Campana</button>
+        </div>
+        <div id="op-sliders" class="op-sliders"></div>
+        <p class="say" id="op-say"></p>
+      </div>
+      <div class="lab-viz">
+        <figure style="margin:0"><figcaption>Las envolventes</figcaption><canvas id="op-env" class="op-env" width="640" height="240" aria-label="envolvente de la portadora y la moduladora"></canvas></figure>
+      </div>
+    </div>
+  </div>
   <h3 id="el-lfo">El LFO</h3>
   <p class="prose">Hay un solo LFO, de onda seno, compartido por todo el chip. Cada voz elige cuánto vibrato (<span class="mono">fms</span>) y cuánto trémolo (<span class="mono">ams</span>) toma de él.</p>
   <div class="tbl"><table>

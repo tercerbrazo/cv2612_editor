@@ -443,3 +443,7 @@ footer { color: var(--ink-2); font-size: var(--step--1); padding-block: 3rem; bo
   .cover { break-before: auto; }
   body { background: #fff; color: #000; }
 }
+/* operator lab */
+.op-sliders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.25rem; }
+@media (max-width: 760px) { .op-sliders { grid-template-columns: minmax(0, 1fr); } }
+.lab-viz .op-env { height: 220px; }
