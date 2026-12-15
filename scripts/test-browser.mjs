@@ -380,7 +380,7 @@ ok(
   )
   assert.ok(
     await js(
-      `!!document.querySelector('nav.section-bar button[title="Save Instrument"]') && !document.querySelector('.instruments nav button[title="Save Instrument"]')`,
+      `!!document.querySelector('nav.section-bar button[title="Browse Instruments"]') && !document.querySelector('.instruments nav button[title="Browse Instruments"]')`,
     ),
     'instrument actions sit in the Instrument bar, not the Patch bar',
   )
@@ -408,6 +408,78 @@ ok(
   )
   await until(
     'the edit undone',
+    async () => (await cellName()) === 'DX Piano 01' || null,
+  )
+  // save / save as… / revert: shown only when they apply; a factory sound is only ever copied
+  const actions = () =>
+    js(
+      `[...document.querySelectorAll('nav.section-bar .toolbar button.text')].map((b) => b.textContent)`,
+    )
+  const setTl4 = (v) =>
+    js(
+      `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+  const textButton = (t) =>
+    `[...document.querySelectorAll('nav.section-bar .toolbar button.text')].find((b) => b.textContent === '${t}')`
+  assert.deepEqual(
+    await actions(),
+    ['save as…'],
+    'a clean sound offers only a copy',
+  )
+  await setTl4(60)
+  await until('dirty', async () => (await cellName()) !== 'DX Piano 01' || null)
+  assert.deepEqual(
+    await actions(),
+    ['save as…', 'revert'],
+    'an edited factory sound can be copied or reverted, never overwritten',
+  )
+  await click(textButton('revert'))
+  await until(
+    'reverted',
+    async () => (await cellName()) === 'DX Piano 01' || null,
+  )
+  assert.deepEqual(await actions(), ['save as…'])
+  await js(
+    `window.__asked = null; window.prompt = (_, d) => ((window.__asked = d), d)`,
+  )
+  await click(textButton('save as…'))
+  await until(
+    'saved as a copy',
+    async () => (await cellName()) === 'DX Piano 01 (2)' || null,
+  )
+  assert.equal(
+    await js('window.__asked'),
+    'DX Piano 01 (2)',
+    'save as… offers a free name',
+  )
+  await setTl4(60)
+  await until(
+    'the copy dirty',
+    async () => (await cellName()) !== 'DX Piano 01 (2)' || null,
+  )
+  assert.deepEqual(
+    await actions(),
+    ['save', 'save as…', 'revert'],
+    'an edited user sound can be saved over',
+  )
+  await click(textButton('save'))
+  await until(
+    'saved',
+    async () => (await cellName()) === 'DX Piano 01 (2)' || null,
+  )
+  assert.deepEqual(await actions(), ['save as…'])
+  await setTl4(10)
+  await click(textButton('save'))
+  await until(
+    'saved back',
+    async () => (await cellName()) === 'DX Piano 01 (2)' || null,
+  )
+  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  await click(
+    `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
+  )
+  await until(
+    'back on DX Piano 01',
     async () => (await cellName()) === 'DX Piano 01' || null,
   )
   // al is picked from its diagrams; in learn mode the same click binds al instead
@@ -632,7 +704,7 @@ const toolbarTip = await (async () => {
     `document.querySelector('#browser .close, #browser button[title="Close"]') ?? [...document.querySelectorAll('#browser button')].find((b) => b.textContent.trim() === 'x')`,
   )
   await hover(
-    `document.querySelector('button[title="Save as New Instrument"]')`,
+    `document.querySelector('nav.section-bar button[title="Create New Instrument"]')`,
   )
   assert.equal(
     (await js(
@@ -647,7 +719,7 @@ const toolbarTip = await (async () => {
     ),
   )
 })()
-assert.equal(toolbarTip[0], 'Save as New Instrument')
+assert.equal(toolbarTip[0], 'Create New Instrument')
 assert.equal(
   toolbarTip[1],
   'none',

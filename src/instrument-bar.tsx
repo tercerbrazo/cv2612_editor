@@ -4,6 +4,7 @@ import { deepClone } from 'valtio/utils'
 import { PreviewButton } from './audio/PreviewButton'
 import { addToLibrary, channelName, isChannelDirty, state } from './context'
 import { hashInstrument } from './utils/hashing'
+import { copyName } from './utils/shareLink'
 
 // the instrument being edited: which cell, its name, and the actions on it
 const InstrumentBar = () => {
@@ -15,17 +16,21 @@ const InstrumentBar = () => {
   const dirty = isChannelDirty(ch, snap.library)
   const multiEdit = snap.selection.length !== 1
 
-  const capabilities = {
+  // an action shows only when it applies; a factory sound is never overwritten, only copied
+  const show = {
     save: !multiEdit && !origin.system && dirty,
-    create: true,
-    duplicate: !multiEdit,
-    restore: !multiEdit && dirty,
+    saveAs: !multiEdit,
+    revert: !multiEdit && dirty,
   }
 
   const duplicateAction = () => {
     const ch = state.patches[state.pid].scenes[sid].channels[cid]
 
-    const name = prompt('Instrument name:', snap.library[ch.origin].name)
+    const taken = Object.values(state.library).map((e) => e.name)
+    const name = prompt(
+      'Instrument name:',
+      copyName(taken, snap.library[ch.origin].name),
+    )
     if (!name) {
       return
     }
@@ -77,33 +82,38 @@ const InstrumentBar = () => {
       </span>
       <div className="toolbar">
         <PreviewButton id="editing" instrument={ch} />
+        {show.save && (
+          <button
+            type="button"
+            className="text"
+            title="Overwrite the library instrument with these edits"
+            onClick={saveAction}
+          >
+            save
+          </button>
+        )}
+        {show.saveAs && (
+          <button
+            type="button"
+            className="text"
+            title="Save these settings as a new library instrument"
+            onClick={duplicateAction}
+          >
+            save as…
+          </button>
+        )}
+        {show.revert && (
+          <button
+            type="button"
+            className="text"
+            title="Discard the edits: back to the library instrument"
+            onClick={restoreAction}
+          >
+            revert
+          </button>
+        )}
         <button
           type="button"
-          disabled={!capabilities.save}
-          title="Save Instrument"
-          onClick={saveAction}
-        >
-          ✔
-        </button>
-        <button
-          type="button"
-          disabled={!capabilities.duplicate}
-          title="Save as New Instrument"
-          onClick={duplicateAction}
-        >
-          ⧉
-        </button>
-        <button
-          type="button"
-          disabled={!capabilities.restore}
-          title="Restore from Instrument"
-          onClick={restoreAction}
-        >
-          ↺
-        </button>
-        <button
-          type="button"
-          disabled={!capabilities.create}
           title="Create New Instrument"
           onClick={createAction}
         >
