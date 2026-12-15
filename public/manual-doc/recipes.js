@@ -18,7 +18,7 @@ import { ENV_VIEW, envelopeCurve, kcodeOf, midiToHz, pitchWrites, keyWrite, ymPi
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
     const car = carriersOf(inst.al), cs = curves(inst), y = (db) => 8 + (Math.min(db, dbRange) / dbRange) * (H - 22)
     ctx.strokeStyle = cssColor('--line'); ctx.beginPath(); const xg = (GATE / SECONDS) * W; ctx.moveTo(xg, 0); ctx.lineTo(xg, H); ctx.stroke()
-    ctx.font = `600 ${MIN_TEXT_PX}px ${css('--f-mono')}`; ctx.fillStyle = cssColor('--muted'); ctx.fillText('soltás', xg + 4, H - 4)
+    ctx.font = `700 ${MIN_TEXT_PX}px ${css('--f-mono')}`; ctx.fillStyle = cssColor('--muted'); ctx.fillText('soltás', xg + 4, H - 4)
     cs.forEach((c, i) => {
       const slot = SLOT_OF_OP[i], isCar = car.includes(slot)
       ctx.strokeStyle = isCar ? cssColor('--accent') : cssColor('--fg'); ctx.lineWidth = isCar ? 2.5 : 1.5; ctx.beginPath()

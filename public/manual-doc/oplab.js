@@ -40,7 +40,7 @@ import { ENV_VIEW, envelopeCurve, kcodeOf } from './ym2612.js'
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
     const y = (db) => 8 + (Math.min(db, dbRange) / dbRange) * (H - 22), xg = (GATE / SECONDS) * W, mono = css('--f-mono')
     ctx.strokeStyle = cssColor('--line'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xg, 0); ctx.lineTo(xg, H); ctx.stroke()
-    ctx.font = `600 ${MIN_TEXT_PX}px ${mono}`; ctx.fillStyle = cssColor('--muted'); ctx.fillText('soltás', xg + 4, H - 4)
+    ctx.font = `700 ${MIN_TEXT_PX}px ${mono}`; ctx.fillStyle = cssColor('--muted'); ctx.fillText('soltás', xg + 4, H - 4)
     for (const k of ['mod', 'car']) {
       const { db } = envelopeCurve(state[k], { kcode: KCODE }), sel = k === which
       ctx.strokeStyle = k === 'car' ? cssColor('--accent') : cssColor('--fg'); ctx.globalAlpha = sel ? 1 : 0.35; ctx.lineWidth = sel ? 2.5 : 1.5

@@ -113,7 +113,7 @@ import { carriersOf, noteScene } from './opn2.js'
   function plot() {
     const font = getComputedStyle(document.body), F = (wgt, px) => `${wgt} ${px}px ${font.getPropertyValue('--f-mono')}`
     const L = 22, Wd = cv.clientWidth - 44, probe = cv.getContext('2d')
-    probe.font = F(600, MIN_TEXT_PX)
+    probe.font = F(700, MIN_TEXT_PX)
     const { lane1, lane2, height } = lanes(probe, Wd)
     if (Math.abs(cv.clientHeight - height) > 1) cv.style.height = `${height}px`
     const dpr = fitCanvas(cv), ctx = cv.getContext('2d'), W = cv.width / dpr, H = cv.height / dpr
@@ -132,7 +132,7 @@ import { carriersOf, noteScene } from './opn2.js'
       ctx.fillStyle = COL[i]; ctx.strokeStyle = BG; ctx.beginPath(); ctx.arc(x, 28, 6, 0, 7); ctx.fill(); ctx.stroke()
       ctx.fillStyle = FG; ctx.font = F(700, 13); ctx.textAlign = 'center'; ctx.fillText('ABCD'[i], x, 16)
     })
-    ctx.textAlign = 'left'; ctx.fillStyle = MUTED; ctx.font = F(600, MIN_TEXT_PX)
+    ctx.textAlign = 'left'; ctx.fillStyle = MUTED; ctx.font = F(700, MIN_TEXT_PX)
     fillLines(ctx, wrapLines(ctx, text1(zOn, bind), Wd), L, lane1 - 16, LH)
     const noMods = !zOn && bind === 'bright' && mode !== 'OVERRIDE' && carriersOf(morphParams(w + 128).al).length === 4
     ctx.fillStyle = bind === 'none' ? MUTED : FG
@@ -140,7 +140,7 @@ import { carriersOf, noteScene } from './opn2.js'
     // the knob, on the lane that follows it (in step 4 Z owns that lane: its dot, the knob faded)
     ctx.globalAlpha = zOn ? 0.35 : 1
     ctx.strokeStyle = FG; ctx.lineWidth = 3; ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(kx, lane1, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1
-    ctx.font = F(600, MIN_TEXT_PX); ctx.textAlign = 'center'; ctx.fillStyle = FG; ctx.fillText(zOn ? 'perilla (acá no cuenta)' : 'perilla', kx, lane1 + 24)
+    ctx.font = F(700, MIN_TEXT_PX); ctx.textAlign = 'center'; ctx.fillStyle = FG; ctx.fillText(zOn ? 'perilla (acá no cuenta)' : 'perilla', kx, lane1 + 24)
     ctx.globalAlpha = 1
     if (zOn) {
       histZ.slice(-36).forEach((z, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = cssColor('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 4, 0, 7); ctx.fill() })
@@ -151,7 +151,7 @@ import { carriersOf, noteScene } from './opn2.js'
     if (mode === 'OVERRIDE') {
       // the parameter's own range replaces the scenes
       ctx.fillStyle = cssColor('--raise'); ctx.beginPath(); ctx.roundRect(L, lane2 - BH / 2, Wd, BH, 8); ctx.fill()
-      ctx.font = F(600, MIN_TEXT_PX); ctx.fillStyle = MUTED
+      ctx.font = F(700, MIN_TEXT_PX); ctx.fillStyle = MUTED
       for (let k = 0; k <= FB_MAX; k++) ctx.fillText(k, L + (k / FB_MAX) * Wd, lane2 + 26)
     } else bar(lane2, false)
     if (bind === 'none') { ctx.textAlign = 'left'; return }
