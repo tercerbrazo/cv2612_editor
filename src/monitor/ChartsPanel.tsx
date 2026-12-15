@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react'
+import { THEME } from '../theme.gen'
 import {
   CHARTS,
   computeStats,
@@ -82,7 +83,7 @@ export const ChartsPanel = ({
                   className={cls}
                   style={
                     open
-                      ? { color: '#ff5252' }
+                      ? { color: THEME.red }
                       : connected
                         ? { color: s.color }
                         : undefined
@@ -96,9 +97,9 @@ export const ChartsPanel = ({
                   <i
                     style={{
                       background: open
-                        ? '#ff5252'
+                        ? THEME.red
                         : connected === false
-                          ? '#555'
+                          ? THEME.grey33
                           : s.color,
                     }}
                   />

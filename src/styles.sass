@@ -8,7 +8,7 @@
   -webkit-touch-callout: none
   -o-user-select: none
   -moz-user-select: none
-  -webkit-tap-highlight-color: rgba(0,0,0,0)
+  -webkit-tap-highlight-color: rgba($pure-black, 0)
   -webkit-tap-highlight-color: transparent
 
 body
@@ -62,7 +62,7 @@ p
       stroke-width: 4px
     &.mixed
       svg
-        stroke: #666
+        stroke: $grey-40
   .vert
     transform: rotate(270deg)
 
@@ -74,9 +74,9 @@ p
     font-size: 1em
     color: $primary
     &.mixed
-      color: #666
+      color: $grey-40
     .algo-mod
-      color: #666
+      color: $grey-40
 
 
   .globals
@@ -143,7 +143,7 @@ p
       cursor: pointer
       text-align: center
       &.active,&:hover
-        background: #ddd
+        background: $white
         color: $black
     button
       flex: 1
@@ -164,8 +164,8 @@ p
         opacity: 0.8
         filter: drop-shadow(6px -6px 5px black)
       &[disabled], &[disabled]:hover
-        background: #222
-        color: #666
+        background: $black
+        color: $grey-40
 
 
     select
@@ -179,8 +179,8 @@ p
     &.midi
       span i
         line-height: 1em
-        background-color: #ccc
-        box-shadow: rgba(0, 0, 0, 0.2) 0 -1px 7px 1px, inset #000000 0 -1px 6px
+        background-color: $grey-80
+        box-shadow: rgba($pure-black, 0.2) 0 -1px 7px 1px, inset $pure-black 0 -1px 6px
         width: 18px
         height: 18px
         display: inline-block
@@ -195,11 +195,11 @@ p
           flex-grow: 0.1
       &.connected
         select.out
-          background: #81e5ff
+          background: $cyan
       .no-out
-        color: #ff5252
+        color: $red
       select.out.no-out
-        border: 1px solid #ff5252
+        border: 1px solid $red
         background: $black
       a
         font-weight: bold
@@ -209,7 +209,7 @@ p
             color: $c
             &.active, &:hover
               background: $c
-              color: #fff
+              color: $pure-white
         // action greyed out when there is no MIDI output to send to; it does not react
         &.disabled
           opacity: 0.35
@@ -253,18 +253,18 @@ p
     display: block
     text-align: center
     font-size: 0.6em
-    color: #777
+    color: $grey-47
     &.carrier
       color: $primary
     // operator 1 feedback marker; greyed when fb=0 (pure sine)
     .op-fb
       color: $primary
       &.off
-        color: #777
+        color: $grey-47
 
   // play-mode-repurposed binding: grey the X/Y/Z colour bar
   .slider label i.blocked
-    background: #555 !important
+    background: $grey-33 !important
     opacity: 0.5
 
   .two-cols
@@ -341,7 +341,7 @@ p
       top: 3px
       left: 50%
       z-index: 10
-      color: #333
+      color: $grey-20
       height: 25px
       line-height: 25px
       pointer-events: none
@@ -366,11 +366,11 @@ p
         cursor: pointer
     &.mixed
       input
-        background: #ccc
+        background: $grey-80
         &::-webkit-slider-thumb
-          background: #666
+          background: $grey-40
         &::-moz-range-thumb
-          background: #666
+          background: $grey-40
 
   .midi-mapping
     label
@@ -455,7 +455,7 @@ p
 .modal
   position: fixed
   inset: 0
-  background: rgba(0,0,0,0.9)
+  background: rgba($pure-black, 0.9)
   align-items: center
   justify-content: center
   z-index: 9999
@@ -525,20 +525,20 @@ p
     background-color: $primary
   50%
     background-color: color.adjust($primary, $lightness: 50%)
-    box-shadow: rgba(0, 0, 0, 0.2) 0 -1px 7px 1px, inset color.adjust($primary, $lightness: 20%) 0 -1px 9px, color.adjust($primary, $lightness: 40%) 0 2px 14px
+    box-shadow: rgba($pure-black, 0.2) 0 -1px 7px 1px, inset color.adjust($primary, $lightness: 20%) 0 -1px 9px, color.adjust($primary, $lightness: 40%) 0 2px 14px
   to
     background-color: $primary
 
 .admin-badge
   margin-left: 10px
   padding: 1px 6px
-  border: 1px solid #e8b23a
-  color: #e8b23a
+  border: 1px solid $amber
+  color: $amber
   font-size: 0.6em
   vertical-align: middle
 
 .midi-access-error
-  color: #e8b23a
+  color: $amber
 
 .share-notice
   display: flex
@@ -552,7 +552,7 @@ p
   overflow-wrap: anywhere
   white-space: pre-line
   &.error
-    border-color: #e5533d
+    border-color: $vermilion
   button
     flex: none
 
@@ -646,7 +646,7 @@ p
   margin-left: calc(50% - 50vw)
   height: calc(100vh - 120px)
   border: 0
-  background: #f3f4f1
+  background: $black
 
 .tooltip-layer
   position: fixed

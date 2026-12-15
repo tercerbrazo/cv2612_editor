@@ -47,9 +47,9 @@ import { FB, wave } from './opn2.js'
     const room = svgEl.parentElement.clientWidth
     const g = room && (room * WIDE.font) / WIDE.w < MIN_TEXT_PX ? COMPACT : WIDE
     G = g; svgEl.setAttribute('viewBox', `0 -12 ${G.w} 136`)
-    const fb = P.fb, mul = P.mul[1], ink = css('--ink'), green = css('--knob'), font = css('--f-display'), mono = css('--f-mono'), on = !!lab.node
+    const fb = P.fb, mul = P.mul[1], ink = 'var(--fg)', green = 'var(--accent)', font = css('--f-mono'), mono = css('--f-mono'), on = !!lab.node
     const op = (x, fill, txt, label) => `<circle cx="${x}" cy="62" r="26" fill="${fill}"/>
-      <text x="${x}" y="69" text-anchor="middle" font-size="20" font-weight="700" fill="#fff" font-family="${font}">${txt}</text>
+      <text x="${x}" y="69" text-anchor="middle" font-size="20" font-weight="700" fill="var(--bg)" font-family="${font}">${txt}</text>
       <text x="${x}" y="112" text-anchor="middle" font-size="${G.font + 2}" fill="${ink}" font-family="${font}">${label}</text>`
     const speaker = `<g transform="translate(${G.s} 62)">
       <path d="M-14 -9 h9 l13 -12 v42 l-13 -12 h-9 z" fill="${ink}"/>
@@ -59,9 +59,9 @@ import { FB, wave } from './opn2.js'
       <g class="fb-hit" role="button" tabindex="0" aria-label="Subir el feedback">
         <title>Feedback: la salida de la moduladora vuelve a entrar en ella misma (hoja de datos del YM2608, p. 21). Tocá para subirlo.</title>
         <path d="M${loopD()}" fill="none" stroke="transparent" stroke-width="22"/>
-        <path id="fb-loop" d="M${loopD()}" fill="none" stroke="var(--brand)" stroke-width="1.5" ${fb ? 'opacity="0.35"' : 'stroke-dasharray="3 5" opacity="0.45"'} marker-end="url(#arrow-brand)"/>
-        <polyline id="trace-fb" fill="none" stroke="var(--brand)" stroke-width="${1.5 + fb * 0.3}" stroke-linejoin="round"/>
-        <text x="${G.m}" y="2" text-anchor="middle" font-size="${G.font}" fill="var(--brand)" font-family="${font}">${fb ? `feedback ${fb} · ${FB_TXT[fb]}` : 'feedback 0'}</text>
+        <path id="fb-loop" d="M${loopD()}" fill="none" stroke="var(--hot)" stroke-width="1.5" ${fb ? 'opacity="0.35"' : 'stroke-dasharray="3 5" opacity="0.45"'} marker-end="url(#arrow-brand)"/>
+        <polyline id="trace-fb" fill="none" stroke="var(--hot)" stroke-width="${1.5 + fb * 0.3}" stroke-linejoin="round"/>
+        <text x="${G.m}" y="2" text-anchor="middle" font-size="${G.font}" fill="var(--hot)" font-family="${font}">${fb ? `feedback ${fb} · ${FB_TXT[fb]}` : 'feedback 0'}</text>
       </g>
       <text x="${(G.m + G.p) / 2}" y="40" text-anchor="middle" font-size="${G.font}" fill="${ink}" font-family="${font}" opacity="0.8">${P.lvl[1] === 0 ? 'sin modulación' : 'nivel ' + P.lvl[1].toFixed(1)}</text>
       <polyline id="trace-mod" fill="none" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>

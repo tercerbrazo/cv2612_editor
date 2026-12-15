@@ -5,8 +5,13 @@ import { fwData } from './fw.js'
   const fw = fwData().midi
   if (!fw) throw new Error('manual: #fw-data lacks this section: run gen_manual_data.py --inject')
   const $ = (id) => document.getElementById(id)
+  const NUMERIC = /^[\d–\-−+ ,./]+$/
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
-  const rows = (id, list, cells) => { $(id).querySelector('tbody').innerHTML = list.map((r) => '<tr>' + cells(r).map((c, k) => `<td${k === 0 ? ' class="mono"' : ''}>${esc(c)}</td>`).join('') + '</tr>').join('') }
+  // a column is right-aligned only when every cell in it is a number, so it never zigzags
+  const rows = (id, list, cells) => {
+    const grid = list.map(cells), num = grid[0].map((_, k) => grid.every((r) => NUMERIC.test(r[k])))
+    $(id).querySelector('tbody').innerHTML = grid.map((r) => '<tr>' + r.map((c, k) => `<td${num[k] ? ' class="mono num"' : ''}>${esc(c)}</td>`).join('') + '</tr>').join('')
+  }
   $('midi-channels').innerHTML = `Las notas y los CCs para tocar van por el canal de recepción (OMNI de fábrica). Los settings van por el canal <b>${fw.settingsChannel}</b>, los comandos del editor por el <b>${fw.commandsChannel}</b>, y los parámetros del patch por los canales 1 a 12.`
   rows('midi-perf', fw.performance, (r) => [r.msg, r.es])
   $('midi-settings-title').textContent = `Settings, canal ${fw.settingsChannel}`

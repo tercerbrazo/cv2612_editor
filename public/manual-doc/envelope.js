@@ -1,5 +1,5 @@
 import { fmContext, silenceOthers, SOUNDING } from './audio.js'
-import { css, drawWave, fitCanvas, REDRAW, reserveText } from './draw.js'
+import { cssColor, drawWave, fitCanvas, REDRAW, reserveText } from './draw.js'
 import { envAt, NOTE_S, wave } from './opn2.js'
 
 // lab 3: a plucked note. 1:1 pair (algorithm 2 with slots 2 and 3 silent); the modulator
@@ -34,8 +34,8 @@ import { envAt, NOTE_S, wave } from './opn2.js'
       for (let x = 0; x <= W; x++) { const t = (x / W) * NOTE_S, yy = H - 6 * dpr - fn(t) * (H - 12 * dpr); x ? g.lineTo(x, yy) : g.moveTo(x, yy) }
       g.stroke()
     }
-    curve((t) => envAt(t, E.ma, E.md), css('--ink'))
-    curve((t) => envAt(t, 0.005, E.cd), css('--knob'))
+    curve((t) => envAt(t, E.ma, E.md), cssColor('--fg'))
+    curve((t) => envAt(t, 0.005, E.cd), cssColor('--accent'))
     for (const [t, id] of [[0.02, 'env-w0'], [1.0, 'env-w1']]) drawWave($(id), snapshot(t, P))
     $('env-say').textContent = E.ma > 0.3 ? ENV_MSG.swell : E.md >= 99 ? ENV_MSG.hold : E.md < E.cd ? ENV_MSG.pluck : ENV_MSG.even
   }

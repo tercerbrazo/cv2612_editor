@@ -1,5 +1,6 @@
 import React from 'react'
 import { versionKey } from '../flasher/firmwareCatalog'
+import { THEME } from '../theme.gen'
 import { FW_VERSION_LATEST, HW_REVISION } from '../utils/firmwareVersion.gen'
 import { bendDisplay, modVolts, noteName, pitchVolts } from './format'
 import { freqHz, type MonitorState, modeName, QUANTIZE_NAMES } from './frames'
@@ -162,7 +163,7 @@ export const LiveValues = ({
               <React.Fragment key={name}>
                 {i > 0 && ' / '}
                 <span
-                  style={open ? { color: '#ff5252' } : undefined}
+                  style={open ? { color: THEME.red } : undefined}
                   title={
                     open
                       ? `trimmer ${name} disconnected (wiper open)`
