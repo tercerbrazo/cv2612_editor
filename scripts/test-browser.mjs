@@ -490,6 +490,63 @@ ok(
   )
 }
 
+// MIDI In: a keyboard (faked, headless Chrome has none) plays the edited instrument on the chip worklet
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      const input = { id: 'kbd', name: 'Test Keys', onmidimessage: null }
+      window.__keys = (bytes) => input.onmidimessage?.({ data: new Uint8Array(bytes) })
+      const ma = { inputs: new Map([['kbd', input]]), outputs: new Map(), onstatechange: null }
+      navigator.requestMIDIAccess = async () => ma
+      window.__posted = []
+      const post = MessagePort.prototype.postMessage
+      MessagePort.prototype.postMessage = function (m, ...r) { if (m && (m.live || m.scene)) window.__posted.push(JSON.parse(JSON.stringify(m))); return post.call(this, m, ...r) }
+    })()`,
+  })
+  await open(null)
+  await until('the fake keyboard listed', () =>
+    js(
+      `[...document.querySelectorAll('select.in option')].some((o) => o.textContent === 'Test Keys') || null`,
+    ),
+  )
+  await js(
+    `(() => { const s = document.querySelector('select.in'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'kbd'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  await click(
+    `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
+  )
+  await js(`window.__keys([0x90, 60, 100])`)
+  await until('a key-on reaches the chip', () =>
+    js(
+      `window.__posted.some((m) => m.live?.some(([p, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0)) || null`,
+    ),
+  )
+  const on = await js(`window.__posted.find((m) => m.live)`)
+  // DX Piano 01 is algorithm 1: channel 0's feedback/algorithm register 0xB0 carries it
+  assert.ok(
+    on.scene.writes.some(([p, r, v]) => p === 0 && r === 0xb0 && (v & 7) === 1),
+    'the notes play the edited instrument',
+  )
+  await js(`window.__posted.length = 0`)
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '40'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await until('an edit while the key is held goes to the chip', () =>
+    js(`window.__posted.some((m) => m.scene && !m.live) || null`),
+  )
+  await js(`window.__keys([0x80, 60, 0])`)
+  await until('the key-off reaches the chip', () =>
+    js(
+      `window.__posted.some((m) => m.live?.some(([p, r, v]) => r === 0x28 && (v & 0xf0) === 0)) || null`,
+    ),
+  )
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok('MIDI In: a keyboard plays the edited instrument, edits sound while held')
+}
+
 await open(fixtureV15)
 await click(`document.querySelector('button[title="Browse Instruments"]')`)
 const rows = await js(

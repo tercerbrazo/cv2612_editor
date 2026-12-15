@@ -3,6 +3,7 @@ export const STORAGE_KEY = {
   lastState: 'lastState',
   // a save this editor cannot read is kept here, never overwritten, until the user downloads or dismisses it
   lastStateUnreadable: 'lastState.unreadable',
+  midiInId: 'midiInId',
   midiOutId: 'midiOutId',
   onModule: 'cv2612.onModule',
   speedPreset: 'speedPreset',

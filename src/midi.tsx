@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { saveState, sendCrc32, syncMidi } from './context'
+import { MidiIn } from './midi-in'
 import MidiIO, { type SpeedPreset } from './midi-io'
 import {
   loadMidiOutId,
@@ -94,6 +95,7 @@ const Midi = () => {
           </option>
         ))}
       </select>
+      <MidiIn />
       <select
         className="speed"
         value={speed}
