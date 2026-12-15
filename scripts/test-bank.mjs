@@ -1,4 +1,4 @@
-// Editable instrument bank (DR-55): the editor writes a user's bank into a firmware image behind
+// Editable instrument bank: the editor writes a user's bank into a firmware image behind
 // the firmware's bank header. Run: node --experimental-transform-types scripts/test-bank.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

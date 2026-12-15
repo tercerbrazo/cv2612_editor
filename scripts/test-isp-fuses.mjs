@@ -164,7 +164,7 @@ const noop = () => {}
   )
   assert.ok(
     chip.eeprom.slice(CALIBRATION_ADDRESS).every((b) => b === 0x42),
-    'the calibration must survive a factory reset (DR-49)',
+    'the calibration must survive a factory reset',
   )
   assert.ok(
     chip.eeprom.slice(0, MAGIC_ADDRESS).every((b) => b === 0x42),
@@ -253,7 +253,7 @@ const noop = () => {}
   )
 }
 
-// DR-51: a v2.1 unit keeps its calibration at the legacy slot under the legacy magic;
+// a v2.1 unit keeps its calibration at the legacy slot under the legacy magic;
 // fw 2.2 migrates it only if that magic survives, so the factory reset must move it first
 {
   const le16 = (v) => [v & 0xff, v >> 8]
@@ -301,7 +301,7 @@ const noop = () => {}
       `${how}: magic still clobbered`,
     )
     ok(
-      `${how} on a v2.1 unit rescues the calibration before clobbering the magic (DR-51)`,
+      `${how} on a v2.1 unit rescues the calibration before clobbering the magic`,
     )
   }
 

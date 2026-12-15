@@ -409,7 +409,7 @@ async function enterIsp(stk: Stk500, onProgress: Progress) {
 const u16 = (b: number[]) => b[0] | (b[1] << 8) // avr-gcc stores little-endian
 const le16 = (v: number) => [v & 0xff, v >> 8]
 
-// fw 2.2 migrates the v2.1 calibration only under the legacy magic, which the clobber destroys (DR-51)
+// fw 2.2 migrates the v2.1 calibration only under the legacy magic, which the clobber destroys
 export function mustRescueLegacyCalibration(
   globalMagic: number,
   calMagic: number,

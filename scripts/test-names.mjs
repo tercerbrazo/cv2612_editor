@@ -1,4 +1,4 @@
-// One vocabulary across the editor, the MIDI chart and the manual (DR-52).
+// One vocabulary across the editor, the MIDI chart and the manual.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'

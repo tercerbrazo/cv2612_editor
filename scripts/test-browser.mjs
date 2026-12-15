@@ -453,7 +453,7 @@ assert.equal(
 assert.ok(await js(`!document.querySelector('.rescue-notice')`))
 ok('an unreadable save is kept across reloads and cleared only by Dismiss')
 
-// editable bank (DR-55): pick, hear, count, persist, restore; and the flasher refuses a firmware without the header
+// editable bank: pick, hear, count, persist, restore; and the flasher refuses a firmware without the header
 {
   await open(null)
   await cdp('Page.navigate', { url: ORIGIN + '/system#admin' })
