@@ -123,7 +123,7 @@ type ChartCfg = { title: string; series: SeriesCfg[] }
 
 const CHARTS: ChartCfg[] = [
   {
-    title: 'K + attenuverters aX/aY/aZ (-128..127)',
+    title: 'PATCH knob K + trimmers aX/aY/aZ (-128..127)',
     series: [
       {
         label: 'K',
@@ -824,8 +824,8 @@ const STEPS: StepDef[] = [
     collapseCheck: true,
   },
   {
-    name: 'Knob K',
-    instruction: 'Turn the main knob end to end, back and forth',
+    name: 'PATCH knob K',
+    instruction: 'Turn the PATCH knob end to end, back and forth',
     prepMs: 3000,
     durMs: 8000,
     kind: 'sweep',
@@ -1325,13 +1325,13 @@ const Monitor = ({ visible }: { visible: boolean }) => {
         const name = instrumentName(instrument)
         pushLog(
           null,
-          `instrument ${name !== null ? `${name} (${instrument})` : instrument} → slot ${SLOT_NAMES[slot]}`,
+          `instrument ${name !== null ? `${name} (${instrument})` : instrument} → scene ${SLOT_NAMES[slot]}`,
         )
         return
       }
       if (f.kind === 5) {
         // config-mode dial position 0: slot reloaded from EEPROM (undo)
-        pushLog(null, `slot ${SLOT_NAMES[f.value & 3]} restored from EEPROM`)
+        pushLog(null, `scene ${SLOT_NAMES[f.value & 3]} restored from EEPROM`)
         return
       }
       const kind = EVENT_KINDS[f.kind] ?? `event#${f.kind}`

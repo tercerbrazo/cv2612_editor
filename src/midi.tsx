@@ -197,7 +197,7 @@ const Midi = () => {
       />
       <a
         href="/"
-        title="Sync Midi"
+        title="Sync MIDI"
         className={noOut ? 'disabled' : ''}
         onClick={(ev) => {
           ev.preventDefault()

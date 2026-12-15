@@ -67,7 +67,7 @@ function AddToSlot({ slot, onDone }: { slot: number; onDone: () => void }) {
   )
 }
 
-// What the main knob dials in config mode; written into the firmware image the flasher sends.
+// What the PATCH knob dials in config mode; written into the firmware image the flasher sends.
 export default function BankPanel() {
   const snap = useSnapshot(state)
   const entries = Object.values(snap.library)
@@ -79,7 +79,7 @@ export default function BankPanel() {
   return (
     <Panel id="bank" title="Instrument bank">
       <p className="info">
-        The instruments the main knob dials in config mode, from position 1 up. Your bank goes into the module with
+        The instruments the PATCH knob dials in config mode, from position 1 up. Your bank goes into the module with
         the next firmware flash below, and stays in every later one.
       </p>
       <label className="bank-size">
