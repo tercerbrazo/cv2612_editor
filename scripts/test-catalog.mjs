@@ -12,7 +12,11 @@ import {
   parseCatalog,
   withBootloader,
 } from '../src/flasher/firmwareCatalog.ts'
-import { BOOT_START } from '../src/utils/bootProtocol.gen.ts'
+import {
+  BOOT_STAMP_PREFIX,
+  BOOT_START,
+  BOOT_VERSION,
+} from '../src/utils/bootProtocol.gen.ts'
 
 let passed = 0
 const ok = (name) => {
@@ -139,6 +143,20 @@ const bootHex = pub(catalog.bootloader)
       /invalid catalog entry/,
     )
   ok('parseCatalog rejects malformed manifests')
+}
+
+{
+  // the bootloader the ISP route installs is the version protocol.h names, stamped once
+  const boot = Buffer.from(bootloaderFromHex(bootHex).mem.subarray(BOOT_START))
+  const stamp = Buffer.from(`${BOOT_STAMP_PREFIX}${BOOT_VERSION}\0`)
+  const at = boot.indexOf(stamp)
+  assert.ok(at > 0, `bootloader.hex lacks ${stamp.toString().slice(0, -1)}`)
+  assert.equal(
+    boot.indexOf(Buffer.from(BOOT_STAMP_PREFIX), at + 1),
+    -1,
+    'two bootloader stamps',
+  )
+  ok(`catalog: bootloader.hex is ${BOOT_STAMP_PREFIX}${BOOT_VERSION}`)
 }
 
 console.log(`\n${passed} passed`)

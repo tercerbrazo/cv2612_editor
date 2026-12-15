@@ -11,6 +11,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
+import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
+import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
 import { instrumentLinkUrl } from '../src/utils/shareLink.ts'
@@ -279,6 +281,50 @@ ok(
   `${sweepEditor.n} editor, ${sweepBrowser.n} instrument-browser and ${sweepSystem.n} System controls readable under the pointer (>= ${MIN_CONTRAST}:1)`,
 )
 
+// System > Instrument bank ▶: the buffer it plays is the C3 D3 E3 phrase, levelled like every other
+{
+  await js(
+    `(() => { window.__played = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { const u = new Uint8Array(this.buffer.getChannelData(0).slice().buffer); let b = ''; for (let i = 0; i < u.length; i += 8192) b += String.fromCharCode(...u.subarray(i, i + 8192)); window.__played.push({ rate: this.buffer.sampleRate, b64: btoa(b) }); return start.apply(this, a) } })()`,
+  )
+  await click(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'System')`,
+  )
+  await until('the bank positions', () =>
+    js(`document.querySelectorAll('.bank-slot').length > 0`),
+  )
+  const slotOf = (name) =>
+    `[...document.querySelectorAll('.bank-slot')].find((r) => r.querySelector('select').selectedOptions[0]?.textContent === ${JSON.stringify(name)})`
+  await js(
+    `(() => { const d = ${slotOf('DX Piano 01')}?.closest('details'); if (d) d.open = true })()`,
+  )
+  const heard = []
+  for (const name of ['DX Piano 01', 'Brass Section']) {
+    assert.ok(
+      await js(`!!${slotOf(name)}`),
+      `no bank position shows ${name}: ${await js(`JSON.stringify([location.pathname, !!document.querySelector(".system-page"), document.querySelectorAll(".bank-slots").length, document.querySelector(".bank-size select")?.value])`)}`,
+    )
+    await click(`${slotOf(name)}.querySelector('button.preview')`)
+    const got = await until(`${name} to render`, () =>
+      js(`window.__played.length > ${heard.length} && window.__played.at(-1)`),
+    )
+    const b = Buffer.from(got.b64, 'base64')
+    const x = new Float32Array(b.buffer, b.byteOffset, b.length / 4)
+    const lufs = momentaryMax(x, got.rate)
+    heard.push(
+      `${name} ${(x.length / got.rate).toFixed(1)} s ${lufs.toFixed(1)} LUFS`,
+    )
+    assert.ok(
+      Math.abs(x.length / got.rate - PREVIEW_PHRASE_S) < 0.01,
+      `${name}: ${x.length / got.rate} s, the phrase is ${PREVIEW_PHRASE_S} s`,
+    )
+    assert.ok(
+      Math.abs(lufs - TARGET_LUFS) < 1,
+      `${name}: ${lufs} LUFS, target ${TARGET_LUFS}`,
+    )
+  }
+  ok(`System bank ▶ plays in Chrome: ${heard.join(', ')}`)
+}
+
 // saved state: a real version 15 save loads with the user's instrument
 await open(fixtureV15)
 await click(`document.querySelector('button[title="Browse Instruments"]')`)
@@ -411,7 +457,7 @@ await until(
 const lasted = Date.now() - t0
 assert.ok(
   lasted > 2500,
-  `■ went back to ▶ after ${lasted} ms, before the 3.5 s sample ended`,
+  `■ went back to ▶ after ${lasted} ms, before the ${PREVIEW_PHRASE_S} s sample ended`,
 )
 ok(
   `▶ shows a steady ■ until the sample ends, stops on a click, hands over to the next preview, stops ${lasted} ms later with the sample`,

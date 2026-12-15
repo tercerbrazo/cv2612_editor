@@ -22,3 +22,4 @@ export const BOOT_VERSION = 0x2
 export const BOOT_DONE_BLINKS = 0x3
 export const BOOT_DONE_BLINK_MS = 0x96
 export const BOOT_SYX_MFR_BYTES: readonly number[] = [0x7D]
+export const BOOT_STAMP_PREFIX = 'CV2612-BOOT v'
