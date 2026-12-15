@@ -1,17 +1,18 @@
 // Strip-chart series, canvas drawing and per-series window stats.
+import { THEME } from '../theme.gen'
 import { freqHz, type MonitorState } from './frames'
 import { type CvLine, type ModLine } from './parsers'
 
 export const WINDOW_MS = 30000 // strip charts show the last ~30s
 export const FRAME_MS = 33 // ~30fps
 // series colors follow the editor's convention: X=red, Y=green, Z=blue
-const C_PRIMARY = '#3ed107'
-const C_X = '#ff5252'
-const C_Y = '#4caf50'
-const C_Z = '#42a5f5'
-const C_W = '#e8e15a'
-const C_P = '#ff9800'
-const C_F = '#4dd0e1'
+const C_PRIMARY = THEME.primary
+const C_X = THEME.red
+const C_Y = THEME.green
+const C_Z = THEME.sky
+const C_W = THEME.yellow
+const C_P = THEME.orange
+const C_F = THEME.teal
 
 // every sample carries exactly one parsed line or binary frame; accessors
 // prefer the richer CV line, then the DBG_STATE frame, then the MOD line
@@ -292,7 +293,7 @@ export const drawChart = (
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.fillStyle = '#161616'
+  ctx.fillStyle = THEME.grey9
   ctx.fillRect(0, 0, w, h)
 
   const t0 = now - WINDOW_MS
@@ -303,7 +304,7 @@ export const drawChart = (
   }
 
   // grid: horizontal quarters + a vertical line every 5s
-  ctx.strokeStyle = '#282828'
+  ctx.strokeStyle = THEME.grey16
   ctx.lineWidth = 1
   ctx.beginPath()
   for (let i = 1; i < 4; i++) {
@@ -321,7 +322,7 @@ export const drawChart = (
   // zero line for bipolar charts
   const bipolar = cfg.series.find((s) => s.min < 0 && s.max > 0)
   if (bipolar) {
-    ctx.strokeStyle = '#454545'
+    ctx.strokeStyle = THEME.grey27
     ctx.beginPath()
     const y = Math.round(yOf(0, bipolar)) + 0.5
     ctx.moveTo(0, y)

@@ -12,6 +12,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:netlify": "bash scripts/check-netlify-build.sh",
+    "gen:theme": "node scripts/gen-theme.mjs",
     "typecheck": "tsc --noEmit -p .",
     "pre-commit": "lint-staged -v",
     "lint": "biome check src scripts",
