@@ -413,7 +413,7 @@ ok(
   // save / save as… / revert: shown only when they apply; a factory sound is only ever copied
   const actions = () =>
     js(
-      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button.text')].map((b) => b.textContent).filter((t) => !['new', 'rename'].includes(t))`,
+      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button.text')].map((b) => b.textContent).filter((t) => !['export', 'import'].includes(t))`,
     )
   const setTl4 = (v) =>
     js(

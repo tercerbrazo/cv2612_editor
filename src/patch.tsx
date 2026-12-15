@@ -46,37 +46,31 @@ const NavBar = () => {
         ))}
       </select>
       <div className="toolbar">
-        <button
-          type="button"
-          className="text"
-          title="Rename Patch"
-          onClick={renamePatchAction}
-        >
-          rename
+        <button type="button" title="Rename Patch" onClick={renamePatchAction}>
+          ✎
         </button>
         <button
           type="button"
-          className="text"
           title="Create New Patch"
           onClick={createPatchAction}
         >
-          new
+          ✚
         </button>
         <button
           type="button"
           className="text"
-          title="Save Backup: every patch and the instrument library to a .json file"
+          title="Export everything (every patch and the instrument library) to a .json backup"
           onClick={downloadBackup}
         >
-          backup
+          export
         </button>
         <button
           type="button"
           className="text"
-          title="Load Backup: replace everything with a saved .json"
+          title="Import a .json backup: replaces every patch and the library"
           onClick={restoreBackup}
         >
-          restore
+          import
         </button>
       </div>
     </nav>

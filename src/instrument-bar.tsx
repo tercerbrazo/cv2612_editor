@@ -9,7 +9,9 @@ import {
   isChannelDirty,
   state,
 } from './context'
+import { exportInstruments, importInstruments } from './instrument-files'
 import { hashInstrument } from './utils/hashing'
+import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { copyName } from './utils/shareLink'
 
 // the instrument being edited: which cell, its name, and the actions on it
@@ -111,20 +113,18 @@ const InstrumentBar = () => {
         {show.rename && (
           <button
             type="button"
-            className="text"
             title="Rename the library instrument"
             onClick={renameAction}
           >
-            rename
+            ✎
           </button>
         )}
         <button
           type="button"
-          className="text"
           title="Create New Instrument"
           onClick={createAction}
         >
-          new
+          ✚
         </button>
         {show.save && (
           <button
@@ -156,6 +156,22 @@ const InstrumentBar = () => {
             revert
           </button>
         )}
+        <button
+          type="button"
+          className="text"
+          title="Export the instrument library as .dmp files (DefleMask-compatible zip)"
+          onClick={exportInstruments}
+        >
+          export
+        </button>
+        <button
+          type="button"
+          className="text"
+          title={`Import instruments into the library: ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}
+          onClick={importInstruments}
+        >
+          import
+        </button>
         <button type="button" title="Browse Instruments" onClick={browseAction}>
           ≡
         </button>

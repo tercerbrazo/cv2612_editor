@@ -340,7 +340,7 @@ p
       border-radius: 4px
       background: none
       color: $grey-73
-      font-size: 14px
+      font-size: 17px
       &:hover
         background: $grey-27
         color: $pure-white
@@ -348,6 +348,7 @@ p
         width: auto
         padding: 0 10px
         white-space: nowrap
+        font-size: 14px
         filter: none
 
   // muted channel (routing off): dim its whole editing area — edits are inaudible
@@ -387,8 +388,18 @@ p
     margin-bottom: 18px
     .col
       width: auto
+    // al and its diagram in one subtle box over OP2-OP4
+    .algo-box
+      grid-column: 2 / 5
+      display: flex
+      align-items: center
+      gap: 24px
+      padding: 8px 12px
+      border: 1px solid $grey-27
+      border-radius: 4px
+      background: $black
     .algo-col
-      grid-column: 3 / 5
+      flex: 1
       display: flex
       align-items: center
       justify-content: center
@@ -512,6 +523,7 @@ p
         display: flex
         margin-left: 34px
         width: 190px
+        box-sizing: border-box
         border: 1px solid $grey-40
         font-size: 0.75em
         line-height: 22px
@@ -546,6 +558,17 @@ p
     gap: 12px
     .col
       width: 25%
+  // faint divider in the gap between operator columns; drawn, so the grid stays aligned
+  .channel .four-cols > .col + .col
+    position: relative
+    &::before
+      content: ''
+      position: absolute
+      left: -6.5px
+      top: 0
+      bottom: 0
+      width: 1px
+      background: $grey-27
     .tcol
       width: 75%
 
