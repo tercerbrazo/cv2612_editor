@@ -251,6 +251,17 @@ p
       color: $grey-60
       text-transform: uppercase
       letter-spacing: 1px
+      .subhead-action
+        margin-left: 10px
+        padding: 0
+        border: none
+        background: none
+        color: $grey-60
+        font: inherit
+        text-transform: lowercase
+        cursor: pointer
+        &:hover
+          color: $white
   nav.section-bar
     margin-bottom: 14px
     .cell-ref
@@ -559,27 +570,32 @@ p
       display: inline-block
       color: $black
 
+  // 6 voices × 16 steps across the panel; the voice number sits in the label column
   .seq
     .seq-row
-      display: flex
+      display: grid
+      grid-template-columns: 32px repeat(16, 1fr)
+      gap: 2px
+      margin-bottom: 2px
       .seq-cell
-        width: 30px
-        height: 30px
-        border: 1px solid white
+        height: 22px
+        border: 1px solid $grey-33
         cursor: pointer
-        opacity: 0.8
         &.step-on
-          background: white
+          background: $primary
+          border-color: $primary
         &.inactive
-          opacity: 0.3
-        &.seq-header
-          border: 1px solid transparent
-          font-size: 0.75em
-          line-height: 30px
-          text-align: center
+          opacity: 0.35
         &:hover
-          opacity: 1
-          // filter: drop-shadow(0 0 5px $white)
+          border-color: $grey-73
+        &.seq-header
+          border: none
+          font-size: 0.75em
+          line-height: 22px
+          text-align: center
+          color: $grey-60
+          &.active
+            color: $grey-80
 
   .instruments
     table
