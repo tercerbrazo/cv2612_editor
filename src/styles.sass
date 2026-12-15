@@ -1,6 +1,20 @@
 @use "sass:color"
 @use "theme" as *
 
+$axes: (x: $axis-x, y: $axis-y, z: $axis-z)
+
+// a parameter's binding: a bar under its label in its axis colour
+%axis-mark
+  &.x, &.y, &.z
+    position: absolute
+    bottom: -8px
+    left: 0
+    right: 8px
+    height: 4px
+  @each $axis, $c in $axes
+    &.#{$axis}
+      background: $c
+
 %no-select
   user-select: none
   -webkit-user-select: none
@@ -203,13 +217,6 @@ p
         background: $black
       a
         font-weight: bold
-        // axis links: hovered or active, they fill with their colour (white text on it)
-        @each $axis, $c in (x: red, y: green, z: blue)
-          &.#{$axis}
-            color: $c
-            &.active, &:hover
-              background: $c
-              color: $pure-white
         // action greyed out when there is no MIDI output to send to; it does not react
         &.disabled
           opacity: 0.35
@@ -321,18 +328,7 @@ p
       width: 32px
       position: relative
       i
-        &.x, &.y, &.z
-          position: absolute
-          bottom: -8px
-          left: 0
-          right: 8px
-          height: 4px
-        &.x
-          background: red
-        &.y
-          background: green
-        &.z
-          background: blue
+        @extend %axis-mark
   .algo-picker
     flex: 1
     display: grid
@@ -417,7 +413,7 @@ p
   .modulation
     margin-top: 6px
     .axis
-      @each $axis, $c in (x: red, y: green, z: blue)
+      @each $axis, $c in $axes
         &.#{$axis}
           label
             color: $c
@@ -497,19 +493,9 @@ p
         border: 2px dashed $primary
     label
       i
+        @extend %axis-mark
         &.x, &.y, &.z
-          position: absolute
-          bottom: -8px
-          height: 4px
           box-shadow: 1px 1px 1px $white
-          left: 0px
-          right: 8px
-        &.x
-          background: red
-        &.y
-          background: green
-        &.z
-          background: blue
     span
       position: absolute
       top: 3px
