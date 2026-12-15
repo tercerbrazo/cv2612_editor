@@ -10,7 +10,7 @@ import {
   evalQuiet,
   evalSweep,
   formatReport,
-} from '../src/monitor-checklist.ts'
+} from '../src/monitor/checklist.ts'
 
 let passed = 0
 const check = (name, fn) => {

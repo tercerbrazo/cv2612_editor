@@ -14,7 +14,7 @@ import {
   STABILITY_MIN_SAMPLES,
   STABILITY_PP_MAX,
   STABILITY_WINDOW_MS,
-} from '../src/monitor-calibration.ts'
+} from '../src/monitor/calibration.ts'
 
 let passed = 0
 const check = (name, fn) => {

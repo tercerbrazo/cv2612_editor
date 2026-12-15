@@ -5,7 +5,7 @@
  * the module block-averages all inputs (~60ms) and persists the rests to
  * EEPROM when it receives SET_CALIBRATION_STEP (CC 113 on channel 15) with
  * value 9. Everything here is side-effect free and unit-testable in node:
- * `node scripts/test-calibration.mjs`. The UI in monitor.tsx only collects
+ * `node scripts/test-calibration.mjs`. The UI in Monitor.tsx only collects
  * telemetry samples and renders the results.
  */
 

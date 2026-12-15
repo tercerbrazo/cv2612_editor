@@ -1,5 +1,5 @@
 // One channel_t (firmware src/types.h), the bytes the patch CRC and the instrument bank are made of.
-// Inverse: decodePatchChannel in monitor-frames.ts.
+// Inverse: decodePatchChannel in monitor/frames.ts.
 export const CHANNEL_T_LEN = 26
 
 type ChannelFields = Record<'al' | 'fb' | 'fms' | 'ams', number> & {

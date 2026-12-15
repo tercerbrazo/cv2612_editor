@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import MidiIO from '../midi-io'
-import { sendCaptureRests } from '../monitor-stimuli'
+import { sendCaptureRests } from '../monitor/stimuli'
 import { hasMidiOutput } from './MidiOutputSelect'
 import Panel from './Panel'
 

@@ -17,7 +17,7 @@ import {
 
 const PUBLIC_PATHS = [SYSTEM_PATH, MANUAL_PATH]
 
-import { CAPTURE_RESTS_VALUE } from '../src/monitor-calibration.ts'
+import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
 
 let passed = 0
 const ok = (name) => {
@@ -58,10 +58,10 @@ const srcFiles = (dir) =>
   )
   assert.deepEqual(
     senders.map((f) => f.slice(root.length)),
-    ['src/monitor-stimuli.ts'],
+    ['src/monitor/stimuli.ts'],
     'rest capture must have one sender (sendCaptureRests); found others',
   )
-  const body = readFileSync(join(root, 'src/monitor-stimuli.ts'), 'utf8')
+  const body = readFileSync(join(root, 'src/monitor/stimuli.ts'), 'utf8')
   assert.match(
     body,
     /SET_CALIBRATION_STEP,\s*CAPTURE_RESTS_VALUE,?\s*\)/,

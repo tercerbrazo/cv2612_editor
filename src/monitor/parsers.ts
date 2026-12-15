@@ -80,7 +80,7 @@ export type RawLine = {
 export type ParsedLine = CvLine | ModLine | PatchLine | HeartbeatLine | RawLine
 
 // No F->Hz helper on purpose: the Monitor derives Hz from cv via freqHz()
-// (monitor-frames.ts), which needs no K. A local K copy here once drifted and
+// (frames.ts), which needs no K. A local K copy here once drifted and
 // hid a firmware octave bug — the single source is tools/pitch_constants.py.
 
 const CV_RE =

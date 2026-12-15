@@ -2,11 +2,18 @@
  * Guided "Calibration mode" view for the Monitor. A full-screen wizard that
  * walks the operator through capturing the rests AND verifying the module, with
  * every ✓ derived live from telemetry (not from the operator clicking "done").
- * All decision logic lives in monitor-cal-wizard.ts (unit-tested); this file is
+ * All decision logic lives in calWizard.ts (unit-tested); this file is
  * the view + the MIDI it sends.
  */
 import React, { useEffect, useRef, useState } from 'react'
-import MidiIO from './midi-io'
+import MidiIO from '../midi-io'
+import { settingCC } from '../utils/settingsCC'
+import {
+  EFFECT_TIMEOUT_MS,
+  pitchRestCheck,
+  rawAtCapture,
+  restCheckText,
+} from './calibration.ts'
 import {
   emptyJackProbe,
   emptySpan,
@@ -22,20 +29,8 @@ import {
   WIZARD_STEPS,
   type WizSample,
   type WizStepId,
-} from './monitor-cal-wizard.ts'
-import {
-  EFFECT_TIMEOUT_MS,
-  pitchRestCheck,
-  rawAtCapture,
-  restCheckText,
-} from './monitor-calibration.ts'
-import {
-  noteOff,
-  noteOn,
-  sendCaptureRests,
-  sendCleanState,
-} from './monitor-stimuli'
-import { settingCC } from './utils/settingsCC'
+} from './calWizard.ts'
+import { noteOff, noteOn, sendCaptureRests, sendCleanState } from './stimuli'
 
 const MODE_MONO = 0
 const MODE_DUO = 1

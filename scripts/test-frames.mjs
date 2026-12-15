@@ -1,5 +1,5 @@
 /*
- * Tests for the DBG_STATE binary-frame demultiplexer (src/monitor-frames.ts).
+ * Tests for the DBG_STATE binary-frame demultiplexer (src/monitor/frames.ts).
  * Run with: node scripts/test-frames.mjs
  * (Node >= 22.18 strips the TS types of the imported module natively.)
  *
@@ -26,7 +26,7 @@ import {
   pitchDevCents,
   SLOT_NAMES,
   unpackInstrumentEvent,
-} from '../src/monitor-frames.ts'
+} from '../src/monitor/frames.ts'
 
 // Optional real-capture fixtures: point DBG_FIXTURES at a dbg_state capture
 // file to exercise the parser against hardware truth; skipped when unset.

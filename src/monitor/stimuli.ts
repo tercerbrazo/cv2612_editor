@@ -3,18 +3,18 @@
  * a note sweep and a pitch-bend ramp, meant to be fired while watching the
  * telemetry charts. Everything goes through the shared MidiIO singleton, so
  * the stimuli use the SAME MIDI output the Editor tab has selected.
- * Only timing/sequencing here — the buttons live in monitor.tsx.
+ * Only timing/sequencing here — the buttons live in Monitor.tsx.
  */
 import {
   COMMANDS_CHANNEL,
   MidiCommands,
   PlayModeEnum,
   SettingParamEnum,
-} from './enums'
-import MidiIO from './midi-io'
-import { CAPTURE_RESTS_VALUE } from './monitor-calibration'
-import { getParamMidiCc } from './utils/paramsHelpers'
-import { cleanStateCCs } from './utils/settingsCC'
+} from '../enums'
+import MidiIO from '../midi-io'
+import { getParamMidiCc } from '../utils/paramsHelpers'
+import { cleanStateCCs } from '../utils/settingsCC'
+import { CAPTURE_RESTS_VALUE } from './calibration'
 
 // notes/bend go out on channel 0: the module filters by midi_recv_channel,
 // which defaults to OMNI, so any channel works

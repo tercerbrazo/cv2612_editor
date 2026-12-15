@@ -3,6 +3,7 @@
  * Run with: node scripts/test-cal-wizard.mjs
  */
 import assert from 'node:assert/strict'
+import { STABILITY_WINDOW_MS } from '../src/monitor/calibration.ts'
 import {
   emptyJackProbe,
   emptySpan,
@@ -18,8 +19,7 @@ import {
   TUNING_TOL_CENTS,
   trackSpan,
   WIZARD_STEPS,
-} from '../src/monitor-cal-wizard.ts'
-import { STABILITY_WINDOW_MS } from '../src/monitor-calibration.ts'
+} from '../src/monitor/calWizard.ts'
 import {
   cleanStateCCs,
   SETTINGS_CHANNEL,

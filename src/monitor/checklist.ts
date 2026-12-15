@@ -1,8 +1,8 @@
 /*
  * Pure evaluators for the Monitor tab's factory checklist ("Unit test").
  * Each one works over an array of already-parsed telemetry samples
- * (see monitor-parsers.ts), so the whole PASS/FAIL logic is unit-testable
- * in node: `node scripts/test-checklist.mjs`. The UI in monitor.tsx only
+ * (see parsers.ts), so the whole PASS/FAIL logic is unit-testable
+ * in node: `node scripts/test-checklist.mjs`. The UI in Monitor.tsx only
  * collects samples and renders the results.
  */
 

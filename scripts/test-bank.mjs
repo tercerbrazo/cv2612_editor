@@ -11,7 +11,7 @@ import {
   withBank,
   withUserBank,
 } from '../src/flasher/bank.ts'
-import { decodePatchChannel } from '../src/monitor-frames.ts'
+import { decodePatchChannel } from '../src/monitor/frames.ts'
 import {
   BANK_HEADER_LEN,
   BANK_MAGIC,

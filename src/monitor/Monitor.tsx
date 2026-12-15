@@ -14,13 +14,22 @@
  * DBG_STATE frames, then DBG_MOD lines; sparse sources render step/hold.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { state as editorState } from './context'
-import { TRANSPOSE_CENTER, TUNING_CENTER } from './enums'
-import { versionKey } from './flasher/firmwareCatalog'
-import instrumentBank from './instruments.json'
-import MidiIO from './midi-io'
-import { CalibrationMode } from './monitor-cal-mode'
-import type { WizSample } from './monitor-cal-wizard'
+import { state as editorState } from '../context'
+import { TRANSPOSE_CENTER, TUNING_CENTER } from '../enums'
+import { versionKey } from '../flasher/firmwareCatalog'
+import instrumentBank from '../instruments.json'
+import MidiIO from '../midi-io'
+import { FW_VERSION_LATEST, HW_REVISION } from '../utils/firmwareVersion.gen'
+import {
+  BRIDGE_BAUD,
+  claimBridge,
+  getSerial,
+  openBridgePort,
+  releaseBridge,
+  SerialPortLike,
+} from '../utils/serialBridge'
+import { CalibrationMode } from './CalibrationMode'
+import type { WizSample } from './calWizard'
 import {
   describeQuiet,
   describeSweep,
@@ -29,7 +38,7 @@ import {
   evalSweep,
   formatReport,
   type StepReport,
-} from './monitor-checklist'
+} from './checklist'
 import {
   centsOffset,
   EVENT_KINDS,
@@ -46,8 +55,8 @@ import {
   SLOT_NAMES,
   unpackInstrumentEvent,
   type VoicesFrame,
-} from './monitor-frames'
-import { type CvLine, type ModLine, parseLine } from './monitor-parsers'
+} from './frames'
+import { type CvLine, type ModLine, parseLine } from './parsers'
 import {
   noteOff,
   noteOn,
@@ -58,16 +67,7 @@ import {
   sendSinePatch,
   sendToggleDebug,
   TEST_NOTE_DEFAULT,
-} from './monitor-stimuli'
-import { FW_VERSION_LATEST, HW_REVISION } from './utils/firmwareVersion.gen'
-import {
-  BRIDGE_BAUD,
-  claimBridge,
-  getSerial,
-  openBridgePort,
-  releaseBridge,
-  SerialPortLike,
-} from './utils/serialBridge'
+} from './stimuli'
 import './monitor.sass'
 
 // ---------------------------------------------------------------------------
@@ -762,7 +762,7 @@ const Stimuli = () => {
 }
 
 // ---------------------------------------------------------------------------
-// factory checklist ("Unit test"), evaluators in monitor-checklist.ts
+// factory checklist ("Unit test"), evaluators in checklist.ts
 // ---------------------------------------------------------------------------
 
 // unified checklist sample: CV lines carry everything, MOD lines have no

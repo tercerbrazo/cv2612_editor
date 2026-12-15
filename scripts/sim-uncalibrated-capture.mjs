@@ -8,11 +8,11 @@
  * Run: node scripts/sim-uncalibrated-capture.mjs
  */
 import assert from 'node:assert/strict'
-import { evalCapturePrecheck } from '../src/monitor-cal-wizard.ts'
-import { FrameDemux } from '../src/monitor-frames.ts'
+import { evalCapturePrecheck } from '../src/monitor/calWizard.ts'
+import { FrameDemux } from '../src/monitor/frames.ts'
 
 // Encode a len-27 keyframe. Field order/sizes mirror KEY_FIELDS in
-// monitor-frames.ts; only the fields the sim varies are parameters.
+// monitor/frames.ts; only the fields the sim varies are parameters.
 const u16 = (v) => [v & 0xff, (v >> 8) & 0xff]
 const i8 = (v) => [v & 0xff]
 const keyframe = ({

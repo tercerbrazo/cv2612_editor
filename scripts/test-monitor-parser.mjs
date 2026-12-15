@@ -4,7 +4,7 @@
  * (Node >= 22.18 strips the TS types of the imported module natively.)
  */
 import assert from 'node:assert/strict'
-import { parseLine } from '../src/monitor-parsers.ts'
+import { parseLine } from '../src/monitor/parsers.ts'
 
 let passed = 0
 const check = (name, fn) => {

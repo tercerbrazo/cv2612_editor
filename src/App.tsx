@@ -27,7 +27,7 @@ import {
 import './styles.sass'
 
 // Lazy so they stay out of the editor bundle until their tab is opened.
-const Monitor = lazy(() => import('./monitor'))
+const Monitor = lazy(() => import('./monitor/Monitor'))
 const SystemPage = lazy(() => import('./flasher/SystemPage'))
 
 // before the first render: old #programmer / #monitor links land on #admin
