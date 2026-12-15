@@ -1,9 +1,10 @@
-import { toggleSound } from './audio.js'
+import { isSounding, register, toggleSound, update } from './audio.js'
 import { css, fitCanvas, REDRAW, reserveText } from './draw.js'
 import { fwData } from './fw.js'
 import { bipolarKnob } from './knob.js'
 import { MOD } from './mod-engine.js'
-import { morphParams } from './morph.js'
+import { MORPH_NOTE, morphParams } from './morph.js'
+import { carriersOf, noteScene } from './opn2.js'
 
 // X/Y/Z lab: an LFO into X, the X attenuverter, the PATCH knob and the axis mode, on the firmware's mix (MOD)
 ;(() => {
@@ -71,12 +72,19 @@ import { morphParams } from './morph.js'
   const N = 240, hist = [], histZ = []
   // sound: the four scenes of the morph lab, at the position the chain lands on
   // X bound to the brightness only (the modulators' levels); everything else stays where the knob is
-  const lab = { node: null, params: () => {
-    const c = chain(phase), base = zOn ? zChain(zPhase).pos : w + 128 // where the unbound-to-X parameters sit
+  function instAt(ph, zph) {
+    const c = chain(ph), base = zOn ? zChain(zph).pos : w + 128 // where the unbound-to-X parameters sit
     if (bind === 'none') return morphParams(base)
     if (c.fb !== undefined) { const P = morphParams(base); P.fb = c.fb; return P }
     return bind === 'all' ? morphParams(c.pos) : morphParams(base, c.pos)
-  } }
+  }
+  // levelled over what the LFOs sweep, so the level holds still while they move
+  const SWEEP_PHASES = [0, 1, 2, 3, 4, 5].map((k) => (k / 6) * 2 * Math.PI)
+  const lab = register('modlab', {
+    scene: () => noteScene(instAt(phase, zPhase), MORPH_NOTE),
+    measure: () => SWEEP_PHASES.flatMap((ph, k) => (zOn ? SWEEP_PHASES.filter((_, j) => j % 2 === k % 2) : [zPhase]).map((zph) => noteScene(instAt(ph, zph), MORPH_NOTE))),
+    loudKey: () => JSON.stringify(['xyz', patched, mode, att, w, bind, zOn]),
+  })
   $('mod-play').addEventListener('click', () => toggleSound($('mod-play'), lab))
   const cv = $('mod-plot')
   const xOf = (pos, L, Wd) => L + (pos / 255) * Wd
@@ -111,7 +119,7 @@ import { morphParams } from './morph.js'
     })
     ctx.textAlign = 'left'; ctx.fillStyle = '#5b605a'; ctx.font = F(600, 12)
     ctx.fillText(zOn ? 'Asignado a Z, todo lo demás: un LFO lento lo lleva de A a D (MORPH)' : bind === 'all' ? 'Lo que no está asignado: nada, todo está en X' : bind === 'none' ? 'Todos los parámetros: siguen a la perilla' : 'Todo lo demás (algoritmo, envolventes, afinación): sigue a la perilla', L, lane1 - 16)
-    const noMods = !zOn && bind === 'bright' && mode !== 'OVERRIDE' && morphParams(w + 128).lvl.every((v) => v === 0) && morphParams(w + 128).gain.filter((g) => g > 0).length === 4
+    const noMods = !zOn && bind === 'bright' && mode !== 'OVERRIDE' && carriersOf(morphParams(w + 128).al).length === 4
     ctx.fillStyle = bind === 'none' ? '#8a8f89' : '#141614'
     ctx.fillText(bind === 'none' ? 'Asignado a X: nada. El CV no mueve ningún parámetro' : mode === 'OVERRIDE' ? 'Asignado a X, el feedback: el CV fija su valor' : 'Asignado a X, ' + BIND[bind] + (mode === 'MORPH' ? ': el CV lleva la perilla de punta a punta' : ': la perilla, movida un poquito por el CV') + (noMods ? ' (esta escena no tiene moduladoras: no se oye)' : ''), L, lane2 - 16)
     // the knob, on the lane that follows it (in step 4 Z owns that lane: its dot, the knob faded)
@@ -203,8 +211,8 @@ import { morphParams } from './morph.js'
     hist.push(chain(phase)); if (hist.length > N) hist.shift()
     zPhase = (zPhase + 2 * Math.PI * Z_HZ * dt) % (2 * Math.PI); histZ.push(zChain(zPhase)); if (histZ.length > N) histZ.shift()
     plot(); readout()
-    lab.node?.port.postMessage(lab.params())
-    if (visible || lab.node) requestAnimationFrame(tick); else last = 0
+    update(lab)
+    if (visible || isSounding(lab)) requestAnimationFrame(tick); else last = 0
   }
   const reserve = () => { reserveText($('mod-z'), Z_SAY); reserveText($('mod-say'), Object.values(SAY)); reserveText($('mod-step-say'), [...STEPS.map((st) => st.say), 'Lo cambiaste a mano: el laboratorio es tuyo. Tocá un paso para volver al ejemplo.']) }
   REDRAW.push(() => { reserve(); plot() })

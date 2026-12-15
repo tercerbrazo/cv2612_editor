@@ -1,8 +1,9 @@
-import { audioContext, silenceOthers, SOUNDING } from './audio.js'
+import { isSounding, live, play, register, stop } from './audio.js'
 import { REDRAW, reserveText } from './draw.js'
 import { fwData } from './fw.js'
 import { bipolarKnob } from './knob.js'
 import { makeVoiceEngine } from './voice-engine.js'
+import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym2612.js'
 
 // play-modes lab: a playable keyboard, the Y/Z knobs and the six voices, on the firmware's own tables
 ;(() => {
@@ -81,33 +82,40 @@ import { makeVoiceEngine } from './voice-engine.js'
     latch = !latch; e.currentTarget.setAttribute('aria-pressed', latch)
     if (!latch) [...down].forEach((n) => release(n, true))
   })
-  // --- sound: one sine per voice, gated like the chip's key-on
-  const lab = { node: null, osc: [], gain: [], idle: '🔊 Sonido', onSilence: () => { lab.osc.forEach((o) => o.stop()); lab.osc = []; lab.gain = []; lab.node = null } }
-  let wantSound = true
+  // --- sound: each voice is one of the chip's six channels, keyed as the module keys it, playing a factory instrument
+  const INST = fw.recipes?.[box.dataset.recipe]?.inst
+  if (!INST) throw new Error('play-mode lab: #fw-data has no instrument for data-recipe: run gen_manual_data.py --inject')
+  const voiceWrites = (vs) => vs.flatMap((v, ch) => { const p = ymPitch(midiToHz(v.semi)); return [...pitchWrites(ch, p.fnum, p.block), keyWrite(ch, v.on)] })
+  const setup = () => [0, 1, 2, 3, 4, 5].flatMap((ch) => channelWrites(INST, ch))
+  // levelled per mode on one key held, as a fresh engine with these Y/Z voices it
+  const reference = () => {
+    const e = makeVoiceEngine(T); e.setMode(eng.mode); e.setY(eng.y); e.setZ(eng.z); e.noteOn(60)
+    return { writes: [...setup(), ...voiceWrites(e.voices())] }
+  }
+  const lab = register('modeslab', { idle: '🔊 Sonido', scene: () => ({ writes: setup() }), measure: () => [reference()], loudKey: () => 'voices ' + eng.mode })
+  let wantSound = true, sent = []
   async function ensureSound() {
-    if (!wantSound || lab.node) return
-    const ctx = await audioContext()
-    silenceOthers(lab); SOUNDING.add(lab)
-    lab.node = ctx.createGain(); lab.node.gain.value = 0.9; lab.node.connect(ctx.destination)
-    for (let i = 0; i < 6; i++) {
-      const o = ctx.createOscillator(), g = ctx.createGain()
-      o.type = 'triangle'; g.gain.value = 0; o.connect(g).connect(lab.node); o.start()
-      lab.osc.push(o); lab.gain.push(g)
-    }
+    if (!wantSound || isSounding(lab)) return
+    sent = []
+    await play(lab)
     sound()
   }
+  // only what changed since the last call: a pitch, a key
   function sound() {
-    if (!lab.node) return
-    const t = lab.node.context.currentTime
-    eng.voices().forEach((v, i) => {
-      if (v.on) lab.osc[i].frequency.setTargetAtTime(440 * Math.pow(2, (v.semi - 69) / 12), t, 0.005)
-      lab.gain[i].gain.setTargetAtTime(v.on ? 0.05 : 0, t, v.on ? 0.006 : 0.08)
+    if (!isSounding(lab)) return
+    const vs = eng.voices(), w = []
+    vs.forEach((v, ch) => {
+      const p = ymPitch(midiToHz(v.semi)), was = sent[ch]
+      if (v.on && (!was || was.fnum !== p.fnum || was.block !== p.block)) w.push(...pitchWrites(ch, p.fnum, p.block))
+      if (!was || was.on !== v.on) w.push(keyWrite(ch, v.on))
+      sent[ch] = { on: v.on, fnum: v.on ? p.fnum : was?.fnum, block: v.on ? p.block : was?.block }
     })
+    if (w.length) live(lab, w)
   }
   $('modes-play').addEventListener('click', (e) => {
     wantSound = !wantSound; const b = e.currentTarget
     b.setAttribute('aria-pressed', wantSound); b.textContent = wantSound ? '🔊 Sonido' : '🔇 Sin sonido'
-    if (!wantSound && lab.node) { lab.node.disconnect(); lab.onSilence(); SOUNDING.delete(lab) }
+    if (!wantSound && isSounding(lab)) stop(lab)
   })
   // --- view
   $('mode-voices').innerHTML = [1, 2, 3, 4, 5, 6].map((n) => `<div class="v off"><small>voz ${n}</small><b>·</b><i></i></div>`).join('')

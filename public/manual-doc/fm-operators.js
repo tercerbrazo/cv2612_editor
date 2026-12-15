@@ -1,14 +1,17 @@
-import { toggleSound } from './audio.js'
+import { isSounding, register, snapshot, toggleSound, update } from './audio.js'
 import { css, drawSpectrum, drawWave, REDRAW, reserveText } from './draw.js'
-import { FB, wave } from './opn2.js'
+import { inst, MUTED, noteScene, op, PERIOD, tlForIndex } from './opn2.js'
 
-// lab 1: two operators = algorithm 2 with slots 2 and 3 silent, so slot 1 modulates slot 4
+// lab 1: two operators = algorithm 4 with slots 3 and 4 silent, so slot 1 modulates slot 2
+const FB = [0, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4].map((k) => k * Math.PI) // depth per step, YM2608 manual p.21; drawn in the diagram
 ;(() => {
   const $ = (id) => document.getElementById(id)
   const idx = $('lab-index'), rat = $('lab-ratio'), fbk = $('lab-fb'), say = $('lab-say')
   if (!idx) return
   const mulOf = (m) => (m === 0 ? 0.5 : m) // MUL 0 = x1/2 (p.26)
-  const lab = { node: null, params: () => ({ alg: 2, mul: [0, mulOf(+rat.value), 0, 0, 1], lvl: [0, +idx.value, 0, 0, 0], fb: +fbk.value }) }
+  // editor operator order S1, S3, S2, S4: the modulator's level is its TL, at the chip's own deviation scale
+  const chipInst = () => inst(4, +fbk.value, [op({ tl: tlForIndex(+idx.value), mul: +rat.value }), MUTED, op({}), MUTED])
+  const lab = register('fmlab', { params: () => ({ alg: 4, mul: [0, mulOf(+rat.value), 1, 0, 0], lvl: [0, +idx.value, 0, 0, 0], fb: +fbk.value }), scene: () => noteScene(chipInst()) })
   const MSG = {
     none: 'Sin modulación: un seno puro, un solo armónico.',
     half: 'Multiplier ½: aparecen armónicos entre medio de los de la nota (barras rojas). Suena una octava más grave y más hueco.',
@@ -23,14 +26,14 @@ import { FB, wave } from './opn2.js'
     $('lab-index-o').textContent = P.lvl[1].toFixed(1)
     $('lab-ratio-o').textContent = '×' + (mul === 0.5 ? '½' : mul)
     $('lab-fb-o').textContent = P.fb
-    const w = wave(P, 4); drawWave($('lab-wave'), w); drawSpectrum($('lab-spec'), w, 4)
+    const w = snapshot(lab.scene(), 0.15, 4 * PERIOD); drawWave($('lab-wave'), w); drawSpectrum($('lab-spec'), w, 4)
     say.textContent = message(P)
     diagram(P)
-    lab.node?.port.postMessage(P)
+    update(lab)
   }
   // modulator -> carrier -> speaker. The two links are the signals themselves, moving:
   // M->P is the modulator wave (height = level, density = multiplier), P->speaker is the
-  // modulated output. Same phase-modulation formula as step4, drawn at a visible speed.
+  // modulated output: the textbook formula at a visible speed (the sound and the plots below are the chip).
   const svgEl = $('lab-diagram')
   const FB_TXT = ['0', 'π/16', 'π/8', 'π/4', 'π/2', 'π', '2π', '4π'] // depth per step, YM2608 manual p.21
   const bumpFb = () => { fbk.value = (+fbk.value + 1) % 8; draw() }
@@ -40,7 +43,7 @@ import { FB, wave } from './opn2.js'
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   function diagram(P) {
     diagP = P
-    const fb = P.fb, mul = P.mul[1], ink = css('--ink'), green = css('--knob'), font = css('--f-display'), mono = css('--f-mono'), on = !!lab.node
+    const fb = P.fb, mul = P.mul[1], ink = css('--ink'), green = css('--knob'), font = css('--f-display'), mono = css('--f-mono'), on = isSounding(lab)
     const op = (x, fill, txt, label) => `<circle cx="${x}" cy="62" r="26" fill="${fill}"/>
       <text x="${x}" y="69" text-anchor="middle" font-size="20" font-weight="700" fill="#fff" font-family="${font}">${txt}</text>
       <text x="${x}" y="112" text-anchor="middle" font-size="15" fill="${ink}" font-family="${font}">${label}</text>`
@@ -65,7 +68,7 @@ import { FB, wave } from './opn2.js'
     traces()
   }
   // modulator output with its own feedback, sampled finely (200 per carrier period) so the
-  // feedback shape is the real one; same recursion as step4 (out = sin(phase + FB * previous))
+  // feedback shape shows; the textbook recursion (out = sin(phase + FB * previous))
   const SPP = 200
   function modSeries(n, ph0, m, fbDepth) {
     const out = new Float32Array(n), warm = SPP

@@ -12,7 +12,6 @@ import {
   ymPitch,
 } from '../src/audio/opn2Core.ts'
 import { OP_TO_DIGIT } from '../src/utils/carriers.ts'
-import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 
 const V = 'vendor/nuked-opn2'
 const load = async (path) =>
@@ -36,13 +35,19 @@ const script = [
   ['w', 0, 0x28, 0x00],
   ['r', 3000],
 ]
-const viaWasm = (x) => {
+// the same, through the write queue the labs use: writes land between samples instead of skipping them
+const streamed = script.map(([op, ...args]) => [
+  { w: 'q', r: 's' }[op],
+  ...args,
+])
+const viaWasm = (x, steps = script) => {
   x.opn2_reset()
   const out = []
-  for (const [op, a, b, c] of script)
+  for (const [op, a, b, c] of steps)
     if (op === 'w') x.opn2_write(a, b, c)
+    else if (op === 'q') assert.ok(x.opn2_queue(a, b, c), 'opn2_queue full')
     else {
-      x.opn2_render(a)
+      x[op === 'r' ? 'opn2_render' : 'opn2_stream'](a)
       out.push(...new Int16Array(x.memory.buffer, x.opn2_buffer(), a))
     }
   return out
@@ -58,14 +63,16 @@ execFileSync('cc', [
   `${V}/shim/opn2.c`,
   `${V}/shim/native.c`,
 ])
-const native = execFileSync(join(tmp, 'native'), {
-  input: script.map((s) => s.join(' ')).join('\n') + '\n',
-  encoding: 'utf8',
-  maxBuffer: 1 << 24,
-})
-  .trim()
-  .split('\n')
-  .map(Number)
+const runNative = (steps) =>
+  execFileSync(join(tmp, 'native'), {
+    input: steps.map((s) => s.join(' ')).join('\n') + '\n',
+    encoding: 'utf8',
+    maxBuffer: 1 << 24,
+  })
+    .trim()
+    .split('\n')
+    .map(Number)
+const native = runNative(script)
 assert.equal(
   native.length,
   wasmSamples.length,
@@ -80,7 +87,22 @@ assert.deepEqual(
   native,
   'opn2.wasm must render exactly what the same C does natively',
 )
-console.log(`opn2: shipped wasm = native Nuked OPN2, ${native.length} samples`)
+{
+  const queued = viaWasm(shipped, streamed)
+  assert.deepEqual(queued, runNative(streamed), 'opn2_stream: wasm = native')
+  assert.notDeepEqual(
+    queued,
+    wasmSamples,
+    'the queue changes timing, so the two paths must differ',
+  )
+  assert.ok(
+    queued.some((v) => v !== queued[0]),
+    'the streamed note is not mute',
+  )
+}
+console.log(
+  `opn2: shipped wasm = native Nuked OPN2, ${native.length} samples, direct and queued writes`,
+)
 
 try {
   execFileSync('bash', ['scripts/build-opn2.sh'], {
@@ -88,8 +110,11 @@ try {
     stdio: 'pipe',
   })
   assert.deepEqual(
-    viaWasm(await load(join(tmp, 'fresh.wasm'))),
-    wasmSamples,
+    [
+      ...viaWasm(await load(join(tmp, 'fresh.wasm'))),
+      ...viaWasm(await load(join(tmp, 'fresh.wasm')), streamed),
+    ],
+    [...wasmSamples, ...viaWasm(shipped, streamed)],
     'opn2.wasm is stale: rerun scripts/build-opn2.sh',
   )
   console.log('opn2: shipped wasm matches a fresh build of vendor/')
@@ -177,17 +202,10 @@ console.log(`opn2: all ${library.length} instruments sound`)
   console.log('opn2: operators land on their datasheet slots')
 }
 
-// envelope times scale with the clock: the preview must run the chip at the module's clock, as the manual's labs do
+// envelope times scale with the clock: the tutorial's labs load the same engine, so the same clock
 {
-  const src = manualSources().modules.get(join(MANUAL_DIR, 'opn2.js'))
-  const m = src?.match(/const CHIP_FS = ([\d.e]+) \/ 144/)
-  assert.ok(m, 'the manual must declare CHIP_FS in manual-doc/opn2.js')
-  assert.equal(YM_CLOCK_HZ, Number(m[1]), 'preview clock = manual clock')
-  const { CHIP_FS } = await import('../public/manual-doc/opn2.js')
-  assert.equal(
-    CHIP_FS,
-    YM_CLOCK_HZ / 144,
-    'the labs run the chip at the preview clock',
-  )
+  const manual = await import('../public/manual-doc/ym2612.js')
+  assert.equal(manual.YM_CLOCK_HZ, YM_CLOCK_HZ, 'preview clock = manual clock')
+  assert.equal(manual.YM_SAMPLE_RATE, YM_SAMPLE_RATE)
   console.log(`opn2: clock ${YM_CLOCK_HZ} Hz, same as the manual`)
 }

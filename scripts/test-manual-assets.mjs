@@ -60,8 +60,28 @@ const contexts = [...modules].flatMap(([path, src]) =>
 assert.deepEqual(
   [...new Set(contexts)],
   ['audio.js'],
-  `AudioContext made in ${contexts}: labs take audio.js's audioContext()/fmContext()`,
+  `AudioContext made in ${contexts}: labs take audio.js's chipContext()`,
 )
+
+// a lab sounds only through audio.js, which levels every sound: no other module reaches a node or a port
+const SOUND_BYPASS =
+  /\bAudioWorkletNode\b|\.port\b|\bcreate(Oscillator|Gain|BufferSource)\b|\.connect\(/
+const bypass = [...modules]
+  .filter(([path]) => !/\/(audio|chip-worklet)\.js$/.test(path))
+  .flatMap(([path, src]) =>
+    src
+      .split('\n')
+      .map((line, i) => [line, i + 1])
+      .filter(([line]) => SOUND_BYPASS.test(line))
+      .map(([, n]) => `${relative(MANUAL_DIR, path)}:${n}`),
+  )
+assert.deepEqual(
+  bypass,
+  [],
+  `sound outside audio.js (it would skip the levelling): ${bypass}`,
+)
+const audioJs = [...modules.keys()].filter((p) => p.endsWith('/audio.js'))
+assert.equal(audioJs.length, 1, 'the scan must reach audio.js')
 
 assert.ok(
   modules.size >= 10 && styles.size === 1,

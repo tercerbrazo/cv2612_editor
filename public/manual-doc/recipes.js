@@ -1,30 +1,22 @@
-import { toggleSound } from './audio.js'
+import { isSounding, register, toggleSound, update } from './audio.js'
 import { css, fitCanvas, REDRAW } from './draw.js'
 import { fwData } from './fw.js'
-import { morphParams } from './morph.js'
-import { carriersOf, EG_TICKS_PER_S, egNew, egTick, SLOT_OF_OP } from './opn2.js'
+import { MORPH_NOTE, morphParams } from './morph.js'
+import { carriersOf, noteScene, SLOT_OF_OP } from './opn2.js'
+import { ENV_VIEW, envelopeCurve, kcodeOf, midiToHz, pitchWrites, keyWrite, ymPitch } from './ym2612.js'
 
 // recipes: factory instruments (gen_manual_data.py -> #fw-data .recipes) played with the chip's envelopes
 ;(() => {
   const cards = document.querySelectorAll('.recipe'); if (!cards.length) return
   const fw = fwData()
   if (!fw.recipes) throw new Error('recipes: #fw-data has no recipes: run gen_manual_data.py --inject')
-  const HZ = 220, GATE = 1.2, SECONDS = 3
-  // the envelope of each operator over one note, sampled from the same EG the sound uses
-  function curves(inst) {
-    const g = { timer: 0 }, egs = inst.operators.map((op) => { const e = egNew(op, HZ); e.kon = true; return e })
-    const out = inst.operators.map(() => []), step = Math.round(EG_TICKS_PER_S / 200)
-    for (let k = 0; k < EG_TICKS_PER_S * SECONDS; k++) {
-      if (k > EG_TICKS_PER_S * GATE) egs.forEach((e) => (e.kon = false))
-      egTick(g, egs)
-      if (k % step === 0) egs.forEach((e, i) => out[i].push(Math.min(1023, e.level + (e.op.tl << 3))))
-    }
-    return out
-  }
+  const NOTE = 57, PITCH = ymPitch(midiToHz(NOTE)), { gateS: GATE, totalS: SECONDS, dbRange } = ENV_VIEW
+  // the envelope of each operator over one note, in dB with its TL, from the same EG the chip runs
+  const curves = (inst) => inst.operators.map((op) => envelopeCurve(op, { kcode: kcodeOf(PITCH.fnum, PITCH.block) }).db)
   function drawEnv(cv, inst) {
     const dpr = fitCanvas(cv), ctx = cv.getContext('2d'), W = cv.width / dpr, H = cv.height / dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
-    const car = carriersOf(inst.al), cs = curves(inst), y = (att) => 8 + (Math.min(att, 640) / 640) * (H - 22)
+    const car = carriersOf(inst.al), cs = curves(inst), y = (db) => 8 + (Math.min(db, dbRange) / dbRange) * (H - 22)
     ctx.strokeStyle = '#0000001f'; ctx.beginPath(); const xg = (GATE / SECONDS) * W; ctx.moveTo(xg, 0); ctx.lineTo(xg, H); ctx.stroke()
     ctx.font = '600 10px ' + getComputedStyle(document.body).getPropertyValue('--f-mono'); ctx.fillStyle = '#5b605a'; ctx.fillText('soltás', xg + 4, H - 4)
     cs.forEach((c, i) => {
@@ -42,21 +34,30 @@ import { carriersOf, EG_TICKS_PER_S, egNew, egTick, SLOT_OF_OP } from './opn2.js
       if (!r) throw new Error(`recipes: no data for ${card.dataset.recipe}`)
       card.querySelectorAll('[data-dial]').forEach((b) => (b.textContent = r.dial))
       card.querySelector('.rc-open').href = r.link
-      const arp = card.id === 'rc-arp', NOTES = [0, 4, 7, 12, 7, 4]
-      let trig = 0, timer = null, step = 0
-      const lab = { node: null, onSilence: () => clearInterval(timer), params: () => ({ inst: r.inst, hz: HZ * Math.pow(2, (arp ? NOTES[step % NOTES.length] : 0) / 12), gate: arp ? 0.18 : GATE, trigger: trig }) }
+      const arp = card.id === 'rc-arp', NOTES = [0, 4, 7, 12, 7, 4], STEP_S = 0.26, ARP_GATE = 0.18
+      // the arpeggio: one note every STEP_S, each its own key-on, looping
+      const arpAt = () => NOTES.flatMap((n, i) => {
+        const p = ymPitch(midiToHz(NOTE + n))
+        return [[i * STEP_S, [...pitchWrites(0, p.fnum, p.block), keyWrite(0, true)]], [i * STEP_S + ARP_GATE, [keyWrite(0, false)]]]
+      })
+      const scene = () => arp
+        ? { writes: noteScene(r.inst, { pitch: PITCH }).writes.slice(0, -1), at: arpAt(), loop: NOTES.length * STEP_S }
+        : noteScene(r.inst, { pitch: PITCH, gate: GATE, loop: SECONDS })
+      const lab = register(card.id, { scene })
       const draw = () => drawEnv(cv, r.inst)
       REDRAW.push(draw); draw()
-      btn.addEventListener('click', async () => {
-        await toggleSound(btn, lab)
-        clearInterval(timer)
-        if (lab.node) timer = setInterval(() => { trig++; step++; lab.node?.port.postMessage(lab.params()) }, arp ? 260 : SECONDS * 1000)
-      })
+      btn.addEventListener('click', () => toggleSound(btn, lab))
     } else {
       // morph: the morph lab's four scenes, swept by a slow LFO (MORPH, everything bound)
       let t0 = 0, raf = 0
       const pos = () => Math.round(127.5 + 127.5 * Math.sin(((performance.now() - t0) / 1000) * 2 * Math.PI * 0.08 - Math.PI / 2))
-      const lab = { node: null, onSilence: () => cancelAnimationFrame(raf), params: () => morphParams(pos()) }
+      const lab = register(card.id, {
+        onSilence: () => cancelAnimationFrame(raf),
+        scene: () => noteScene(morphParams(pos()), MORPH_NOTE),
+        // levelled over the sweep, so the level holds while it moves
+        measure: () => [0, 85, 170, 255].map((p) => noteScene(morphParams(p), MORPH_NOTE)),
+        loudKey: () => 'recipe morph',
+      })
       const draw = () => {
         const dpr = fitCanvas(cv), ctx = cv.getContext('2d'), W = cv.width / dpr, H = cv.height / dpr
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
@@ -64,11 +65,11 @@ import { carriersOf, EG_TICKS_PER_S, egNew, egTick, SLOT_OF_OP } from './opn2.js
         ctx.globalAlpha = 0.3; ctx.fillStyle = g; ctx.fillRect(0, H / 2 - 8, W, 16); ctx.globalAlpha = 1
         ctx.font = '700 12px ' + getComputedStyle(document.body).getPropertyValue('--f-display'); ctx.fillStyle = '#141614'
         'ABCD'.split('').forEach((l, i) => ctx.fillText(l, (i / 3) * (W - 12) + 2, H / 2 - 14))
-        if (lab.node) { const x = (pos() / 255) * W; ctx.beginPath(); ctx.arc(x, H / 2, 8, 0, 7); ctx.fill() }
+        if (isSounding(lab)) { const x = (pos() / 255) * W; ctx.beginPath(); ctx.arc(x, H / 2, 8, 0, 7); ctx.fill() }
       }
       REDRAW.push(draw); draw()
-      const loop = () => { draw(); lab.node?.port.postMessage(lab.params()); if (lab.node) raf = requestAnimationFrame(loop) }
-      btn.addEventListener('click', async () => { t0 = performance.now(); await toggleSound(btn, lab); if (lab.node) loop(); else draw() })
+      const loop = () => { draw(); update(lab); if (isSounding(lab)) raf = requestAnimationFrame(loop) }
+      btn.addEventListener('click', async () => { t0 = performance.now(); await toggleSound(btn, lab); if (isSounding(lab)) loop(); else draw() })
     }
   })
 })()

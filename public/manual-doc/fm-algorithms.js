@@ -1,15 +1,16 @@
-import { toggleSound } from './audio.js'
+import { register, snapshot, toggleSound, update } from './audio.js'
 import { drawSpectrum, drawWave, REDRAW } from './draw.js'
-import { ALGOS, carriersOf, wave } from './opn2.js'
+import { ALGOS, carriersOf, inst, noteScene, op, PERIOD, SLOT_OF_OP, tlForIndex } from './opn2.js'
 
 // lab 2: the same four operators through each of the 8 algorithms
 ;(() => {
   const box = document.getElementById('algos'); if (!box) return
   const $ = (id) => document.getElementById(id)
-  // fixed operators: slot 4 is always a carrier at x1, so the note never moves
-  const OPS = { mul: [0, 1, 2, 3, 1], lvl: [0, 1.3, 1.3, 1.3, 0], fb: 3 }
+  // fixed operators: slot 4 is always a carrier at x1, so the note never moves; a modulator deviates 1.3 rad
+  const MUL = [0, 1, 2, 3, 1], FB = 3, MOD_TL = tlForIndex(1.3)
   let alg = 0
-  const lab = { node: null, params: () => ({ alg, ...OPS }) }
+  const chipInst = () => inst(alg, FB, SLOT_OF_OP.map((slot) => op({ mul: MUL[slot], tl: carriersOf(alg).includes(slot) ? 0 : MOD_TL })))
+  const lab = register('algolab', { scene: () => noteScene(chipInst()) })
   const S = 42, R = 13
   const cards = ALGOS.map((a, n) => {
     const car = new Set(carriersOf(n))
@@ -78,8 +79,8 @@ import { ALGOS, carriersOf, wave } from './opn2.js'
     $('algo-name').textContent = `Algoritmo ${n}`
     $('algo-what').textContent = ALGOS[n].d
     $('algo-use').textContent = ALGOS[n].use
-    const w = wave(lab.params(), 4); drawWave($('algo-wave'), w); drawSpectrum($('algo-spec'), w, 4)
-    lab.node?.port.postMessage(lab.params())
+    const w = snapshot(lab.scene(), 0.15, 4 * PERIOD); drawWave($('algo-wave'), w); drawSpectrum($('algo-spec'), w, 4)
+    update(lab)
   }
   $('algo-play').addEventListener('click', () => toggleSound($('algo-play'), lab))
   REDRAW.push(() => { sizeDiagrams(); sizeDetail(); select(alg) })

@@ -1,13 +1,15 @@
-import { toggleSound } from './audio.js'
+import { register, snapshot, toggleSound, update } from './audio.js'
 import { css, drawSpectrum, drawWave, REDRAW } from './draw.js'
 import { fwData } from './fw.js'
-import { carriersOf, SLOT_OF_OP, wave } from './opn2.js'
+import { carriersOf, inst, noteScene, op, PERIOD, SLOT_OF_OP } from './opn2.js'
 
 // the X/Y/Z lab and the recipes play the same four scenes; unset while #morphlab is absent
 let morphParams
+// a morphing sound is heard as repeated notes; levelled on its first 0.8 s, where a note peaks
+const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
 
 // lab 4: the knob morph. Values per knob position come from the firmware's own morph
-// code (gen_manual_data.py -> #fw-data .morph); only the sound is approximated here.
+// code (gen_manual_data.py -> #fw-data .morph), played on the chip as the module would.
 ;(() => {
   const box = document.getElementById('morphlab'); if (!box) return
   const fw = fwData().morph
@@ -18,19 +20,17 @@ let morphParams
   // the panel: A at 7 o'clock, D at 5 o'clock, B and C a third of the travel each
   const SWEEP = 150, angleOf = (v) => -SWEEP + (v / 255) * 2 * SWEEP
   const SCENE_POS = [0, 85, 170, 255]
-  const amp = (tl) => Math.pow(10, (-0.75 * tl) / 20) // TL steps of 0.75 dB (YM2608 manual p.32)
-  const mulOf = (m) => (m === 0 ? 0.5 : m)
   const row = () => fw.table[pos]
-  // brightAt: where the modulators' levels (the brightness) come from, when an axis moves only those
+  const OP_KEYS = ['ar', 'd1', 'sl', 'd2', 'rr', 'tl', 'mul', 'det', 'rs', 'am']
+  // the instrument at knob position p; brightAt: where the modulators' levels (the brightness) come from, when an axis moves only those
   function paramsAt(p, brightAt = p) {
-    const r = fw.table[p], alg = r[key('al')], mul = [0, 0, 0, 0, 0], lvl = [0, 0, 0, 0, 0], gain = [0, 0, 0, 0, 0]
-    const car = new Set(carriersOf(alg))
-    for (let op = 0; op < 4; op++) {
-      const k = SLOT_OF_OP[op], a = amp((car.has(k) ? r : fw.table[brightAt])[key('tl.' + op)])
-      mul[k] = mulOf(r[key('mul.' + op)])
-      if (car.has(k)) gain[k] = a; else lvl[k] = 2 * Math.PI * a
-    }
-    return { alg, mul, lvl, gain, fb: r[key('fb')] }
+    const r = fw.table[p], alg = r[key('al')], car = new Set(carriersOf(alg))
+    const ops = [0, 1, 2, 3].map((i) => {
+      const o = op(Object.fromEntries(OP_KEYS.map((k) => [k, r[key(k + '.' + i)]])))
+      if (!car.has(SLOT_OF_OP[i])) o.tl = fw.table[brightAt][key('tl.' + i)]
+      return o
+    })
+    return { ...inst(alg, r[key('fb')], ops), ams: r[key('ams')], fms: r[key('fms')] }
   }
   const params = () => paramsAt(pos)
   morphParams = paramsAt
@@ -85,7 +85,7 @@ let morphParams
     if (e.key === 'Home') setPos(0)
     if (e.key === 'End') setPos(255)
   })
-  const lab = { node: null, params }
+  const lab = register('morphlab', { scene: () => noteScene(params(), MORPH_NOTE), loudKey: () => 'morph ' + (pos >> 2) })
   function draw() {
     const w = pos - 128, r = row()
     const [seg, t] = fw.segment[pos], zone = ((w + 128) * 4) >> 8
@@ -101,8 +101,8 @@ let morphParams
       h += `<tr><td><i class="dot" style="--c:${COL[i]}"></i> ${'ABCD'[i]}</td>` + SHOW.map(([k]) => `<td class="${on(i, k) ? 'on' : ''}" style="--c:${COL[i]}">${scene(i, k)}</td>`).join('') + '</tr>'
     h += '<tr class="now"><td>ahora</td>' + SHOW.map(([k]) => `<td>${r[key(k)]}</td>`).join('') + '</tr>'
     $('morph-tbl').innerHTML = h + '</tbody>'
-    const wv = wave(params(), 4); drawWave($('morph-wave'), wv); drawSpectrum($('morph-spec'), wv, 4)
-    lab.node?.port.postMessage(params())
+    const wv = snapshot(lab.scene(), 0.3, 4 * PERIOD); drawWave($('morph-wave'), wv); drawSpectrum($('morph-spec'), wv, 4)
+    update(lab)
   }
   $('morph-play').addEventListener('click', () => toggleSound($('morph-play'), lab))
   REDRAW.push(draw)
@@ -110,4 +110,4 @@ let morphParams
   draw()
 })()
 
-export { morphParams }
+export { MORPH_NOTE, morphParams }
