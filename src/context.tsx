@@ -403,6 +403,13 @@ const bindAll = (modulator?: number) => {
   })
 }
 
+// one axis lets go of everything it drives; the other axes keep theirs
+const unbindAxis = (modulator: BindingId) => {
+  for (const bi of state.bindings[modulator])
+    sendMidiCmd(BINDING_CMDS[modulator], bi)
+  state.bindings[modulator] = []
+}
+
 const syncMidi = () => {
   // the message list IS the protocol — see utils/syncMessages.ts, shared
   // with the wire-level tests against the firmware's native suite
@@ -616,6 +623,7 @@ export {
   state,
   syncMidi,
   toggleParamBinding,
+  unbindAxis,
   updateParam,
   useBinding,
   useParam,

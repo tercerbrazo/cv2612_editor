@@ -1,18 +1,10 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
-import { bindAll, state } from './context'
+import { bindAll, state, unbindAxis } from './context'
 import Dropdown from './dropdown'
-import { MenuDropdown } from './menu-dropdown'
 
 const AXES = [0, 1, 2] as const
 const MODE_PARAMS = ['mmx', 'mmy', 'mmz'] as const satisfies SettingParam[]
-const BIND_ALL = [
-  { label: 'Unbind all', value: -1 },
-  { label: 'Bind all to X', value: 0 },
-  { label: 'Bind all to Y', value: 1 },
-  { label: 'Bind all to Z', value: 2 },
-]
-
 // X/Y/Z: each axis's mode, and a button to bind parameters to it showing how many it drives
 const Modulation = () => {
   const snap = useSnapshot(state)
@@ -34,16 +26,27 @@ const Modulation = () => {
             >
               {learning === i ? 'done' : 'bind'} · {snap.bindings[i].length}
             </a>
+            <div className="bind-all">
+              <button
+                type="button"
+                title={`Bind every parameter to ${'XYZ'[i]}`}
+                onClick={() => bindAll(i)}
+              >
+                all
+              </button>
+              ·
+              <button
+                type="button"
+                title={`Unbind everything ${'XYZ'[i]} drives`}
+                onClick={() => unbindAxis(i)}
+              >
+                none
+              </button>
+            </div>
           </div>
         ))}
-        <div className="col">
-          <MenuDropdown
-            title="Bind all"
-            text="⋯"
-            options={BIND_ALL}
-            onSelect={(v) => (v < 0 ? bindAll() : bindAll(v))}
-          />
-        </div>
+        {/* keeps X/Y/Z on the Global grid's first three columns */}
+        <div className="col" />
       </div>
       {learning !== undefined && (
         <p className="learn-hint">

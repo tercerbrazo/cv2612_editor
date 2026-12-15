@@ -525,6 +525,25 @@ ok(
   )
   await click(`document.querySelector('a[title="Bind parameters to X"]')`)
   assert.equal(await bindX(), 'bind · 0')
+  // all / none under each axis: everything to that axis, then only that axis lets go
+  const axisText = (a) =>
+    js(`document.querySelector('.axis.${a} a.bind').textContent`)
+  const axisAction = (a, t) =>
+    `[...document.querySelectorAll('.axis.${a} .bind-all button')].find((b) => b.textContent === '${t}')`
+  await click(axisAction('y', 'all'))
+  assert.equal(
+    await axisText('y'),
+    'bind · 37',
+    'all binds the 5 channel and 32 operator parameters',
+  )
+  await click(axisAction('x', 'none'))
+  assert.equal(
+    await axisText('y'),
+    'bind · 37',
+    "none on X leaves Y's bindings alone",
+  )
+  await click(axisAction('y', 'none'))
+  assert.equal(await axisText('y'), 'bind · 0', 'none unbinds that axis')
   assert.ok(await js(`!document.querySelector('.learn-hint')`))
   const before = await ops()
   assert.match(before[0], /^×9 \+3 60 /, `OP1 loaded: ${before[0]}`)
