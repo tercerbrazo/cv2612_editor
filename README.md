@@ -30,13 +30,64 @@ export YARN_NODE_LINKER=node-modules  # every yarn command; the scripts run vite
 yarn install
 yarn dev               # http://localhost:2612
 yarn lint              # Biome: formatting and import order
-yarn test              # lint, typecheck and unit suites, no browser needed
+yarn test              # lint, typecheck and every unit suite, no browser needed
+yarn test frames       # only the suites whose name contains "frames"; --bail stops at the first failure
 yarn test:browser      # production build in a real Chrome (CHROME=/path to override)
 yarn build
 ```
 
 Deploys build with Yarn PnP on Netlify, where an undeclared import fails even though it resolves
 locally. `yarn check:netlify` builds `HEAD` the same way; run it before pushing.
+
+## Architecture
+
+- **Editor state** lives in one valtio proxy, `state` in `src/context.tsx`, saved to
+  `localStorage` on every change through `src/utils/storage.ts` (the only module that touches
+  storage, and the owner of every key). Components read it with `useSnapshot`.
+- **Sync to the module**: an edit sends its CC at once (`src/utils/paramsHelpers.ts` maps a
+  parameter to channel and CC); a full sync is `buildSyncMessages` in `src/utils/syncMessages.ts`,
+  closed by a CRC32 the module checks (`src/utils/checksum.ts`). Everything goes out through
+  `src/midi-io.ts`, which owns the MIDI output, paces the stream and publishes output changes.
+- **Firmware updates** (`src/flasher/`, the `/system` page): over MIDI, the firmware image is
+  framed as SysEx for the module's bootloader (`src/utils/midiFlasher.ts`, protocol constants in
+  `bootProtocol.gen.ts`); over ISP, an Arduino running ArduinoISP is driven by stk500 over Web
+  Serial (`src/utils/ispFlasher.ts`), which also sets fuses and keeps the EEPROM. Both carry the
+  user's instrument bank (`src/flasher/bank.ts`). `src/utils/serialBridge.ts` decides whether the
+  flasher or the monitor holds the Arduino.
+- **Monitor** (`#admin`, `src/monitor/`): reads the debug build's telemetry through the same
+  Arduino; `frames.ts` splits binary frames from text lines, `useTelemetry.ts` owns the port, and
+  the calibration wizard and checklist are pure functions over the samples.
+- **Emulator**: `src/audio/opn2.wasm` (Nuked OPN2) renders the instrument ▶ preview through
+  `src/audio/opn2Core.ts`; `src/audio/ym2612.js` holds the envelope model, resampler and loudness
+  meter that the editor and the tutorial share.
+- **Tutorial** (`/manual`): plain JS and CSS under `public/manual-doc/`, loaded by
+  `public/manual-doc.html` without Vite. It gets copies of the chip engine from
+  `scripts/gen-manual-engine.mjs`; its `#fw-data` block (modes, chords, scales, LED timings) and
+  `#theme-tokens` styles are written by the firmware repo's `gen_manual_data.py --inject`.
+
+## Tests
+
+`yarn test` runs `scripts/run-tests.mjs`: Biome, `tsc`, then every suite below, one line each,
+the output of any that fails and a summary. Each also runs alone, for example
+`node --experimental-transform-types scripts/test-persist.mjs` (the runner shows each command).
+
+| Suite | Checks |
+|---|---|
+| `test-import` | `.dmp`, `.tfi`, `.vgi`, `.fui` importers and the `.dmp` writer |
+| `test-share-link` | every factory instrument survives a share link; malformed links are refused |
+| `test-persist` | saved-state migrations, the factory refresh, no silent wipe |
+| `test-storage` | the empty MIDI output is never saved; storage keys live only in `storage.ts` |
+| `test-bank`, `test-catalog` | the user bank inside a firmware image; the shipped firmware catalog |
+| `test-midiflasher`, `test-ispflasher`, `test-isp-fuses` | SysEx framing and pacing; stk500 bytes; fuses, lock and EEPROM against a fake ArduinoISP |
+| `test-loopback`, `test-midi-access` | the interface loopback test; why the output list is empty |
+| `test-system` | invariants of the `/system` page |
+| `test-frames`, `test-monitor-parser`, `test-checklist`, `test-calibration`, `test-cal-wizard`, `sim-uncalibrated-capture` | monitor telemetry decoding and the calibration logic |
+| `test-opn2`, `test-ym2612` | the wasm is Nuked OPN2 and in tune; the shared engine, resampler and meter |
+| `gen-crc-vectors`, `gen-sync-stream` | the sync checksum and byte stream against the vectors shared with the firmware |
+| `gen-manual-engine --check` | the tutorial's engine copies match `src/` |
+| `test-manual-svg`, `test-manual-assets`, `test-colours`, `test-names` | tutorial markup, one colour source, one vocabulary |
+| `test-app-update`, `test-error-handling`, `test-licenses`, `test-internal-refs` | deferred reload on deploy; ignored errors say why; licences; no internal codes |
+| `test-browser` (`yarn test:browser`) | the production build in headless Chrome |
 
 ## Files generated from the firmware
 
