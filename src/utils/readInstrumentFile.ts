@@ -5,16 +5,21 @@ import { readFui } from './readFui.ts'
 import { readTfi } from './readTfi.ts'
 import { readVGI } from './readVgi.ts'
 
-const READERS: Record<string, (data: Uint8Array, r: ImportReport) => Instrument | null> = {
-  dmp: readDmp,
-  fui: readFui,
-  tfi: readTfi,
-  vgi: readVGI,
-}
+const LOADER = 'https://github.com/tildearrow/furnace/blob/master/src/engine/fileOpsIns.cpp'
 
-export const INSTRUMENT_FILE_ACCEPT = Object.keys(READERS)
-  .map((ext) => `.${ext}`)
-  .join(',')
+// the readers follow Furnace's loaders; the .fui layouts also have written specs
+export const INSTRUMENT_FORMATS = [
+  { ext: 'dmp', app: 'DefleMask', spec: LOADER, read: readDmp },
+  { ext: 'fui', app: 'Furnace', spec: 'https://github.com/tildearrow/furnace/blob/master/papers/newIns.md', read: readFui },
+  { ext: 'tfi', app: 'TFM Music Maker', spec: LOADER, read: readTfi },
+  { ext: 'vgi', app: 'VGM Music Maker', spec: LOADER, read: readVGI },
+] as const
+
+const READERS: Record<string, (data: Uint8Array, r: ImportReport) => Instrument | null> = Object.fromEntries(
+  INSTRUMENT_FORMATS.map((f) => [f.ext, f.read]),
+)
+
+export const INSTRUMENT_FILE_ACCEPT = INSTRUMENT_FORMATS.map((f) => `.${f.ext}`).join(',')
 
 // past this many losses a file is noise, not an instrument with a few odd values
 const MAX_NOTES = 8

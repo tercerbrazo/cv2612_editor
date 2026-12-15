@@ -19,7 +19,7 @@ import { Stereo } from './stereo'
 import { deepClone } from 'valtio/utils'
 import { hashInstrument } from './utils/hashing'
 import { writeDmp } from './utils/writeDmp'
-import { INSTRUMENT_FILE_ACCEPT } from './utils/readInstrumentFile'
+import { INSTRUMENT_FILE_ACCEPT, INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { importInstrumentFiles } from './import-instruments'
 import { BlobWriter, Uint8ArrayReader } from '@zip.js/zip.js'
 
@@ -292,7 +292,7 @@ const Browser = () => {
                 📂
               </button>
               <button
-                title="Import instruments — .tfi, .dmp, .vgi, .fui (TFM Maker, DefleMask, VGM Maker, Furnace)"
+                title={`Import instruments — ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}
                 onClick={importInstruments}
               >
                 📥

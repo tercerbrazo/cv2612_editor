@@ -6,7 +6,7 @@ import { DEFAULT_BANK_IDS, resetBank, setBankSize, setBankSlot, shippedAt, state
 import { BANK_CAPACITY } from '../utils/defaultBank.gen'
 import { bankSummary, isShippedBank } from './bank'
 import { importInstrumentFiles, importInstrumentLink } from '../import-instruments'
-import { INSTRUMENT_FILE_ACCEPT } from '../utils/readInstrumentFile'
+import { INSTRUMENT_FILE_ACCEPT, INSTRUMENT_FORMATS } from '../utils/readInstrumentFile'
 
 // «+»: one instrument from a file or a pasted share link, into the library and onto this position
 function AddToSlot({ slot, onDone }: { slot: number; onDone: () => void }) {
@@ -45,7 +45,13 @@ function AddToSlot({ slot, onDone }: { slot: number; onDone: () => void }) {
           }}
         />
       </label>
-      <span className="info">{INSTRUMENT_FILE_ACCEPT.replaceAll(',', ' ')}</span>
+      <span className="info">
+        {INSTRUMENT_FORMATS.map((f) => (
+          <a key={f.ext} href={f.spec} target="_blank" rel="noreferrer" title={`${f.app} format`}>
+            .{f.ext}
+          </a>
+        ))}
+      </span>
       <form
         onSubmit={(ev) => {
           ev.preventDefault()
