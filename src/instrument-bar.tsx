@@ -110,21 +110,8 @@ const InstrumentBar = () => {
       <span className="cell-ref">{where}</span>
       <div className="toolbar">
         <PreviewButton id="editing" instrument={ch} />
-        {show.rename && (
-          <button
-            type="button"
-            title="Rename the library instrument"
-            onClick={renameAction}
-          >
-            ✎
-          </button>
-        )}
-        <button
-          type="button"
-          title="Create New Instrument"
-          onClick={createAction}
-        >
-          ✚
+        <button type="button" title="Browse Instruments" onClick={browseAction}>
+          ≡
         </button>
         {show.save && (
           <button
@@ -158,6 +145,25 @@ const InstrumentBar = () => {
         )}
         <button
           type="button"
+          disabled={!show.rename}
+          title={
+            show.rename
+              ? 'Rename the library instrument'
+              : 'Factory instruments keep their names'
+          }
+          onClick={renameAction}
+        >
+          ✎
+        </button>
+        <button
+          type="button"
+          title="Create New Instrument"
+          onClick={createAction}
+        >
+          ✚
+        </button>
+        <button
+          type="button"
           className="text"
           title="Export the instrument library as .dmp files (DefleMask-compatible zip)"
           onClick={exportInstruments}
@@ -171,9 +177,6 @@ const InstrumentBar = () => {
           onClick={importInstruments}
         >
           import
-        </button>
-        <button type="button" title="Browse Instruments" onClick={browseAction}>
-          ≡
         </button>
       </div>
     </nav>

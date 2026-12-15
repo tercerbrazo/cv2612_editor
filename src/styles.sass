@@ -341,9 +341,12 @@ p
       background: none
       color: $grey-73
       font-size: 17px
-      &:hover
+      &:hover:not(:disabled)
         background: $grey-27
         color: $pure-white
+      &:disabled
+        opacity: 0.35
+        cursor: default
       &.text
         width: auto
         padding: 0 10px
