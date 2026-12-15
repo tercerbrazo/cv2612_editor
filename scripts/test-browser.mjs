@@ -293,6 +293,8 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     const openAdd = async (i) => {
       await click(`${SLOT(i)}.querySelector('button.add')`)
       await until(`the popup on position ${i + 1}`, () => js(`${POP}?.textContent.includes('position ${i + 1}') || null`))
+      const [l, r, L, R] = await js(`[${POP}.getBoundingClientRect().left, ${POP}.getBoundingClientRect().right, document.querySelector('.bank-slots').getBoundingClientRect().left, document.querySelector('.bank-slots').getBoundingClientRect().right]`)
+      assert.ok(l >= L - 1 && r <= R + 1, `popup on position ${i + 1} spills out of the bank (${l}..${r} vs ${L}..${R})`)
     }
     const paste = (text) => js(`(() => { const i = ${POP}.querySelector('input[type=text]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
     const submit = () => js(`(${POP}.querySelector('form').requestSubmit(), true)`)
