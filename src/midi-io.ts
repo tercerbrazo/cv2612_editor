@@ -1,3 +1,5 @@
+import { loadMidiOutId, saveMidiOutId } from './utils/storage.ts'
+
 type SpeedPreset = 'turbo' | 'fast' | 'normal' | 'slow' | 'shitty'
 const state: {
   ma?: MIDIAccess
@@ -61,11 +63,7 @@ const setMidiOutId = (midiOutId: string) => {
   const changed = state.midiOutId !== midiOutId
   state.midiOutId = midiOutId
   if (changed) pub('midiOutSelected', { id: midiOutId })
-  try {
-    localStorage.setItem('midiOutId', midiOutId)
-  } catch {
-    // private window / storage blocked: selection just won't survive a reload
-  }
+  saveMidiOutId(midiOutId)
 }
 
 const setSpeedPreset = (speedPreset: SpeedPreset) => {
@@ -89,12 +87,8 @@ const init = async () => {
     ma.onstatechange = refresh
     // restore the last-picked output so a reload doesn't silently lose it —
     // telemetry can keep flowing and hide that stimuli have no output to send to
-    try {
-      const saved = localStorage.getItem('midiOutId')
-      if (saved && ma.outputs.get(saved)) state.midiOutId = saved
-    } catch {
-      // storage blocked
-    }
+    const saved = loadMidiOutId()
+    if (saved && ma.outputs.get(saved)) state.midiOutId = saved
     state.accessError = null
     refresh()
   } catch (e) {

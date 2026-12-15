@@ -2083,13 +2083,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/reactjs-localstorage@npm:^1.0.2":
-  version: 1.0.2
-  resolution: "@types/reactjs-localstorage@npm:1.0.2"
-  checksum: 10c0/6e36e0b1ca5578d4d3373ea495d9fed537590344c1a8c0381c0cf28e93e177f2d7439192c6c9de796b94ffaebf8dc4808eeae570e7d2482327ddcdbd3db588f4
-  languageName: node
-  linkType: hard
-
 "@types/resolve@npm:1.20.2":
   version: 1.20.2
   resolution: "@types/resolve@npm:1.20.2"
@@ -2470,12 +2463,10 @@ __metadata:
     "@biomejs/biome": "npm:2.4.8"
     "@types/react": "npm:^18.3.3"
     "@types/react-dom": "npm:^18.3.0"
-    "@types/reactjs-localstorage": "npm:^1.0.2"
     "@types/webmidi": "npm:^3.0.1"
     "@zip.js/zip.js": "npm:^2.8.23"
     react: "npm:^18.3.1"
     react-dom: "npm:^18.3.1"
-    reactjs-localstorage: "npm:^1.0.1"
     sass-embedded: "npm:^1.98.0"
     typescript: "npm:^6.0.2"
     valtio: "npm:^2.3.1"
@@ -4102,13 +4093,6 @@ __metadata:
   dependencies:
     loose-envify: "npm:^1.1.0"
   checksum: 10c0/283e8c5efcf37802c9d1ce767f302dd569dd97a70d9bb8c7be79a789b9902451e0d16334b05d73299b20f048cbc3c7d288bbbde10b701fa194e2089c237dbea3
-  languageName: node
-  linkType: hard
-
-"reactjs-localstorage@npm:^1.0.1":
-  version: 1.0.1
-  resolution: "reactjs-localstorage@npm:1.0.1"
-  checksum: 10c0/0c34bcbbf8175f1b9919b0860018874bb79e9103d675582963705b5b601b1b112c85708392baf30b596505b258b579b6b103f07be14899e37e6ed18cad2d8256
   languageName: node
   linkType: hard
 

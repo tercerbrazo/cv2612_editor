@@ -1,13 +1,15 @@
 import React, { useState } from 'react'
-import { UNREADABLE_KEY } from './context'
 import { downloadBlob } from './utils/download'
+import { readItem, removeItem, STORAGE_KEY } from './utils/storage'
 
 // shown while a save this editor could not load is waiting in localStorage
 export const RescueNotice = () => {
-  const [raw, setRaw] = useState(() => localStorage.getItem(UNREADABLE_KEY))
+  const [raw, setRaw] = useState(() =>
+    readItem(STORAGE_KEY.lastStateUnreadable),
+  )
   if (raw === null) return null
   const dismiss = () => {
-    localStorage.removeItem(UNREADABLE_KEY)
+    removeItem(STORAGE_KEY.lastStateUnreadable)
     setRaw(null)
   }
   return (

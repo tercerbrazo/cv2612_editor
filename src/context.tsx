@@ -38,6 +38,7 @@ import {
   restoreState,
 } from './utils/persist'
 import { placeInLibrary } from './utils/shareLink'
+import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 import { buildSyncMessages } from './utils/syncMessages'
 
 // valtio v2: subscribe ops are opt-in
@@ -131,20 +132,17 @@ const initialState: State = {
   browserType: 'library',
 }
 
-// a save this editor cannot read is kept here, never overwritten, until the user downloads or dismisses it
-export const UNREADABLE_KEY = 'lastState.unreadable'
-
 const getInitialState = (): State => {
   const boot = bootFrom(
-    localStorage.getItem('lastState'),
+    readItem(STORAGE_KEY.lastState),
     initialLibrary,
     { settings: initialSettings },
     () => deepClone(initialState),
   )
   if (boot.unreadable !== null) {
     console.error('saved state not loaded:', boot.reason)
-    if (localStorage.getItem(UNREADABLE_KEY) === null)
-      localStorage.setItem(UNREADABLE_KEY, boot.unreadable)
+    if (readItem(STORAGE_KEY.lastStateUnreadable) === null)
+      writeItem(STORAGE_KEY.lastStateUnreadable, boot.unreadable)
   }
   if (boot.dangling)
     console.warn(
@@ -156,7 +154,7 @@ const getInitialState = (): State => {
 const state = proxy(getInitialState())
 
 subscribe(state, () => {
-  localStorage.setItem('lastState', JSON.stringify(state))
+  writeItem(STORAGE_KEY.lastState, JSON.stringify(state))
 })
 
 const syncInstrument = (
@@ -599,7 +597,7 @@ const loadBackup = (raw: string): string | null => {
   }
   // reload must immediately follow the write: the state subscribe rewrites
   // lastState on any mutation, which would clobber the backup before navigation
-  localStorage.setItem('lastState', JSON.stringify(parsed))
+  writeItem(STORAGE_KEY.lastState, JSON.stringify(parsed))
   window.location.reload()
   return null
 }

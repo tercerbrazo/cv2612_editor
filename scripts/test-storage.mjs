@@ -1,0 +1,85 @@
+// src/utils/storage.ts: the empty MIDI output is never saved, and no other src file spells a storage key.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+
+const saved = new Map()
+globalThis.localStorage = {
+  getItem: (k) => (saved.has(k) ? saved.get(k) : null),
+  setItem: (k, v) => saved.set(k, String(v)),
+  removeItem: (k) => saved.delete(k),
+}
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: { requestMIDIAccess: async () => ({ outputs: new Map() }) },
+})
+
+const { default: MidiIO } = await import('../src/midi-io.ts')
+const { STORAGE_KEY, panelOpenKey } = await import('../src/utils/storage.ts')
+
+let n = 0
+const ok = (name, fn) => {
+  fn()
+  n++
+  console.log(`ok - ${name}`)
+}
+
+ok('selecting an output saves it', () => {
+  MidiIO.setMidiOutId('usb-1')
+  assert.equal(saved.get(STORAGE_KEY.midiOutId), 'usb-1')
+})
+
+ok('the empty selection keeps the saved output', () => {
+  MidiIO.setMidiOutId('')
+  assert.equal(MidiIO.getMidiOutId(), '', 'the selection itself is cleared')
+  assert.equal(
+    saved.get(STORAGE_KEY.midiOutId),
+    'usb-1',
+    'a briefly absent device erased the saved output',
+  )
+})
+
+const root = new URL('..', import.meta.url).pathname
+const walk = (dir) =>
+  readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name)
+    return statSync(p).isDirectory() ? walk(p) : [p]
+  })
+const isCode = (p) => /\.(ts|tsx|js|mjs)$/.test(p)
+const files = walk(join(root, 'src')).filter(isCode)
+const tracked = execFileSync(
+  'git',
+  ['ls-files', '--cached', '--others', '--exclude-standard', 'src'],
+  {
+    cwd: root,
+    encoding: 'utf8',
+  },
+)
+  .split('\n')
+  .filter(isCode)
+ok(`the key scan reads every tracked src file (${files.length})`, () => {
+  assert.deepEqual(
+    files.map((p) => relative(root, p)).sort(),
+    [...tracked].sort(),
+  )
+})
+
+const keys = [...Object.values(STORAGE_KEY), panelOpenKey('')]
+const quoted = new RegExp(
+  `(['"\`])(${keys.map((k) => k.replace(/\./g, '\\.')).join('|')})`,
+)
+ok('storage keys are spelled only in src/utils/storage.ts', () => {
+  const offenders = files
+    .filter((p) => !p.endsWith('src/utils/storage.ts'))
+    .flatMap((p) =>
+      readFileSync(p, 'utf8')
+        .split('\n')
+        .map((line, i) => [line, i])
+        .filter(([line]) => quoted.test(line))
+        .map(([line, i]) => `${relative(root, p)}:${i + 1}: ${line.trim()}`),
+    )
+  assert.deepEqual(offenders, [], 'import STORAGE_KEY instead')
+})
+
+console.log(`\n${n} storage checks passed`)

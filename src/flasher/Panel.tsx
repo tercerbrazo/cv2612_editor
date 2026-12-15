@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
-
-const storageKey = (id: string) => `panel.${id}.open`
+import { panelOpenKey, readItem, writeItem } from '../utils/storage'
 
 // A System section the user folds; the choice survives reloads, per section.
 export default function Panel({
@@ -12,9 +11,7 @@ export default function Panel({
   title: string
   children: React.ReactNode
 }) {
-  const [open, setOpen] = useState(
-    () => localStorage.getItem(storageKey(id)) !== '0',
-  )
+  const [open, setOpen] = useState(() => readItem(panelOpenKey(id)) !== '0')
   return (
     <details
       className={`flasher ${id}`}
@@ -22,7 +19,7 @@ export default function Panel({
       onToggle={(e) => {
         const now = e.currentTarget.open
         setOpen(now)
-        localStorage.setItem(storageKey(id), now ? '1' : '0')
+        writeItem(panelOpenKey(id), now ? '1' : '0')
       }}
     >
       <summary>{title}</summary>

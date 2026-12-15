@@ -16,12 +16,19 @@ import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
 import { instrumentLinkUrl } from '../src/utils/shareLink.ts'
+import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 
 // BROWSER_TEST_PORT: run beside another checkout's test
 const PORT = Number(process.env.BROWSER_TEST_PORT) || 4612
 const ORIGIN = `http://127.0.0.1:${PORT}`
+// storage keys as JS literals, for the page-side snippets
+const SK = {
+  lastState: JSON.stringify(STORAGE_KEY.lastState),
+  unreadable: JSON.stringify(STORAGE_KEY.lastStateUnreadable),
+  bankPanel: JSON.stringify(panelOpenKey('bank')),
+}
 const fixtureV15 = readFileSync(
   new URL('./fixtures/state-v15.json', import.meta.url),
   'utf8',
@@ -204,7 +211,7 @@ const open = async (localState) => {
   )
   if (localState === undefined) return
   await js(
-    `(() => { localStorage.clear(); ${localState === null ? '' : `localStorage.setItem('lastState', ${JSON.stringify(localState)})`} })()`,
+    `(() => { localStorage.clear(); ${localState === null ? '' : `localStorage.setItem(${SK.lastState}, ${JSON.stringify(localState)})`} })()`,
   )
   await cdp('Page.reload')
   await sleep(300)
@@ -471,13 +478,13 @@ assert.ok(
   'the rescue notice shows',
 )
 const keptV14 = () =>
-  js(`localStorage.getItem('lastState.unreadable') === ${JSON.stringify(v14)}`)
+  js(`localStorage.getItem(${SK.unreadable}) === ${JSON.stringify(v14)}`)
 assert.equal(await keptV14(), true, 'kept byte for byte')
 // any edit saves the fresh state over lastState: open and close the browser
 await click(`document.querySelector('button[title="Browse Instruments"]')`)
 await click(`document.querySelector('#browser button[title="Close"]')`)
 assert.equal(
-  await js(`JSON.parse(localStorage.getItem('lastState')).version`),
+  await js(`JSON.parse(localStorage.getItem(${SK.lastState})).version`),
   CURRENT,
   'the fresh state was saved',
 )
@@ -494,7 +501,7 @@ await click(
   `[...document.querySelectorAll('.rescue-notice button')].find((b) => b.textContent === 'Dismiss')`,
 )
 assert.equal(
-  await js(`localStorage.getItem('lastState.unreadable')`),
+  await js(`localStorage.getItem(${SK.unreadable})`),
   null,
   'dismiss clears it',
 )
@@ -526,7 +533,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const factory6 = await js(`${SLOT(6)}.querySelector('select').value`)
   const state = () =>
     js(
-      `({ changed: document.querySelectorAll('.bank-slot.changed').length, panel: document.querySelector('.bank .actions .info').textContent, flasher: [...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Bank').nextElementSibling.textContent, blocker: document.querySelector('.flasher:not(.bank) .actions .info')?.textContent ?? '', saved: JSON.parse(localStorage.getItem('lastState') ?? '{}').bank })`,
+      `({ changed: document.querySelectorAll('.bank-slot.changed').length, panel: document.querySelector('.bank .actions .info').textContent, flasher: [...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Bank').nextElementSibling.textContent, blocker: document.querySelector('.flasher:not(.bank) .actions .info')?.textContent ?? '', saved: JSON.parse(localStorage.getItem(${SK.lastState}) ?? '{}').bank })`,
     )
   await pick(6, firstId)
   await until(
@@ -619,11 +626,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     const POP = `document.querySelector('.bank-add')`
     const libSize = () =>
       js(
-        `Object.keys(JSON.parse(localStorage.getItem('lastState')).library).length`,
+        `Object.keys(JSON.parse(localStorage.getItem(${SK.lastState})).library).length`,
       )
     const idOf = (name) =>
       js(
-        `Object.values(JSON.parse(localStorage.getItem('lastState')).library).find((e) => e.name === ${JSON.stringify(name)})?.id ?? null`,
+        `Object.values(JSON.parse(localStorage.getItem(${SK.lastState})).library).find((e) => e.name === ${JSON.stringify(name)})?.id ?? null`,
       )
     const notice = () =>
       js(`document.querySelector('.share-notice')?.textContent ?? ''`)
@@ -861,7 +868,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   // the toggle event (and its save) lands a task after the click
   await until('the fold to be saved', () =>
-    js(`localStorage.getItem('panel.bank.open') === '0' || null`),
+    js(`localStorage.getItem(${SK.bankPanel}) === '0' || null`),
   )
   await js(`window.beforeReload = true`)
   await cdp('Page.reload')
@@ -871,7 +878,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ),
   )
   assert.equal(
-    await js(`localStorage.getItem('panel.bank.open')`),
+    await js(`localStorage.getItem(${SK.bankPanel})`),
     '0',
     'the fold survives the reload',
   )

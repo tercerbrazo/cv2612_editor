@@ -1,11 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { reactLocalStorage } from 'reactjs-localstorage'
 import { useSnapshot } from 'valtio'
 import { bindAll, saveState, sendCrc32, state, syncMidi } from './context'
 import { MenuDropdown } from './menu-dropdown'
 import MidiIO, { SpeedPreset } from './midi-io'
 import { MOD_MODE_NAMES } from './utils/modModes'
 import { getParamMidiCc } from './utils/paramsHelpers'
+import {
+  loadMidiOutId,
+  readItem,
+  STORAGE_KEY,
+  writeItem,
+} from './utils/storage'
 
 const activityDuration = 80
 
@@ -49,16 +54,11 @@ const Midi = () => {
   const [midiOutActivity, setMidiOutActivity] = useState(false)
 
   useEffect(() => {
-    if (midiOutId !== '-') {
-      // never persist the empty selection: a statechange while the saved
-      // device is briefly absent would otherwise erase it for good
-      if (midiOutId !== '') reactLocalStorage.set('midiOutId', midiOutId)
-      MidiIO.setMidiOutId(midiOutId)
-    }
+    if (midiOutId !== '-') MidiIO.setMidiOutId(midiOutId)
   }, [midiOutId])
 
   useEffect(() => {
-    const speed = reactLocalStorage.get('speedPreset', 'normal')
+    const speed = (readItem(STORAGE_KEY.speedPreset) || 'normal') as SpeedPreset
     MidiIO.setSpeedPreset(speed)
     setSpeed(speed)
   }, [])
@@ -66,7 +66,7 @@ const Midi = () => {
   const handleSpeedChange = useCallback((speed: SpeedPreset) => {
     setSpeed(speed)
     MidiIO.setSpeedPreset(speed)
-    reactLocalStorage.set('speedPreset', speed)
+    writeItem(STORAGE_KEY.speedPreset, speed)
   }, [])
 
   useEffect(() => {
@@ -78,7 +78,7 @@ const Midi = () => {
         const ids = outputs.map((a) => a.id).join()
         if (knownOutIdsRef.current !== ids) {
           knownOutIdsRef.current = ids
-          const mOut = reactLocalStorage.get('midiOutId', '')
+          const mOut = loadMidiOutId() || ''
           setMidiOutId(outputs.some((a) => a.id === mOut) ? mOut : '')
           setMidiOuts(outputs)
         }
