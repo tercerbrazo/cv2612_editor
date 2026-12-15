@@ -1,3 +1,4 @@
+import { deepClone } from 'valtio/utils'
 import { addSharedInstrument, state } from './context'
 import { say } from './share-notice'
 import { readInstrumentFile } from './utils/readInstrumentFile'
@@ -49,10 +50,7 @@ export async function importInstrumentFiles(
 export function importInstrumentLink(text: string): string | null {
   try {
     const { name, instrument } = parseInstrumentLink(text)
-    const { id, reused } = addSharedInstrument(
-      name,
-      structuredClone(instrument),
-    )
+    const { id, reused } = addSharedInstrument(name, deepClone(instrument))
     report(
       reused ? [] : [state.library[id].name],
       reused ? [state.library[id].name] : [],

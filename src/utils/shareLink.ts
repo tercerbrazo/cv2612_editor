@@ -165,8 +165,15 @@ const READERS: Record<string, (bytes: Uint8Array) => unknown> = {
   '2': unpackV2,
 }
 
+// a library entry carries more than the link (its origin), and its name may be longer
 export function encodeInstrumentLink(name: string, inst: Instrument): string {
-  const shared = checkInstrument({ name, ...inst })
+  const pick = (o: object, keys: readonly string[]) =>
+    Object.fromEntries(keys.map((k) => [k, (o as Record<string, unknown>)[k]]))
+  const shared = checkInstrument({
+    name: name.trim().slice(0, NAME_MAX),
+    ...pick(inst, CHANNEL_KEYS),
+    operators: inst.operators.map((op) => pick(op, OPERATOR_KEYS)),
+  })
   return `${VERSION}.${toB64url(packV2(shared.name, shared.instrument))}`
 }
 

@@ -1,5 +1,6 @@
 import React from 'react'
 import { proxy, useSnapshot } from 'valtio'
+import { deepClone } from 'valtio/utils'
 import { addSharedInstrument, state } from './context'
 import {
   instrumentLinkFromUrl,
@@ -50,11 +51,11 @@ export function openSharedLinkOnce() {
 export function addPending() {
   const shared = shareUi.pending
   if (!shared) return
-  shareUi.pending = null
   const { id, reused } = addSharedInstrument(
     shared.name,
-    structuredClone(shared.instrument),
+    deepClone(shared.instrument),
   )
+  shareUi.pending = null
   const name = state.library[id].name
   shareUi.highlight = id
   say(
@@ -71,7 +72,13 @@ export const dismissPending = () => {
 }
 
 export async function copyShareLink(name: string, inst: Instrument) {
-  const link = instrumentLinkUrl(`${window.location.origin}/`, name, inst)
+  let link: string
+  try {
+    link = instrumentLinkUrl(`${window.location.origin}/`, name, inst)
+  } catch (e) {
+    say(`Can't make a link for ${name}: ${(e as Error).message}`, true)
+    return
+  }
   try {
     await navigator.clipboard.writeText(link)
     say(`Link copied: ${name}`)

@@ -1773,6 +1773,62 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
+// a link card adds its instrument; 🔗 links a saved library entry, whatever its name length
+{
+  await open(null)
+  const lib = JSON.parse(
+    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+  )
+  const { name: _n, ...harp } = { ...lib[5], fb: (lib[5].fb + 3) % 8 }
+  const library = () =>
+    js(`JSON.parse(localStorage.getItem(${SK.lastState})).library`)
+  await cdp('Page.navigate', {
+    url: instrumentLinkUrl(`${ORIGIN}/`, 'Linked Harp', harp),
+  })
+  await until('the shared card', () =>
+    js(`!!document.querySelector('.card-add') || null`),
+  )
+  await click(`document.querySelector('.card-add')`)
+  await until(
+    'the instrument in the library',
+    async () =>
+      Object.values(await library()).some((e) => e.name === 'Linked Harp') ||
+      null,
+  )
+  assert.equal(
+    Object.values(await library()).filter((e) => e.name === 'Linked Harp')
+      .length,
+    1,
+    'one entry added',
+  )
+
+  const long = `Long ${'x'.repeat(70)}`
+  await js(
+    `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState})); const e = Object.values(s.library).find((e) => e.name === 'Linked Harp'); e.name = ${JSON.stringify(long)}; e.instrument.origin = e.id; localStorage.setItem(${SK.lastState}, JSON.stringify(s)) })()`,
+  )
+  await cdp('Page.reload')
+  await until('the editor after reload', () =>
+    js(`!!document.querySelector('button[title="Browse Instruments"]')`),
+  )
+  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  const row = `[...document.querySelectorAll('.instruments-list nav')].find((n) => n.textContent.includes(${JSON.stringify(long)}))`
+  await until('the saved entry listed', () => js(`!!${row} || null`))
+  await click(`${row}.querySelector('button[title="Copy share link"]')`)
+  const text = await until('the link notice', () =>
+    js(
+      `[...document.querySelectorAll('.share-notice')].map((e) => e.textContent).join(' ') || null`,
+    ),
+  )
+  assert.match(
+    text,
+    /Link copied|Copy this link/,
+    `🔗 on a saved, long-named entry makes a link: ${text}`,
+  )
+  ok(
+    'a shared link card adds its instrument; 🔗 links a saved entry with a long name',
+  )
+}
+
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
 console.log(`browser: ${groups} groups passed, no page errors`)
 ws.close()
