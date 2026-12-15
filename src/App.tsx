@@ -190,11 +190,15 @@ const App = () => {
           <nav className="section-bar">
             <span>Module</span>
           </nav>
+          <h4 className="subhead">Global</h4>
           <Settings />
+          <h4 className="subhead">Modulation</h4>
           <Modulation />
           {snap.settings.pm === PlayModeEnum.SEQ && <Sequencer />}
         </section>
-        <Patch />
+        <section className="panel patch">
+          <Patch />
+        </section>
         <section className="panel instrument">
           <InstrumentBar />
           <Channel />
