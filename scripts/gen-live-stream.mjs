@@ -113,10 +113,18 @@ const click = async (sel, modifiers = 0) => {
   await mouse('mouseReleased', at, modifiers)
   await sleep(150)
 }
-const setValue = (sel, v, proto = 'HTMLInputElement', ev = 'input') =>
-  js(
-    `(() => { const e = ${sel}; if (!e) throw new Error('missing'); Object.getOwnPropertyDescriptor(${proto}.prototype, 'value').set.call(e, ${JSON.stringify(String(v))}); e.dispatchEvent(new Event('${ev}', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+// one event per edit, as a user makes it: a second 'change' reads the value React restored and undoes it
+const setValue = async (sel, v, proto = 'HTMLInputElement', ev = 'input') => {
+  await js(
+    `(() => { const e = ${sel}; if (!e) throw new Error('missing'); Object.getOwnPropertyDescriptor(${proto}.prototype, 'value').set.call(e, ${JSON.stringify(String(v))}); e.dispatchEvent(new Event('${ev}', { bubbles: true })) })()`,
   )
+  await sleep(60)
+  const [now, want] = await js(
+    `(() => { const e = ${sel}; const v = ${JSON.stringify(String(v))}; return [e.value, e.type === 'range' ? String(Math.min(+e.max, Math.max(+e.min, +v))) : v] })()`,
+  )
+  if (now !== want)
+    throw new Error(`edit did not stick: ${sel} = ${v}, reads ${now}`)
+}
 const select = (sel, v) => setValue(sel, v, 'HTMLSelectElement', 'change')
 // waits until no byte has arrived for `quiet` ms
 const drain = async (quiet = 1500) => {
