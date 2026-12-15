@@ -1,5 +1,5 @@
 import { isSounding, register, toggleSound, update } from './audio.js'
-import { css, fitCanvas, REDRAW } from './draw.js'
+import { css, cssColor, fitCanvas, MIN_TEXT_PX, REDRAW } from './draw.js'
 import { fwData } from './fw.js'
 import { MORPH_NOTE, morphParams } from './morph.js'
 import { carriersOf, noteScene, SLOT_OF_OP } from './opn2.js'
@@ -17,15 +17,22 @@ import { ENV_VIEW, envelopeCurve, kcodeOf, midiToHz, pitchWrites, keyWrite, ymPi
     const dpr = fitCanvas(cv), ctx = cv.getContext('2d'), W = cv.width / dpr, H = cv.height / dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
     const car = carriersOf(inst.al), cs = curves(inst), y = (db) => 8 + (Math.min(db, dbRange) / dbRange) * (H - 22)
-    ctx.strokeStyle = '#0000001f'; ctx.beginPath(); const xg = (GATE / SECONDS) * W; ctx.moveTo(xg, 0); ctx.lineTo(xg, H); ctx.stroke()
-    ctx.font = '600 10px ' + getComputedStyle(document.body).getPropertyValue('--f-mono'); ctx.fillStyle = '#5b605a'; ctx.fillText('soltás', xg + 4, H - 4)
+    ctx.strokeStyle = cssColor('--line'); ctx.beginPath(); const xg = (GATE / SECONDS) * W; ctx.moveTo(xg, 0); ctx.lineTo(xg, H); ctx.stroke()
+    ctx.font = `600 ${MIN_TEXT_PX}px ${css('--f-mono')}`; ctx.fillStyle = cssColor('--muted'); ctx.fillText('soltás', xg + 4, H - 4)
     cs.forEach((c, i) => {
       const slot = SLOT_OF_OP[i], isCar = car.includes(slot)
-      ctx.strokeStyle = isCar ? css('--knob') : '#141614'; ctx.lineWidth = isCar ? 2.5 : 1.5; ctx.beginPath()
+      ctx.strokeStyle = isCar ? cssColor('--accent') : cssColor('--fg'); ctx.lineWidth = isCar ? 2.5 : 1.5; ctx.beginPath()
       c.forEach((a, k) => { const x = (k / (c.length - 1)) * W; k ? ctx.lineTo(x, y(a)) : ctx.moveTo(x, y(a)) })
       ctx.stroke()
     })
-    ctx.lineWidth = 1; ctx.fillStyle = css('--knob'); ctx.fillText('portadoras', W - 150, 14); ctx.fillStyle = '#141614'; ctx.fillText('moduladoras', W - 78, 14)
+    // legend: a swatch of each line's stroke before its name, right-aligned
+    ctx.textAlign = 'right'
+    let x = W - 6
+    for (const [label, color, lw] of [['moduladoras', cssColor('--fg'), 1.5], ['portadoras', cssColor('--accent'), 2.5]]) {
+      ctx.fillStyle = color; ctx.fillText(label, x, 16); x -= ctx.measureText(label).width + 6
+      ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x - 16, 12); ctx.lineTo(x, 12); ctx.stroke(); x -= 30
+    }
+    ctx.textAlign = 'left'; ctx.lineWidth = 1
   }
   cards.forEach((card) => {
     const btn = card.querySelector('button.play'), cv = card.querySelector('canvas')
@@ -63,7 +70,7 @@ import { ENV_VIEW, envelopeCurve, kcodeOf, midiToHz, pitchWrites, keyWrite, ymPi
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
         const col = fw.morph.colors, g = ctx.createLinearGradient(0, 0, W, 0); col.forEach((c, i) => g.addColorStop(i / 3, c))
         ctx.globalAlpha = 0.3; ctx.fillStyle = g; ctx.fillRect(0, H / 2 - 8, W, 16); ctx.globalAlpha = 1
-        ctx.font = '700 12px ' + getComputedStyle(document.body).getPropertyValue('--f-display'); ctx.fillStyle = '#141614'
+        ctx.font = `700 ${MIN_TEXT_PX}px ${css('--f-mono')}`; ctx.fillStyle = cssColor('--fg')
         'ABCD'.split('').forEach((l, i) => ctx.fillText(l, (i / 3) * (W - 12) + 2, H / 2 - 14))
         if (isSounding(lab)) { const x = (pos() / 255) * W; ctx.beginPath(); ctx.arc(x, H / 2, 8, 0, 7); ctx.fill() }
       }

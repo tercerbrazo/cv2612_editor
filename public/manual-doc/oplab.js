@@ -1,5 +1,5 @@
 import { register, toggleSound, update } from './audio.js'
-import { css, fitCanvas, REDRAW, reserveText } from './draw.js'
+import { css, cssColor, fitCanvas, MIN_TEXT_PX, REDRAW, reserveText } from './draw.js'
 import { DRAW_PITCH, inst, MUTED, noteScene, op } from './opn2.js'
 import { ENV_VIEW, envelopeCurve, kcodeOf } from './ym2612.js'
 
@@ -39,14 +39,14 @@ import { ENV_VIEW, envelopeCurve, kcodeOf } from './ym2612.js'
     const dpr = fitCanvas(cv), ctx = cv.getContext('2d'), W = cv.width / dpr, H = cv.height / dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
     const y = (db) => 8 + (Math.min(db, dbRange) / dbRange) * (H - 22), xg = (GATE / SECONDS) * W, mono = css('--f-mono')
-    ctx.strokeStyle = css('--rule'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xg, 0); ctx.lineTo(xg, H); ctx.stroke()
-    ctx.font = `600 12px ${mono}`; ctx.fillStyle = css('--ink-2'); ctx.fillText('soltás', xg + 4, H - 4)
+    ctx.strokeStyle = cssColor('--line'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xg, 0); ctx.lineTo(xg, H); ctx.stroke()
+    ctx.font = `600 ${MIN_TEXT_PX}px ${mono}`; ctx.fillStyle = cssColor('--muted'); ctx.fillText('soltás', xg + 4, H - 4)
     for (const k of ['mod', 'car']) {
       const { db } = envelopeCurve(state[k], { kcode: KCODE }), sel = k === which
-      ctx.strokeStyle = k === 'car' ? css('--knob') : css('--ink'); ctx.globalAlpha = sel ? 1 : 0.35; ctx.lineWidth = sel ? 2.5 : 1.5
+      ctx.strokeStyle = k === 'car' ? cssColor('--accent') : cssColor('--fg'); ctx.globalAlpha = sel ? 1 : 0.35; ctx.lineWidth = sel ? 2.5 : 1.5
       ctx.beginPath(); db.forEach((a, i) => { const x = (i / (db.length - 1)) * W; i ? ctx.lineTo(x, y(a)) : ctx.moveTo(x, y(a)) }); ctx.stroke()
     }
-    ctx.globalAlpha = 1; ctx.fillStyle = css('--knob'); ctx.fillText('portadora', W - 170, 14); ctx.fillStyle = css('--ink'); ctx.fillText('moduladora', W - 88, 14)
+    ctx.globalAlpha = 1; ctx.fillStyle = cssColor('--accent'); ctx.fillText('portadora', W - 170, 14); ctx.fillStyle = cssColor('--fg'); ctx.fillText('moduladora', W - 88, 14)
   }
   function show() {
     for (const [k] of PARAMS) { inputs[k].value = state[which][k]; inputs[k].previousElementSibling.textContent = k === 'mul' && !state[which].mul ? '×½' : state[which][k] }

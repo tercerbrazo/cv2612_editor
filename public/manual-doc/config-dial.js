@@ -1,4 +1,5 @@
 import { fwData } from './fw.js'
+import { bipolarKnob } from './knob.js'
 
 // Config-mode dial and scale list, from the firmware facts in #fw-data.
 ;(() => {
@@ -15,20 +16,24 @@ import { fwData } from './fw.js'
   })
   const n = fw.instruments.length
   const inp = document.getElementById('dial-in'), name = document.getElementById('dial-name'), led = document.getElementById('dial-led'), pos = document.getElementById('dial-pos')
-  const knob = document.querySelector('#dial .knob'), strip = document.getElementById('dial-strip')
+  const strip = document.getElementById('dial-strip')
   inp.max = n
   strip.style.setProperty('--n', n)
   strip.innerHTML = fw.instruments.map((i) => `<i style="background:${i.led}"></i>`).join('')
+  const toKnob = (z) => (z / n) * 255 - 128
+  const knob = bipolarKnob(document.querySelector('#dial .knob'), (v) => {
+    const z = Math.round(((v + 128) / 255) * n)
+    if (z !== +inp.value) { inp.value = z; show() }
+  }, { hw: true })
   let blink = null
   function show() {
     const z = +inp.value
-    knob.style.setProperty('--a', (-135 + (z / n) * 270) + 'deg')
     clearInterval(blink)
     if (z === 0) {
       name.textContent = 'Volver a lo guardado'
       pos.textContent = `posición 0 de ${n} · el LED parpadea en rojo, verde, azul o gris según la escena (A, B, C, D)`
-      let on = true; led.style.setProperty('--c', '#c80000')
-      blink = setInterval(() => { on = !on; led.style.setProperty('--c', on ? '#c80000' : '#280000') }, 256)
+      let on = true; led.style.setProperty('--c', 'var(--scene-a)')
+      blink = setInterval(() => { on = !on; led.style.setProperty('--c', on ? 'var(--scene-a)' : 'var(--led-off)') }, 256)
     } else {
       const it = fw.instruments[z - 1]
       name.textContent = it.name
@@ -36,6 +41,7 @@ import { fwData } from './fw.js'
       led.style.setProperty('--c', it.led)
     }
   }
-  inp.addEventListener('input', show)
+  inp.addEventListener('input', () => { knob.set(toKnob(+inp.value)); show() })
+  knob.set(toKnob(+inp.value))
   show()
 })()

@@ -15,6 +15,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react'
 import MidiIO from '../midi-io'
+import { THEME } from '../theme.gen'
 import { BRIDGE_BAUD, getSerial } from '../utils/serialBridge'
 import { CalibrationMode } from './CalibrationMode'
 import { ChartsPanel } from './ChartsPanel'
@@ -151,7 +152,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
         <span>
           frames: {conn === 'connected' ? `${Math.round(frameRate)}/s` : '—'}
         </span>
-        <span style={dropsRecent ? { color: '#ff5252' } : undefined}>
+        <span style={dropsRecent ? { color: THEME.red } : undefined}>
           drops: {conn === 'connected' ? dropsTotal : '—'}
         </span>
       </nav>

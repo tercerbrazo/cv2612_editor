@@ -25,42 +25,52 @@ const PERFORMANCE = [
   {
     msg: 'Note on/off',
     effect: 'Play (mode-dependent voice allocation), velocity honored',
+    es: 'Tocan según el play mode, con velocity',
   },
   {
     msg: 'Pitch bend',
     effect: '± bend range settings, applied on the quantized note',
+    es: 'Según el rango de bend de los settings, sobre la nota ya cuantizada',
   },
   {
     cc: 1,
     msg: 'CC1 (mod wheel)',
+    msgEs: 'CC1 (rueda de modulación)',
     effect: 'Morph blend W (holds the knob until it moves again)',
+    es: 'Mueve la perilla PATCH (la retiene hasta que la perilla se mueva)',
   },
   {
     cc: 2,
     msg: 'CC2 / CC3 / CC4',
     effect: 'Modulation X / Y / Z (holds the jack+trimmer per axis)',
+    es: 'Mueven los ejes X / Y / Z (cada uno retiene su jack y trimmer)',
   },
   {
     cc: 5,
     msg: 'CC5',
     effect: 'LFO rate, live (unless the LFO is bound to a modulator)',
+    es: 'Velocidad del LFO, en vivo (salvo que el LFO esté asignado a un eje)',
   },
   {
     cc: 64,
     msg: 'CC64 (sustain)',
+    msgEs: 'CC64 (pedal)',
     effect: 'Pedal: releasing keeps only keys still held down',
+    es: 'Pedal: al soltarlo quedan sólo las teclas todavía apretadas',
   },
   {
     cc: 120,
     msg: 'CC120 (all sound off)',
     effect: 'Panic + SEQ re-sync to the downbeat',
+    es: 'Pánico: corta todo y resincroniza el SEQ',
   },
   {
     cc: 123,
     msg: 'CC123 (all notes off)',
     effect: 'Releases notes (respects the pedal)',
+    es: 'Suelta las notas (respeta el pedal)',
   },
-]
+].map((r) => ({ msgEs: r.msg, ...r }))
 const L = []
 const p = (s = '') => L.push(s)
 
@@ -95,6 +105,44 @@ const NAMES = {
   det: 'Detune',
   rs: 'Rate scaling',
   am: 'Amplitude mod enable',
+}
+// the tutorial's Spanish, one per id above; a missing one stops the run
+const NAMES_ES = {
+  pm: 'Play mode (0-6: MONO, DUO, TRIO, CHORD, SEQ, RAND, POLY)',
+  lb: 'Brillo del LED',
+  tr: 'Transpose (64 = sin corrimiento)',
+  tu: 'Afinación fina (64 = centro)',
+  rc: 'Canal de recepción (0-15 = canal 1-16, 16 = OMNI)',
+  stp: 'Pasos del secuenciador',
+  portamento: 'Reservado (sin efecto todavía)',
+  vs: 'Sensibilidad a la velocity',
+  pbu: 'Pitch bend hacia arriba (semitonos)',
+  pbd: 'Pitch bend hacia abajo (semitonos)',
+  mmx: `Modo del eje X (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' · ')})`,
+  mmy: `Modo del eje Y (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' · ')})`,
+  mmz: `Modo del eje Z (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' · ')})`,
+  qz: 'Cuantizador (0 apagado · 1 cromático · 2-7 escalas)',
+  lfo: 'LFO de la escena',
+  lr: 'Salidas OUT 1 / OUT 2 (escribe las cuatro escenas a la vez)',
+  al: 'Algoritmo',
+  fb: 'Feedback',
+  ams: 'Cuánto trémolo toma del LFO',
+  fms: 'Cuánto vibrato toma del LFO',
+  ar: 'Ataque',
+  d1: 'Primera caída',
+  sl: 'Nivel de sustain',
+  d2: 'Segunda caída',
+  rr: 'Release',
+  tl: 'Volumen (al revés: 0 es el máximo)',
+  mul: 'Multiplier',
+  det: 'Detune',
+  rs: 'Rate scaling',
+  am: 'El LFO le mueve el volumen',
+}
+const es = (id) => {
+  if (!NAMES_ES[id])
+    throw new Error(`gen-midi-chart: no Spanish name for ${id}`)
+  return NAMES_ES[id]
 }
 
 p('# CV2612 — MIDI Implementation Chart')
@@ -142,10 +190,18 @@ const SETTING_RANGE = {
   mmz: '0-2 (unvalidated)',
   qz: '0-7 (clamped)',
 }
+const RANGE_ES = [
+  ['steps played = value+1', 'pasos = valor + 1'],
+  ['clamped', 'se recorta'],
+  ['unvalidated', 'sin validar'],
+]
+const rangeEs = (r) => RANGE_ES.reduce((s, [en, es]) => s.replace(en, es), r)
 const settings = Object.values(SettingParamEnum).map((id) => ({
   id,
   cc: getParamMidiCc(id, 0, 0, 0).cc,
   range: SETTING_RANGE[id] ?? '0-127',
+  rangeEs: rangeEs(SETTING_RANGE[id] ?? '0-127'),
+  es: es(id),
 }))
 for (const s of settings) p(`| ${s.cc} | ${NAMES[s.id] ?? s.id} | ${s.range} |`)
 p()
@@ -169,6 +225,7 @@ const patch = [
   opDigit: op === null ? null : OP_TO_DIGIT[op],
   ccA: getParamMidiCc(id, 0, 0, op ?? 0).cc,
   ccB: getParamMidiCc(id, 1, 0, op ?? 0).cc,
+  es: es(id),
   ...getParamMeta(id),
 }))
 for (const r of patch)
@@ -182,24 +239,57 @@ p()
 p('| CC | Command | Value |')
 p('|---|---|---|')
 const CMD_DESC = {
-  BIND_X: ['Bind/unbind parameter to X', '64+index binds, index unbinds'],
-  BIND_Y: ['Bind/unbind parameter to Y', 'idem'],
-  BIND_Z: ['Bind/unbind parameter to Z', 'idem'],
-  SET_SEQ_STEP_ON: ['Sequencer step on', 'voice*16 + step'],
-  SET_SEQ_STEP_OFF: ['Sequencer step off', 'voice*16 + step'],
-  SAVE_STATE: ['Save everything to EEPROM', 'any'],
-  CLEAR_SEQ: ['Clear the sequence', 'any'],
-  CLEAR_BINDINGS: ['Clear all bindings', 'any'],
+  BIND_X: [
+    'Bind/unbind parameter to X',
+    '64+index binds, index unbinds',
+    'Asignar o desasignar un parámetro a X',
+  ],
+  BIND_Y: ['Bind/unbind parameter to Y', 'idem', 'Ídem, a Y'],
+  BIND_Z: ['Bind/unbind parameter to Z', 'idem', 'Ídem, a Z'],
+  SET_SEQ_STEP_ON: [
+    'Sequencer step on',
+    'voice*16 + step',
+    'Prender un paso del secuenciador',
+  ],
+  SET_SEQ_STEP_OFF: [
+    'Sequencer step off',
+    'voice*16 + step',
+    'Apagar un paso del secuenciador',
+  ],
+  SAVE_STATE: [
+    'Save everything to EEPROM',
+    'any',
+    'Guardar todo en la memoria',
+  ],
+  CLEAR_SEQ: ['Clear the sequence', 'any', 'Borrar la secuencia'],
+  CLEAR_BINDINGS: [
+    'Clear all bindings',
+    'any',
+    'Borrar todas las asignaciones',
+  ],
   SET_CALIBRATION_STEP: [
     'Calibration step',
     '1-8 span capture, 9 rest capture, 0 exit',
+    'Paso de calibración',
   ],
-  TOGGLE_DEBUG: ['Telemetry stream toggle', '0 = off, else on'],
-  SEND_CRC32_CHUNK: ['Sync check, 8 nibbles', '(index<<4) | nibble, low first'],
+  TOGGLE_DEBUG: [
+    'Telemetry stream toggle',
+    '0 = off, else on',
+    'Telemetría prendida / apagada',
+  ],
+  SEND_CRC32_CHUNK: [
+    'Sync check, 8 nibbles',
+    '(index<<4) | nibble, low first',
+    'Chequeo de sincronía con el editor',
+  ],
 }
 const commands = Object.entries(MidiCommands)
   .filter(([, v]) => typeof v === 'number')
-  .map(([name, cc]) => ({ name, cc, value: CMD_DESC[name]?.[1] ?? '' }))
+  .map(([name, cc]) => {
+    if (!CMD_DESC[name]?.[2])
+      throw new Error(`gen-midi-chart: no Spanish for command ${name}`)
+    return { name, cc, value: CMD_DESC[name][1], es: CMD_DESC[name][2] }
+  })
 for (const c of commands)
   p(`| ${c.cc} | ${CMD_DESC[c.name]?.[0] ?? c.name} | ${c.value} |`)
 p()

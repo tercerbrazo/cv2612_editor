@@ -1,5 +1,5 @@
 import { isSounding, register, toggleSound, update } from './audio.js'
-import { css, fitCanvas, REDRAW, reserveText } from './draw.js'
+import { css, cssColor, fillLines, fitCanvas, MIN_TEXT_PX, REDRAW, reserveText, wrapLines } from './draw.js'
 import { fwData } from './fw.js'
 import { bipolarKnob } from './knob.js'
 import { MOD } from './mod-engine.js'
@@ -20,19 +20,19 @@ import { carriersOf, noteScene } from './opn2.js'
   // the firmware's enum names stay as keys; the reader sees the ladder of how much the CV rules
   const LABEL = { PATCH_CV: 'PATCH+CV', MORPH: 'MORPH', OVERRIDE: 'OVERRIDE' }
   const SAY = {
-    PATCH_CV: 'PATCH+CV: es como si el CV moviera la perilla un poquito, alrededor de donde la dejaste; cuánto, lo dice el trimmer X (al doble, y se recorta en A y en D). Sólo para lo asignado a X: lo demás queda donde está la perilla. Es el modo de fábrica.',
-    MORPH: 'MORPH: es como si el CV agarrara la perilla y la llevara de punta a punta, de A a D; dónde la dejaste no importa. Sólo para lo asignado a X: lo demás queda donde está la perilla. Con todo asignado, el CV recorre las cuatro escenas enteras.',
-    OVERRIDE: 'OVERRIDE: la perilla y las escenas quedan anuladas; el CV fija el valor directo, de 0 al máximo. En el ejemplo, lo asignado es el feedback (0 a 7). Lo demás queda donde está la perilla.',
+    PATCH_CV: 'PATCH+CV (de fábrica): el CV mueve la perilla un poco alrededor de donde la dejaste; cuánto, lo dice el trimmer X (al doble, recortado en A y D). Sólo lo asignado a X: lo demás sigue a la perilla.',
+    MORPH: 'MORPH: el CV lleva la perilla de A a D; dónde la dejaste no importa. Sólo lo asignado a X: lo demás sigue a la perilla. Con todo asignado, el CV recorre las cuatro escenas.',
+    OVERRIDE: 'OVERRIDE: perilla y escenas anuladas; el CV fija el valor directo, de 0 al máximo. Acá lo asignado es el feedback (0 a 7); lo demás sigue a la perilla.',
   }
   const BIND = { none: 'nada', bright: 'el brillo', all: 'todo' } // in OVERRIDE, anything bound is the feedback
   const STEPS = [
-    { label: 'Nada asignado', say: 'Sin nada asignado, la perilla PATCH (la verde) mueve el sonido entero y el LFO en X no hace nada: así viene un módulo recién flasheado. Girá la perilla PATCH.',
+    { label: 'Nada asignado', say: 'Nada asignado, como en un módulo recién flasheado: la perilla PATCH (la verde) mueve todo y el LFO en X no hace nada. Girá la perilla PATCH.',
       set: { bind: 'none', mode: 'PATCH_CV', patched: true, att: 48, w: -43, zOn: false } },
-    { label: 'Un parámetro', say: 'Asignás el brillo a X. El LFO mueve sólo el brillo, un poquito alrededor de la perilla PATCH, y todo lo demás sigue en B. Girá el trimmer X: más o menos movimiento.',
+    { label: 'Un parámetro', say: 'El brillo, asignado a X: el LFO mueve sólo el brillo, alrededor de la perilla PATCH; lo demás sigue en B. El trimmer X da más o menos movimiento.',
       set: { bind: 'bright', mode: 'PATCH_CV', patched: true, att: 30, w: -43, zOn: false } },
-    { label: 'El modo', say: 'Con todo asignado y el modo en MORPH, el CV lleva el sonido entero de A a D sin mirar la perilla. OVERRIDE, para usos avanzados, anula perilla y escenas.',
+    { label: 'El modo', say: 'Todo asignado, en MORPH: el CV lleva el sonido de A a D sin mirar la perilla. OVERRIDE (avanzado) anula perilla y escenas.',
       set: { bind: 'all', mode: 'MORPH', patched: true, att: 127, w: -43, zOn: false } },
-    { label: 'Un segundo eje', say: 'Cada eje tiene su trimmer, su modo y lo suyo asignado. Acá X mueve el brillo en PATCH+CV y un LFO lento en Z lleva todo lo demás de A a D en MORPH. Si algo estuviera en dos ejes, manda X, después Y, después Z.',
+    { label: 'Un segundo eje', say: 'Cada eje tiene su trimmer, su modo y sus asignaciones. Acá X mueve el brillo (PATCH+CV) y un LFO lento en Z lleva lo demás de A a D (MORPH).',
       set: { bind: 'bright', mode: 'PATCH_CV', patched: true, att: 30, w: -43, zOn: true } },
   ]
   let applying = false
@@ -99,12 +99,27 @@ import { carriersOf, noteScene } from './opn2.js'
     }
     return { lo, hi, clipLo: mode !== 'OVERRIDE' && rawLo < 0, clipHi: mode !== 'OVERRIDE' && rawHi > 255 }
   }
+  const text1 = (zOn, bind) => zOn ? 'Asignado a Z, todo lo demás: un LFO lento lo lleva de A a D (MORPH)' : bind === 'all' ? 'Lo que no está asignado: nada, todo está en X' : bind === 'none' ? 'Todos los parámetros: siguen a la perilla' : 'Todo lo demás (algoritmo, envolventes, afinación): sigue a la perilla'
+  const text2 = (bind, mode, noMods) => bind === 'none' ? 'Asignado a X: nada. El CV no mueve ningún parámetro' : mode === 'OVERRIDE' ? 'Asignado a X, el feedback: el CV fija su valor' : 'Asignado a X, ' + BIND[bind] + (mode === 'MORPH' ? ': el CV lleva la perilla de punta a punta' : ': la perilla, movida un poquito por el CV') + (noMods ? ' (esta escena no tiene moduladoras: no se oye)' : '')
+  // each label wraps to the plot's width; the lanes leave room for its longest version, so the frame never jumps
+  const LH = MIN_TEXT_PX + 4
+  function lanes(ctx, Wd) {
+    const most = (texts) => Math.max(...texts.map((t) => wrapLines(ctx, t, Wd).length))
+    const binds = Object.keys(BIND), n1 = most([true, false].flatMap((z) => binds.map((b) => text1(z, b))))
+    const n2 = most(binds.flatMap((b) => Object.keys(LABEL).flatMap((m) => [text2(b, m, false), text2(b, m, true)])))
+    const lane1 = 58 + n1 * LH, lane2 = lane1 + 78 + n2 * LH
+    return { lane1, lane2, height: lane2 + 40 }
+  }
   function plot() {
+    const font = getComputedStyle(document.body), F = (wgt, px) => `${wgt} ${px}px ${font.getPropertyValue('--f-mono')}`
+    const L = 22, Wd = cv.clientWidth - 44, probe = cv.getContext('2d')
+    probe.font = F(600, MIN_TEXT_PX)
+    const { lane1, lane2, height } = lanes(probe, Wd)
+    if (Math.abs(cv.clientHeight - height) > 1) cv.style.height = `${height}px`
     const dpr = fitCanvas(cv), ctx = cv.getContext('2d'), W = cv.width / dpr, H = cv.height / dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
-    const L = 22, Wd = W - 44, font = getComputedStyle(document.body)
-    const F = (wgt, px) => `${wgt} ${px}px ${font.getPropertyValue('--f-body')}`
-    const lane1 = 74, lane2 = 168, BH = 16, kx = xOf(w + 128, L, Wd), cur = hist[hist.length - 1], sw = sweep()
+    const FG = cssColor('--fg'), BG = cssColor('--bg'), MUTED = cssColor('--muted')
+    const BH = 16, kx = xOf(w + 128, L, Wd), cur = hist[hist.length - 1], sw = sweep()
     // scene track (both lanes), letters on top
     const bar = (y, faded) => {
       const g = ctx.createLinearGradient(L, 0, L + Wd, 0)
@@ -114,52 +129,52 @@ import { carriersOf, noteScene } from './opn2.js'
     bar(lane1)
     ;[0, 85, 170, 255].forEach((p, i) => {
       const x = xOf(p, L, Wd)
-      ctx.fillStyle = COL[i]; ctx.strokeStyle = '#141614'; ctx.beginPath(); ctx.arc(x, 28, 6, 0, 7); ctx.fill(); ctx.stroke()
-      ctx.fillStyle = '#141614'; ctx.font = F(700, 13); ctx.textAlign = 'center'; ctx.fillText('ABCD'[i], x, 16)
+      ctx.fillStyle = COL[i]; ctx.strokeStyle = BG; ctx.beginPath(); ctx.arc(x, 28, 6, 0, 7); ctx.fill(); ctx.stroke()
+      ctx.fillStyle = FG; ctx.font = F(700, 13); ctx.textAlign = 'center'; ctx.fillText('ABCD'[i], x, 16)
     })
-    ctx.textAlign = 'left'; ctx.fillStyle = '#5b605a'; ctx.font = F(600, 12)
-    ctx.fillText(zOn ? 'Asignado a Z, todo lo demás: un LFO lento lo lleva de A a D (MORPH)' : bind === 'all' ? 'Lo que no está asignado: nada, todo está en X' : bind === 'none' ? 'Todos los parámetros: siguen a la perilla' : 'Todo lo demás (algoritmo, envolventes, afinación): sigue a la perilla', L, lane1 - 16)
+    ctx.textAlign = 'left'; ctx.fillStyle = MUTED; ctx.font = F(600, MIN_TEXT_PX)
+    fillLines(ctx, wrapLines(ctx, text1(zOn, bind), Wd), L, lane1 - 16, LH)
     const noMods = !zOn && bind === 'bright' && mode !== 'OVERRIDE' && carriersOf(morphParams(w + 128).al).length === 4
-    ctx.fillStyle = bind === 'none' ? '#8a8f89' : '#141614'
-    ctx.fillText(bind === 'none' ? 'Asignado a X: nada. El CV no mueve ningún parámetro' : mode === 'OVERRIDE' ? 'Asignado a X, el feedback: el CV fija su valor' : 'Asignado a X, ' + BIND[bind] + (mode === 'MORPH' ? ': el CV lleva la perilla de punta a punta' : ': la perilla, movida un poquito por el CV') + (noMods ? ' (esta escena no tiene moduladoras: no se oye)' : ''), L, lane2 - 16)
+    ctx.fillStyle = bind === 'none' ? MUTED : FG
+    fillLines(ctx, wrapLines(ctx, text2(bind, mode, noMods), Wd), L, lane2 - 16, LH)
     // the knob, on the lane that follows it (in step 4 Z owns that lane: its dot, the knob faded)
     ctx.globalAlpha = zOn ? 0.35 : 1
-    ctx.strokeStyle = '#141614'; ctx.lineWidth = 3; ctx.fillStyle = '#f3f4f1'; ctx.beginPath(); ctx.arc(kx, lane1, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1
-    ctx.font = F(600, 11); ctx.textAlign = 'center'; ctx.fillStyle = '#141614'; ctx.fillText(zOn ? 'perilla (acá no cuenta)' : 'perilla', kx, lane1 + 24)
+    ctx.strokeStyle = FG; ctx.lineWidth = 3; ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(kx, lane1, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1
+    ctx.font = F(600, MIN_TEXT_PX); ctx.textAlign = 'center'; ctx.fillStyle = FG; ctx.fillText(zOn ? 'perilla (acá no cuenta)' : 'perilla', kx, lane1 + 24)
     ctx.globalAlpha = 1
     if (zOn) {
-      histZ.slice(-36).forEach((z, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = css('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 4, 0, 7); ctx.fill() })
+      histZ.slice(-36).forEach((z, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = cssColor('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 4, 0, 7); ctx.fill() })
       ctx.globalAlpha = 1
       const z = histZ[histZ.length - 1]
-      if (z) { ctx.fillStyle = css('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#f3f4f1'; ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 3, 0, 7); ctx.fill() }
+      if (z) { ctx.fillStyle = cssColor('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 9, 0, 7); ctx.fill(); ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 3, 0, 7); ctx.fill() }
     }
     if (mode === 'OVERRIDE') {
       // the parameter's own range replaces the scenes
-      ctx.fillStyle = '#d8dbd6'; ctx.beginPath(); ctx.roundRect(L, lane2 - BH / 2, Wd, BH, 8); ctx.fill()
-      ctx.font = F(600, 11); ctx.fillStyle = '#5b605a'
+      ctx.fillStyle = cssColor('--raise'); ctx.beginPath(); ctx.roundRect(L, lane2 - BH / 2, Wd, BH, 8); ctx.fill()
+      ctx.font = F(600, MIN_TEXT_PX); ctx.fillStyle = MUTED
       for (let k = 0; k <= FB_MAX; k++) ctx.fillText(k, L + (k / FB_MAX) * Wd, lane2 + 26)
     } else bar(lane2, false)
     if (bind === 'none') { ctx.textAlign = 'left'; return }
     const at = (c) => (mode === 'OVERRIDE' ? L + (c.fb / FB_MAX) * Wd : xOf(c.pos, L, Wd))
     const rangeX = mode === 'OVERRIDE' ? [L + (sw.lo / FB_MAX) * Wd, L + (sw.hi / FB_MAX) * Wd] : [xOf(sw.lo, L, Wd), xOf(sw.hi, L, Wd)]
     // what the CV sweeps: a band; the part lost to the clip, hatched at the end it hits
-    ctx.fillStyle = '#14161426'; ctx.fillRect(rangeX[0], lane2 - BH / 2 - 5, Math.max(2, rangeX[1] - rangeX[0]), BH + 10)
-    const hatch = (x0, dir) => { ctx.strokeStyle = css('--err'); ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { const x = x0 + dir * k * 5; ctx.beginPath(); ctx.moveTo(x, lane2 - 12); ctx.lineTo(x + dir * 6, lane2 + 12); ctx.stroke() } ctx.lineWidth = 1; ctx.fillStyle = css('--err'); ctx.font = F(700, 11); ctx.textAlign = dir > 0 ? 'right' : 'left'; ctx.fillText('recorta', x0 + (dir > 0 ? -6 : 6), lane2 + 26) }
+    ctx.globalAlpha = 0.25; ctx.fillStyle = FG; ctx.fillRect(rangeX[0], lane2 - BH / 2 - 5, Math.max(2, rangeX[1] - rangeX[0]), BH + 10); ctx.globalAlpha = 1
+    const hatch = (x0, dir) => { ctx.strokeStyle = cssColor('--err'); ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { const x = x0 + dir * k * 5; ctx.beginPath(); ctx.moveTo(x, lane2 - 12); ctx.lineTo(x + dir * 6, lane2 + 12); ctx.stroke() } ctx.lineWidth = 1; ctx.fillStyle = cssColor('--err'); ctx.font = F(700, MIN_TEXT_PX); ctx.textAlign = dir > 0 ? 'right' : 'left'; ctx.fillText('recorta', x0 + (dir > 0 ? -6 : 6), lane2 + 26) }
     if (sw.clipLo) hatch(L - 2, -1)
     if (sw.clipHi) hatch(L + Wd + 2, 1)
     // in PATCH+CV the knob is the centre: a dashed drop to the lower lane, an arrow to the dot
     if (mode === 'PATCH_CV') {
-      ctx.setLineDash([4, 4]); ctx.strokeStyle = '#141614'; ctx.beginPath(); ctx.moveTo(kx, lane1 + 10); ctx.lineTo(kx, lane2 + 12); ctx.stroke(); ctx.setLineDash([])
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = FG; ctx.beginPath(); ctx.moveTo(kx, lane1 + 10); ctx.lineTo(kx, lane2 + 12); ctx.stroke(); ctx.setLineDash([])
       if (cur && Math.abs(at(cur) - kx) > 12) {
         const x1 = at(cur) + (at(cur) > kx ? -11 : 11), d = Math.sign(x1 - kx)
-        ctx.strokeStyle = '#141614'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(kx, lane2); ctx.lineTo(x1, lane2); ctx.stroke()
-        ctx.fillStyle = '#141614'; ctx.beginPath(); ctx.moveTo(x1, lane2); ctx.lineTo(x1 - d * 8, lane2 - 5); ctx.lineTo(x1 - d * 8, lane2 + 5); ctx.fill(); ctx.lineWidth = 1
+        ctx.strokeStyle = FG; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(kx, lane2); ctx.lineTo(x1, lane2); ctx.stroke()
+        ctx.fillStyle = FG; ctx.beginPath(); ctx.moveTo(x1, lane2); ctx.lineTo(x1 - d * 8, lane2 - 5); ctx.lineTo(x1 - d * 8, lane2 + 5); ctx.fill(); ctx.lineWidth = 1
       }
     }
     // trail, then the dot
-    hist.slice(-36).forEach((c, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = css('--ax-x'); ctx.beginPath(); ctx.arc(at(c), lane2, 4, 0, 7); ctx.fill() })
+    hist.slice(-36).forEach((c, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = cssColor('--ax-x'); ctx.beginPath(); ctx.arc(at(c), lane2, 4, 0, 7); ctx.fill() })
     ctx.globalAlpha = 1
-    if (cur) { ctx.fillStyle = css('--ax-x'); ctx.beginPath(); ctx.arc(at(cur), lane2, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#f3f4f1'; ctx.beginPath(); ctx.arc(at(cur), lane2, 3, 0, 7); ctx.fill() }
+    if (cur) { ctx.fillStyle = cssColor('--ax-x'); ctx.beginPath(); ctx.arc(at(cur), lane2, 9, 0, 7); ctx.fill(); ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(at(cur), lane2, 3, 0, 7); ctx.fill() }
     ctx.textAlign = 'left'
   }
   function readout() {
@@ -171,7 +186,7 @@ import { carriersOf, noteScene } from './opn2.js'
     else {
       mix = mode === 'PATCH_CV' ? `<small>PATCH+CV</small><b>${base} ${sg(2 * c.x)}</b><i>${2 * c.x + w > 127 || 2 * c.x + w < -128 ? 'recortado en ' + (2 * c.x + w > 0 ? 'D' : 'A') : 'perilla + 2 × CV'}</i>` : `<small>MORPH</small><b>${sg(c.x)}</b><i>la perilla no cuenta</i>`
       const [seg, tt] = fw.segment[c.pos], share = tt <= -127 ? 0 : tt >= 127 ? 1 : (tt + 128) / 256
-      where = `<small>asignados</small><b><span style="color:${COL[seg]}">${'ABCD'[seg]}</span> ${Math.round((1 - share) * 100)}% · <span style="color:${COL[seg + 1]}">${'ABCD'[seg + 1]}</span> ${Math.round(share * 100)}%</b><i>cuánto de cada escena</i>`
+      where = `<small>asignados</small><b><i class="sw" style="--c:${COL[seg]}"></i>${'ABCD'[seg]} ${Math.round((1 - share) * 100)}% · <i class="sw" style="--c:${COL[seg + 1]}"></i>${'ABCD'[seg + 1]} ${Math.round(share * 100)}%</b><i>cuánto de cada escena</i>`
     }
     $('mod-read').innerHTML =
       `<div class="c${patched ? '' : ' off'}"><small>CV en X</small><b>${patched ? (volts >= 0 ? '+' : '−') + Math.abs(volts).toFixed(1) + ' V' : 'sin cable'}</b><i>${patched ? 'LFO ' + hz.toFixed(2) + ' Hz' : ' '}</i></div>` +
@@ -191,9 +206,9 @@ import { carriersOf, noteScene } from './opn2.js'
     $('mod-w').querySelector('output').textContent = knobIdle ? 'no cuenta' : bind === 'none' ? 'todo en ' + base : mode !== 'PATCH_CV' ? 'lo demás en ' + base : 'en ' + base + ' + el CV'
     $('mod-w').classList.toggle('idle', knobIdle)
     $('mod-bind').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.b === bind))
-    $('mod-state').innerHTML = `Perilla PATCH en <b style="color:${COL[bi]}">${base}</b> (${fw.scenes[bi]}) · X: <b>${bind === 'bright' && mode === 'OVERRIDE' ? 'el feedback' : BIND[bind]}</b> en ${LABEL[mode]}` + (zOn ? ' · Z: <b>lo demás</b>, MORPH' : '')
+    $('mod-state').innerHTML = `Perilla PATCH en <i class="sw" style="--c:${COL[bi]}"></i><b>${base}</b> (${fw.scenes[bi]}) · X: <b>${bind === 'bright' && mode === 'OVERRIDE' ? 'el feedback' : BIND[bind]}</b> en ${LABEL[mode]}` + (zOn ? ' · Z: <b>lo demás</b>, MORPH' : '')
     $('mod-steps').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', +b.dataset.s === step))
-    $('mod-step-say').textContent = step ? STEPS[step - 1].say : 'Lo cambiaste a mano: el laboratorio es tuyo. Tocá un paso para volver al ejemplo.'
+    $('mod-step-say').textContent = step ? STEPS[step - 1].say : 'Cambiado a mano. Tocá un paso para volver al ejemplo.'
     $('mod-bind').querySelectorAll('button').forEach((b) => {
       b.textContent = mode === 'OVERRIDE' && b.dataset.b === 'bright' ? 'el feedback' : BIND[b.dataset.b]
       b.disabled = mode === 'OVERRIDE' && b.dataset.b === 'all'
@@ -214,7 +229,7 @@ import { carriersOf, noteScene } from './opn2.js'
     update(lab)
     if (visible || isSounding(lab)) requestAnimationFrame(tick); else last = 0
   }
-  const reserve = () => { reserveText($('mod-z'), Z_SAY); reserveText($('mod-say'), Object.values(SAY)); reserveText($('mod-step-say'), [...STEPS.map((st) => st.say), 'Lo cambiaste a mano: el laboratorio es tuyo. Tocá un paso para volver al ejemplo.']) }
+  const reserve = () => { reserveText($('mod-z'), Z_SAY); reserveText($('mod-say'), Object.values(SAY)); reserveText($('mod-step-say'), [...STEPS.map((st) => st.say), 'Cambiado a mano. Tocá un paso para volver al ejemplo.']) }
   REDRAW.push(() => { reserve(); plot() })
   reserve(); goStep(1)
   for (let i = N - 1; i >= 0; i--) { hist.push(chain(phase - (2 * Math.PI * hz * i) / 60)); histZ.push(zChain(zPhase - (2 * Math.PI * Z_HZ * i) / 60)) }

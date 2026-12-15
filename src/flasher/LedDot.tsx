@@ -1,4 +1,5 @@
 import React from 'react'
+import { THEME } from '../theme.gen'
 import {
   BOOT_LED_DONE,
   BOOT_LED_ERROR,
@@ -16,7 +17,7 @@ export const LED_NAME: Record<number, string> = {
 // pure blue is unreadable on the dark panel: lift it
 const ledCss = (code: number) =>
   code === BOOT_LED_WAITING
-    ? '#4d84ff'
+    ? THEME.ledBlue
     : `rgb(${code & 4 ? 255 : 0}, ${code & 2 ? 210 : 0}, ${code & 1 ? 255 : 0})`
 
 export default function LedDot({ code }: { code: number }) {
