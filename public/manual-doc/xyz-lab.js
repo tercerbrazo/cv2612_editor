@@ -1,5 +1,5 @@
 import { toggleSound } from './audio.js'
-import { css, fitCanvas, REDRAW, reserveText } from './draw.js'
+import { css, fillLines, fitCanvas, MIN_TEXT_PX, REDRAW, reserveText, wrapLines } from './draw.js'
 import { fwData } from './fw.js'
 import { bipolarKnob } from './knob.js'
 import { MOD } from './mod-engine.js'
@@ -91,12 +91,26 @@ import { morphParams } from './morph.js'
     }
     return { lo, hi, clipLo: mode !== 'OVERRIDE' && rawLo < 0, clipHi: mode !== 'OVERRIDE' && rawHi > 255 }
   }
+  const text1 = (zOn, bind) => zOn ? 'Asignado a Z, todo lo demás: un LFO lento lo lleva de A a D (MORPH)' : bind === 'all' ? 'Lo que no está asignado: nada, todo está en X' : bind === 'none' ? 'Todos los parámetros: siguen a la perilla' : 'Todo lo demás (algoritmo, envolventes, afinación): sigue a la perilla'
+  const text2 = (bind, mode, noMods) => bind === 'none' ? 'Asignado a X: nada. El CV no mueve ningún parámetro' : mode === 'OVERRIDE' ? 'Asignado a X, el feedback: el CV fija su valor' : 'Asignado a X, ' + BIND[bind] + (mode === 'MORPH' ? ': el CV lleva la perilla de punta a punta' : ': la perilla, movida un poquito por el CV') + (noMods ? ' (esta escena no tiene moduladoras: no se oye)' : '')
+  // each label wraps to the plot's width; the lanes leave room for its longest version, so the frame never jumps
+  const LH = MIN_TEXT_PX + 4
+  function lanes(ctx, Wd) {
+    const most = (texts) => Math.max(...texts.map((t) => wrapLines(ctx, t, Wd).length))
+    const binds = Object.keys(BIND), n1 = most([true, false].flatMap((z) => binds.map((b) => text1(z, b))))
+    const n2 = most(binds.flatMap((b) => Object.keys(LABEL).flatMap((m) => [text2(b, m, false), text2(b, m, true)])))
+    const lane1 = 58 + n1 * LH, lane2 = lane1 + 78 + n2 * LH
+    return { lane1, lane2, height: lane2 + 40 }
+  }
   function plot() {
+    const font = getComputedStyle(document.body), F = (wgt, px) => `${wgt} ${px}px ${font.getPropertyValue('--f-body')}`
+    const L = 22, Wd = cv.clientWidth - 44, probe = cv.getContext('2d')
+    probe.font = F(600, MIN_TEXT_PX)
+    const { lane1, lane2, height } = lanes(probe, Wd)
+    if (Math.abs(cv.clientHeight - height) > 1) cv.style.height = `${height}px`
     const dpr = fitCanvas(cv), ctx = cv.getContext('2d'), W = cv.width / dpr, H = cv.height / dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
-    const L = 22, Wd = W - 44, font = getComputedStyle(document.body)
-    const F = (wgt, px) => `${wgt} ${px}px ${font.getPropertyValue('--f-body')}`
-    const lane1 = 74, lane2 = 168, BH = 16, kx = xOf(w + 128, L, Wd), cur = hist[hist.length - 1], sw = sweep()
+    const BH = 16, kx = xOf(w + 128, L, Wd), cur = hist[hist.length - 1], sw = sweep()
     // scene track (both lanes), letters on top
     const bar = (y, faded) => {
       const g = ctx.createLinearGradient(L, 0, L + Wd, 0)
@@ -109,15 +123,15 @@ import { morphParams } from './morph.js'
       ctx.fillStyle = COL[i]; ctx.strokeStyle = '#141614'; ctx.beginPath(); ctx.arc(x, 28, 6, 0, 7); ctx.fill(); ctx.stroke()
       ctx.fillStyle = '#141614'; ctx.font = F(700, 13); ctx.textAlign = 'center'; ctx.fillText('ABCD'[i], x, 16)
     })
-    ctx.textAlign = 'left'; ctx.fillStyle = '#5b605a'; ctx.font = F(600, 12)
-    ctx.fillText(zOn ? 'Asignado a Z, todo lo demás: un LFO lento lo lleva de A a D (MORPH)' : bind === 'all' ? 'Lo que no está asignado: nada, todo está en X' : bind === 'none' ? 'Todos los parámetros: siguen a la perilla' : 'Todo lo demás (algoritmo, envolventes, afinación): sigue a la perilla', L, lane1 - 16)
+    ctx.textAlign = 'left'; ctx.fillStyle = '#5b605a'; ctx.font = F(600, MIN_TEXT_PX)
+    fillLines(ctx, wrapLines(ctx, text1(zOn, bind), Wd), L, lane1 - 16, LH)
     const noMods = !zOn && bind === 'bright' && mode !== 'OVERRIDE' && morphParams(w + 128).lvl.every((v) => v === 0) && morphParams(w + 128).gain.filter((g) => g > 0).length === 4
     ctx.fillStyle = bind === 'none' ? '#8a8f89' : '#141614'
-    ctx.fillText(bind === 'none' ? 'Asignado a X: nada. El CV no mueve ningún parámetro' : mode === 'OVERRIDE' ? 'Asignado a X, el feedback: el CV fija su valor' : 'Asignado a X, ' + BIND[bind] + (mode === 'MORPH' ? ': el CV lleva la perilla de punta a punta' : ': la perilla, movida un poquito por el CV') + (noMods ? ' (esta escena no tiene moduladoras: no se oye)' : ''), L, lane2 - 16)
+    fillLines(ctx, wrapLines(ctx, text2(bind, mode, noMods), Wd), L, lane2 - 16, LH)
     // the knob, on the lane that follows it (in step 4 Z owns that lane: its dot, the knob faded)
     ctx.globalAlpha = zOn ? 0.35 : 1
     ctx.strokeStyle = '#141614'; ctx.lineWidth = 3; ctx.fillStyle = '#f3f4f1'; ctx.beginPath(); ctx.arc(kx, lane1, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1
-    ctx.font = F(600, 11); ctx.textAlign = 'center'; ctx.fillStyle = '#141614'; ctx.fillText(zOn ? 'perilla (acá no cuenta)' : 'perilla', kx, lane1 + 24)
+    ctx.font = F(600, MIN_TEXT_PX); ctx.textAlign = 'center'; ctx.fillStyle = '#141614'; ctx.fillText(zOn ? 'perilla (acá no cuenta)' : 'perilla', kx, lane1 + 24)
     ctx.globalAlpha = 1
     if (zOn) {
       histZ.slice(-36).forEach((z, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = css('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 4, 0, 7); ctx.fill() })
@@ -128,7 +142,7 @@ import { morphParams } from './morph.js'
     if (mode === 'OVERRIDE') {
       // the parameter's own range replaces the scenes
       ctx.fillStyle = '#d8dbd6'; ctx.beginPath(); ctx.roundRect(L, lane2 - BH / 2, Wd, BH, 8); ctx.fill()
-      ctx.font = F(600, 11); ctx.fillStyle = '#5b605a'
+      ctx.font = F(600, MIN_TEXT_PX); ctx.fillStyle = '#5b605a'
       for (let k = 0; k <= FB_MAX; k++) ctx.fillText(k, L + (k / FB_MAX) * Wd, lane2 + 26)
     } else bar(lane2, false)
     if (bind === 'none') { ctx.textAlign = 'left'; return }
@@ -136,7 +150,7 @@ import { morphParams } from './morph.js'
     const rangeX = mode === 'OVERRIDE' ? [L + (sw.lo / FB_MAX) * Wd, L + (sw.hi / FB_MAX) * Wd] : [xOf(sw.lo, L, Wd), xOf(sw.hi, L, Wd)]
     // what the CV sweeps: a band; the part lost to the clip, hatched at the end it hits
     ctx.fillStyle = '#14161426'; ctx.fillRect(rangeX[0], lane2 - BH / 2 - 5, Math.max(2, rangeX[1] - rangeX[0]), BH + 10)
-    const hatch = (x0, dir) => { ctx.strokeStyle = css('--err'); ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { const x = x0 + dir * k * 5; ctx.beginPath(); ctx.moveTo(x, lane2 - 12); ctx.lineTo(x + dir * 6, lane2 + 12); ctx.stroke() } ctx.lineWidth = 1; ctx.fillStyle = css('--err'); ctx.font = F(700, 11); ctx.textAlign = dir > 0 ? 'right' : 'left'; ctx.fillText('recorta', x0 + (dir > 0 ? -6 : 6), lane2 + 26) }
+    const hatch = (x0, dir) => { ctx.strokeStyle = css('--err'); ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { const x = x0 + dir * k * 5; ctx.beginPath(); ctx.moveTo(x, lane2 - 12); ctx.lineTo(x + dir * 6, lane2 + 12); ctx.stroke() } ctx.lineWidth = 1; ctx.fillStyle = css('--err'); ctx.font = F(700, MIN_TEXT_PX); ctx.textAlign = dir > 0 ? 'right' : 'left'; ctx.fillText('recorta', x0 + (dir > 0 ? -6 : 6), lane2 + 26) }
     if (sw.clipLo) hatch(L - 2, -1)
     if (sw.clipHi) hatch(L + Wd + 2, 1)
     // in PATCH+CV the knob is the centre: a dashed drop to the lower lane, an arrow to the dot
