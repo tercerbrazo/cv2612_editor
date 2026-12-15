@@ -19,18 +19,21 @@ The editor keeps its state in the browser (`localStorage`); share links carry on
 
 ## Develop
 
-Node 22 (`mise.toml`).
+Node 22 (`mise.toml`) and Yarn 4 through Corepack (`packageManager` in `package.json`).
 
 ```sh
-npm install
-npm run dev          # http://localhost:5173
-npm test             # typecheck + unit suites, no browser needed
-npm run test:browser # production build in a real Chrome (CHROME=/path to override)
-npm run build
+corepack enable
+export YARN_NODE_LINKER=node-modules  # every yarn command; the scripts run vite from node_modules
+yarn install
+yarn dev               # http://localhost:2612
+yarn lint              # Biome: formatting and import order
+yarn test              # lint, typecheck and unit suites, no browser needed
+yarn test:browser      # production build in a real Chrome (CHROME=/path to override)
+yarn build
 ```
 
 Deploys build with Yarn PnP on Netlify, where an undeclared import fails even though it resolves
-locally. `npm run check:netlify` builds `HEAD` the same way; run it before pushing.
+locally. `yarn check:netlify` builds `HEAD` the same way; run it before pushing.
 
 ## Files generated from the firmware
 
