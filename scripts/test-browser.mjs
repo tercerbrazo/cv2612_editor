@@ -105,6 +105,8 @@ start(findChrome(), [
   `--user-data-dir=${profile}`,
   '--no-first-run',
   '--autoplay-policy=no-user-gesture-required',
+  // the ▶ and MIDI In checks play real audio; keep it off the speakers
+  '--mute-audio',
   '--window-size=1500,900',
   'about:blank',
 ])
@@ -188,21 +190,23 @@ const center = (selector) =>
   js(
     `(async () => { const e = ${selector}; if (!e) return null; e.scrollIntoView({ block: 'center' }); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`,
   )
-const mouse = async (type, [x, y]) =>
+// modifiers: CDP bit mask, 2 = ctrl, 8 = shift
+const mouse = async (type, [x, y], modifiers = 0) =>
   cdp('Input.dispatchMouseEvent', {
     type,
     x,
     y,
+    modifiers,
     button: 'left',
     clickCount: type === 'mouseMoved' ? 0 : 1,
   })
 const hover = async (selector) => mouse('mouseMoved', await center(selector))
-const click = async (selector) => {
+const click = async (selector, modifiers = 0) => {
   const at = await center(selector)
   assert.ok(at, `nothing to click: ${selector}`)
-  await mouse('mouseMoved', at)
-  await mouse('mousePressed', at)
-  await mouse('mouseReleased', at)
+  await mouse('mouseMoved', at, modifiers)
+  await mouse('mousePressed', at, modifiers)
+  await mouse('mouseReleased', at, modifiers)
 }
 const open = async (localState) => {
   await cdp('Page.navigate', { url: `${ORIGIN}/` })
@@ -483,6 +487,50 @@ ok(
   await until(
     'back on DX Piano 01',
     async () => (await cellName()) === 'DX Piano 01' || null,
+  )
+  // grid selection as in a spreadsheet: shift+click spans a rectangle, ctrl+click takes a cell out
+  const cell = (sid, cid) =>
+    `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
+  const selected = () =>
+    js(
+      `[...document.querySelectorAll('.instruments-matrix tbody tr')].flatMap((tr, s) => [...tr.querySelectorAll('td.cell')].map((td, c) => td.classList.contains('active') ? 'ABCD'[s] + (c + 1) : null)).filter(Boolean).join(' ')`,
+    )
+  assert.equal(await selected(), 'A1')
+  await click(cell(2, 1), 8)
+  assert.equal(
+    await selected(),
+    'A1 A2 B1 B2 C1 C2',
+    'shift+click selects the rectangle from A1',
+  )
+  assert.equal(
+    await js(`document.querySelector('nav.section-bar .cell-ref').textContent`),
+    '6 cells',
+    'the Instrument bar edits all six',
+  )
+  await click(cell(1, 0), 2)
+  assert.equal(
+    await selected(),
+    'A1 A2 B2 C1 C2',
+    'ctrl+click takes a selected cell out',
+  )
+  // DX Piano and Init disagree on OP1 mul: the slider reads mixed; a click on its thumb unifies them
+  const mul1 = `document.querySelectorAll('.channel .operator')[0].querySelector('.slider')`
+  assert.ok(await js(`${mul1}.classList.contains('mixed')`), 'OP1 mul is mixed')
+  const thumb = await js(
+    `(() => { const i = ${mul1}.querySelector('input'); i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
+  )
+  await mouse('mouseMoved', thumb)
+  await mouse('mousePressed', thumb)
+  await mouse('mouseReleased', thumb)
+  await until('OP1 mul unified', () =>
+    js(`!${mul1}.classList.contains('mixed') || null`),
+  )
+  await click(cell(3, 5))
+  await click(cell(0, 0))
+  assert.equal(await selected(), 'A1', 'a plain click selects one cell again')
+  assert.ok(
+    await js(`!document.querySelector('#browser')`),
+    'a plain click on an unselected cell does not open the library',
   )
   // al is picked from its diagrams; in learn mode the same click binds al instead
   const activeAl = () =>

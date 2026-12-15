@@ -101,6 +101,8 @@ const Patch = () => {
 
   const [anchor, setAnchor] = useState<ChannelRef | null>(null)
   const didMoveRef = useRef(false)
+  // shift+click spans from the last plain or ctrl click, as in a spreadsheet
+  const lastClickRef = useRef<ChannelRef | null>(null)
 
   useEffect(() => {
     const handleUp = () => setAnchor(null)
@@ -172,10 +174,31 @@ const Patch = () => {
                       const isExtend = ev.ctrlKey || ev.metaKey
 
                       const isClick = !didMoveRef.current
+                      const here = { sid, cid } as ChannelRef
 
-                      if (isClick) {
-                        if (active) {
+                      if (isClick && ev.shiftKey) {
+                        // no click yet: span from the cell being edited
+                        const from = lastClickRef.current ?? snap.selection[0]
+                        const next: Map<string, ChannelRef> = isExtend
+                          ? new Map(
+                              snap.selection.map((s) => [
+                                `${s.sid}:${s.cid}`,
+                                s,
+                              ]),
+                            )
+                          : new Map()
+                        for (const s of getRange(from as ChannelRef, here))
+                          next.set(`${s.sid}:${s.cid}`, s)
+                        state.selection = Array.from(next.values())
+                      } else if (isClick) {
+                        lastClickRef.current = here
+                        if (active && !isExtend) {
                           state.browserOn = true
+                        } else if (active && snap.selection.length > 1) {
+                          // ctrl+click on a selected cell takes it out; the last one stays
+                          state.selection = state.selection.filter(
+                            (s) => s.sid !== sid || s.cid !== cid,
+                          )
                         } else {
                           // select single cell on click
 

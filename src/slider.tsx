@@ -48,11 +48,17 @@ const Slider = ({
     (boundTo === 1 && (pm === 1 || pm === 2 || pm === 3)) ||
     (boundTo === 2 && pm === 2)
 
-  const onChange = (ev: ChangeEvent<HTMLInputElement>) => {
-    ev.preventDefault()
-    const val = parseInt(ev.target.value, 10)
+  const write = (val: number) => {
     updateParam(id, op, val)
     if (mirror) updateParam(mirror, op, val)
+  }
+  const onChange = (ev: ChangeEvent<HTMLInputElement>) => {
+    ev.preventDefault()
+    write(parseInt(ev.target.value, 10))
+  }
+  // mixed cells show the first one's value; touching the slider there fires no change, so commit it
+  const commitMixed = (ev: { currentTarget: HTMLInputElement }) => {
+    if (mixed) write(parseInt(ev.currentTarget.value, 10))
   }
 
   const onClick: MouseEventHandler<HTMLDivElement> = (ev) => {
@@ -91,6 +97,8 @@ const Slider = ({
         max={max}
         value={value}
         onChange={onChange}
+        onPointerUp={commitMixed}
+        onKeyUp={commitMixed}
       />
       <span>{displayParam(id, value)}</span>
     </div>
