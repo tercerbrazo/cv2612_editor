@@ -361,7 +361,9 @@ ok(
   )
   for (const d of [1, 2, 3, 4])
     assert.ok(
-      await js(`!!document.querySelector('.channel pre.algorithm .op${d}')`),
+      await js(
+        `!!document.querySelector('.algo-strip button.active pre.algorithm .op${d}')`,
+      ),
       `diagram box ${d} carries its operator colour`,
     )
   // shape only: every attack peaks at the top; with TL a tl-60 modulator peaks at -45 dB, near the floor
@@ -413,14 +415,14 @@ ok(
   // save / save as… / revert: shown only when they apply; a factory sound is only ever copied
   const actions = () =>
     js(
-      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button.text')].map((b) => b.textContent).filter((t) => !['export', 'import'].includes(t))`,
+      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button')].map((b) => b.getAttribute('aria-label') ?? b.textContent).filter((t) => ['save', 'save as…', 'revert'].includes(t))`,
     )
   const setTl4 = (v) =>
     js(
       `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
     )
   const textButton = (t) =>
-    `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button.text')].find((b) => b.textContent === '${t}')`
+    `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === '${t}')`
   assert.deepEqual(
     await actions(),
     ['save as…'],
@@ -484,44 +486,33 @@ ok(
   )
   // al is picked from its diagrams; in learn mode the same click binds al instead
   const activeAl = () =>
-    js(`Number(document.querySelector('.algo-select').textContent)`)
+    js(
+      `Number(document.querySelector('.algo-strip button.active .n')?.textContent)`,
+    )
+  const alButton = (n) =>
+    `document.querySelector('.algo-strip button[aria-label="algorithm ${n}"]')`
   assert.equal(await activeAl(), 1, 'DX Piano 01 is algorithm 1')
-  await click(`document.querySelector('.algo-select')`)
-  await click(
-    `document.querySelector('.algo-menu button[aria-label="algorithm 4"]')`,
+  assert.equal(
+    await js(`document.querySelectorAll('.algo-strip button').length`),
+    8,
+    'all eight diagrams are on show',
   )
-  assert.ok(
-    await js(`!document.querySelector('.algo-menu')`),
-    'picking an algorithm closes the menu',
-  )
+  await click(alButton(4))
   await until(
     'algorithm 4 picked',
     async () => (await activeAl()) === 4 || null,
   )
-  await click(`document.querySelector('.algo-select')`)
-  await click(
-    `document.querySelector('.algo-menu button[aria-label="algorithm 1"]')`,
-  )
-  assert.ok(
-    await js(
-      `document.activeElement === document.querySelector('.algo-select')`,
-    ),
-    'picking an algorithm hands focus back to the al button',
-  )
+  await click(alButton(1))
   await until('algorithm 1 again', async () => (await activeAl()) === 1 || null)
   await click(`document.querySelector('a[title="Bind parameters to X"]')`)
-  await click(`document.querySelector('.algo-select')`)
+  await click(alButton(4))
   await until('al bound to X', () =>
-    js(`!!document.querySelector('.algo-row label i.x') || null`),
+    js(`!!document.querySelector('.algo-strip label i.x') || null`),
   )
   assert.equal(
     await activeAl(),
     1,
     'a learn-mode click binds, it does not pick',
-  )
-  assert.ok(
-    await js(`!document.querySelector('.algo-menu')`),
-    'a learn-mode click does not open the menu',
   )
   const bindX = () => js(`document.querySelector('.axis.x a.bind').textContent`)
   assert.equal(await bindX(), 'done · 1', 'the X button counts what X drives')
@@ -529,9 +520,9 @@ ok(
     await js(`!!document.querySelector('.learn-hint')`),
     'binding shows how to finish',
   )
-  await click(`document.querySelector('.algo-select')`)
+  await click(alButton(4))
   await until('al unbound', () =>
-    js(`!document.querySelector('.algo-row label i.x') || null`),
+    js(`!document.querySelector('.algo-strip label i.x') || null`),
   )
   await click(`document.querySelector('a[title="Bind parameters to X"]')`)
   assert.equal(await bindX(), 'bind · 0')
@@ -584,7 +575,7 @@ ok(
     await click(
       `document.querySelectorAll('.channel .operator .envelope svg')[${i}]`,
     )
-  await click(`document.querySelector('.channel pre.algorithm')`)
+  await click(`document.querySelector('.algo-strip button.active')`)
   await sleep(200)
   assert.deepEqual(await ops(), before, 'clicking the pictures changes nothing')
   assert.equal(await cellName(), 'DX Piano 01')

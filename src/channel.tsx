@@ -1,6 +1,6 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
-import Algorithm, { AlgorithmPicker } from './algorithm'
+import { AlgorithmPicker } from './algorithm'
 import { state } from './context'
 import Operator from './operator'
 import Slider from './slider'
@@ -49,12 +49,7 @@ const Channel = () => {
         <div className="col">
           <Slider id="fb" />
         </div>
-        <div className="algo-box">
-          <AlgorithmPicker />
-          <div className="algo-col">
-            <Algorithm />
-          </div>
-        </div>
+        <AlgorithmPicker />
       </div>
       <div className="four-cols">
         {operatorsOrder.map((o) => (

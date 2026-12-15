@@ -126,11 +126,11 @@ const InstrumentBar = () => {
         {show.saveAs && (
           <button
             type="button"
-            className="text"
-            title="Save these settings as a new library instrument"
+            aria-label="save as…"
+            title="Save as: these settings as a new library instrument"
             onClick={duplicateAction}
           >
-            save as…
+            💾
           </button>
         )}
         {show.revert && (
