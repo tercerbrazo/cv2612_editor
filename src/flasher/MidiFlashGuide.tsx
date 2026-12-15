@@ -97,7 +97,7 @@ export default function MidiFlashGuide({
     return (
       <div className="guide">
         <p>
-          <LedDot code={BOOT_LED_DONE} /> Did the LED turn <b>green</b> and the
+          <LedDot code={BOOT_LED_DONE} /> Did the LED flash <b>green</b> and the
           module start normally?
         </p>
         <div className="answers">
