@@ -1,4 +1,9 @@
-import React, { type ChangeEvent, type MouseEventHandler } from 'react'
+import React, {
+  type ChangeEvent,
+  type MouseEventHandler,
+  type PointerEvent,
+  useRef,
+} from 'react'
 import { useSnapshot } from 'valtio'
 import {
   state,
@@ -56,9 +61,15 @@ const Slider = ({
     ev.preventDefault()
     write(parseInt(ev.target.value, 10))
   }
-  // mixed cells show the first one's value; touching the slider there fires no change, so commit it
-  const commitMixed = (ev: { currentTarget: HTMLInputElement }) => {
-    if (mixed) write(parseInt(ev.currentTarget.value, 10))
+  // mixed cells show the first one's value; a primary press there fires no change, so commit it
+  // (only that: Tab, right-click or a learn-mode click must leave the cells alone)
+  const pressed = useRef(false)
+  const onPointerDown = (ev: PointerEvent<HTMLInputElement>) => {
+    pressed.current = ev.button === 0 && !learn
+  }
+  const commitMixed = (ev: PointerEvent<HTMLInputElement>) => {
+    if (pressed.current && mixed) write(parseInt(ev.currentTarget.value, 10))
+    pressed.current = false
   }
 
   const onClick: MouseEventHandler<HTMLDivElement> = (ev) => {
@@ -97,8 +108,8 @@ const Slider = ({
         max={max}
         value={value}
         onChange={onChange}
+        onPointerDown={onPointerDown}
         onPointerUp={commitMixed}
-        onKeyUp={commitMixed}
       />
       <span>{displayParam(id, value)}</span>
     </div>

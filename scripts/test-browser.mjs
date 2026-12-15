@@ -516,9 +516,51 @@ ok(
   // DX Piano and Init disagree on OP1 mul: the slider reads mixed; a click on its thumb unifies them
   const mul1 = `document.querySelectorAll('.channel .operator')[0].querySelector('.slider')`
   assert.ok(await js(`${mul1}.classList.contains('mixed')`), 'OP1 mul is mixed')
-  const thumb = await js(
-    `(() => { const i = ${mul1}.querySelector('input'); i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
+  const mixedCount = () =>
+    js(`document.querySelectorAll('.channel .slider.mixed').length`)
+  const mixedBefore = await mixedCount()
+  // passing through with Tab, or a right-click, must not unify the cells
+  await js(`document.querySelector('.channel .slider input').focus()`)
+  for (let i = 0; i < 30; i++) {
+    await cdp('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Tab',
+      code: 'Tab',
+      windowsVirtualKeyCode: 9,
+    })
+    await cdp('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Tab',
+      code: 'Tab',
+      windowsVirtualKeyCode: 9,
+    })
+  }
+  const thumbAt = () =>
+    js(
+      `(() => { const i = ${mul1}.querySelector('input'); i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
+    )
+  const right = await thumbAt()
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: right[0],
+    y: right[1],
+    button: 'right',
+    clickCount: 1,
+  })
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: right[0],
+    y: right[1],
+    button: 'right',
+    clickCount: 1,
+  })
+  await sleep(200)
+  assert.equal(
+    await mixedCount(),
+    mixedBefore,
+    'Tab and right-click leave mixed sliders mixed',
   )
+  const thumb = await thumbAt()
   await mouse('mouseMoved', thumb)
   await mouse('mousePressed', thumb)
   await mouse('mouseReleased', thumb)
@@ -531,6 +573,35 @@ ok(
   assert.ok(
     await js(`!document.querySelector('#browser')`),
     'a plain click on an unselected cell does not open the library',
+  )
+  // the instrument picker asks before an arrow key throws away unsaved edits
+  const tl4 = (v) =>
+    js(
+      `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+  const tl4Was = await js(
+    `document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2].value`,
+  )
+  await tl4(60)
+  await until(
+    'A1 edited',
+    async () => (await cellName()) !== 'DX Piano 01' || null,
+  )
+  const pick = (answer) =>
+    js(
+      `(() => { window.confirm = () => ${answer}; const sel = document.querySelector('section.instrument nav.section-bar > select'); const other = [...sel.options].find((o) => !o.selected).value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, other); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  await pick(false)
+  await sleep(200)
+  assert.equal(
+    await cellName(),
+    'DX Piano 01 (*)',
+    'cancelling keeps the edited instrument',
+  )
+  await tl4(tl4Was)
+  await until(
+    'A1 clean again',
+    async () => (await cellName()) === 'DX Piano 01' || null,
   )
   // al is picked from its diagrams; in learn mode the same click binds al instead
   const activeAl = () =>

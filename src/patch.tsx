@@ -174,6 +174,8 @@ const Patch = () => {
                       const isExtend = ev.ctrlKey || ev.metaKey
 
                       const isClick = !didMoveRef.current
+                      // a drag's start is where the next shift+click spans from
+                      if (!isClick) lastClickRef.current = anchor
                       const here = { sid, cid } as ChannelRef
 
                       if (isClick && ev.shiftKey) {
