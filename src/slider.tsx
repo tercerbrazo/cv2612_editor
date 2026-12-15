@@ -17,9 +17,19 @@ type SliderProps = {
   inert?: boolean
   // override tooltip (kept short for the fixed bubble): role-aware TL text
   dataTitle?: string
+  // a second parameter kept equal to this one, shown under `label`
+  mirror?: Param
+  label?: string
 }
 
-const Slider = ({ id, op = 0, inert = false, dataTitle }: SliderProps) => {
+const Slider = ({
+  id,
+  op = 0,
+  inert = false,
+  dataTitle,
+  mirror,
+  label = id,
+}: SliderProps) => {
   const { title, max } = getParamMeta(id)
   const { bindingIndex, boundTo, bindingId } = useBinding(id, op)
   const { value, mixed, ccHint } = useParam(id, op)
@@ -39,6 +49,7 @@ const Slider = ({ id, op = 0, inert = false, dataTitle }: SliderProps) => {
     ev.preventDefault()
     const val = parseInt(ev.target.value, 10)
     updateParam(id, op, val)
+    if (mirror) updateParam(mirror, op, val)
   }
 
   const onClick: MouseEventHandler<HTMLDivElement> = (ev) => {
@@ -58,7 +69,7 @@ const Slider = ({ id, op = 0, inert = false, dataTitle }: SliderProps) => {
     >
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>
-        {id}
+        {label}
         <i
           className={`${boundTo !== undefined ? 'xyz'[boundTo] : ''} ${
             bindingBlocked ? 'blocked' : ''

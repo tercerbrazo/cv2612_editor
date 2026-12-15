@@ -547,6 +547,21 @@ ok(
   ok('MIDI In: a keyboard plays the edited instrument, edits sound while held')
 }
 
+// pb is one symmetric control: it writes both bend ranges
+{
+  await open(null)
+  await js(
+    `(() => { const r = [...document.querySelectorAll('.slider')].find((d) => d.querySelector('label').textContent === 'pb').querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '7'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  const bend = await until('the bend range saved', () =>
+    js(
+      `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState}) ?? '{}').settings; return s?.pbu === 7 ? [s.pbu, s.pbd] : null })()`,
+    ),
+  )
+  assert.deepEqual(bend, [7, 7], 'pb sets up and down together')
+  ok('pb: one control writes both bend ranges')
+}
+
 await open(fixtureV15)
 await click(`document.querySelector('button[title="Browse Instruments"]')`)
 const rows = await js(

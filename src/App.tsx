@@ -78,8 +78,12 @@ const Settings = () => {
       </div>
       <div className="col">
         <Slider id="lb" />
-        <Slider id="pbu" />
-        <Slider id="pbd" />
+        <Slider
+          id="pbu"
+          mirror="pbd"
+          label="pb"
+          dataTitle="Pitch Bend range, up and down (semitones)"
+        />
       </div>
     </div>
   )
