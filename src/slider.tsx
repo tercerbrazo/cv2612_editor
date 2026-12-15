@@ -7,6 +7,7 @@ import {
   useBinding,
   useParam,
 } from './context'
+import { displayParam } from './utils/paramDisplay'
 import { getParamMeta } from './utils/paramsHelpers'
 
 type SliderProps = {
@@ -77,7 +78,7 @@ const Slider = ({ id, op = 0, inert = false, dataTitle }: SliderProps) => {
         value={value}
         onChange={onChange}
       />
-      <span>{value}</span>
+      <span>{displayParam(id, value)}</span>
     </div>
   )
 }

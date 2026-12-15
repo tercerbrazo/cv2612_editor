@@ -21,6 +21,7 @@ const SUITES = [
   ['catalog', 'node', 'scripts/test-catalog.mjs'],
   ['share-link', 'node', TS, 'scripts/test-share-link.mjs'],
   ['settings-options', 'node', TS, 'scripts/test-settings-options.mjs'],
+  ['param-display', 'node', TS, 'scripts/test-param-display.mjs'],
   ['isp-fuses', 'node', 'scripts/test-isp-fuses.mjs'],
   ['system', 'node', 'scripts/test-system.mjs'],
   ['licenses', 'node', 'scripts/test-licenses.mjs'],
