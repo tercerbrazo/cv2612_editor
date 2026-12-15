@@ -417,10 +417,6 @@ const resetOperator = (op: OperatorId) => {
   })
 }
 
-const resetChannel = () => {
-  assignFromLibrary(INIT_INSTRUMENT_ID)
-}
-
 // TODO: send crc32 checks periodically or after certain actions
 const sendCrc32 = () => {
   const crc32 = calculate_crc32(state)
@@ -611,7 +607,6 @@ export {
   isChannelDirty,
   loadBackup,
   resetBank,
-  resetChannel,
   resetOperator,
   saveState,
   sendCrc32,

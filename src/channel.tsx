@@ -1,7 +1,7 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
 import Algorithm from './algorithm'
-import { resetChannel, state } from './context'
+import { state } from './context'
 import Operator from './operator'
 import Slider from './slider'
 import { CARRIER_OPS, OPERATOR_DISPLAY_ORDER } from './utils/carriers'
@@ -48,14 +48,6 @@ const Channel = () => {
         </div>
         <div className="col algo-col">
           <Algorithm />
-          <button
-            type="button"
-            className="text-button"
-            title="Reset this instrument to Init"
-            onClick={resetChannel}
-          >
-            init
-          </button>
         </div>
       </div>
       <div className="four-cols">

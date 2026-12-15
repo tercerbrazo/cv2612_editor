@@ -392,8 +392,9 @@ ok(
     [before[0], before[2], before[3]],
     'the other operators keep their values',
   )
+  await click(`document.querySelector('button[title="Browse Instruments"]')`)
   await click(
-    `document.querySelector('button[title="Reset this instrument to Init"]')`,
+    `document.querySelector('#browser .instrument-entry a[title="Init"]')`,
   )
   await until(
     'Init in the active cell',
@@ -402,7 +403,7 @@ ok(
   for (const o of await ops())
     assert.match(o, /^×2 0 0 /, `every operator Init: ${o}`)
   ok(
-    'operator columns: numbered, shape-only envelopes, pictures inert, init per scope',
+    'operator columns: numbered, shape-only envelopes, pictures inert, × resets one operator',
   )
 }
 

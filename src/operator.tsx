@@ -75,11 +75,11 @@ const Operator = ({
         )}
         <button
           type="button"
-          className="text-button"
+          className="op-reset"
           title={`Reset operator ${digit} to Init`}
           onClick={() => resetOperator(op)}
         >
-          init
+          ×
         </button>
       </div>
       {/* grouped by spacing: pitch and level, the envelope, then rate scaling and AM */}
