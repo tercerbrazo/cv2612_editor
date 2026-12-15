@@ -75,16 +75,16 @@
   </aside>
 </section>
 
-<section class="partbreak" id="part-1"><span class="silk">Parte I</span><h2>Entender</h2><p class="lede prose">Si nunca usaste un sintetizador FM, empezá acá. En diez minutos vas a saber qué es un operador, qué hace el chip y qué le agrega el módulo.</p></section>
+<section class="partbreak" id="part-1"><span class="silk">Parte I</span><h2>Entender</h2><p class="lede prose">Si nunca usaste FM, empezá acá: qué es un operador, qué hace el chip y qué agrega el módulo.</p></section>
 
 <section id="fm">
   <span class="silk num"></span>
   <h2>¿Qué es la síntesis FM?</h2>
-  <p class="lede prose">FM es vibrato muy rápido. Una onda le mueve la frecuencia a otra, tan rápido que ya no se escucha como vibrato sino como un timbre nuevo, con armónicos que la onda original no tenía.</p>
+  <p class="lede prose">FM es un vibrato tan rápido que deja de oírse como vibrato: una onda le mueve la frecuencia a otra y sale un timbre nuevo, con armónicos que la original no tenía.</p>
   <h3 id="el-operador">El operador</h3>
-  <p class="prose">Un <span class="term">operador</span> es un oscilador de onda seno con su propia <a class="g" href="#g-envolvente">envolvente</a> y su propio volumen. Solo, suena como un seno: limpio y sin brillo. La gracia está en conectar operadores entre sí.</p>
+  <p class="prose">Un <span class="term">operador</span> es un oscilador seno con su propia <a class="g" href="#g-envolvente">envolvente</a> y su propio volumen. Solo, suena limpio y sin brillo; la gracia está en conectarlos.</p>
   <h3 id="portadora-y-moduladora">Portadora y moduladora</h3>
-  <p class="prose">Cuando un operador le mueve la frecuencia a otro, el que mueve es la <span class="term">moduladora</span> y el que se escucha es la <span class="term">portadora</span>. Cuanto más fuerte la moduladora, más brillante el sonido: aparecen armónicos nuevos a los costados de la nota.</p>
+  <p class="prose">El operador que mueve la frecuencia es la <span class="term">moduladora</span>; el que se escucha, la <span class="term">portadora</span>. Cuanto más fuerte la moduladora, más armónicos a los costados de la nota y más brillo.</p>
   <div class="lab" id="fmlab">
     <div class="lab-head"><div><span class="lab-kicker">Laboratorio</span><h4>Dos operadores</h4></div><button class="btn play" id="lab-play" type="button" aria-pressed="false">▶ Escuchar</button></div>
     <div class="lab-body">
@@ -110,12 +110,11 @@
     </div>
   </div>
   <h3 id="la-relacion-de-frecuencias">La relación de frecuencias</h3>
-  <p class="prose">El parámetro <span class="term">multiplier</span> dice a qué múltiplo de la nota oscila cada operador. Si la moduladora y la portadora están en una relación entera (1:1, 1:2) el sonido es armónico, como una onda sierra o cuadrada. Con relaciones raras aparecen sonidos inarmónicos: campanas, metales, golpes.</p>
-  <p class="prose">Probalo en el laboratorio de arriba: los ejemplos cargan cada caso.</p>
+  <p class="prose">El <span class="term">multiplier</span> dice a qué múltiplo de la nota oscila cada operador. Relaciones bajas (1:1, 1:2) suenan afinadas, como una sierra o una cuadrada; altas (1:7), metálicas: campanas, golpes. Los ejemplos del laboratorio de arriba cargan cada caso.</p>
   <h3 id="feedback">Feedback</h3>
-  <p class="prose">Un operador puede modularse a sí mismo. Con poco <span class="term">feedback</span> el seno se vuelve una sierra; con mucho, ruido. En el YM2612 sólo el operador 1 tiene feedback, en 8 pasos (0 a 7).</p>
+  <p class="prose">El operador 1 puede modularse a sí mismo, en 8 pasos (0 a 7): con poco <span class="term">feedback</span> el seno se vuelve sierra; con mucho, ruido.</p>
   <h3 id="algoritmos">Algoritmos</h3>
-  <p class="prose">Con cuatro operadores hay muchas formas de conectarlos: en fila (cada uno modula al siguiente) o en paralelo (varias portadoras que suenan juntas). Cada forma es un <span class="term">algoritmo</span>. En los diagramas, las portadoras van abajo y las moduladoras arriba.</p>
+  <p class="prose">Un <span class="term">algoritmo</span> es una forma de conectar los 4 operadores: en fila (cada uno modula al siguiente), en paralelo (varias portadoras juntas) o mezclados. En los diagramas, las moduladoras van arriba y las portadoras abajo.</p>
   <div class="lab" id="algolab">
     <div class="lab-head"><div><span class="lab-kicker">Laboratorio</span><h4>Los 8 algoritmos</h4></div><button class="btn play" id="algo-play" type="button" aria-pressed="false">▶ Escuchar</button></div>
     <div class="lab-body">
@@ -129,10 +128,10 @@
         <figure><figcaption>Sus armónicos</figcaption><canvas id="algo-spec" width="640" height="150" aria-label="espectro"></canvas></figure>
       </div>
     </div>
-    <p class="say">Los mismos cuatro operadores siempre (multiplier ×1, ×2, ×3 y ×1, feedback 3); sólo cambia cómo están conectados.</p>
+    <p class="say">Siempre los mismos operadores (multiplier ×1, ×2, ×3 y ×1; feedback 3): sólo cambia la conexión.</p>
   </div>
   <h3 id="envolventes-que-cambian-el-timbre">Envolventes que cambian el timbre</h3>
-  <p class="prose">La envolvente de la portadora es el volumen. La envolvente de una moduladora es el brillo en el tiempo: si cae rápido, el ataque suena brillante y después se apaga hacia un seno, como una cuerda pulsada. Así se hacen los pianos eléctricos y los bajos del FM clásico.</p>
+  <p class="prose">La envolvente de la portadora es el volumen; la de una moduladora, el brillo. Si el brillo cae rápido, el ataque suena brillante y la cola se vuelve seno, como una cuerda pulsada: así se hacen los pianos eléctricos y los bajos FM.</p>
   <div class="lab" id="envlab">
     <div class="lab-head"><div><span class="lab-kicker">Laboratorio</span><h4>Cuerda pulsada</h4></div><button class="btn play" id="env-play" type="button">▶ Tocar nota</button></div>
     <div class="lab-body">
@@ -156,7 +155,7 @@
       </div>
     </div>
   </div>
-  <p class="sources">De dónde viene: John Chowning descubrió la FM para audio en Stanford a mediados de los sesenta, buscando vibratos rápidos; Yamaha licenció la idea y la hizo famosa con el DX7 en 1983. Fuentes: Sound On Sound, <a href="https://www.soundonsound.com/techniques/introduction-frequency-modulation">Synth Secrets 12</a> y <a href="https://www.soundonsound.com/techniques/more-frequency-modulation">13</a>; Wikipedia, <a href="https://en.wikipedia.org/wiki/Frequency_modulation_synthesis">Frequency modulation synthesis</a>.</p>
+  <p class="sources">Historia: John Chowning descubrió la FM para audio en Stanford a mediados de los sesenta, probando vibratos rápidos; Yamaha la licenció y la hizo famosa con el DX7 (1983). Fuentes: Sound On Sound, <a href="https://www.soundonsound.com/techniques/introduction-frequency-modulation">Synth Secrets 12</a> y <a href="https://www.soundonsound.com/techniques/more-frequency-modulation">13</a>; Wikipedia, <a href="https://en.wikipedia.org/wiki/Frequency_modulation_synthesis">Frequency modulation synthesis</a>.</p>
 </section>
 
 <section id="chip">

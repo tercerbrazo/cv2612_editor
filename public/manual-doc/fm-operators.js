@@ -12,7 +12,7 @@ import { FB, wave } from './opn2.js'
   const MSG = {
     none: 'Sin modulación: un seno puro, un solo armónico.',
     half: 'Multiplier ½: aparecen armónicos entre medio de los de la nota (barras rojas). Suena una octava más grave y más hueco.',
-    high: 'Relación entera alta: los armónicos siguen cayendo en múltiplos de la nota, pero lejos y con huecos. Suena metálico, tipo campana afinada.',
+    high: 'Relación alta: los armónicos siguen en múltiplos de la nota, pero lejos y con huecos. Metálico, campana afinada.',
     int: 'Relación entera: los armónicos caen en múltiplos de la nota (barras negras). Suena afinado.',
     noisy: ' Feedback alto: el espectro se llena, tiende a ruido.',
   }
