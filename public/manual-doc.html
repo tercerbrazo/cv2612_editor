@@ -161,7 +161,7 @@
 <section id="chip">
   <span class="silk num"></span>
   <h2>El chip YM2612</h2>
-  <p class="lede prose">El corazón del módulo es un Yamaha YM2612, también llamado OPN2: el chip de sonido de la Sega Mega Drive / Genesis. Es una versión recortada del YM2608 (OPNA), de la familia OPN de Yamaha.</p>
+  <p class="lede prose">El módulo usa un Yamaha YM2612 (OPN2), el chip de sonido de la Sega Mega Drive / Genesis: una versión recortada del YM2608 (OPNA).</p>
   <figure class="diagram concepts">
     <svg viewBox="0 0 820 270" role="img" aria-label="Un patch son 4 escenas; cada escena, 6 voces y un LFO; cada voz toca una nota con su instrumento de 4 operadores y sale por OUT 1, OUT 2 o ambas">
             <g font-family="var(--f-body)" font-size="13" fill="var(--ink)">
@@ -204,34 +204,34 @@
         </g>
       </g>
     </svg>
-    <figcaption>Un <a class="g" href="#g-patch">patch</a> son 4 <a class="g" href="#g-escena">escenas</a>. Cada escena tiene 6 <a class="g" href="#g-voz">voces</a>, y cada voz toca una nota con su propio <a class="g" href="#g-instrumento">instrumento</a>: 4 <a class="g" href="#g-operador">operadores</a> conectados por un <a class="g" href="#g-algoritmo">algoritmo</a>. En verde las <a class="g" href="#g-portadora">portadoras</a>, que se escuchan; en negro las <a class="g" href="#g-moduladora">moduladoras</a>; en rojo el <a class="g" href="#g-feedback">feedback</a>. Cada voz del módulo es uno de los 6 canales del chip. El dial del modo configuración pone un instrumento en las 6 voces de una escena: la más cercana a donde estaba la perilla PATCH al apretar el botón.</figcaption>
+    <figcaption>Un <a class="g" href="#g-patch">patch</a> son 4 <a class="g" href="#g-escena">escenas</a>; cada escena, 6 <a class="g" href="#g-voz">voces</a>; cada voz toca una nota con su <a class="g" href="#g-instrumento">instrumento</a>: 4 <a class="g" href="#g-operador">operadores</a> conectados por un <a class="g" href="#g-algoritmo">algoritmo</a>. En verde las <a class="g" href="#g-portadora">portadoras</a> (se escuchan), en negro las <a class="g" href="#g-moduladora">moduladoras</a>, en rojo el <a class="g" href="#g-feedback">feedback</a>.</figcaption>
   </figure>
   <h3 id="lo-que-tiene">Lo que tiene</h3>
   <ul class="prose">
     <li><b>6 canales FM</b>, cada uno con <b>4 operadores</b>: en el módulo, cada canal es una <a class="g" href="#g-voz">voz</a>.</li>
-    <li><b>8 algoritmos</b> para conectar los 4 operadores, y feedback en el operador 1.</li>
-    <li>Un <b><a class="g" href="#g-lfo">LFO</a></b> compartido que puede hacer vibrato y trémolo.</li>
-    <li>Salida <b>estéreo</b>: cada canal va a la izquierda, a la derecha o a las dos. En el módulo eso es OUT 1, OUT 2 o ambas.</li>
+    <li><b>8 algoritmos</b> y feedback en el operador 1.</li>
+    <li>Un <b><a class="g" href="#g-lfo">LFO</a></b> compartido, para vibrato y trémolo.</li>
+    <li>Salida <b>estéreo</b>: cada canal va a izquierda, derecha o ambas; en el módulo, OUT 1, OUT 2 o ambas.</li>
   </ul>
   <h3 id="los-parametros-de-un-operador">Los parámetros de un operador</h3>
-  <p class="prose">Son los mismos controles que ves en el editor para cada uno de los 4 operadores. El chip del módulo corre a 8 MHz, el mismo reloj con el que Yamaha da las tablas, así que los números valen tal cual.</p>
+  <p class="prose">Los mismos controles que el editor muestra para cada operador. El chip corre a 8 MHz, el reloj de las tablas de Yamaha: los números valen tal cual.</p>
   <div class="tbl"><table>
     <thead><tr><th>En el editor</th><th>Rango</th><th>Qué hace</th><th>Hoja de datos</th></tr></thead>
     <tbody>
-      <tr><td class="mono">ar</td><td class="mono">0–31</td><td>Ataque: qué tan rápido sube. Más alto, más rápido; en 0 la nota no arranca.</td><td class="mono">p. 27</td></tr>
-      <tr><td class="mono">d1</td><td class="mono">0–31</td><td>Primera caída: del pico hasta el nivel de sustain.</td><td class="mono">p. 28</td></tr>
+      <tr><td class="mono">ar</td><td class="mono">0–31</td><td>Ataque: más alto, más rápido. En 0 la nota no arranca.</td><td class="mono">p. 27</td></tr>
+      <tr><td class="mono">d1</td><td class="mono">0–31</td><td>Primera caída: del pico al nivel de sustain.</td><td class="mono">p. 28</td></tr>
       <tr><td class="mono">sl</td><td class="mono">0–15</td><td>Nivel de sustain, en pasos de 3 dB hacia abajo.</td><td class="mono">p. 28</td></tr>
-      <tr><td class="mono">d2</td><td class="mono">0–31</td><td>Segunda caída, mientras la tecla sigue apretada. En 0 se queda en el sustain.</td><td class="mono">p. 28</td></tr>
+      <tr><td class="mono">d2</td><td class="mono">0–31</td><td>Segunda caída, con la tecla apretada. En 0 se queda en el sustain.</td><td class="mono">p. 28</td></tr>
       <tr><td class="mono">rr</td><td class="mono">0–15</td><td>Release: qué tan rápido se apaga al soltar.</td><td class="mono">p. 28</td></tr>
-      <tr><td class="mono">tl</td><td class="mono">0–127</td><td>Volumen del operador, al revés: 0 es el máximo, cada paso baja 0,75 dB. En una moduladora es el brillo.</td><td class="mono">p. 32</td></tr>
-      <tr><td class="mono">mul</td><td class="mono">0–15</td><td><a class="g" href="#g-multiplier">Multiplier</a>: el armónico en el que oscila. 0 es ×½, 1 a 15 es ×1 a ×15.</td><td class="mono">p. 26</td></tr>
-      <tr><td class="mono">det</td><td class="mono">0–6</td><td>Detune: lo corre apenas, para que bata. 3 es sin detune.</td><td class="mono">p. 26</td></tr>
-      <tr><td class="mono">rs</td><td class="mono">0–3</td><td>Rate scaling: las notas agudas tienen envolventes más cortas, como en un piano.</td><td class="mono">p. 29</td></tr>
-      <tr><td class="mono">am</td><td class="mono">0–1</td><td>Deja que el LFO le mueva el volumen a este operador.</td><td class="mono">p. 33</td></tr>
+      <tr><td class="mono">tl</td><td class="mono">0–127</td><td>Volumen, al revés: 0 es el máximo y cada paso baja 0,75 dB. En una moduladora, el brillo.</td><td class="mono">p. 32</td></tr>
+      <tr><td class="mono">mul</td><td class="mono">0–15</td><td><a class="g" href="#g-multiplier">Multiplier</a>: el armónico en el que oscila. 0 es ×½; 1 a 15, ×1 a ×15.</td><td class="mono">p. 26</td></tr>
+      <tr><td class="mono">det</td><td class="mono">0–7</td><td>Detune: lo corre apenas, para que bata. 3 y 7, sin detune; 0–2 lo bajan, 4–6 lo suben.</td><td class="mono">p. 26</td></tr>
+      <tr><td class="mono">rs</td><td class="mono">0–3</td><td>Rate scaling: acorta las envolventes de las notas agudas, como en un piano.</td><td class="mono">p. 29</td></tr>
+      <tr><td class="mono">am</td><td class="mono">0–1</td><td>El LFO le mueve el volumen a este operador.</td><td class="mono">p. 33</td></tr>
     </tbody>
   </table></div>
   <h3 id="el-lfo">El LFO</h3>
-  <p class="prose">Hay un solo LFO, de onda seno, compartido por todo el chip. Cada voz elige cuánto vibrato (<span class="mono">fms</span>) y cuánto trémolo (<span class="mono">ams</span>) toma de él.</p>
+  <p class="prose">Un solo LFO, de onda seno, para todo el chip. Cada voz elige cuánto vibrato (<span class="mono">fms</span>) y trémolo (<span class="mono">ams</span>) toma.</p>
   <div class="tbl"><table>
     <thead><tr><th>Valor</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th></tr></thead>
     <tbody>
@@ -242,14 +242,14 @@
   </table></div>
   <p class="sources">Tablas: hoja de datos del YM2608 (OPNA), pp. 33–34, a 8 MHz. El YM2612 comparte la sección FM con el YM2608.</p>
   <h3 id="su-sonido">Su sonido</h3>
-  <p class="prose">El YM2612 tiene un conversor de 9 bits con una distorsión característica en volúmenes bajos, parte del sonido «Mega Drive» que mucha gente busca.</p>
+  <p class="prose">Su conversor de 9 bits distorsiona en volúmenes bajos: es parte del sonido «Mega Drive».</p>
   <p class="sources">Fuentes: Wikipedia, <a href="https://en.wikipedia.org/wiki/Yamaha_YM2612">Yamaha YM2612</a>; Yamaha, manual de aplicación del YM2608 (OPNA) y del YM3438 (OPN2C).</p>
 </section>
 
 <section id="module">
   <span class="silk num"></span>
   <h2>El CV2612</h2>
-  <p class="lede prose">El módulo pone el YM2612 en Eurorack: lo controla un microcontrolador que lee tus <a class="g" href="#g-cv">CV</a>, tu MIDI y tus perillas, y le escribe al chip.</p>
+  <p class="lede prose">Un microcontrolador lee tus <a class="g" href="#g-cv">CV</a>, tu MIDI y las perillas, y maneja el YM2612.</p>
 <div class="diagram"><svg viewBox="0 0 760 226" style="width:100%;max-width:760px;height:auto" role="img" aria-label="Diagrama de bloques: entradas al microcontrolador, al YM2612, a las salidas">
     <g font-family="var(--f-body)" font-size="13" fill="var(--ink)">
       <g font-family="var(--f-mono)" font-size="12">
@@ -274,9 +274,9 @@
     </g></svg></div>
   <h3 id="lo-que-agrega">Lo que agrega</h3>
   <ul class="prose">
-    <li><b>4 escenas</b> (A, B, C, D) por patch, y la perilla PATCH <a class="g" href="#g-morph">funde</a> entre ellas (probalo abajo).</li>
+    <li><b>4 escenas</b> (A–D) por patch, que la perilla PATCH <a class="g" href="#g-morph">funde</a> (probalo abajo).</li>
     <li><b>7 <a class="g" href="#g-play-mode">play modes</a></b> que reparten las 6 voces: una nota gorda, intervalos, acordes, secuencia, azar o polifonía.</li>
-    <li><b>3 entradas de modulación</b> (X, Y, Z) que mueven los parámetros que elijas.</li>
+    <li><b>3 ejes de modulación</b> (X, Y, Z) que mueven los parámetros que les asignes.</li>
     <li><b><span data-fw="ninst">42</span> instrumentos</b> de fábrica y un <b>editor web</b> para hacer los tuyos.</li>
   </ul>
 <div class="lab" id="morphlab" data-morph-scenes="Sines Pad|DX Piano 01|Chimes A|Synth Bass 01">
@@ -297,7 +297,7 @@
       </div>
     </div>
     <div class="tbl"><table class="morph-tbl" id="morph-tbl"></table></div>
-    <p class="say">Los valores de la tabla los calcula el código del firmware para cada posición de la perilla. El sonido es una aproximación: usa algoritmo, feedback, multiplier y nivel de cada operador, sin envolventes.</p>
+    <p class="say">La tabla la calcula el código del firmware. El sonido es aproximado: algoritmo, feedback, multiplier y nivel de cada operador, sin envolventes.</p>
   </div>
 </section>
 
