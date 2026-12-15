@@ -39,8 +39,14 @@ const Channel = () => {
       <div className="channel-strip">
         <div className="col">
           <Slider id="lfo" />
+        </div>
+        <div className="col">
           <Slider id="ams" inert={amsInert} />
+        </div>
+        <div className="col">
           <Slider id="fms" inert={lfoOff} />
+        </div>
+        <div className="col">
           <Slider id="fb" />
         </div>
         <div className="algo-box">

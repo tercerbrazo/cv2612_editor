@@ -390,11 +390,12 @@ p
       width: auto
     // al and its diagram in one subtle box over OP2-OP4
     .algo-box
-      grid-column: 2 / 5
+      grid-column: 1 / 5
+      margin-top: 8px
       display: flex
       align-items: center
       gap: 24px
-      padding: 8px 12px
+      padding: 6px 12px
       border: 1px solid $grey-27
       border-radius: 4px
       background: $black
@@ -403,6 +404,8 @@ p
       display: flex
       align-items: center
       justify-content: center
+      pre.algorithm
+        font-size: 0.85em
   // al: label and a select-looking button, like pm or qz; it opens the eight diagrams
   .algo-row
     position: relative
@@ -525,7 +528,7 @@ p
         width: 190px
         box-sizing: border-box
         border: 1px solid $grey-40
-        font-size: 0.75em
+        font-size: 0.85em
         line-height: 22px
         a.bind
           flex: 1
