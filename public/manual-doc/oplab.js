@@ -49,7 +49,7 @@ import { ENV_VIEW, envelopeCurve, kcodeOf } from './ym2612.js'
     ctx.globalAlpha = 1; ctx.fillStyle = cssColor('--accent'); ctx.fillText('portadora', W - 170, 14); ctx.fillStyle = cssColor('--fg'); ctx.fillText('moduladora', W - 88, 14)
   }
   function show() {
-    for (const [k] of PARAMS) { inputs[k].value = state[which][k]; inputs[k].previousElementSibling.textContent = k === 'mul' && !state[which].mul ? '×½' : state[which][k] }
+    for (const [k] of PARAMS) { inputs[k].value = state[which][k]; inputs[k].previousElementSibling.textContent = k === 'mul' ? (state[which].mul ? '×' + state[which].mul : '×½') : state[which][k] }
     root.querySelectorAll('[data-op]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.op === which)))
     say.textContent = TXT[which]
     draw()
