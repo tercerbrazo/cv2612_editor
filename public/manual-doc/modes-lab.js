@@ -21,12 +21,12 @@ import { makeVoiceEngine } from './voice-engine.js'
   const USES = { DUO: 'y', TRIO: 'yz', CHORD: 'y' }
   const SAY = {
     MONO: 'Las 6 voces tocan la misma nota. Apretá una tecla y, sin soltarla, otra: la altura cambia sin volver a atacar. Soltá la segunda y vuelve a la primera.',
-    DUO: 'Las voces 1 a 3 tocan la nota y las 4 a 6 un intervalo arriba o abajo. Girá Y: el intervalo es continuo, no salta de semitono en semitono. Al centro, unísono.',
+    DUO: 'Voces 1 a 3 en la nota; 4 a 6, un intervalo arriba o abajo. Girá Y: el intervalo es continuo; al centro, unísono.',
     TRIO: 'Tres pares: 1-2 en la nota, 3-4 al intervalo de Y, 5-6 al de Z. Girá las dos perillas.',
-    CHORD: 'Una tecla, tres notas del acorde, dos voces por nota. Girá Y para elegir el acorde. Los de séptima (min7, dom7, maj7) tocan fundamental, tercera y séptima: sin la quinta.',
-    SEQ: 'Cada nota que tocás avanza un paso. De fábrica, una escalera: paso 1 la voz 1, paso 2 la voz 2… y vuelve a empezar.',
+    CHORD: 'Una tecla, tres notas, dos voces por nota. Girá Y para elegir el acorde. Los de séptima (min7, dom7, maj7) omiten la quinta.',
+    SEQ: 'Cada nota avanza un paso. De fábrica, una escalera: paso 1 la voz 1, paso 2 la voz 2… y vuelve a empezar.',
     RAND: 'Cada nota cae en una voz al azar, nunca en la misma dos veces seguidas. Tocá la misma tecla varias veces.',
-    POLY: 'Una nota por voz: hasta 6 notas a la vez. Con «Mantener teclas» armá un acorde de 7: la séptima le roba la voz a la más vieja.',
+    POLY: 'Una nota por voz, hasta 6. Con «Mantener teclas» armá un acorde de 7: la séptima le roba la voz a la más vieja.',
   }
   // --- mode selector
   const tabs = $('mode-tabs')
