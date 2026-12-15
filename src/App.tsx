@@ -71,7 +71,7 @@ const Settings = () => {
 const TAB_LABEL = {
   editor: 'Editor',
   system: 'System',
-  manual: 'Manual',
+  manual: 'Tutorial',
   monitor: 'Monitor',
 } as const
 type Tab = keyof typeof TAB_LABEL
@@ -106,7 +106,7 @@ const App = () => {
     }
   }, [])
 
-  // one tab bar everywhere: Editor | System | Manual, plus the Monitor in admin mode
+  // one tab bar everywhere: Editor | System | Tutorial, plus the Monitor in admin mode
   const tabs: Tab[] = admin ? ['editor', 'system', 'manual', 'monitor'] : ['editor', 'system', 'manual']
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   const open = (v: Tab) => {
@@ -148,7 +148,7 @@ const App = () => {
         <Channel />
       </div>
       {activeView === 'manual' && (
-        <iframe ref={manualFrame} className="manual-frame" title="Manual" src={manualSrc} />
+        <iframe ref={manualFrame} className="manual-frame" title="Tutorial" src={manualSrc} />
       )}
       {activeView === 'system' && (
         <Suspense fallback={null}>
