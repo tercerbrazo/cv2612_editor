@@ -1,5 +1,5 @@
 import { toggleSound } from './audio.js'
-import { css, fitCanvas, REDRAW, reserveText } from './draw.js'
+import { css, cssColor, fitCanvas, MIN_TEXT_PX, REDRAW, reserveText } from './draw.js'
 import { fwData } from './fw.js'
 import { bipolarKnob } from './knob.js'
 import { MOD } from './mod-engine.js'
@@ -94,8 +94,8 @@ import { morphParams } from './morph.js'
   function plot() {
     const dpr = fitCanvas(cv), ctx = cv.getContext('2d'), W = cv.width / dpr, H = cv.height / dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
-    const L = 22, Wd = W - 44, font = getComputedStyle(document.body)
-    const F = (wgt, px) => `${wgt} ${px}px ${font.getPropertyValue('--f-body')}`
+    const L = 22, Wd = W - 44, FG = cssColor('--fg'), BG = cssColor('--bg'), MUTED = cssColor('--muted')
+    const F = (wgt, px) => `${wgt} ${Math.max(px, MIN_TEXT_PX)}px ${css('--f-mono')}`
     const lane1 = 74, lane2 = 168, BH = 16, kx = xOf(w + 128, L, Wd), cur = hist[hist.length - 1], sw = sweep()
     // scene track (both lanes), letters on top
     const bar = (y, faded) => {
@@ -106,52 +106,52 @@ import { morphParams } from './morph.js'
     bar(lane1)
     ;[0, 85, 170, 255].forEach((p, i) => {
       const x = xOf(p, L, Wd)
-      ctx.fillStyle = COL[i]; ctx.strokeStyle = '#141614'; ctx.beginPath(); ctx.arc(x, 28, 6, 0, 7); ctx.fill(); ctx.stroke()
-      ctx.fillStyle = '#141614'; ctx.font = F(700, 13); ctx.textAlign = 'center'; ctx.fillText('ABCD'[i], x, 16)
+      ctx.fillStyle = COL[i]; ctx.strokeStyle = BG; ctx.beginPath(); ctx.arc(x, 28, 6, 0, 7); ctx.fill(); ctx.stroke()
+      ctx.fillStyle = FG; ctx.font = F(700, 13); ctx.textAlign = 'center'; ctx.fillText('ABCD'[i], x, 16)
     })
-    ctx.textAlign = 'left'; ctx.fillStyle = '#5b605a'; ctx.font = F(600, 12)
+    ctx.textAlign = 'left'; ctx.fillStyle = MUTED; ctx.font = F(600, 12)
     ctx.fillText(zOn ? 'Asignado a Z, todo lo demás: un LFO lento lo lleva de A a D (MORPH)' : bind === 'all' ? 'Lo que no está asignado: nada, todo está en X' : bind === 'none' ? 'Todos los parámetros: siguen a la perilla' : 'Todo lo demás (algoritmo, envolventes, afinación): sigue a la perilla', L, lane1 - 16)
     const noMods = !zOn && bind === 'bright' && mode !== 'OVERRIDE' && morphParams(w + 128).lvl.every((v) => v === 0) && morphParams(w + 128).gain.filter((g) => g > 0).length === 4
-    ctx.fillStyle = bind === 'none' ? '#8a8f89' : '#141614'
+    ctx.fillStyle = bind === 'none' ? MUTED : FG
     ctx.fillText(bind === 'none' ? 'Asignado a X: nada. El CV no mueve ningún parámetro' : mode === 'OVERRIDE' ? 'Asignado a X, el feedback: el CV fija su valor' : 'Asignado a X, ' + BIND[bind] + (mode === 'MORPH' ? ': el CV lleva la perilla de punta a punta' : ': la perilla, movida un poquito por el CV') + (noMods ? ' (esta escena no tiene moduladoras: no se oye)' : ''), L, lane2 - 16)
     // the knob, on the lane that follows it (in step 4 Z owns that lane: its dot, the knob faded)
     ctx.globalAlpha = zOn ? 0.35 : 1
-    ctx.strokeStyle = '#141614'; ctx.lineWidth = 3; ctx.fillStyle = '#f3f4f1'; ctx.beginPath(); ctx.arc(kx, lane1, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1
-    ctx.font = F(600, 11); ctx.textAlign = 'center'; ctx.fillStyle = '#141614'; ctx.fillText(zOn ? 'perilla (acá no cuenta)' : 'perilla', kx, lane1 + 24)
+    ctx.strokeStyle = FG; ctx.lineWidth = 3; ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(kx, lane1, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1
+    ctx.font = F(600, 12); ctx.textAlign = 'center'; ctx.fillStyle = FG; ctx.fillText(zOn ? 'perilla (acá no cuenta)' : 'perilla', kx, lane1 + 24)
     ctx.globalAlpha = 1
     if (zOn) {
-      histZ.slice(-36).forEach((z, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = css('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 4, 0, 7); ctx.fill() })
+      histZ.slice(-36).forEach((z, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = cssColor('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 4, 0, 7); ctx.fill() })
       ctx.globalAlpha = 1
       const z = histZ[histZ.length - 1]
-      if (z) { ctx.fillStyle = css('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#f3f4f1'; ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 3, 0, 7); ctx.fill() }
+      if (z) { ctx.fillStyle = cssColor('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 9, 0, 7); ctx.fill(); ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 3, 0, 7); ctx.fill() }
     }
     if (mode === 'OVERRIDE') {
       // the parameter's own range replaces the scenes
-      ctx.fillStyle = '#d8dbd6'; ctx.beginPath(); ctx.roundRect(L, lane2 - BH / 2, Wd, BH, 8); ctx.fill()
-      ctx.font = F(600, 11); ctx.fillStyle = '#5b605a'
+      ctx.fillStyle = cssColor('--raise'); ctx.beginPath(); ctx.roundRect(L, lane2 - BH / 2, Wd, BH, 8); ctx.fill()
+      ctx.font = F(600, 12); ctx.fillStyle = MUTED
       for (let k = 0; k <= FB_MAX; k++) ctx.fillText(k, L + (k / FB_MAX) * Wd, lane2 + 26)
     } else bar(lane2, false)
     if (bind === 'none') { ctx.textAlign = 'left'; return }
     const at = (c) => (mode === 'OVERRIDE' ? L + (c.fb / FB_MAX) * Wd : xOf(c.pos, L, Wd))
     const rangeX = mode === 'OVERRIDE' ? [L + (sw.lo / FB_MAX) * Wd, L + (sw.hi / FB_MAX) * Wd] : [xOf(sw.lo, L, Wd), xOf(sw.hi, L, Wd)]
     // what the CV sweeps: a band; the part lost to the clip, hatched at the end it hits
-    ctx.fillStyle = '#14161426'; ctx.fillRect(rangeX[0], lane2 - BH / 2 - 5, Math.max(2, rangeX[1] - rangeX[0]), BH + 10)
-    const hatch = (x0, dir) => { ctx.strokeStyle = css('--err'); ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { const x = x0 + dir * k * 5; ctx.beginPath(); ctx.moveTo(x, lane2 - 12); ctx.lineTo(x + dir * 6, lane2 + 12); ctx.stroke() } ctx.lineWidth = 1; ctx.fillStyle = css('--err'); ctx.font = F(700, 11); ctx.textAlign = dir > 0 ? 'right' : 'left'; ctx.fillText('recorta', x0 + (dir > 0 ? -6 : 6), lane2 + 26) }
+    ctx.globalAlpha = 0.25; ctx.fillStyle = FG; ctx.fillRect(rangeX[0], lane2 - BH / 2 - 5, Math.max(2, rangeX[1] - rangeX[0]), BH + 10); ctx.globalAlpha = 1
+    const hatch = (x0, dir) => { ctx.strokeStyle = cssColor('--err'); ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { const x = x0 + dir * k * 5; ctx.beginPath(); ctx.moveTo(x, lane2 - 12); ctx.lineTo(x + dir * 6, lane2 + 12); ctx.stroke() } ctx.lineWidth = 1; ctx.fillStyle = cssColor('--err'); ctx.font = F(700, 12); ctx.textAlign = dir > 0 ? 'right' : 'left'; ctx.fillText('recorta', x0 + (dir > 0 ? -6 : 6), lane2 + 26) }
     if (sw.clipLo) hatch(L - 2, -1)
     if (sw.clipHi) hatch(L + Wd + 2, 1)
     // in PATCH+CV the knob is the centre: a dashed drop to the lower lane, an arrow to the dot
     if (mode === 'PATCH_CV') {
-      ctx.setLineDash([4, 4]); ctx.strokeStyle = '#141614'; ctx.beginPath(); ctx.moveTo(kx, lane1 + 10); ctx.lineTo(kx, lane2 + 12); ctx.stroke(); ctx.setLineDash([])
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = FG; ctx.beginPath(); ctx.moveTo(kx, lane1 + 10); ctx.lineTo(kx, lane2 + 12); ctx.stroke(); ctx.setLineDash([])
       if (cur && Math.abs(at(cur) - kx) > 12) {
         const x1 = at(cur) + (at(cur) > kx ? -11 : 11), d = Math.sign(x1 - kx)
-        ctx.strokeStyle = '#141614'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(kx, lane2); ctx.lineTo(x1, lane2); ctx.stroke()
-        ctx.fillStyle = '#141614'; ctx.beginPath(); ctx.moveTo(x1, lane2); ctx.lineTo(x1 - d * 8, lane2 - 5); ctx.lineTo(x1 - d * 8, lane2 + 5); ctx.fill(); ctx.lineWidth = 1
+        ctx.strokeStyle = FG; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(kx, lane2); ctx.lineTo(x1, lane2); ctx.stroke()
+        ctx.fillStyle = FG; ctx.beginPath(); ctx.moveTo(x1, lane2); ctx.lineTo(x1 - d * 8, lane2 - 5); ctx.lineTo(x1 - d * 8, lane2 + 5); ctx.fill(); ctx.lineWidth = 1
       }
     }
     // trail, then the dot
-    hist.slice(-36).forEach((c, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = css('--ax-x'); ctx.beginPath(); ctx.arc(at(c), lane2, 4, 0, 7); ctx.fill() })
+    hist.slice(-36).forEach((c, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = cssColor('--ax-x'); ctx.beginPath(); ctx.arc(at(c), lane2, 4, 0, 7); ctx.fill() })
     ctx.globalAlpha = 1
-    if (cur) { ctx.fillStyle = css('--ax-x'); ctx.beginPath(); ctx.arc(at(cur), lane2, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#f3f4f1'; ctx.beginPath(); ctx.arc(at(cur), lane2, 3, 0, 7); ctx.fill() }
+    if (cur) { ctx.fillStyle = cssColor('--ax-x'); ctx.beginPath(); ctx.arc(at(cur), lane2, 9, 0, 7); ctx.fill(); ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(at(cur), lane2, 3, 0, 7); ctx.fill() }
     ctx.textAlign = 'left'
   }
   function readout() {
@@ -163,7 +163,7 @@ import { morphParams } from './morph.js'
     else {
       mix = mode === 'PATCH_CV' ? `<small>PATCH+CV</small><b>${base} ${sg(2 * c.x)}</b><i>${2 * c.x + w > 127 || 2 * c.x + w < -128 ? 'recortado en ' + (2 * c.x + w > 0 ? 'D' : 'A') : 'perilla + 2 × CV'}</i>` : `<small>MORPH</small><b>${sg(c.x)}</b><i>la perilla no cuenta</i>`
       const [seg, tt] = fw.segment[c.pos], share = tt <= -127 ? 0 : tt >= 127 ? 1 : (tt + 128) / 256
-      where = `<small>asignados</small><b><span style="color:${COL[seg]}">${'ABCD'[seg]}</span> ${Math.round((1 - share) * 100)}% · <span style="color:${COL[seg + 1]}">${'ABCD'[seg + 1]}</span> ${Math.round(share * 100)}%</b><i>cuánto de cada escena</i>`
+      where = `<small>asignados</small><b><i class="sw" style="--c:${COL[seg]}"></i>${'ABCD'[seg]} ${Math.round((1 - share) * 100)}% · <i class="sw" style="--c:${COL[seg + 1]}"></i>${'ABCD'[seg + 1]} ${Math.round(share * 100)}%</b><i>cuánto de cada escena</i>`
     }
     $('mod-read').innerHTML =
       `<div class="c${patched ? '' : ' off'}"><small>CV en X</small><b>${patched ? (volts >= 0 ? '+' : '−') + Math.abs(volts).toFixed(1) + ' V' : 'sin cable'}</b><i>${patched ? 'LFO ' + hz.toFixed(2) + ' Hz' : ' '}</i></div>` +
@@ -183,7 +183,7 @@ import { morphParams } from './morph.js'
     $('mod-w').querySelector('output').textContent = knobIdle ? 'no cuenta' : bind === 'none' ? 'todo en ' + base : mode !== 'PATCH_CV' ? 'lo demás en ' + base : 'en ' + base + ' + el CV'
     $('mod-w').classList.toggle('idle', knobIdle)
     $('mod-bind').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.b === bind))
-    $('mod-state').innerHTML = `Perilla PATCH en <b style="color:${COL[bi]}">${base}</b> (${fw.scenes[bi]}) · X: <b>${bind === 'bright' && mode === 'OVERRIDE' ? 'el feedback' : BIND[bind]}</b> en ${LABEL[mode]}` + (zOn ? ' · Z: <b>lo demás</b>, MORPH' : '')
+    $('mod-state').innerHTML = `Perilla PATCH en <i class="sw" style="--c:${COL[bi]}"></i><b>${base}</b> (${fw.scenes[bi]}) · X: <b>${bind === 'bright' && mode === 'OVERRIDE' ? 'el feedback' : BIND[bind]}</b> en ${LABEL[mode]}` + (zOn ? ' · Z: <b>lo demás</b>, MORPH' : '')
     $('mod-steps').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', +b.dataset.s === step))
     $('mod-step-say').textContent = step ? STEPS[step - 1].say : 'Lo cambiaste a mano: el laboratorio es tuyo. Tocá un paso para volver al ejemplo.'
     $('mod-bind').querySelectorAll('button').forEach((b) => {

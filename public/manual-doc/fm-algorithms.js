@@ -36,7 +36,7 @@ import { ALGOS, carriersOf, wave } from './opn2.js'
     g += `<g transform="translate(${mid} ${bus + 24})"><path d="M-7 -4 h4 l6 -6 v20 l-6 -6 h-4 z" fill="var(--ink)"/><path d="M6 -3 q4 3 0 6" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-linecap="round"/></g>`
     // operator 1 feeds back into itself (YM2608 manual p.21-22)
     const [fx, fy] = at(1)
-    g += `<path d="M${fx + R * 0.7} ${fy - R * 0.7} C ${fx + R + 12} ${fy - R - 20}, ${fx - R - 12} ${fy - R - 20}, ${fx - R * 0.75} ${fy - R * 0.8}" fill="none" stroke="var(--brand)" stroke-width="1.8" marker-end="url(#arrow-brand)"/>`
+    g += `<path d="M${fx + R * 0.7} ${fy - R * 0.7} C ${fx + R + 12} ${fy - R - 20}, ${fx - R - 12} ${fy - R - 20}, ${fx - R * 0.75} ${fy - R * 0.8}" fill="none" stroke="var(--hot)" stroke-width="1.8" marker-end="url(#arrow-brand)"/>`
     for (const k of [1, 2, 3, 4]) {
       const [x, y] = at(k), c = car.has(k)
       g += `<circle cx="${x}" cy="${y}" r="${R}" fill="${c ? 'var(--knob)' : 'var(--ink)'}" stroke="var(--paper)" stroke-width="1.5"/><text x="${x}" y="${y + 4.5}" text-anchor="middle" font-size="12.5" font-weight="700" fill="${c ? 'var(--knob-ink)' : 'var(--paper)'}" font-family="var(--f-mono)">${k}</text>`
