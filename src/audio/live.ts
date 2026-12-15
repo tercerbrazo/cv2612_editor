@@ -42,11 +42,19 @@ const module = () =>
       throw e
     }))
 
+// MIDI is not a user gesture: a context made from a note may start suspended, so resuming
+// never blocks and is retried on the page's next click or key
+const wake = () => {
+  if (ctx?.state === 'suspended') void ctx.resume()
+}
+for (const ev of ['pointerdown', 'keydown'])
+  addEventListener(ev, wake, { capture: true })
+
 const voice = () =>
   (node ??= (async () => {
     ctx ??= new AudioContext()
+    wake()
     await ctx.audioWorklet.addModule(WORKLET)
-    if (ctx.state === 'suspended') await ctx.resume()
     const n = new AudioWorkletNode(ctx, 'chip', {
       outputChannelCount: [2],
       processorOptions: { module: await module() },
@@ -88,14 +96,28 @@ async function levelFor(inst: Inst) {
   return gain
 }
 
+// a free channel first; with all six held, the oldest-allocated one is stolen
+function allocate(note: number) {
+  const old = held.get(note)
+  if (old !== undefined) return old
+  const busy = new Set(held.values())
+  let ch = [...Array(VOICES).keys()].find((c) => !busy.has(c))
+  if (ch === undefined) {
+    ch = nextVoice
+    nextVoice = (nextVoice + 1) % VOICES
+  }
+  for (const [k, c] of held) if (c === ch) held.delete(k)
+  return ch
+}
+
+// the channel is taken before any await, so a note-off that lands meanwhile finds it
 export async function noteOn(note: number, inst: Inst) {
+  const ch = allocate(note)
+  held.set(note, ch)
+  wake()
   const n = await voice()
   const g = await levelFor(inst)
-  const old = held.get(note)
-  const ch = old ?? nextVoice
-  if (old === undefined) nextVoice = (nextVoice + 1) % VOICES
-  for (const [k, c] of held) if (c === ch) held.delete(k)
-  held.set(note, ch)
+  if (held.get(note) !== ch) return // released or stolen while loading
   const { fnum, block } = ymPitch(midiToHz(note))
   n.port.postMessage({
     scene: scene(inst),
@@ -110,8 +132,9 @@ export async function noteOn(note: number, inst: Inst) {
 
 export async function noteOff(note: number) {
   const ch = held.get(note)
-  if (ch === undefined || !node) return
+  if (ch === undefined) return
   held.delete(note)
+  if (!node) return
   ;(await node).port.postMessage({ live: [keyWrite(ch, false)], gain })
 }
 

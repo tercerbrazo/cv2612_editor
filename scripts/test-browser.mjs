@@ -588,17 +588,49 @@ ok(
   await click(
     `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
   )
+  // a tap faster than the engine loads must not leave a key held
+  await js(`window.__keys([0x90, 62, 100]); window.__keys([0x80, 62, 0])`)
   await js(`window.__keys([0x90, 60, 100])`)
   await until('a key-on reaches the chip', () =>
     js(
       `window.__posted.some((m) => m.live?.some(([p, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0)) || null`,
     ),
   )
-  const on = await js(`window.__posted.find((m) => m.live)`)
+  const on = await js(
+    `window.__posted.find((m) => m.live?.some(([, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0))`,
+  )
   // DX Piano 01 is algorithm 1: channel 0's feedback/algorithm register 0xB0 carries it
   assert.ok(
     on.scene.writes.some(([p, r, v]) => p === 0 && r === 0xb0 && (v & 7) === 1),
     'the notes play the edited instrument',
+  )
+  const keyOns = await js(
+    `window.__posted.filter((m) => m.live?.some(([, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0)).length`,
+  )
+  assert.equal(keyOns, 1, 'the quick tap released before loading never keys on')
+  // a held note keeps its channel while others come and go and free ones remain
+  const held =
+    on.live.find(([, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0)[2] & 7
+  await js(`window.__posted.length = 0`)
+  const keyOnCount = () =>
+    js(
+      `window.__posted.filter((m) => m.live?.some(([, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0)).length`,
+    )
+  // six notes: enough for a plain round-robin to come back to the held channel
+  const taps = [64, 65, 67, 69, 71, 72]
+  for (const [i, k] of taps.entries()) {
+    await js(`window.__keys([0x90, ${k}, 100])`)
+    await until(
+      `note ${k} keys on`,
+      async () => (await keyOnCount()) > i || null,
+    )
+    await js(`window.__keys([0x80, ${k}, 0])`)
+  }
+  assert.ok(
+    await js(
+      `!window.__posted.some((m) => m.live?.some(([, r, v]) => r === 0x28 && (v & 7) === ${held}))`,
+    ),
+    'a held note is not cut while free channels remain',
   )
   await js(`window.__posted.length = 0`)
   await js(
