@@ -347,3 +347,29 @@ assert.deepEqual(OP_TO_DIGIT, { 0: '1', 1: '3', 2: '2', 3: '4' })
     'ym2612: the editor draws the chip envelope in seconds and dB with a release marker',
   )
 }
+
+// the editor stores detune as files do (3 = centre); the chip register is sign-magnitude.
+// Oracle: Furnace's dtTable, which the firmware's file_dt_to_chip also follows.
+{
+  const DT_TABLE = [7, 6, 5, 0, 1, 2, 3, 4]
+  const op = { ...OFF, mul: 1 }
+  const got = DT_TABLE.map((_, det) => {
+    const w = Y.channelWrites({
+      al: 7,
+      fb: 0,
+      lfo: 0,
+      ams: 0,
+      fms: 0,
+      operators: [{ ...op, det }, op, op, op],
+    })
+    return w.find(([, reg]) => reg === 0x30)[2] >> 4
+  })
+  assert.deepEqual(
+    got,
+    DT_TABLE,
+    'detune 0..7 reaches register DT1 as Furnace and the firmware send it',
+  )
+  console.log(
+    'ok - detune: file values 0..7 reach the chip as dtTable maps them (3 and 7 = no detune)',
+  )
+}

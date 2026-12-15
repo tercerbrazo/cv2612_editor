@@ -96,6 +96,10 @@ const offsetOf = (/** @type {number} */ ch) => ch % 3
  * @param {ChipInstrument} inst
  * @returns {Write[]}
  */
+/** File detune 0..7 (3 = centre, 7 = -0) to the sign-magnitude DT1 register, as Furnace's dtTable. */
+export const fileDtToChip = (/** @type {number} */ det) =>
+  det >= 3 ? det - 3 : 7 - det
+
 export function channelWrites(inst, ch = 0) {
   const p = portOf(ch),
     o = offsetOf(ch)
@@ -104,7 +108,7 @@ export function channelWrites(inst, ch = 0) {
   inst.operators.forEach((op, i) => {
     const base = 0x30 + 4 * i + o
     w.push(
-      [p, base, (op.det << 4) | op.mul],
+      [p, base, (fileDtToChip(op.det) << 4) | op.mul],
       [p, base + 0x10, op.tl],
       [p, base + 0x20, (op.rs << 6) | op.ar],
       [p, base + 0x30, (op.am << 7) | op.d1],
