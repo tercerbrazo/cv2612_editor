@@ -170,7 +170,7 @@ const getParamOptions = (id: Param, current = -1): ParamOption[] => {
     case 'mmy':
     case 'mmz':
       return MOD_MODE_NAMES.map((label, value) => ({
-        label: label.toLowerCase(),
+        label,
         value,
       }))
     default:
