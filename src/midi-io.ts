@@ -44,7 +44,15 @@ const events: { [K in keyof EventMap]: Set<Callback<K>> } = {
   midiOutSelected: new Set(),
 }
 
+// events that describe state: a late subscriber gets the last one, the rest are moments
+const STATE_EVENTS = new Set<keyof EventMap>([
+  'midiStateChanged',
+  'midiOutSelected',
+])
+const last: Partial<EventMap> = {}
+
 const pub = <T extends keyof EventMap>(event: T, data: EventMap[T]) => {
+  if (STATE_EVENTS.has(event)) last[event] = data
   // a snapshot: a callback may unsubscribe while this loop runs
   for (const callback of [...events[event]]) callback(data)
 }
@@ -52,6 +60,8 @@ const pub = <T extends keyof EventMap>(event: T, data: EventMap[T]) => {
 // returns the unsubscribe function
 const sub = <T extends keyof EventMap>(event: T, callback: Callback<T>) => {
   events[event].add(callback)
+  const seen = last[event]
+  if (seen !== undefined) callback(seen)
   return () => {
     events[event].delete(callback)
   }
