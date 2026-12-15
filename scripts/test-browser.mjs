@@ -371,6 +371,19 @@ ok(
   assert.equal(peaks.length, 4)
   for (const [i, y] of peaks.entries())
     assert.ok(y < 2, `operator ${i + 1} envelope peaks at the top, at y=${y}`)
+  // the Instrument bar names the cell and what is in it, and holds the instrument actions
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('nav.section-bar .cell-ref, nav.section-bar .instrument-name')].map((e) => e.textContent)`,
+    ),
+    ['A1', 'DX Piano 01'],
+  )
+  assert.ok(
+    await js(
+      `!!document.querySelector('nav.section-bar button[title="Save Instrument"]') && !document.querySelector('.instruments nav button[title="Save Instrument"]')`,
+    ),
+    'instrument actions sit in the Instrument bar, not the Patch bar',
+  )
   // al is picked from its diagrams; in learn mode the same click binds al instead
   const activeAl = () =>
     js(

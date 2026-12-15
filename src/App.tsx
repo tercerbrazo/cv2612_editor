@@ -4,6 +4,7 @@ import Channel from './channel'
 import { state } from './context'
 import Dropdown from './dropdown'
 import { PlayModeEnum } from './enums'
+import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
 import logo from './logo.png'
 import Midi from './midi'
@@ -180,11 +181,13 @@ const App = () => {
       </nav>
       <div style={{ display: activeView === 'editor' ? undefined : 'none' }}>
         <Midi />
-        <br />
+        <nav className="section-bar">
+          <span>Module</span>
+        </nav>
         <Settings />
         {snap.settings.pm === PlayModeEnum.SEQ && <Sequencer />}
         <Patch />
-        <br />
+        <InstrumentBar />
         <Channel />
       </div>
       {activeView === 'manual' && (
