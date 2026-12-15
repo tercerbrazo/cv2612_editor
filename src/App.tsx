@@ -182,15 +182,19 @@ const App = () => {
       </nav>
       <div style={{ display: activeView === 'editor' ? undefined : 'none' }}>
         <Midi />
-        <nav className="section-bar">
-          <span>Module</span>
-        </nav>
-        <Settings />
-        <Modulation />
-        {snap.settings.pm === PlayModeEnum.SEQ && <Sequencer />}
+        <section className="panel module">
+          <nav className="section-bar">
+            <span>Module</span>
+          </nav>
+          <Settings />
+          <Modulation />
+          {snap.settings.pm === PlayModeEnum.SEQ && <Sequencer />}
+        </section>
         <Patch />
-        <InstrumentBar />
-        <Channel />
+        <section className="panel instrument">
+          <InstrumentBar />
+          <Channel />
+        </section>
       </div>
       {activeView === 'manual' && (
         <iframe

@@ -234,6 +234,16 @@ p
   // the Module, Patch and Instrument bars: one look, spaced so each starts its own section
   nav.section-bar, .instruments
     margin-top: 28px
+  // Module and Instrument sit in a faint raised frame; Patch stays on the page
+  section.panel
+    margin-top: 28px
+    padding: 0 14px 14px
+    border: 1px solid $grey-27
+    border-radius: 6px
+    background: $grey-16
+    box-shadow: inset 0 1px 0 $grey-33, 0 2px 6px $grey-9
+    nav.section-bar
+      margin-top: 10px
   nav.section-bar
     margin-bottom: 14px
     .cell-ref
