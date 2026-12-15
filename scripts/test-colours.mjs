@@ -48,13 +48,6 @@ const ALLOWED = {
     'rgb(255,255,0)',
     'rgb(0,0,255)',
   ],
-  // LED event colours (CRC ok/fail, save, activity): the firmware's fw-style does not export them yet
-  'public/manual-doc.html': [
-    'rgb(0,255,0)',
-    'rgb(255,0,0)',
-    'rgb(255,255,0)',
-    'rgb(200,200,200)',
-  ],
 }
 // generated from the firmware, checked by its gen_manual_data.py --check
 const GENERATED_BLOCKS =
