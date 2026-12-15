@@ -41,8 +41,6 @@ const Channel = () => {
           <Slider id="lfo" />
           <Slider id="ams" inert={amsInert} />
           <Slider id="fms" inert={lfoOff} />
-        </div>
-        <div className="col">
           <Slider id="fb" />
         </div>
         <div className="col algo-col">
