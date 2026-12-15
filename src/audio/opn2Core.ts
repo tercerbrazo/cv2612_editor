@@ -21,8 +21,8 @@ export { YM_CLOCK_HZ, YM_SAMPLE_RATE, ymPitch }
 export const PREVIEW_NOTES = [48, 50, 52] as const
 export const PREVIEW_NOTE = PREVIEW_NOTES[0]
 export const PREVIEW_STEP_S = 0.4
-export const PREVIEW_HOLD_S = 1.5
-export const PREVIEW_TAIL_S = 1.5
+const PREVIEW_HOLD_S = 1.5
+const PREVIEW_TAIL_S = 1.5
 export const PREVIEW_PHRASE_S =
   (PREVIEW_NOTES.length - 1) * PREVIEW_STEP_S + PREVIEW_HOLD_S + PREVIEW_TAIL_S
 const REKEY_GAP_S = 0.03 // key off this long before the next note, so each one attacks again

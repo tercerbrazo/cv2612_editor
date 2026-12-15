@@ -14,7 +14,7 @@ export const PROBE_NOTE = [0x8d, 0x00, 0x00]
 
 // Same length and payload bytes as `msg`, under PROBE_MFR: an interface sees the
 // same traffic, a module that is (wrongly) on the other end ignores it.
-export function probeOf(msg: number[]): number[] {
+function probeOf(msg: number[]): number[] {
   const mfr = BOOT_SYX_MFR_BYTES.length
   const extra = PROBE_MFR.length - mfr
   const payload = msg.slice(1 + mfr, msg.length - 1)
@@ -101,7 +101,7 @@ export function compareLoopback(
 export interface MidiInputLike {
   onmidimessage: ((ev: { data: Uint8Array }) => void) | null
 }
-export interface MidiOutputLike {
+interface MidiOutputLike {
   send(data: number[]): void
 }
 

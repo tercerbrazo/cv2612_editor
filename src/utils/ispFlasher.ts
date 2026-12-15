@@ -23,7 +23,7 @@ import {
   MAGIC_ADDRESS,
 } from './eepromLayout.gen.ts'
 
-export interface FlashablePort {
+interface FlashablePort {
   readable: ReadableStream<Uint8Array> | null
   writable: WritableStream<Uint8Array> | null
   setSignals(signals: {
@@ -35,7 +35,7 @@ export interface FlashablePort {
 
 export const FLASH_SIZE = 32768
 export const PAGE = 128 // 328PB flash page (64 words)
-export const TARGET_SIGNATURE = '1e9516'
+const TARGET_SIGNATURE = '1e9516'
 // a valid image is ~29 KB; anything under this is an empty/error fetch
 export const MIN_IMAGE_BYTES = 1024
 // The firmware reseeds patches/settings when the global magic mismatches; the calibration
@@ -147,7 +147,7 @@ export function pagesToWrite(mem: Uint8Array, len: number): number[] {
   return pages
 }
 
-export interface FlashResult {
+interface FlashResult {
   bytesWritten: number
   pages: number
   verifyBad: number
@@ -160,7 +160,7 @@ export interface FlashResult {
   lfuseAfter: number
 }
 
-export type Progress = (phase: string, done: number, total: number) => void
+type Progress = (phase: string, done: number, total: number) => void
 
 // --- Intel HEX -> flash image (0xFF filled) ---
 // Strict: a damaged file throws with its line instead of becoming a wrong image. Text before ':'
@@ -412,7 +412,7 @@ const u16 = (b: number[]) => b[0] | (b[1] << 8) // avr-gcc stores little-endian
 const le16 = (v: number) => [v & 0xff, v >> 8]
 
 // fw 2.2 migrates the v2.1 calibration only under the legacy magic, which the clobber destroys
-export function mustRescueLegacyCalibration(
+function mustRescueLegacyCalibration(
   globalMagic: number,
   calMagic: number,
 ): boolean {

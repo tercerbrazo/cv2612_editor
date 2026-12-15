@@ -93,7 +93,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v)
 
 // the fields the first render reads; a truncated file must not get past this
-export const isRestorableState = (s: unknown): boolean => {
+const isRestorableState = (s: unknown): boolean => {
   if (!isRecord(s) || s.version !== CURRENT_VERSION) return false
   const { patches, pid, selection, settings, library, bindings, bank } = s
   return (
@@ -122,7 +122,7 @@ export const isRestorableState = (s: unknown): boolean => {
   )
 }
 
-export type Restored =
+type Restored =
   | { ok: true; state: State; dangling: number }
   | { ok: false; reason: string }
 
@@ -189,7 +189,7 @@ export function restoreState(
   }
 }
 
-export type Boot = {
+type Boot = {
   state: State
   unreadable: string | null
   reason?: string

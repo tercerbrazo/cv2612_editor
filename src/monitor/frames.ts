@@ -157,7 +157,7 @@ export type VoicesFrame = {
 }
 
 // one decoded YM2612 operator (fields named as in the editor's patch model)
-export type PatchOp = {
+type PatchOp = {
   mul: number // multiplier 0..15
   det: number // detune 0..7
   tl: number // total level 0..127
@@ -199,7 +199,6 @@ export type PatchFrame = {
  *   [2+6i+4] op_d2r_t:        D2R bits 0-4
  *   [2+6i+5] op_d1l_rr_t:     RR bits 0-3 | D1L bits 4-7
  */
-export { CHANNEL_T_LEN } from '../utils/channelBytes.ts'
 
 import { CHANNEL_T_LEN } from '../utils/channelBytes.ts'
 export const decodePatchChannel = (b: Uint8Array): PatchChannelState => ({
@@ -229,10 +228,10 @@ export const decodePatchChannel = (b: Uint8Array): PatchChannelState => ({
 // pitch CV math — the firmware's unified pitch model: 8 CV counts per
 // semitone, 96 per octave; A4 (MIDI 69, 440Hz) sits at cv = 456
 // ---------------------------------------------------------------------------
-export const CV_PER_SEMITONE = 8
-export const CV_PER_OCTAVE = 96
-export const CV_A4 = 456
-export const CENTS_PER_COUNT = 12.5 // 100 cents / 8 counts
+const CV_PER_SEMITONE = 8
+const CV_PER_OCTAVE = 96
+const CV_A4 = 456
+const CENTS_PER_COUNT = 12.5 // 100 cents / 8 counts
 
 /* final pitch CV → frequency in Hz */
 export const freqHz = (cv: number): number =>
@@ -250,9 +249,9 @@ export const centsOffset = (cv: number, note: number): number =>
   (cv - baseCv(note)) * CENTS_PER_COUNT
 
 /* Rest assumed when the firmware predates the calibrated-rest keyframe */
-export const PITCH_REST_FALLBACK = 50
+const PITCH_REST_FALLBACK = 50
 /* The firmware clamps a deviation this small to zero (pitch_deviation()) */
-export const PITCH_REST_DEADBAND = 1
+const PITCH_REST_DEADBAND = 1
 
 /*
  * Cents the pitch input contributes, mirroring the firmware's rest deadband:
@@ -269,7 +268,7 @@ export const pitchDevCents = (
 
 export type ParsedFrame = StateFrame | EventFrame | VoicesFrame | PatchFrame
 
-export type FeedResult = { frames: ParsedFrame[]; textLines: string[] }
+type FeedResult = { frames: ParsedFrame[]; textLines: string[] }
 
 export const QUANTIZE_NAMES = [
   'off',
@@ -306,15 +305,7 @@ export const unpackInstrumentEvent = (
 })
 
 // firmware play_mode_t order (src/types.h)
-export const PLAY_MODES = [
-  'MONO',
-  'DUO',
-  'TRIO',
-  'CHORD',
-  'SEQ',
-  'RAND',
-  'POLY',
-]
+const PLAY_MODES = ['MONO', 'DUO', 'TRIO', 'CHORD', 'SEQ', 'RAND', 'POLY']
 export const modeName = (m: number): string => PLAY_MODES[m] ?? `?${m}`
 
 const SOF = 0xaa
@@ -449,8 +440,6 @@ const KEY_LAYOUTS = new Map<number, Field[]>(
 
 export const KEYFRAME_LEN = KEY_FIELDS.reduce((n, f) => n + f.size, 0) // 27
 export const KEYFRAME_LEN_V2 = KEY_FIELDS_V2.reduce((n, f) => n + f.size, 0) // 29
-export const KEYFRAME_LEN_V3 = KEY_FIELDS_V3.reduce((n, f) => n + f.size, 0) // 31
-export const KEYFRAME_LEN_V4 = KEY_FIELDS_V4.reduce((n, f) => n + f.size, 0) // 37
 export const KEYFRAME_LEN_V5 = KEY_FIELDS_V5.reduce((n, f) => n + f.size, 0) // 39
 export const KEYFRAME_LEN_V6 = fieldsLen(KEY_FIELDS_V6) // 41
 const DELTA_FIELDS_LEN = DELTA_FIELDS.reduce((n, f) => n + f.size, 0) // 19

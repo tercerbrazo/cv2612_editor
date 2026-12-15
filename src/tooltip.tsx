@@ -7,7 +7,7 @@ const GAP = 6
 
 type Tip = { text: string; x: number; y: number; below: boolean }
 
-export function tooltipText(el: Element): string {
+function tooltipText(el: Element): string {
   const own = el.getAttribute('title') ?? el.getAttribute('data-tip-title')
   return [el.getAttribute('data-title'), own].filter(Boolean).join('\n')
 }

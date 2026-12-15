@@ -25,7 +25,7 @@ export const getSerial = (): SerialLike | undefined =>
 // USB vendor ids of the bridge/programmer Uno — used to pick it out of other
 // serial devices on the bus. Arduino Srl 0x2a03, genuine 0x2341, CH340 clones
 // 0x1a86 (these enumerate as ttyUSB, not ttyACM; Web Serial opens both).
-export const BRIDGE_USB_VENDORS = [0x2a03, 0x2341, 0x1a86]
+const BRIDGE_USB_VENDORS = [0x2a03, 0x2341, 0x1a86]
 export const BRIDGE_BAUD = 38400
 
 // reuse the single paired port (skip the picker), else prompt
@@ -60,7 +60,7 @@ export async function openBridgePort(): Promise<SerialPortLike> {
 
 // One owner of the Uno at a time: the Monitor (telemetry) or the Programmer
 // (ICSP). Both tabs can be mounted together, the port cannot be shared.
-export type BridgeOwner = 'monitor' | 'programmer'
+type BridgeOwner = 'monitor' | 'programmer'
 let owner: BridgeOwner | null = null
 const listeners = new Set<() => void>()
 

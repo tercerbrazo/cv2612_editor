@@ -3,7 +3,7 @@
 import { BOOT_START } from '../utils/bootProtocol.gen.ts'
 import { parseIntelHex } from '../utils/ispFlasher.ts'
 
-export const FIRMWARE_BASE = '/firmware/'
+const FIRMWARE_BASE = '/firmware/'
 
 export interface FirmwareEntry {
   id: string

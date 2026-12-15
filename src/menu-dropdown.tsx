@@ -48,4 +48,4 @@ const MenuDropdown = <T extends string | number>({
   )
 }
 
-export { MenuDropdown, type MenuDropdownOption }
+export { MenuDropdown }

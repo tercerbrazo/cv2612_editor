@@ -15,7 +15,7 @@ import { calculate_crc32 } from './checksum.ts'
 import { getParamMeta, getParamMidiCc } from './paramsHelpers.ts'
 
 // [midi channel, cc number, value] — MidiIO.sendCC arguments
-export type CcMessage = [number, number, number]
+type CcMessage = [number, number, number]
 
 const SC_IDXS = [0, 1, 2, 3] as const
 const CH_IDXS = [0, 1, 2, 3, 4, 5] as const

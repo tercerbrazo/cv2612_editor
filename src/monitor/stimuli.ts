@@ -12,8 +12,8 @@ import { CAPTURE_RESTS_VALUE } from './calibration'
 
 // notes/bend go out on channel 0: the module filters by midi_recv_channel,
 // which defaults to OMNI, so any channel works
-export const NOTE_CH = 0
-export const NOTE_VELOCITY = 100
+const NOTE_CH = 0
+const NOTE_VELOCITY = 100
 export const TEST_NOTE_DEFAULT = 57 // A3
 
 export const sendCleanState = () => {
@@ -24,7 +24,7 @@ export const sendCleanState = () => {
 // A single pure sine: AL=7 (4 parallel carriers) with only op0 audible, FB=0,
 // MUL=1, constant-amplitude envelope, and every LFO path (AMS/FMS/op AM + the
 // global LFO in sendSinePatch) forced off so a stale patch can't add vibrato.
-export const SINE_PATCH: [number, number][] = [
+const SINE_PATCH: [number, number][] = [
   [11, 112],
   [12, 0],
   [13, 0], // AMS=0: no LFO amplitude-mod depth
@@ -72,16 +72,16 @@ export const noteOn = (note: number) =>
 export const noteOff = (note: number) =>
   MidiIO.sendRaw([0x80 | NOTE_CH, note & 0x7f, 0])
 
-export const sendBend = (v14: number) =>
+const sendBend = (v14: number) =>
   MidiIO.sendRaw([0xe0 | NOTE_CH, v14 & 0x7f, (v14 >> 7) & 0x7f])
 
 export type Runner = { cancel: () => void }
 
 // "Note sweep": 21..117 in steps of 6, 400ms each
-export const NOTE_SWEEP_FROM = 21
-export const NOTE_SWEEP_TO = 117
-export const NOTE_SWEEP_STEP = 6
-export const NOTE_SWEEP_MS = 400
+const NOTE_SWEEP_FROM = 21
+const NOTE_SWEEP_TO = 117
+const NOTE_SWEEP_STEP = 6
+const NOTE_SWEEP_MS = 400
 
 // onNote reports the sounding note, null when the sweep ends
 export const runNoteSweep = (onNote: (n: number | null) => void): Runner => {
@@ -113,10 +113,10 @@ export const runNoteSweep = (onNote: (n: number | null) => void): Runner => {
 }
 
 // "Bend ramp": center to max over BEND_MS, then snap back to center
-export const BEND_CENTER = 8192
-export const BEND_MAX = 16383
-export const BEND_MS = 2000
-export const BEND_TICK_MS = 40
+const BEND_CENTER = 8192
+const BEND_MAX = 16383
+const BEND_MS = 2000
+const BEND_TICK_MS = 40
 
 export const runBendRamp = (onDone: () => void): Runner => {
   const t0 = performance.now()

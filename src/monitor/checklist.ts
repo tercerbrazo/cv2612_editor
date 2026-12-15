@@ -7,37 +7,37 @@
  */
 
 // step 1 (rest sanity)
-export const QUIET_PP_MAX = 4 // max peak-to-peak per attenuverter at rest
-export const PITCH_REST_MIN = 40 // sane P raw range at rest
-export const PITCH_REST_MAX = 90
+const QUIET_PP_MAX = 4 // max peak-to-peak per attenuverter at rest
+const PITCH_REST_MIN = 40 // sane P raw range at rest
+const PITCH_REST_MAX = 90
 
 // steps 2-5 (full sweeps)
-export const SWEEP_NEG = -120 // negative end every sweep must reach
-export const SWEEP_POS = 120 // positive end every sweep must reach
+const SWEEP_NEG = -120 // negative end every sweep must reach
+const SWEEP_POS = 120 // positive end every sweep must reach
 
 // rail-collapse signature: a sample at/above the rail followed by a
 // sudden drop while the stream keeps coming (a healthy pot never does this)
-export const RAIL_HIGH = 115
-export const RAIL_DROP = 30
-export const RAIL_LOOKAHEAD = 3
+const RAIL_HIGH = 115
+const RAIL_DROP = 30
+const RAIL_LOOKAHEAD = 3
 
 // pitchRaw is null for samples coming from DBG_MOD lines (no P field there):
 // when the firmware ships with DBG_CV disabled the pitch criterion is skipped
-export type QuietSample = {
+type QuietSample = {
   ax: number
   ay: number
   az: number
   pitchRaw: number | null
 }
 
-export type QuietResult = {
+type QuietResult = {
   pass: boolean
   rest: { ax: number; ay: number; az: number; p: number | null }
   pp: { ax: number; ay: number; az: number }
   reasons: string[]
 }
 
-export type SweepResult = {
+type SweepResult = {
   pass: boolean
   min: number
   max: number
@@ -47,7 +47,7 @@ export type SweepResult = {
   reasons: string[]
 }
 
-export type NoteChangeResult = {
+type NoteChangeResult = {
   pass: boolean
   from: number | null
   to: number | null

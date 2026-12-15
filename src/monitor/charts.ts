@@ -35,7 +35,7 @@ const pick = (
   return null
 }
 
-export type SeriesCfg = {
+type SeriesCfg = {
   label: string
   color: string
   min: number
@@ -48,7 +48,7 @@ export type SeriesCfg = {
   display?: (s: Sample) => string
 }
 
-export type ChartCfg = { title: string; series: SeriesCfg[] }
+type ChartCfg = { title: string; series: SeriesCfg[] }
 
 export const CHARTS: ChartCfg[] = [
   {

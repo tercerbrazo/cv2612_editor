@@ -122,7 +122,7 @@ export const REST_MATCH_TOL = 3
 export const REST_SETTLE_MS = 1500
 const RAW_WINDOW_MS = 1000
 
-export type RestCheck =
+type RestCheck =
   | { kind: 'waiting' }
   | { kind: 'unverifiable'; why: string }
   | { kind: 'match' | 'mismatch'; rest: number; raw: number }

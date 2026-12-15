@@ -27,7 +27,7 @@ if (FRAME_GAP_MS < BOOT_FRAME_GAP_MIN_MS)
   throw new Error('FRAME_GAP_MS is below the bootloader minimum (NRWW pages)')
 export const ENTER_WAIT_MS = 500 // watchdog reset (16 ms) + bootloader start
 
-export function crc16xmodem(data: ArrayLike<number>): number {
+function crc16xmodem(data: ArrayLike<number>): number {
   let crc = 0
   for (let i = 0; i < data.length; i++) {
     crc ^= data[i] << 8
@@ -37,7 +37,7 @@ export function crc16xmodem(data: ArrayLike<number>): number {
   return crc
 }
 
-export function pack7(payload: ArrayLike<number>): number[] {
+function pack7(payload: ArrayLike<number>): number[] {
   const out: number[] = []
   for (let i = 0; i < payload.length; i += 7) {
     const n = Math.min(7, payload.length - i)
@@ -49,11 +49,7 @@ export function pack7(payload: ArrayLike<number>): number[] {
   return out
 }
 
-export function frame(
-  cmd: number,
-  index: number,
-  data: ArrayLike<number>,
-): number[] {
+function frame(cmd: number, index: number, data: ArrayLike<number>): number[] {
   if (data.length !== BOOT_PAGE_SIZE || index < 0 || index > 0xff)
     throw new Error(`bad frame: ${data.length} B, index ${index}`)
   const body = [BOOT_SYX_HDR1, BOOT_SYX_HDR2, cmd, index, ...Array.from(data)]
@@ -74,7 +70,7 @@ export function appImage(mem: Uint8Array): Uint8Array {
 }
 
 // PAGE 1..N-1, then COMMIT carrying page 0 (written last: a cut upload never boots).
-export function imageToFrames(image: Uint8Array): number[][] {
+function imageToFrames(image: Uint8Array): number[][] {
   if (image.length > BOOT_START)
     throw new Error(
       `image is ${image.length} B, app area ends at ${BOOT_START} B`,
@@ -114,11 +110,11 @@ export const enterBootloaderMsg = (): number[] => [
   0xf7,
 ]
 
-export interface MidiSink {
+interface MidiSink {
   send(data: number[]): void
 }
 
-export interface MidiFlashResult {
+interface MidiFlashResult {
   frames: number
   bytes: number
   seconds: number

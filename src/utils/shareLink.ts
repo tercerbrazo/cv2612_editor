@@ -8,7 +8,7 @@ import { getParamMeta } from './paramsHelpers.ts'
 
 export const SHARE_PARAM = 'i'
 const VERSION = '2'
-export const NAME_MAX = 60
+const NAME_MAX = 60
 
 const CHANNEL_KEYS = Object.values(ChannelParamEnum) as ChannelParam[]
 const OPERATOR_KEYS = Object.values(OperatorParamEnum) as OperatorParam[]

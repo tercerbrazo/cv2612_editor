@@ -31,7 +31,7 @@ export const TRIM_CENTER_TOL = 12
 // give. A falsely-connected jack caps the width far below this — the symptom
 // this step exists to catch.
 export const OCTAVE_SPAN_MIN = 190 // of the 255-count full range
-export const MOD_PER_SEMITONE = 128 / 12 // ≈10.67 mod counts per semitone
+const MOD_PER_SEMITONE = 128 / 12 // ≈10.67 mod counts per semitone
 
 // final tuning check: a held reference note should land within this of ET.
 export const TUNING_TOL_CENTS = 15
@@ -46,7 +46,7 @@ export type WizSample = RestSample & {
   modZ: number
 }
 
-export type CapturePrecheck = Omit<PrecheckResult, 'latest'> & {
+type CapturePrecheck = Omit<PrecheckResult, 'latest'> & {
   latest: WizSample | null // narrowed: the wizard feeds WizSamples
   centered: boolean // all three trimmers within TRIM_CENTER_TOL of center
 }
@@ -146,7 +146,7 @@ export type WizStepId =
   | 'tuning'
   | 'done'
 
-export type WizStep = {
+type WizStep = {
   id: WizStepId
   title: string
   hint: string

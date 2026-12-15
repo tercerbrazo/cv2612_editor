@@ -61,23 +61,23 @@ export type ModLine = {
   tl3: number // live morphed TL of ch0 op3
 }
 
-export type PatchLine = {
+type PatchLine = {
   type: 'patch'
   pairs: [number, number][] // the 4 patches' raw TL0/TL3
 }
 
-export type HeartbeatLine = {
+type HeartbeatLine = {
   type: 'heartbeat'
   t: number
   loopRate: number // main loop iterations per second
 }
 
-export type RawLine = {
+type RawLine = {
   type: 'raw'
   text: string
 }
 
-export type ParsedLine = CvLine | ModLine | PatchLine | HeartbeatLine | RawLine
+type ParsedLine = CvLine | ModLine | PatchLine | HeartbeatLine | RawLine
 
 // No F->Hz helper on purpose: the Monitor derives Hz from cv via freqHz()
 // (frames.ts), which needs no K. A local K copy here once drifted and
@@ -93,7 +93,7 @@ const PATCH_RE = /^PATCH TL0\/TL3:\s*((?:\d+\/\d+\s*)+)$/
 
 const HEARTBEAT_RE = /^(\d+)\s+heartbeat\s+loop:(\d+)\/s\s*$/
 
-export const parseCvLine = (line: string): CvLine | null => {
+const parseCvLine = (line: string): CvLine | null => {
   const m = CV_RE.exec(line)
   if (!m) return null
   return {
@@ -129,7 +129,7 @@ export const parseCvLine = (line: string): CvLine | null => {
   }
 }
 
-export const parseModLine = (line: string): ModLine | null => {
+const parseModLine = (line: string): ModLine | null => {
   const m = MOD_RE.exec(line)
   if (!m) return null
   return {
@@ -149,7 +149,7 @@ export const parseModLine = (line: string): ModLine | null => {
   }
 }
 
-export const parsePatchLine = (line: string): PatchLine | null => {
+const parsePatchLine = (line: string): PatchLine | null => {
   const m = PATCH_RE.exec(line.trim())
   if (!m) return null
   const pairs = m[1]
@@ -162,7 +162,7 @@ export const parsePatchLine = (line: string): PatchLine | null => {
   return { type: 'patch', pairs }
 }
 
-export const parseHeartbeatLine = (line: string): HeartbeatLine | null => {
+const parseHeartbeatLine = (line: string): HeartbeatLine | null => {
   const m = HEARTBEAT_RE.exec(line)
   if (!m) return null
   return { type: 'heartbeat', t: Number(m[1]), loopRate: Number(m[2]) }
