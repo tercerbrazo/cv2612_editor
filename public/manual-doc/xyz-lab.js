@@ -19,19 +19,19 @@ import { morphParams } from './morph.js'
   // the firmware's enum names stay as keys; the reader sees the ladder of how much the CV rules
   const LABEL = { PATCH_CV: 'PATCH+CV', MORPH: 'MORPH', OVERRIDE: 'OVERRIDE' }
   const SAY = {
-    PATCH_CV: 'PATCH+CV: es como si el CV moviera la perilla un poquito, alrededor de donde la dejaste; cuánto, lo dice el trimmer X (al doble, y se recorta en A y en D). Sólo para lo asignado a X: lo demás queda donde está la perilla. Es el modo de fábrica.',
-    MORPH: 'MORPH: es como si el CV agarrara la perilla y la llevara de punta a punta, de A a D; dónde la dejaste no importa. Sólo para lo asignado a X: lo demás queda donde está la perilla. Con todo asignado, el CV recorre las cuatro escenas enteras.',
-    OVERRIDE: 'OVERRIDE: la perilla y las escenas quedan anuladas; el CV fija el valor directo, de 0 al máximo. En el ejemplo, lo asignado es el feedback (0 a 7). Lo demás queda donde está la perilla.',
+    PATCH_CV: 'PATCH+CV (de fábrica): el CV mueve la perilla un poco alrededor de donde la dejaste; cuánto, lo dice el trimmer X (al doble, recortado en A y D). Sólo lo asignado a X: lo demás sigue a la perilla.',
+    MORPH: 'MORPH: el CV lleva la perilla de A a D; dónde la dejaste no importa. Sólo lo asignado a X: lo demás sigue a la perilla. Con todo asignado, el CV recorre las cuatro escenas.',
+    OVERRIDE: 'OVERRIDE: perilla y escenas anuladas; el CV fija el valor directo, de 0 al máximo. Acá lo asignado es el feedback (0 a 7); lo demás sigue a la perilla.',
   }
   const BIND = { none: 'nada', bright: 'el brillo', all: 'todo' } // in OVERRIDE, anything bound is the feedback
   const STEPS = [
-    { label: 'Nada asignado', say: 'Sin nada asignado, la perilla PATCH (la verde) mueve el sonido entero y el LFO en X no hace nada: así viene un módulo recién flasheado. Girá la perilla PATCH.',
+    { label: 'Nada asignado', say: 'Nada asignado, como en un módulo recién flasheado: la perilla PATCH (la verde) mueve todo y el LFO en X no hace nada. Girá la perilla PATCH.',
       set: { bind: 'none', mode: 'PATCH_CV', patched: true, att: 48, w: -43, zOn: false } },
-    { label: 'Un parámetro', say: 'Asignás el brillo a X. El LFO mueve sólo el brillo, un poquito alrededor de la perilla PATCH, y todo lo demás sigue en B. Girá el trimmer X: más o menos movimiento.',
+    { label: 'Un parámetro', say: 'El brillo, asignado a X: el LFO mueve sólo el brillo, alrededor de la perilla PATCH; lo demás sigue en B. El trimmer X da más o menos movimiento.',
       set: { bind: 'bright', mode: 'PATCH_CV', patched: true, att: 30, w: -43, zOn: false } },
-    { label: 'El modo', say: 'Con todo asignado y el modo en MORPH, el CV lleva el sonido entero de A a D sin mirar la perilla. OVERRIDE, para usos avanzados, anula perilla y escenas.',
+    { label: 'El modo', say: 'Todo asignado, en MORPH: el CV lleva el sonido de A a D sin mirar la perilla. OVERRIDE (avanzado) anula perilla y escenas.',
       set: { bind: 'all', mode: 'MORPH', patched: true, att: 127, w: -43, zOn: false } },
-    { label: 'Un segundo eje', say: 'Cada eje tiene su trimmer, su modo y lo suyo asignado. Acá X mueve el brillo en PATCH+CV y un LFO lento en Z lleva todo lo demás de A a D en MORPH. Si algo estuviera en dos ejes, manda X, después Y, después Z.',
+    { label: 'Un segundo eje', say: 'Cada eje tiene su trimmer, su modo y sus asignaciones. Acá X mueve el brillo (PATCH+CV) y un LFO lento en Z lleva lo demás de A a D (MORPH).',
       set: { bind: 'bright', mode: 'PATCH_CV', patched: true, att: 30, w: -43, zOn: true } },
   ]
   let applying = false
@@ -185,7 +185,7 @@ import { morphParams } from './morph.js'
     $('mod-bind').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.b === bind))
     $('mod-state').innerHTML = `Perilla PATCH en <b style="color:${COL[bi]}">${base}</b> (${fw.scenes[bi]}) · X: <b>${bind === 'bright' && mode === 'OVERRIDE' ? 'el feedback' : BIND[bind]}</b> en ${LABEL[mode]}` + (zOn ? ' · Z: <b>lo demás</b>, MORPH' : '')
     $('mod-steps').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', +b.dataset.s === step))
-    $('mod-step-say').textContent = step ? STEPS[step - 1].say : 'Lo cambiaste a mano: el laboratorio es tuyo. Tocá un paso para volver al ejemplo.'
+    $('mod-step-say').textContent = step ? STEPS[step - 1].say : 'Cambiado a mano. Tocá un paso para volver al ejemplo.'
     $('mod-bind').querySelectorAll('button').forEach((b) => {
       b.textContent = mode === 'OVERRIDE' && b.dataset.b === 'bright' ? 'el feedback' : BIND[b.dataset.b]
       b.disabled = mode === 'OVERRIDE' && b.dataset.b === 'all'
@@ -206,7 +206,7 @@ import { morphParams } from './morph.js'
     lab.node?.port.postMessage(lab.params())
     if (visible || lab.node) requestAnimationFrame(tick); else last = 0
   }
-  const reserve = () => { reserveText($('mod-z'), Z_SAY); reserveText($('mod-say'), Object.values(SAY)); reserveText($('mod-step-say'), [...STEPS.map((st) => st.say), 'Lo cambiaste a mano: el laboratorio es tuyo. Tocá un paso para volver al ejemplo.']) }
+  const reserve = () => { reserveText($('mod-z'), Z_SAY); reserveText($('mod-say'), Object.values(SAY)); reserveText($('mod-step-say'), [...STEPS.map((st) => st.say), 'Cambiado a mano. Tocá un paso para volver al ejemplo.']) }
   REDRAW.push(() => { reserve(); plot() })
   reserve(); goStep(1)
   for (let i = N - 1; i >= 0; i--) { hist.push(chain(phase - (2 * Math.PI * hz * i) / 60)); histZ.push(zChain(zPhase - (2 * Math.PI * Z_HZ * i) / 60)) }

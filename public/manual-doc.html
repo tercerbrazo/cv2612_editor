@@ -415,8 +415,8 @@
 <section id="mod">
   <span class="silk num"></span>
   <h2>Modulación X · Y · Z</h2>
-  <p class="lede prose">Sin cable, el <a class="g" href="#g-trimmer">trimmer</a> de cada eje es un valor fijo. Con cable, es un <a class="g" href="#g-attenuverter">attenuverter</a>: a las 12 anula el CV, girado a la derecha lo escala, a la izquierda lo invierte.</p>
-<p class="prose">Un <a class="g" href="#g-eje">eje</a> mueve <b>sólo los parámetros que le asignás en el editor</b>; el resto sigue a la perilla PATCH. Cuánto manda el CV lo decide el modo del eje. Si un parámetro está asignado a más de un eje, manda X, después Y, después Z. En DUO, TRIO y CHORD, Y y Z eligen intervalos y acordes en vez de modular.</p>
+  <p class="lede prose">Sin cable, el <a class="g" href="#g-trimmer">trimmer</a> de cada eje es un valor fijo. Con cable, es un <a class="g" href="#g-attenuverter">attenuverter</a>: a las 12 anula el CV, a la derecha lo escala, a la izquierda lo invierte.</p>
+<p class="prose">Un <a class="g" href="#g-eje">eje</a> mueve <b>sólo los parámetros que le asignás en el editor</b>; el resto sigue a la perilla PATCH. Cómo actúa el CV lo decide el modo del eje (tabla). Si un parámetro está en dos ejes, manda X, después Y, después Z. En DUO, TRIO y CHORD, Y y Z eligen intervalos y acordes en vez de modular.</p>
   <div class="tbl"><table class="modes-tbl">
     <thead><tr><th>Modo</th><th>Perilla</th><th>Escenas</th><th>El CV</th></tr></thead>
     <tbody>
@@ -445,7 +445,7 @@
         <p class="mod-state" id="mod-state"></p>
         <div class="mod-chain" id="mod-read" aria-live="off"></div>
         <canvas id="mod-plot" class="mod-plot" aria-label="El recorrido de la perilla PATCH, de A a D: dónde están los demás parámetros y dónde los asignados a X"></canvas>
-        <p class="say">Suenan las cuatro escenas del laboratorio del morph; «el brillo» es el volumen de las moduladoras, y en OVERRIDE lo asignado es el feedback. El CV entra a un módulo calibrado: −5 V abajo de todo, +5 V arriba.</p>
+        <p class="say">Suenan las escenas del laboratorio del morph. «El brillo» es el volumen de las moduladoras; en OVERRIDE, lo asignado es el feedback. Módulo calibrado: −5 V abajo de todo, +5 V arriba.</p>
       </div>
     </div>
   </div>
@@ -454,20 +454,20 @@
 <section id="led">
   <span class="silk num"></span>
   <h2>El LED</h2>
-  <p class="lede prose">El LED a la derecha del botón cuenta lo que pasa. Cada estado se describe también con texto, no sólo con el color.</p>
+  <p class="lede prose">El LED, a la derecha del botón, avisa de estos eventos:</p>
   <div class="tbl"><table>
     <thead><tr><th>Color</th><th>Cuándo</th><th>Cuánto dura</th></tr></thead>
     <tbody>
       <tr><td><span class="led" style="--c: var(--led-mono)"></span> rojo … <span class="led" style="--c: var(--led-poly)"></span> blanco</td><td>Cambio de play mode (ver <a href="#modes">Play modes</a>)</td><td class="mono"><span data-fw="modeflash">400 ms</span></td></tr>
-      <tr><td><span class="led" style="--c: rgb(0,255,0)"></span> verde, parpadeando</td><td>Verify o Save State: el módulo coincide con el editor</td><td class="mono"><span data-fw="crc">3 × 200 ms</span></td></tr>
-      <tr><td><span class="led" style="--c: rgb(255,0,0)"></span> rojo, parpadeando</td><td>Verify o Save State: no coinciden</td><td class="mono"><span data-fw="crc">3 × 200 ms</span></td></tr>
+      <tr><td><span class="led" style="--c: rgb(0,255,0)"></span> verde, parpadeando</td><td><span class="ui">VERIFY</span> o <span class="ui">SAVE STATE</span>: el módulo coincide con el editor</td><td class="mono"><span data-fw="crc">3 × 200 ms</span></td></tr>
+      <tr><td><span class="led" style="--c: rgb(255,0,0)"></span> rojo, parpadeando</td><td><span class="ui">VERIFY</span> o <span class="ui">SAVE STATE</span>: no coinciden</td><td class="mono"><span data-fw="crc">3 × 200 ms</span></td></tr>
       <tr><td><span class="led" style="--c: rgb(0,255,0)"></span> / <span class="led" style="--c: rgb(255,0,0)"></span> parpadeo rápido</td><td>Enchufaste (verde) o sacaste (rojo) un cable en X, Y o Z</td><td class="mono"><span data-fw="jack">3 × 60 ms</span></td></tr>
-      <tr><td><span class="led" style="--c: rgb(255,255,0)"></span> amarillo</td><td>Guardado: al salir de configuración / con Save State</td><td class="mono"><span data-fw="save-config">200 ms</span> / <span data-fw="save-editor">1 s</span></td></tr>
+      <tr><td><span class="led" style="--c: rgb(255,255,0)"></span> amarillo</td><td>Guardado: al salir del modo configuración / con <span class="ui">SAVE STATE</span></td><td class="mono"><span data-fw="save-config">200 ms</span> / <span data-fw="save-editor">1 s</span></td></tr>
       <tr><td><span class="led" style="--c: rgb(200,200,200)"></span> blanco breve</td><td>Actividad: llega un CC o una nota por MIDI, o un gate</td><td class="mono"><span data-fw="activity">50 ms</span></td></tr>
     </tbody>
   </table></div>
   <h3 id="el-resto-del-tiempo-la-mezcla-de-x-y-z">El resto del tiempo: la mezcla de X · Y · Z</h3>
-  <p class="prose">Sin eventos, el LED mezcla los tres ejes de modulación: X positivo suma rojo, Y verde, Z azul. Un eje negativo suma a los otros dos colores. Con los tres ejes en cero el LED queda apagado; es lo esperado.</p>
+  <p class="prose">X positivo suma rojo, Y verde, Z azul; un eje negativo suma los otros dos colores. Con los tres en cero, el LED se apaga: es lo esperado.</p>
 <div class="lab" id="ledlab">
     <div class="lab-head"><div><span class="lab-kicker">Laboratorio</span><h4>La mezcla de X · Y · Z</h4></div></div>
     <div class="lab-body">
@@ -478,7 +478,7 @@
           <div class="trim" id="led-z"><svg viewBox="-60 -56 120 112" role="slider" tabindex="0" aria-label="Eje Z" aria-valuemin="-128" aria-valuemax="127"></svg><b>Z</b><output></output></div>
         </div>
         <div class="led-presets" id="led-presets"></div>
-        <p class="say">Cada eje enciende un color girado a la derecha y su complemento girado a la izquierda (los puntos en los extremos de cada perilla). Acá las perillas son los trimmers sin cable; con cable, el LED sigue al valor que llega al eje.</p>
+        <p class="say">Las perillas son los trimmers sin cable; con cable, el LED sigue al valor que llega al eje. Los puntos en los extremos muestran el color de cada lado.</p>
       </div>
       <div class="lab-viz led-viz">
         <div class="led-big" id="led-big" role="img" aria-label="Color del LED"></div>
@@ -492,13 +492,13 @@
 <section id="config">
   <span class="silk num"></span>
   <h2>Modo configuración</h2>
-  <p class="lede prose">Mantené apretado el botón. El audio sigue sonando; la perilla PATCH y los trimmers cambian de función hasta que lo soltás. Un toque de menos de <span data-fw="click">200 ms</span> sin mover nada es un click: cambia el play mode.</p>
+  <p class="lede prose">Mantené apretado el botón: el audio sigue, y la perilla PATCH y los trimmers cambian de función hasta que lo soltás. Un toque de menos de <span data-fw="click">200 ms</span> sin mover nada es un click: cambia el play mode.</p>
   <div class="tbl"><table>
     <thead><tr><th>Control</th><th>Con el botón apretado</th></tr></thead>
     <tbody>
-      <tr><td>Perilla PATCH</td><td>Dial de <span data-fw="ndial">43</span> posiciones: 0 = volver a lo guardado, 1–<span data-fw="ninst">42</span> = instrumentos de fábrica</td></tr>
-      <tr><td>Trimmer X</td><td>Transpose (la tónica de la escala)</td></tr>
-      <tr><td>Trimmer Y</td><td>Afinación fina, con un punto de enganche al centro</td></tr>
+      <tr><td>Perilla PATCH</td><td>Dial de <span data-fw="ndial">43</span> posiciones: 0 = volver a lo guardado, 1–<span data-fw="ninst">42</span> = instrumentos de fábrica, en las 6 voces de la escena más cercana a la perilla</td></tr>
+      <tr><td>Trimmer X</td><td>Transpose; también corre la tónica de la escala</td></tr>
+      <tr><td>Trimmer Y</td><td>Afinación fina, con enganche al centro</td></tr>
       <tr><td>Trimmer Z</td><td>Escala del cuantizador: off, cromática y <span data-fw="nscales">6</span> escalas</td></tr>
     </tbody>
   </table></div>
@@ -517,7 +517,6 @@
   </div>
   <h3 id="las-escalas-del-cuantizador-trimmer-z">Las escalas del cuantizador (trimmer Z)</h3>
   <ul class="scales" id="scale-list"><li><span class="led" style="--c: rgb(255,0,0)"></span>Off: sin cuantizar</li></ul>
-  <p class="prose">La tónica la elige el transpose (trimmer X): transponer corre la escala entera.</p>
 </section>
 
 <section id="editor">
