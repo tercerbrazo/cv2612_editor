@@ -1,3 +1,5 @@
+// smallest label drawn anywhere on the page, SVG or canvas
+const MIN_TEXT_PX = 12
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
 // every lab registers its redraw; canvases follow the layout when the window changes
 const REDRAW = []
@@ -25,6 +27,20 @@ function fitCanvas(c) {
   if (w && h && (c.width !== w || c.height !== h)) { c.width = w; c.height = h }
   return dpr
 }
+// canvas text has no wrapping of its own: break at spaces to fit maxW
+function wrapLines(ctx, text, maxW) {
+  const lines = ['']
+  for (const word of text.split(' ')) {
+    const t = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word
+    if (lines[lines.length - 1] && ctx.measureText(t).width > maxW) lines.push(word)
+    else lines[lines.length - 1] = t
+  }
+  return lines
+}
+// the last line sits on yLast, the others above it
+function fillLines(ctx, lines, x, yLast, lh) {
+  lines.forEach((l, i) => ctx.fillText(l, x, yLast - (lines.length - 1 - i) * lh))
+}
 function drawWave(canvas, w) {
   const dpr = fitCanvas(canvas), g = canvas.getContext('2d'), W = canvas.width, H = canvas.height
   g.clearRect(0, 0, W, H); g.strokeStyle = css('--knob'); g.lineWidth = 2 * dpr; g.beginPath()
@@ -44,8 +60,8 @@ function drawSpectrum(canvas, w, periods) {
     h.fillStyle = k % periods === 0 ? css('--ink') : css('--brand')
     h.fillRect((k / periods) * bw - bar / 2, SH - base - v * (SH - base - 6 * dpr), bar, v * (SH - base - 6 * dpr))
   }
-  h.fillStyle = css('--ink-2'); h.font = `${10 * dpr}px ${css('--f-mono')}`; h.textAlign = 'center'
+  h.fillStyle = css('--ink-2'); h.font = `${MIN_TEXT_PX * dpr}px ${css('--f-mono')}`; h.textAlign = 'center'
   for (let n = 1; n <= 32; n += 4) h.fillText(n, n * bw, SH - 3 * dpr)
 }
 
-export { css, REDRAW, reserveText, fitCanvas, drawWave, drawSpectrum }
+export { css, MIN_TEXT_PX, REDRAW, reserveText, fitCanvas, wrapLines, fillLines, drawWave, drawSpectrum }
