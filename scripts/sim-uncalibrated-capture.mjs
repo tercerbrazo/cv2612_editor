@@ -2,8 +2,8 @@
  * End-to-end simulation of the uncalibrated-module trap, through the REAL wire
  * path: a synthetic DBG_STATE keyframe (phantom jacks, everything at rest) is
  * fed to the real FrameDemux, mapped to a WizSample the way the Monitor does,
- * and run through the real evalCapturePrecheck. It proves the capture button is
- * no longer blocked by the module's (false) jack detection.
+ * and run through the real evalCapturePrecheck. It shows the capture button does
+ * not depend on the module's (possibly false) jack detection.
  *
  * Run: node scripts/sim-uncalibrated-capture.mjs
  */
@@ -88,32 +88,34 @@ const simulate = (frameFields) => {
   return evalCapturePrecheck(samples, now)
 }
 
-// capture gate: OLD = the module-derived aggregate; NEW = host-side only
-const oldBlocked = (r) => !r.ready
+// a gate on the module-derived aggregate vs the host-only gate the wizard uses
+const moduleGateBlocks = (r) => !r.ready
 const HOST_READY = true // serial connected + MIDI out picked
-const newBlocked = () => !HOST_READY
+const hostGateBlocks = () => !HOST_READY
 
 const row = (name, r) =>
   console.log(
     `${name.padEnd(34)} jacksOk=${String(r.jacksOk).padEnd(5)} quiet=${String(r.quiet).padEnd(5)}` +
-      ` | boton ANTES: ${oldBlocked(r) ? 'BLOQUEADO' : 'habilitado'}` +
-      ` | boton AHORA: ${newBlocked() ? 'BLOQUEADO' : 'habilitado'}`,
+      ` | module gate: ${moduleGateBlocks(r) ? 'BLOCKED' : 'enabled'}` +
+      ` | host gate: ${hostGateBlocks() ? 'BLOCKED' : 'enabled'}`,
   )
 
-console.log('\nCaptura de reposo — misma telemetria, gate viejo vs nuevo:\n')
+console.log(
+  '\nRest capture: same telemetry, module-derived gate vs host gate:\n',
+)
 
 const uncal = simulate({ jack: 0x07 }) // X|Y|Z phantom-connected, at rest
-row('sin calibrar (jacks fantasma)', uncal)
+row('uncalibrated (phantom jacks)', uncal)
 
 const calibrated = simulate({ jack: 0x00 })
-row('calibrado (jacks limpios)', calibrated)
+row('calibrated (clean jacks)', calibrated)
 
 const realCable = simulate({ jack: 0x02, y: 40 }) // a real cable on Y
-row('cable real en Y', realCable)
+row('real cable on Y', realCable)
 
 console.log()
 
-// --- the invariants the fix guarantees ---
+// --- invariants ---
 assert.equal(uncal.jacksOk, false, 'phantom jacks must read as connected')
 assert.equal(
   uncal.quiet,
@@ -121,19 +123,19 @@ assert.equal(
   'an at-rest module is quiet despite phantom jacks',
 )
 assert.equal(
-  oldBlocked(uncal),
+  moduleGateBlocks(uncal),
   true,
-  'OLD logic blocked the uncalibrated module (the bug)',
+  'a module-derived gate would block the uncalibrated module',
 )
-assert.equal(newBlocked(uncal), false, 'NEW logic does NOT block it (the fix)')
+assert.equal(hostGateBlocks(uncal), false, 'the host gate does not block it')
 assert.ok(!('readyToCapture' in uncal), 'no module-derived capture gate exists')
 assert.equal(
-  newBlocked(realCable),
+  hostGateBlocks(realCable),
   false,
   'a real cable is advisory, never a block',
 )
 
 console.log(
-  '✓ sin calibrar: ANTES bloqueaba, AHORA habilita — se puede calibrar',
+  '✓ uncalibrated: a module-derived gate would block, the host gate lets the capture run',
 )
-console.log('✓ el gate nuevo no depende de ninguna lectura del modulo\n')
+console.log('✓ the host gate depends on no reading from the module\n')
