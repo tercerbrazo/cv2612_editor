@@ -2,6 +2,7 @@ import React from 'react'
 import { useSnapshot } from 'valtio'
 import { bindAll, state, unbindAxis } from './context'
 import Dropdown from './dropdown'
+import { XButton } from './x-button'
 
 const AXES = [0, 1, 2] as const
 const MODE_PARAMS = ['mmx', 'mmy', 'mmz'] as const satisfies SettingParam[]
@@ -15,33 +16,30 @@ const Modulation = () => {
         {AXES.map((i) => (
           <div className={`col axis ${'xyz'[i]}`} key={i}>
             <Dropdown id={MODE_PARAMS[i]} label={'XYZ'[i]} />
-            <a
-              href="/"
-              title={`Bind parameters to ${'XYZ'[i]}`}
-              className={`bind ${learning === i ? 'active' : ''}`}
-              onClick={(ev) => {
-                ev.preventDefault()
-                state.bindingId = learning === i ? undefined : i
-              }}
-            >
-              {learning === i ? 'done' : 'bind'} · {snap.bindings[i].length}
-            </a>
-            <div className="bind-all">
+            <div className="bind-row">
+              <a
+                href="/"
+                title={`Bind parameters to ${'XYZ'[i]}`}
+                className={`bind ${learning === i ? 'active' : ''}`}
+                onClick={(ev) => {
+                  ev.preventDefault()
+                  state.bindingId = learning === i ? undefined : i
+                }}
+              >
+                {learning === i ? 'done' : 'bind'} · {snap.bindings[i].length}
+              </a>
               <button
                 type="button"
+                className="all"
                 title={`Bind every parameter to ${'XYZ'[i]}`}
                 onClick={() => bindAll(i)}
               >
                 all
               </button>
-              ·
-              <button
-                type="button"
+              <XButton
                 title={`Unbind everything ${'XYZ'[i]} drives`}
                 onClick={() => unbindAxis(i)}
-              >
-                none
-              </button>
+              />
             </div>
           </div>
         ))}

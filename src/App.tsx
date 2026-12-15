@@ -58,18 +58,17 @@ const Header = ({ admin }: { admin: boolean }) => {
   )
 }
 
+// grouped by what they act on: how notes arrive, the pitch CV, then bend and LED
 const Settings = () => {
   return (
     <div className="four-cols">
       <div className="col">
         <Dropdown id="pm" />
         <Dropdown id="rc" />
-      </div>
-      <div className="col">
-        <Slider id="tr" />
         <Slider id="vs" />
       </div>
       <div className="col">
+        <Slider id="tr" />
         <Slider id="tu" />
         <Dropdown
           id="qz"
@@ -77,14 +76,15 @@ const Settings = () => {
         />
       </div>
       <div className="col">
-        <Slider id="lb" />
         <Slider
           id="pbu"
           mirror="pbd"
           label="pb"
           dataTitle="Pitch Bend range, up and down (semitones)"
         />
+        <Slider id="lb" />
       </div>
+      <div className="col" />
     </div>
   )
 }

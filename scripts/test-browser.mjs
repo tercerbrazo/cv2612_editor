@@ -484,25 +484,27 @@ ok(
   )
   // al is picked from its diagrams; in learn mode the same click binds al instead
   const activeAl = () =>
-    js(
-      `[...document.querySelectorAll('.algo-picker button')].findIndex((b) => b.classList.contains('active'))`,
-    )
+    js(`Number(document.querySelector('.algo-select').textContent)`)
   assert.equal(await activeAl(), 1, 'DX Piano 01 is algorithm 1')
+  await click(`document.querySelector('.algo-select')`)
   await click(
-    `document.querySelector('.algo-picker button[aria-label="algorithm 4"]')`,
+    `document.querySelector('.algo-menu button[aria-label="algorithm 4"]')`,
+  )
+  assert.ok(
+    await js(`!document.querySelector('.algo-menu')`),
+    'picking an algorithm closes the menu',
   )
   await until(
     'algorithm 4 picked',
     async () => (await activeAl()) === 4 || null,
   )
+  await click(`document.querySelector('.algo-select')`)
   await click(
-    `document.querySelector('.algo-picker button[aria-label="algorithm 1"]')`,
+    `document.querySelector('.algo-menu button[aria-label="algorithm 1"]')`,
   )
   await until('algorithm 1 again', async () => (await activeAl()) === 1 || null)
   await click(`document.querySelector('a[title="Bind parameters to X"]')`)
-  await click(
-    `document.querySelector('.algo-picker button[aria-label="algorithm 6"]')`,
-  )
+  await click(`document.querySelector('.algo-select')`)
   await until('al bound to X', () =>
     js(`!!document.querySelector('.algo-row label i.x') || null`),
   )
@@ -511,15 +513,17 @@ ok(
     1,
     'a learn-mode click binds, it does not pick',
   )
+  assert.ok(
+    await js(`!document.querySelector('.algo-menu')`),
+    'a learn-mode click does not open the menu',
+  )
   const bindX = () => js(`document.querySelector('.axis.x a.bind').textContent`)
   assert.equal(await bindX(), 'done · 1', 'the X button counts what X drives')
   assert.ok(
     await js(`!!document.querySelector('.learn-hint')`),
     'binding shows how to finish',
   )
-  await click(
-    `document.querySelector('.algo-picker button[aria-label="algorithm 6"]')`,
-  )
+  await click(`document.querySelector('.algo-select')`)
   await until('al unbound', () =>
     js(`!document.querySelector('.algo-row label i.x') || null`),
   )
@@ -529,7 +533,7 @@ ok(
   const axisText = (a) =>
     js(`document.querySelector('.axis.${a} a.bind').textContent`)
   const axisAction = (a, t) =>
-    `[...document.querySelectorAll('.axis.${a} .bind-all button')].find((b) => b.textContent === '${t}')`
+    `document.querySelector('.axis.${a} .bind-row ${t === 'all' ? 'button.all' : '.x-button'}')`
   await click(axisAction('y', 'all'))
   assert.equal(
     await axisText('y'),

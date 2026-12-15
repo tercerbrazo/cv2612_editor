@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   toggleParamBinding,
   updateParam,
@@ -84,39 +84,68 @@ export const AlgorithmView = ({
 const ALGORITHMS = [0, 1, 2, 3, 4, 5, 6, 7]
 
 // the al control: pick a diagram; in learn mode a click binds al to X/Y/Z instead, as a slider does
-// the eight algorithms flank `center` (the current diagram), four a side, one per strip row
-export const AlgorithmPicker = ({ center }: { center: React.ReactNode }) => {
+// al reads like the other dropdowns; it opens the eight diagrams to pick from
+export const AlgorithmPicker = () => {
   const { value, mixed, ccHint } = useParam('al', 0)
   const { bindingIndex, boundTo, bindingId } = useBinding('al', 0)
   const learn = bindingIndex !== undefined && bindingId !== undefined
-  const pick = (al: number) =>
-    learn ? toggleParamBinding('al', 0) : updateParam('al', 0, al)
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (ev: Event) => {
+      if (
+        ev instanceof KeyboardEvent
+          ? ev.key === 'Escape'
+          : !box.current?.contains(ev.target as Node)
+      )
+        setOpen(false)
+    }
+    addEventListener('pointerdown', away)
+    addEventListener('keydown', away)
+    return () => {
+      removeEventListener('pointerdown', away)
+      removeEventListener('keydown', away)
+    }
+  }, [open])
+  const pick = (al: number) => {
+    updateParam('al', 0, al)
+    setOpen(false)
+  }
   return (
-    <div className="algo-row">
+    <div className="algo-row" ref={box}>
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>
         al
         <i className={boundTo !== undefined ? 'xyz'[boundTo] : ''} />
       </label>
-      <div
-        className={`algo-picker ${learn ? 'learn' : ''}`}
+      <button
+        type="button"
+        className={`algo-select ${learn ? 'learn' : ''}`}
+        aria-expanded={open}
         data-title={`${getParamMeta('al').title} - ${ccHint}`}
+        onClick={() => (learn ? toggleParamBinding('al', 0) : setOpen(!open))}
       >
-        <div className="algo-center">{center}</div>
-        {ALGORITHMS.map((al) => (
-          <button
-            type="button"
-            key={al}
-            style={{ gridColumn: al < 4 ? 1 : 3, gridRow: (al % 4) + 1 }}
-            className={!mixed && al === value ? 'active' : ''}
-            aria-label={`algorithm ${al}`}
-            aria-pressed={!mixed && al === value}
-            onClick={() => pick(al)}
-          >
-            <AlgorithmView al={al} />
-          </button>
-        ))}
-      </div>
+        {mixed ? '—' : value}
+      </button>
+      {open && (
+        <div className="algo-menu" role="listbox">
+          {ALGORITHMS.map((al) => (
+            <button
+              type="button"
+              key={al}
+              role="option"
+              className={!mixed && al === value ? 'active' : ''}
+              aria-label={`algorithm ${al}`}
+              aria-selected={!mixed && al === value}
+              onClick={() => pick(al)}
+            >
+              <span className="n">{al}</span>
+              <AlgorithmView al={al} />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
