@@ -112,6 +112,7 @@ export async function runLoopback(
   out: MidiOutputLike,
   inp: MidiInputLike,
   probes: number[][],
+  // biome-ignore lint/suspicious/noEmptyBlockStatements: no listener, nothing to report
   onProgress: (done: number, total: number) => void = () => {},
   sleep: (ms: number) => Promise<void> = realSleep,
 ): Promise<LoopbackReport> {

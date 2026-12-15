@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import MidiIO from '../midi-io'
+import { errorText } from '../utils/errorText'
 import {
   BRIDGE_BAUD,
   claimBridge,
@@ -379,14 +380,15 @@ export const useTelemetry = () => {
       if (!port || !port.readable) {
         console.log('[mon] re-acquiring port, lostStreak =', lostStreak)
         if (lostStreak++ > 8) {
-          console.log('[mon] lostStreak exceeded, giving up')
+          pushLog(null, '⚠ serial port lost: gave up re-opening it')
           break
         }
         await new Promise((r) => setTimeout(r, 1500)) // wait for re-enumeration
         try {
           port = await openBridgePort()
           portRef.current = port
-        } catch {
+        } catch (err) {
+          pushLog(null, `⚠ serial re-open failed: ${errorText(err)}`)
           port = null
           continue
         }
@@ -418,10 +420,7 @@ export const useTelemetry = () => {
         }
       } catch (err) {
         // device lost / transient read error — the outer loop re-acquires
-        console.log(
-          '[mon] read() threw:',
-          err instanceof Error ? err.message : err,
-        )
+        pushLog(null, `⚠ serial read failed: ${errorText(err)}`)
       } finally {
         try {
           reader.releaseLock()
@@ -475,7 +474,7 @@ export const useTelemetry = () => {
         setConn('idle')
       } else {
         setConn('error')
-        setConnError(err instanceof Error ? err.message : String(err))
+        setConnError(errorText(err))
         console.error('[mon] connect failed:', err)
       }
       return
@@ -561,7 +560,9 @@ export const useTelemetry = () => {
   useEffect(() => {
     return () => {
       keepReadingRef.current = false
-      readerRef.current?.cancel().catch(() => {})
+      readerRef.current?.cancel().catch(() => {
+        // unmounting: a reader that died with the device has nothing left to cancel
+      })
     }
   }, [])
 

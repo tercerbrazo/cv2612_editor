@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { errorText } from '../utils/errorText'
 import { memToFrames } from '../utils/midiFlasher'
 import {
   guessInput,
@@ -9,8 +10,6 @@ import {
   runLoopback,
 } from '../utils/midiLoopback'
 import type { Image } from './firmwareCatalog'
-
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 // The interface's OUT patched into its own IN echoes the update traffic back.
 export default function InterfaceTest({
@@ -41,7 +40,7 @@ export default function InterfaceTest({
         update()
         a.addEventListener('statechange', update)
       })
-      .catch((e) => setError(`no MIDI access with SysEx: ${errText(e)}`))
+      .catch((e) => setError(`no MIDI access with SysEx: ${errorText(e)}`))
     return () => ma?.removeEventListener('statechange', update)
   }, [])
 
@@ -64,7 +63,7 @@ export default function InterfaceTest({
         await runLoopback(out, inp, probes, (d, t) => setProgress([d, t])),
       )
     } catch (e) {
-      setError(errText(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
       setProgress(null)

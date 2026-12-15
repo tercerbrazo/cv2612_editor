@@ -386,12 +386,12 @@ class Stk500 {
     try {
       await this.reader.cancel()
     } catch {
-      /* */
+      // stream already errored (device gone); throwing here would mask the flash result
     }
     try {
       this.writer.releaseLock()
     } catch {
-      /* */
+      // lock already released with the stream; same reason
     }
     await this.pump
   }

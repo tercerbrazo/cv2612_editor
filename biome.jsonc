@@ -43,6 +43,13 @@
   },
   "overrides": [
     {
+      // an empty catch or callback in the app must say why it ignores the error
+      "includes": ["src/**"],
+      "linter": {
+        "rules": { "suspicious": { "noEmptyBlockStatements": "error" } }
+      }
+    },
+    {
       // a bare block scopes one test's constants
       "includes": ["scripts/**"],
       "linter": {
