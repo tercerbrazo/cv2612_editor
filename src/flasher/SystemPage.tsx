@@ -1,4 +1,5 @@
 import React from 'react'
+import BankPanel from './BankPanel'
 import CalibrationPanel from './CalibrationPanel'
 import FirmwareFlasher from './FirmwareFlasher'
 import MidiOutputSelect from './MidiOutputSelect'
@@ -10,8 +11,11 @@ export default function SystemPage({ admin }: { admin: boolean }) {
       <div className="system-midi">
         <span className="label">MIDI output</span>
         <MidiOutputSelect />
-        <span className="info">into the module's MIDI IN; used by everything on this page</span>
+        <span className="info">
+          into the module's MIDI IN; used by everything on this page
+        </span>
       </div>
+      <BankPanel />
       <FirmwareFlasher admin={admin} ownMidiOutput={false} />
       {/* factory step: a capture with a cable plugged detunes the unit */}
       {admin && <CalibrationPanel />}

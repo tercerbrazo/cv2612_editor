@@ -8,7 +8,10 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
   value: {
     requestMIDIAccess: async () => {
-      if (!grant) throw Object.assign(new Error('Permission denied'), { name: 'SecurityError' })
+      if (!grant)
+        throw Object.assign(new Error('Permission denied'), {
+          name: 'SecurityError',
+        })
       const outputs = new Map([['o1', { id: 'o1', name: 'USB MIDI' }]])
       return { outputs, inputs: new Map(), onstatechange: null }
     },
@@ -37,7 +40,10 @@ grant = true
 await MidiIO.init()
 ok('a retry after allowing clears the error and lists the outputs', () => {
   assert.equal(MidiIO.getAccessError(), null)
-  assert.deepEqual(MidiIO.getOutputs().map((o) => o.name), ['USB MIDI'])
+  assert.deepEqual(
+    MidiIO.getOutputs().map((o) => o.name),
+    ['USB MIDI'],
+  )
   assert.ok(events > 0, 'the selector was not told to re-render')
 })
 

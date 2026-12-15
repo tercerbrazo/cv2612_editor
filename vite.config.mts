@@ -1,5 +1,8 @@
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { readTheme } from './scripts/theme.mjs'
+
+const theme = readTheme()
 
 export default defineConfig({
   // pin the dev server to one port so the URL (and its granted serial
@@ -19,10 +22,14 @@ export default defineConfig({
         description: 'CV2612 web editor, flasher and monitor',
         start_url: '/',
         display: 'standalone',
-        background_color: '#000000',
-        theme_color: '#42b883',
+        background_color: theme.black,
+        theme_color: theme.primary,
         icons: [
-          { src: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+          {
+            src: '/icons/icon-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+          },
           {
             src: '/icons/icon-512x512.png',
             sizes: '512x512',
@@ -36,7 +43,9 @@ export default defineConfig({
         clientsClaim: true,
         // precache the firmware .hex too (the default globs skip it) so one
         // online load is enough to then flash the module fully offline
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,hex,json,wasm}'],
+        globPatterns: [
+          '**/*.{js,css,html,ico,png,svg,webmanifest,hex,json,wasm}',
+        ],
       },
     }),
   ],

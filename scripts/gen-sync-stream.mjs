@@ -12,12 +12,15 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { calculate_crc32 } from '../src/utils/checksum.ts'
 import { buildSyncMessages } from '../src/utils/syncMessages.ts'
-import { state, EXPECTED } from './vector-states.mjs'
+import { EXPECTED, state } from './vector-states.mjs'
 
 const outdir = process.argv[2]
 let failed = false
 
-for (const [name, rich] of [['default', false], ['rich', true]]) {
+for (const [name, rich] of [
+  ['default', false],
+  ['rich', true],
+]) {
   const st = state(rich)
   const msgs = buildSyncMessages(st)
   const bytes = []
@@ -25,7 +28,7 @@ for (const [name, rich] of [['default', false], ['rich', true]]) {
     bytes.push(0xb0 + (ch & 0x0f), cc & 0x7f, val & 0x7f)
   }
   const crc = calculate_crc32(st) >>> 0
-  const ok = crc === (EXPECTED[name] >>> 0)
+  const ok = crc === EXPECTED[name] >>> 0
   if (!ok) failed = true
   const hex = bytes.map((b) => b.toString(16).padStart(2, '0')).join('')
   const header =

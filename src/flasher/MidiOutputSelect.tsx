@@ -2,7 +2,11 @@ import React, { useEffect, useState } from 'react'
 import MidiIO from '../midi-io'
 
 // The editor's single MIDI output (MidiIO), shared by every panel that uses it.
-export default function MidiOutputSelect({ disabled = false }: { disabled?: boolean }) {
+export default function MidiOutputSelect({
+  disabled = false,
+}: {
+  disabled?: boolean
+}) {
   const [, setTick] = useState(0)
   const refresh = () => setTick((v) => v + 1)
   useEffect(() => MidiIO.sub('midiStateChanged', refresh), [])
@@ -14,7 +18,11 @@ export default function MidiOutputSelect({ disabled = false }: { disabled?: bool
     return (
       <span className="midi-access-error">
         no MIDI access ({err}): allow MIDI for this site in Chrome{' '}
-        <button type="button" className="plain" onClick={() => void MidiIO.init()}>
+        <button
+          type="button"
+          className="plain"
+          onClick={() => void MidiIO.init()}
+        >
           Retry
         </button>
       </span>

@@ -1,5 +1,6 @@
-/*
+import { encodeChannel } from './channelBytes.ts'
 
+/*
 This util calculates the checksum of the module state, to be sent to the module
 
 The checksum is a CRC32 of the whole module state, but we first need to layout
@@ -194,33 +195,13 @@ const calculate_crc32 = (state: State) => {
     // lfo_t
     data.push(scene.lfo === 0 ? 0 : scene.lfo | (1 << 3))
 
-    for (let cid = 0; cid < 6; cid++) {
-      const ch = scene.channels[cid]
-
-      // ch_fb_alg_t
-      data.push(ch.al | (ch.fb << 3))
-      // ch_lr_ams_fms_t
+    for (let cid = 0; cid < 6; cid++)
       data.push(
-        ch.fms | (ch.ams << 3) | (state.patches[state.pid].routing[cid] << 6),
+        ...encodeChannel(
+          scene.channels[cid],
+          state.patches[state.pid].routing[cid],
+        ),
       )
-
-      for (let o = 0; o < 4; o++) {
-        const op = ch.operators[o]
-
-        // op_dt1_mul_t;
-        data.push(op.mul | (op.det << 4))
-        // op_tl_t;
-        data.push(op.tl)
-        // op_rs_ar_t;
-        data.push(op.ar | (op.rs << 6))
-        // op_am_d1r_t;
-        data.push(op.d1 | (op.am << 7))
-        // op_d2r_t;
-        data.push(op.d2)
-        // op_d1l_rr_t;
-        data.push(op.rr | (op.sl << 4))
-      }
-    }
   }
 
   // BINDINGS

@@ -3,24 +3,29 @@
  * Run with: node scripts/test-cal-wizard.mjs
  */
 import assert from 'node:assert/strict'
+import { STABILITY_WINDOW_MS } from '../src/monitor/calibration.ts'
 import {
   emptyJackProbe,
   emptySpan,
   evalCapturePrecheck,
   inTune,
   jackProbeOk,
-  observeJack,
   OCTAVE_SPAN_MIN,
+  observeJack,
   reachedOctave,
   spanSemitones,
   spanWidth,
-  trackSpan,
   TRIM_CENTER_TOL,
   TUNING_TOL_CENTS,
+  trackSpan,
   WIZARD_STEPS,
-} from '../src/monitor-cal-wizard.ts'
-import { STABILITY_WINDOW_MS } from '../src/monitor-calibration.ts'
-import { cleanStateCCs, SETTINGS_CHANNEL, TRANSPOSE_CENTER, TUNING_CENTER } from '../src/utils/settingsCC.ts'
+} from '../src/monitor/calWizard.ts'
+import {
+  cleanStateCCs,
+  SETTINGS_CHANNEL,
+  TRANSPOSE_CENTER,
+  TUNING_CENTER,
+} from '../src/utils/settingsCC.ts'
 
 let passed = 0
 const check = (name, fn) => {
@@ -65,23 +70,29 @@ check('capture precheck: off-center trimmer is flagged (advisory only)', () => {
   assert.equal(r.centered, false)
 })
 
-check('capture precheck: trimmer exactly at the tolerance still centered', () => {
-  const r = evalCapturePrecheck(wizSamples(20, { ax: TRIM_CENTER_TOL }), NOW)
-  assert.equal(r.centered, true)
-})
+check(
+  'capture precheck: trimmer exactly at the tolerance still centered',
+  () => {
+    const r = evalCapturePrecheck(wizSamples(20, { ax: TRIM_CENTER_TOL }), NOW)
+    assert.equal(r.centered, true)
+  },
+)
 
 // the uncalibrated-module trap: a module reports phantom jacks until it is
 // calibrated, so capture must NOT be gated on that — no "ready to capture"
 // aggregate exists to gate on.
-check('capture precheck: phantom jack does NOT produce any capture gate', () => {
-  const r = evalCapturePrecheck(
-    wizSamples(20, (i) => ({ zConn: i === 19 })),
-    NOW,
-  )
-  assert.equal(r.jacksOk, false) // module reads a phantom jack
-  assert.equal(r.quiet, true) // but the module is at rest — capture is fine
-  assert.ok(!('readyToCapture' in r)) // no module-derived gate exists
-})
+check(
+  'capture precheck: phantom jack does NOT produce any capture gate',
+  () => {
+    const r = evalCapturePrecheck(
+      wizSamples(20, (i) => ({ zConn: i === 19 })),
+      NOW,
+    )
+    assert.equal(r.jacksOk, false) // module reads a phantom jack
+    assert.equal(r.quiet, true) // but the module is at rest — capture is fine
+    assert.ok(!('readyToCapture' in r)) // no module-derived gate exists
+  },
+)
 
 // --- span tracker + reachedOctave -------------------------------------------
 check('span: empty has zero width and no octave', () => {
@@ -98,13 +109,16 @@ check('span: a healthy full sweep reaches the octave', () => {
   assert.equal(reachedOctave(s), true)
 })
 
-check('span: a compressed sweep (false-connected Y) does NOT reach octave', () => {
-  // the few-semitone symptom: modY only spans ~±50
-  let s = emptySpan()
-  for (const v of [0, -48, 51, -50, 49]) s = trackSpan(s, v)
-  assert.ok(spanWidth(s) < OCTAVE_SPAN_MIN)
-  assert.equal(reachedOctave(s), false)
-})
+check(
+  'span: a compressed sweep (false-connected Y) does NOT reach octave',
+  () => {
+    // the few-semitone symptom: modY only spans ~±50
+    let s = emptySpan()
+    for (const v of [0, -48, 51, -50, 49]) s = trackSpan(s, v)
+    assert.ok(spanWidth(s) < OCTAVE_SPAN_MIN)
+    assert.equal(reachedOctave(s), false)
+  },
+)
 
 check('span: a healthy but off-center sweep still reaches octave', () => {
   // the reason the test is width-based: an off-center pot (-70..+127) has a
@@ -163,13 +177,35 @@ check('steps: ordered, unique, start at prepare and end at done', () => {
   assert.ok(ids.includes('sweepY') && ids.includes('sweepZ'))
 })
 
-check('tuning step resets transpose and tuning: stored offsets read as detune', () => {
-  const tuning = WIZARD_STEPS.find((s) => s.id === 'tuning')
-  assert.equal(tuning.cleanState, true, 'the tuning step measures A4 against the bare MIDI note')
-  const sent = cleanStateCCs()
-  assert.ok(sent.some(([ch, cc, v]) => ch === SETTINGS_CHANNEL && cc === 22 && v === TRANSPOSE_CENTER), 'transpose not centered')
-  assert.ok(sent.some(([ch, cc, v]) => ch === SETTINGS_CHANNEL && cc === 23 && v === TUNING_CENTER), 'tuning not centered')
-  assert.deepEqual([SETTINGS_CHANNEL, TRANSPOSE_CENTER, TUNING_CENTER], [14, 64, 64])
-})
+check(
+  'tuning step resets transpose and tuning: stored offsets read as detune',
+  () => {
+    const tuning = WIZARD_STEPS.find((s) => s.id === 'tuning')
+    assert.equal(
+      tuning.cleanState,
+      true,
+      'the tuning step measures A4 against the bare MIDI note',
+    )
+    const sent = cleanStateCCs()
+    assert.ok(
+      sent.some(
+        ([ch, cc, v]) =>
+          ch === SETTINGS_CHANNEL && cc === 22 && v === TRANSPOSE_CENTER,
+      ),
+      'transpose not centered',
+    )
+    assert.ok(
+      sent.some(
+        ([ch, cc, v]) =>
+          ch === SETTINGS_CHANNEL && cc === 23 && v === TUNING_CENTER,
+      ),
+      'tuning not centered',
+    )
+    assert.deepEqual(
+      [SETTINGS_CHANNEL, TRANSPOSE_CENTER, TUNING_CENTER],
+      [14, 64, 64],
+    )
+  },
+)
 
 console.log(`\n${passed} checks passed`)

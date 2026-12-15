@@ -13,7 +13,9 @@ export type SerialPortLike = {
   getInfo?: () => { usbVendorId?: number; usbProductId?: number }
 }
 type SerialLike = {
-  requestPort: (options?: { filters: { usbVendorId: number }[] }) => Promise<SerialPortLike>
+  requestPort: (options?: {
+    filters: { usbVendorId: number }[]
+  }) => Promise<SerialPortLike>
   getPorts: () => Promise<SerialPortLike[]>
 }
 

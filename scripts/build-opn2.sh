@@ -11,3 +11,5 @@ clang --target=wasm32 -O2 -ffreestanding -nostdlib -Ivendor/nuked-opn2/shim \
   -fvisibility=default \
   vendor/nuked-opn2/ym3438.c vendor/nuked-opn2/shim/opn2.c -o "$OUT"
 echo "build-opn2: $OUT ($(wc -c < "$OUT") B)"
+# the tutorial serves its own copy from public/
+[ -n "${OPN2_OUT:-}" ] || node scripts/gen-manual-engine.mjs

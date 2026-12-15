@@ -6,7 +6,10 @@ export const SETTINGS_CHANNEL = 14 // 0-based
 export const TRANSPOSE_CENTER = 64
 export const TUNING_CENTER = 64
 
-export const SETTING_PARAM_MIDI_CC: Record<keyof typeof SettingParamEnum, number> = {
+export const SETTING_PARAM_MIDI_CC: Record<
+  keyof typeof SettingParamEnum,
+  number
+> = {
   PLAY_MODE: 20,
   LED_BRIGHTNESS: 21,
   TRANSPOSE: 22,
@@ -23,7 +26,10 @@ export const SETTING_PARAM_MIDI_CC: Record<keyof typeof SettingParamEnum, number
   QUANTIZE: 34, // 33 was never assigned; 34 is what both sides ship
 }
 
-export const settingCC = (key: keyof typeof SettingParamEnum, value: number): [number, number, number] => [
+export const settingCC = (
+  key: keyof typeof SettingParamEnum,
+  value: number,
+): [number, number, number] => [
   SETTINGS_CHANNEL,
   SETTING_PARAM_MIDI_CC[key],
   value,

@@ -1,20 +1,25 @@
+import { proxy, Snapshot, subscribe, useSnapshot } from 'valtio'
+import { deepClone } from 'valtio/utils'
+import {
+  unstable_enableOp,
+  subscribe as vanillaSubscribe,
+} from 'valtio/vanilla'
 import {
   CHANNEL_PARAMS,
-  OPERATOR_PARAMS,
   ChannelParamEnum,
   COMMANDS_CHANNEL,
   MidiCommands,
+  OPERATOR_PARAMS,
   OperatorParamEnum,
   SettingParamEnum,
   TRANSPOSE_CENTER,
   TUNING_CENTER,
 } from './enums'
+import { defaultAt } from './flasher/bank'
+import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
 import { calculate_crc32 } from './utils/checksum'
-import { buildSyncMessages } from './utils/syncMessages'
 import { hashInstrument } from './utils/hashing'
-import { placeInLibrary } from './utils/shareLink'
-import { bootFrom, CURRENT_VERSION, factoryLibrary, INIT_INSTRUMENT_ID, restoreState } from './utils/persist'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -24,14 +29,16 @@ import {
   isSceneParam,
   isSettingParam,
 } from './utils/paramsHelpers'
-
-import { Snapshot, proxy, subscribe, useSnapshot } from 'valtio'
 import {
-  subscribe as vanillaSubscribe,
-  unstable_enableOp,
-} from 'valtio/vanilla'
-import { deepClone } from 'valtio/utils'
-import initialLibraryJson from './instruments.json'
+  bootFrom,
+  CURRENT_VERSION,
+  defaultBankIds,
+  factoryLibrary,
+  INIT_INSTRUMENT_ID,
+  restoreState,
+} from './utils/persist'
+import { placeInLibrary } from './utils/shareLink'
+import { buildSyncMessages } from './utils/syncMessages'
 
 // valtio v2: subscribe ops are opt-in
 unstable_enableOp()
@@ -41,7 +48,13 @@ const CH_IDXS = [0, 1, 2, 3, 4, 5] as const
 const OP_IDXS = [0, 1, 2, 3] as const
 const SETTING_PARAMS = Object.values(SettingParamEnum)
 
-const initialLibrary: Library = factoryLibrary(initialLibraryJson as unknown as (Instrument & { name: string })[])
+const initialLibrary: Library = factoryLibrary(
+  initialLibraryJson as unknown as (Instrument & { name: string })[],
+)
+// the module's shipped dial; slot i plays it unless state.bank.overrides says otherwise
+const DEFAULT_BANK_IDS: readonly string[] = defaultBankIds(initialLibrary)
+const shippedAt = (slot: number) =>
+  defaultAt(DEFAULT_BANK_IDS, slot, INIT_INSTRUMENT_ID)
 
 // TODO: simplify binding commands in the firm and update this logic
 const BINDING_CMDS = [
@@ -109,6 +122,7 @@ const initialState: State = {
   bindings: [[], [], []],
   settings: initialSettings,
   library: initialLibrary,
+  bank: { size: DEFAULT_BANK_IDS.length, overrides: {} },
   patches: initialPatches,
   pid: initialPatch.id,
   selection: [{ sid: 0, cid: 0 }],
@@ -121,12 +135,21 @@ const initialState: State = {
 export const UNREADABLE_KEY = 'lastState.unreadable'
 
 const getInitialState = (): State => {
-  const boot = bootFrom(localStorage.getItem('lastState'), initialLibrary, { settings: initialSettings }, () => deepClone(initialState))
+  const boot = bootFrom(
+    localStorage.getItem('lastState'),
+    initialLibrary,
+    { settings: initialSettings },
+    () => deepClone(initialState),
+  )
   if (boot.unreadable !== null) {
     console.error('saved state not loaded:', boot.reason)
-    if (localStorage.getItem(UNREADABLE_KEY) === null) localStorage.setItem(UNREADABLE_KEY, boot.unreadable)
+    if (localStorage.getItem(UNREADABLE_KEY) === null)
+      localStorage.setItem(UNREADABLE_KEY, boot.unreadable)
   }
-  if (boot.dangling) console.warn(`${boot.dangling} channels pointed to a removed instrument; they now show as Init`)
+  if (boot.dangling)
+    console.warn(
+      `${boot.dangling} references to a removed instrument: channels show as Init, bank slots play their factory instrument`,
+    )
   return boot.state
 }
 
@@ -503,9 +526,14 @@ function addToLibrary(name: string, inst?: Instrument) {
   return id
 }
 
-function addSharedInstrument(name: string, inst: Instrument): { id: string; reused: boolean } {
+function addSharedInstrument(
+  name: string,
+  inst: Instrument,
+): { id: string; reused: boolean } {
   const place = placeInLibrary(Object.values(state.library), name, inst)
-  return 'reuse' in place ? { id: place.reuse, reused: true } : { id: addToLibrary(place.name, inst), reused: false }
+  return 'reuse' in place
+    ? { id: place.reuse, reused: true }
+    : { id: addToLibrary(place.name, inst), reused: false }
 }
 
 function isChannelDirty(ch: Snapshot<Channel>, lib: Snapshot<Library>) {
@@ -523,6 +551,19 @@ const assignFromLibrary = (id: string) => {
       origin: id,
     }
   })
+}
+
+const setBankSlot = (slot: number, id: string) => {
+  if (id === shippedAt(slot)) delete state.bank.overrides[slot]
+  else state.bank.overrides[slot] = id
+}
+
+const setBankSize = (size: number) => {
+  state.bank.size = size
+}
+
+const resetBank = () => {
+  state.bank = { size: DEFAULT_BANK_IDS.length, overrides: {} }
 }
 
 const assignFromChannel = (sid: number, cid: number) => {
@@ -545,7 +586,9 @@ const loadBackup = (raw: string): string | null => {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return 'Not an editor backup.'
   }
-  const restored = restoreState(parsed, initialLibrary, { settings: initialSettings })
+  const restored = restoreState(parsed, initialLibrary, {
+    settings: initialSettings,
+  })
   if (!restored.ok) return `Backup not loaded: ${restored.reason}.`
   if (
     !window.confirm(
@@ -562,24 +605,29 @@ const loadBackup = (raw: string): string | null => {
 }
 
 export {
-  state,
-  loadBackup,
-  channelName,
-  useParam,
-  updateParam,
-  useBinding,
-  clearSequence,
-  toggleParamBinding,
-  bindAll,
-  assignFromLibrary,
-  assignFromChannel,
-  addToLibrary,
   addSharedInstrument,
+  addToLibrary,
+  assignFromChannel,
+  assignFromLibrary,
+  bindAll,
+  channelName,
+  clearSequence,
+  createPatch,
+  DEFAULT_BANK_IDS,
   isChannelDirty,
-  syncMidi,
-  sendCrc32,
-  saveState,
+  loadBackup,
+  resetBank,
   resetChannel,
   resetOperator,
-  createPatch,
+  saveState,
+  sendCrc32,
+  setBankSize,
+  setBankSlot,
+  shippedAt,
+  state,
+  syncMidi,
+  toggleParamBinding,
+  updateParam,
+  useBinding,
+  useParam,
 }

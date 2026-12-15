@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react'
 import { memToFrames } from '../utils/midiFlasher'
 import {
   guessInput,
+  LoopbackReport,
   loopbackProbes,
   loopbackText,
-  LoopbackReport,
   MidiInputLike,
   runLoopback,
 } from '../utils/midiLoopback'
@@ -46,19 +46,23 @@ export default function InterfaceTest({
   }, [])
 
   const outName = access?.outputs.get(outputId)?.name ?? null
-  const chosen = inputs.find((i) => i.id === inputId) ?? guessInput(inputs, outName)
+  const chosen =
+    inputs.find((i) => i.id === inputId) ?? guessInput(inputs, outName)
 
   const test = async () => {
     setReport(null)
     setError(null)
     const out = access?.outputs.get(outputId)
     if (!out) return setError('pick a MIDI output first')
-    if (!chosen) return setError('this computer shows no MIDI input to listen on')
+    if (!chosen)
+      return setError('this computer shows no MIDI input to listen on')
     setBusy(true)
     try {
       const probes = loopbackProbes(memToFrames((await image()).mem))
       const inp = chosen as unknown as MidiInputLike
-      setReport(await runLoopback(out, inp, probes, (d, t) => setProgress([d, t])))
+      setReport(
+        await runLoopback(out, inp, probes, (d, t) => setProgress([d, t])),
+      )
     } catch (e) {
       setError(errText(e))
     } finally {
@@ -71,7 +75,11 @@ export default function InterfaceTest({
     <>
       <span className="label">Interface test</span>
       <div className="field">
-        <select disabled={busy || disabled || !inputs.length} value={chosen?.id ?? ''} onChange={(ev) => setInputId(ev.target.value)}>
+        <select
+          disabled={busy || disabled || !inputs.length}
+          value={chosen?.id ?? ''}
+          onChange={(ev) => setInputId(ev.target.value)}
+        >
           {!inputs.length && <option value="">no MIDI input</option>}
           {inputs.map((i) => (
             <option key={i.id} value={i.id}>
@@ -85,15 +93,24 @@ export default function InterfaceTest({
           disabled={busy || disabled || !chosen || !outputId}
           onClick={() => void test()}
         >
-          {busy ? `Testing ${progress ? `${progress[0]}/${progress[1]}` : '…'}` : 'Test interface'}
+          {busy
+            ? `Testing ${progress ? `${progress[0]}/${progress[1]}` : '…'}`
+            : 'Test interface'}
         </button>
       </div>
       <span />
-      <div className="field info">patch the interface's MIDI OUT into its own MIDI IN (module unplugged) · ~3 s</div>
+      <div className="field info">
+        patch the interface's MIDI OUT into its own MIDI IN (module unplugged) ·
+        ~3 s
+      </div>
       {(report || error) && (
         <>
           <span />
-          <div className={`field ${report?.verdict === 'ok' ? 'good' : 'warn'}`}>{error ?? loopbackText(report!)}</div>
+          <div
+            className={`field ${report?.verdict === 'ok' ? 'good' : 'warn'}`}
+          >
+            {error ?? loopbackText(report!)}
+          </div>
         </>
       )}
     </>

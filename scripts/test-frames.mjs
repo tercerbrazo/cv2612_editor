@@ -1,5 +1,5 @@
 /*
- * Tests for the DBG_STATE binary-frame demultiplexer (src/monitor-frames.ts).
+ * Tests for the DBG_STATE binary-frame demultiplexer (src/monitor/frames.ts).
  * Run with: node scripts/test-frames.mjs
  * (Node >= 22.18 strips the TS types of the imported module natively.)
  *
@@ -12,7 +12,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import {
   baseCv,
   centsOffset,
-  pitchDevCents,
   decodePatchChannel,
   EVENT_KINDS,
   FIELD_BITS,
@@ -24,9 +23,10 @@ import {
   KEYFRAME_LEN_V6,
   modeName,
   PATCH_LEN,
+  pitchDevCents,
   SLOT_NAMES,
   unpackInstrumentEvent,
-} from '../src/monitor-frames.ts'
+} from '../src/monitor/frames.ts'
 
 // Optional real-capture fixtures: point DBG_FIXTURES at a dbg_state capture
 // file to exercise the parser against hardware truth; skipped when unset.
@@ -197,54 +197,73 @@ check('v2 keyframe (len 29) exposes the calibrated pitch rest', () => {
 
 // the full v5 keyframe the current firmware sends: every tail field must reach
 // the editor, so a v5-aware parser shows the whole state, not just the prefix
-check('v5 keyframe (len 39) exposes led, bind mask, raw CVs and free RAM', () => {
-  const payload = keyPayload({
-    pitchRest: 62,
-    ledBright: 200,
-    bindMask: 0b101,
-    rawX: 300,
-    rawY: 512,
-    rawZ: 900,
-    stackFree: 210,
-  })
-  assert.equal(payload.length, KEYFRAME_LEN_V5)
-  assert.equal(KEYFRAME_LEN_V5, 39)
-  const d = new FrameDemux()
-  const { frames } = d.feed(frame('K', payload))
-  const s = frames[0].state
-  // attenuverters, mod-CV inputs and system fields survive the longer frame
-  assert.equal(s.ax, -7)
-  assert.equal(s.ay, 0)
-  assert.equal(s.az, -18)
-  assert.equal(s.x, 135)
-  assert.equal(s.y, 134)
-  assert.equal(s.z, 3)
-  assert.equal(s.loopRate, 1127)
-  assert.equal(s.mode, 0)
-  // the v3/v4/v5 tail
-  assert.equal(s.ledBright, 200)
-  assert.equal(s.bindMask, 0b101)
-  assert.equal(s.rawX, 300)
-  assert.equal(s.rawY, 512)
-  assert.equal(s.rawZ, 900)
-  assert.equal(s.stackFree, 210)
-})
+check(
+  'v5 keyframe (len 39) exposes led, bind mask, raw CVs and free RAM',
+  () => {
+    const payload = keyPayload({
+      pitchRest: 62,
+      ledBright: 200,
+      bindMask: 0b101,
+      rawX: 300,
+      rawY: 512,
+      rawZ: 900,
+      stackFree: 210,
+    })
+    assert.equal(payload.length, KEYFRAME_LEN_V5)
+    assert.equal(KEYFRAME_LEN_V5, 39)
+    const d = new FrameDemux()
+    const { frames } = d.feed(frame('K', payload))
+    const s = frames[0].state
+    // attenuverters, mod-CV inputs and system fields survive the longer frame
+    assert.equal(s.ax, -7)
+    assert.equal(s.ay, 0)
+    assert.equal(s.az, -18)
+    assert.equal(s.x, 135)
+    assert.equal(s.y, 134)
+    assert.equal(s.z, 3)
+    assert.equal(s.loopRate, 1127)
+    assert.equal(s.mode, 0)
+    // the v3/v4/v5 tail
+    assert.equal(s.ledBright, 200)
+    assert.equal(s.bindMask, 0b101)
+    assert.equal(s.rawX, 300)
+    assert.equal(s.rawY, 512)
+    assert.equal(s.rawZ, 900)
+    assert.equal(s.stackFree, 210)
+  },
+)
 
-check('v6 keyframe (len 41) reports the firmware version, older ones leave it null', () => {
-  const tail = { pitchRest: 62, ledBright: 200, bindMask: 0, rawX: 1, rawY: 2, rawZ: 3, stackFree: 210 }
-  const payload = keyPayload({ ...tail, fwMajor: 2, fwMinor: 12 })
-  assert.equal(payload.length, KEYFRAME_LEN_V6)
-  assert.equal(KEYFRAME_LEN_V6, 41)
-  const d = new FrameDemux()
-  const [k] = d.feed(frame('K', payload)).frames
-  assert.equal(k.state.fwVersion, 'v2.12')
-  assert.equal(k.state.stackFree, 210)
-  const old = new FrameDemux().feed(frame('K', keyPayload(tail))).frames[0]
-  assert.equal(old.state.fwVersion, null)
-  const bumped = d.feed(frame('K', keyPayload({ ...tail, fwMajor: 3, fwMinor: 0 }))).frames[0]
-  assert.equal(bumped.state.fwVersion, 'v3.0')
-  assert.ok(bumped.changed & (1 << FIELD_BITS.fwVersion), 'a version change must show in the diff')
-})
+check(
+  'v6 keyframe (len 41) reports the firmware version, older ones leave it null',
+  () => {
+    const tail = {
+      pitchRest: 62,
+      ledBright: 200,
+      bindMask: 0,
+      rawX: 1,
+      rawY: 2,
+      rawZ: 3,
+      stackFree: 210,
+    }
+    const payload = keyPayload({ ...tail, fwMajor: 2, fwMinor: 12 })
+    assert.equal(payload.length, KEYFRAME_LEN_V6)
+    assert.equal(KEYFRAME_LEN_V6, 41)
+    const d = new FrameDemux()
+    const [k] = d.feed(frame('K', payload)).frames
+    assert.equal(k.state.fwVersion, 'v2.12')
+    assert.equal(k.state.stackFree, 210)
+    const old = new FrameDemux().feed(frame('K', keyPayload(tail))).frames[0]
+    assert.equal(old.state.fwVersion, null)
+    const bumped = d.feed(
+      frame('K', keyPayload({ ...tail, fwMajor: 3, fwMinor: 0 })),
+    ).frames[0]
+    assert.equal(bumped.state.fwVersion, 'v3.0')
+    assert.ok(
+      bumped.changed & (1 << FIELD_BITS.fwVersion),
+      'a version change must show in the diff',
+    )
+  },
+)
 
 check('a keyframe of an unknown length is rejected, not half-parsed', () => {
   const d = new FrameDemux()
@@ -770,20 +789,23 @@ check('pitchDevCents: mirrors the firmware rest deadband', () => {
 // ---------------------------------------------------------------------------
 // quantize scale (modeQuant bits 3-5) — surfaced as a badge in the monitor UI
 // ---------------------------------------------------------------------------
-check('modeQuant bits 3-5 carry the quantize scale, mode keeps bits 0-2', () => {
-  const d = new FrameDemux()
-  // every scale must decode without disturbing the mode in the low bits
-  for (let q = 0; q <= 7; q++) {
-    const f = d.feed(frame('K', keyPayload({ modeQuant: 2 | (q << 3) })))
-      .frames[0]
-    assert.equal(f.state.mode, 2)
-    assert.equal(f.state.quantize, q)
-  }
-  // and a scale change registers as a mode-field change
-  const off = d.feed(frame('K', keyPayload({ modeQuant: 2 }))).frames[0]
-  assert.equal(off.state.quantize, 0)
-  assert.ok(off.changed & (1 << FIELD_BITS.mode))
-})
+check(
+  'modeQuant bits 3-5 carry the quantize scale, mode keeps bits 0-2',
+  () => {
+    const d = new FrameDemux()
+    // every scale must decode without disturbing the mode in the low bits
+    for (let q = 0; q <= 7; q++) {
+      const f = d.feed(frame('K', keyPayload({ modeQuant: 2 | (q << 3) })))
+        .frames[0]
+      assert.equal(f.state.mode, 2)
+      assert.equal(f.state.quantize, q)
+    }
+    // and a scale change registers as a mode-field change
+    const off = d.feed(frame('K', keyPayload({ modeQuant: 2 }))).frames[0]
+    assert.equal(off.state.quantize, 0)
+    assert.ok(off.changed & (1 << FIELD_BITS.mode))
+  },
+)
 
 // ---------------------------------------------------------------------------
 // resync / checksum

@@ -1,10 +1,10 @@
 import {
   ChannelParamEnum,
   MidiChannelEnum,
-  SETTINGS_CHANNEL,
   OperatorParamEnum,
-  SceneParamEnum,
   PlayModeEnum,
+  SceneParamEnum,
+  SETTINGS_CHANNEL,
   SettingParamEnum,
 } from '../enums.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
@@ -58,23 +58,23 @@ const isOperatorParam = (id: Param): id is OperatorParam => {
 
 const paramTitle: Record<Param, string> = {
   pm: 'Play Mode',
-  lb: 'Led Brightness',
+  lb: 'LED Brightness',
   tr: 'Transpose',
   tu: 'Tuning',
-  rc: 'Midi Receive Channel',
-  stp: 'Seq Mode steps',
+  rc: 'MIDI Receive Channel',
+  stp: 'SEQ Steps',
   vs: 'Velocity Sensitivity',
   portamento: 'Portamento',
   pbu: 'Pitch Bend Up',
   pbd: 'Pitch Bend Down',
-  mmx: 'Modulation Mode X',
-  mmy: 'Modulation Mode Y',
-  mmz: 'Modulation Mode Z',
+  mmx: 'X Axis Mode',
+  mmy: 'Y Axis Mode',
+  mmz: 'Z Axis Mode',
   qz: 'Quantize',
   lfo: 'Low Frequency Oscillator',
   lr: 'Stereo Mode',
-  ams: 'Amplitude Modulation Sensitivity',
-  fms: 'Frequency Modulation Sensitivity',
+  ams: 'Tremolo (ams)',
+  fms: 'Vibrato (fms)',
   al: 'Algorithm',
   fb: 'Feedback (op1)',
   ar: 'Attack Rate (angle)',
@@ -218,12 +218,12 @@ const getParamMeta = (id: Param): ParamMeta => {
 }
 
 export {
-  isSettingParam,
-  isSceneParam,
-  isChannelParam,
-  isOperatorParam,
-  getParamMidiCc,
   getParamBindingIndex,
   getParamMeta,
+  getParamMidiCc,
   getParamOptions,
+  isChannelParam,
+  isOperatorParam,
+  isSceneParam,
+  isSettingParam,
 }

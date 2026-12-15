@@ -12,9 +12,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:netlify": "bash scripts/check-netlify-build.sh",
+    "gen:theme": "node scripts/gen-theme.mjs",
     "typecheck": "tsc --noEmit -p .",
-    "pre-commit": "lint-staged -v",
-    "test": "tsc --noEmit -p . && node scripts/test-import.mjs && node scripts/test-frames.mjs && node scripts/test-checklist.mjs && node scripts/test-calibration.mjs && node scripts/test-cal-wizard.mjs && node scripts/sim-uncalibrated-capture.mjs && node scripts/test-monitor-parser.mjs && node scripts/test-ispflasher.mjs && node scripts/test-midiflasher.mjs && node scripts/test-loopback.mjs && node scripts/test-catalog.mjs && node --experimental-transform-types scripts/test-share-link.mjs && node scripts/test-isp-fuses.mjs && node scripts/test-system.mjs && node scripts/test-licenses.mjs && node --experimental-transform-types scripts/test-names.mjs && node --experimental-transform-types scripts/test-opn2.mjs && node --experimental-transform-types scripts/test-persist.mjs && node scripts/gen-crc-vectors.mjs && node --experimental-transform-types scripts/gen-sync-stream.mjs && node scripts/test-app-update.mjs && node scripts/test-midi-access.mjs",
+    "lint": "biome check src scripts",
+    "test": "biome check src scripts && tsc --noEmit -p . && node --experimental-transform-types scripts/test-import.mjs && node scripts/test-frames.mjs && node scripts/test-checklist.mjs && node scripts/test-calibration.mjs && node scripts/test-cal-wizard.mjs && node scripts/sim-uncalibrated-capture.mjs && node scripts/test-monitor-parser.mjs && node scripts/test-ispflasher.mjs && node scripts/test-midiflasher.mjs && node scripts/test-loopback.mjs && node scripts/test-catalog.mjs && node --experimental-transform-types scripts/test-share-link.mjs && node scripts/test-isp-fuses.mjs && node scripts/test-system.mjs && node scripts/test-licenses.mjs && node --experimental-transform-types scripts/test-names.mjs && node scripts/gen-manual-engine.mjs --check && node --experimental-transform-types scripts/test-opn2.mjs && node --experimental-transform-types scripts/test-ym2612.mjs && node --experimental-transform-types scripts/test-persist.mjs && node --experimental-transform-types scripts/test-bank.mjs && node scripts/gen-crc-vectors.mjs && node --experimental-transform-types scripts/gen-sync-stream.mjs && node scripts/test-app-update.mjs && node scripts/test-midi-access.mjs && node scripts/test-manual-svg.mjs && node scripts/test-manual-assets.mjs && node scripts/test-colours.mjs && node scripts/test-internal-refs.mjs",
     "test:browser": "node --experimental-transform-types scripts/test-browser.mjs"
   },
   "devDependencies": {
@@ -23,12 +24,10 @@
     "@types/react-dom": "^18.3.0",
     "@types/reactjs-localstorage": "^1.0.2",
     "@types/webmidi": "^3.0.1",
-    "husky": "^9.1.7",
-    "lint-staged": "^16.4.0",
     "sass-embedded": "^1.98.0",
     "typescript": "^6.0.2",
     "vite": "^8.0.2",
-    "vite-plugin-pwa": "^1.2.0",
+    "vite-plugin-pwa": "^1.3.0",
     "workbox-window": "^7.4.0"
   },
   "dependencies": {

@@ -11,48 +11,117 @@
     text-align: left
     .label
       min-width: 110px
-      color: #999
+      color: $grey-60
     select
       min-width: 200px
     .info
-      color: #888
-  section.flasher.calibration
+      color: $grey-53
+  .flasher.calibration
     p
       margin: 0 0 10px
     .actions
       margin-left: 0
     .status
       margin-left: 0
-  section.flasher
-    border: 1px solid #333
+  .flasher.bank
+    > p
+      margin: 0 0 10px
+    .bank-size
+      display: flex
+      align-items: center
+      gap: 12px
+      margin-bottom: 10px
+      .label
+        min-width: 110px
+      select
+        min-width: 0
+        width: 5em
+    .bank-slots
+      display: grid
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))
+      gap: 4px 16px
+    .bank-slot
+      display: flex
+      align-items: center
+      gap: 6px
+      padding-left: 6px
+      border-left: 3px solid transparent
+      &.changed
+        border-left-color: $primary
+      .pos
+        width: 2em
+        text-align: right
+        color: $grey-60
+      select
+        flex: 1
+        min-width: 0
+      // hidden, not removed: every row keeps the same select width
+      button.back:disabled
+        visibility: hidden
+      position: relative
+      button.add.open
+        border-color: $primary
+      .bank-add
+        position: absolute
+        top: 100%
+        left: 0
+        right: 0
+        z-index: 10
+        display: flex
+        flex-wrap: wrap
+        align-items: center
+        gap: 8px 10px
+        padding: 10px
+        border: 1px solid $primary
+        border-radius: 4px
+        background: $black
+        box-shadow: 0 4px 16px rgba($pure-black, 0.6)
+        form
+          display: flex
+          gap: 6px
+          flex-basis: 100%
+        .title
+          flex-basis: 100%
+          color: $primary
+        input[type=text]
+          flex: 1
+          min-width: 0
+        .info a
+          margin-right: 0.6em
+    .actions
+      margin-left: 0
+  details.flasher
+    border: 1px solid $grey-20
     border-radius: 4px
     padding: 8px 10px 10px
     margin: 12px 0
     box-sizing: border-box
     text-align: left
     font-size: 0.75em
-    h5
+    summary
       text-align: left
-      margin: 0 0 10px
       color: $primary
       font-weight: bold
       font-size: 1em
+      cursor: pointer
+    &[open] > summary
+      margin-bottom: 10px
     .grid
       display: grid
       grid-template-columns: 110px 1fr
       gap: 8px 12px
       align-items: center
     .label
-      color: #999
+      color: $grey-60
     .field
       display: flex
       flex-wrap: wrap
       align-items: center
       gap: 6px 16px
     .info
-      color: #888
+      color: $grey-53
     .warn
-      color: #e8b23a
+      color: $amber
     .good
       color: $primary
     .led-dot
@@ -68,11 +137,11 @@
     .led-now
       display: block
       margin-top: 4px
-      color: #bbb
+      color: $grey-73
     .guide
       margin: 12px 0 0 122px
       padding: 10px 14px
-      border: 1px solid #444
+      border: 1px solid $grey-27
       p
         margin: 0 0 8px
       ol
@@ -97,7 +166,7 @@
       gap: 6px
       cursor: pointer
     label.file, button.plain
-      border: 1px solid #444
+      border: 1px solid $grey-27
       background: transparent
       color: inherit
       font: inherit
@@ -106,8 +175,8 @@
       &:hover
         border-color: $primary
       &.disabled, &[disabled], &[disabled]:hover
-        color: #666
-        border-color: #444
+        color: $grey-40
+        border-color: $grey-27
         cursor: default
       input
         display: none
@@ -128,24 +197,24 @@
       button.secondary
         margin-left: auto
         background: transparent
-        color: #ff8a80
-        border: 1px solid #6d3a36
+        color: $salmon
+        border: 1px solid $wine
       button[disabled], button[disabled]:hover
         background: transparent
-        color: #666
-        border-color: #444
+        color: $grey-40
+        border-color: $grey-27
         cursor: default
     .status
       margin: 12px 0 0 122px
       &.busy
-        color: #ddd
+        color: $white
       &.ok
         color: $primary
       &.error
-        color: #ff5252
+        color: $red
       .bar
         height: 4px
-        background: #333
+        background: $grey-20
         margin-bottom: 6px
         > div
           height: 100%

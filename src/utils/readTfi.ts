@@ -1,51 +1,45 @@
-import { clampFileDt } from './detune.ts'
+import { ImportReport, OP_NAMES } from './importReport.ts'
 
 /*
- * TFI (TFM Music Maker instrument): 42 bytes, the lingua franca of the
- * community YM2612 patch libraries (the big ROM-extracted packs are TFI).
- *
- * Layout (vgmrips/Plutiedev): alg, fb, then 4 operators x 10 bytes:
- *   mul, dt(0-6, center 3), tl, rs, ar, dr, d2r, rr, sl, ssg-eg
- *
- * Operators are stored in REGISTER order (S1, S3, S2, S4) — which is also
- * this editor's operators[] order (the firmware maps op index straight to
- * the register slot: YM_OFF = reg + ch%3 + op*4), so no reordering.
- *
- * TFI carries no AM flags and no FMS/AMS; SSG-EG is dropped (the module's
- * parameter model does not expose it — almost no patch uses it).
+ * TFI (TFM Music Maker), 42 bytes: alg, fb, then 4 operators x 10 bytes in register order
+ * (S1, S3, S2, S4, which is also operators[] order): mul, dt, tl, rs, ar, dr, d2r, rr, sl, ssg-eg.
+ * No AM, FMS or AMS. As Furnace's loadTFI: https://github.com/tildearrow/furnace/blob/master/src/engine/fileOpsIns.cpp
  */
-const readTfi = (data: Uint8Array): Instrument | null => {
-  if (data.length < 42) return null
+const SIZE = 42
 
-  const al = data[0] & 0x07
-  const fb = data[1] & 0x07
+const readTfi = (
+  data: Uint8Array,
+  r = new ImportReport(),
+): Instrument | null => {
+  if (data.length < SIZE)
+    return r.reject(
+      data.length
+        ? `cut short: ${data.length} of ${SIZE} bytes`
+        : 'an empty file',
+    )
+  r.size(data.length, SIZE)
 
-  const operators: Operator[] = []
+  const al = r.field('algorithm', data[0], 3)
+  const fb = r.field('feedback', data[1], 3)
 
-  for (let i = 0; i < 4; i++) {
+  const operators: Operator[] = OP_NAMES.map((name, i) => {
     const p = 2 + i * 10
-
-    operators.push({
-      mul: data[p + 0] & 0x0f,
-      det: clampFileDt(data[p + 1]),
-      tl: data[p + 2] & 0x7f,
-      rs: data[p + 3] & 0x03,
-      ar: data[p + 4] & 0x1f,
-      d1: data[p + 5] & 0x1f,
-      d2: data[p + 6] & 0x1f,
-      rr: data[p + 7] & 0x0f,
-      sl: data[p + 8] & 0x0f,
+    r.unsupported(name, 'SSG-EG', data[p + 9])
+    return {
+      mul: r.field(`${name} multiplier`, data[p + 0], 4),
+      det: r.detune(name, data[p + 1]),
+      tl: r.field(`${name} level`, data[p + 2], 7),
+      rs: r.field(`${name} rate scaling`, data[p + 3], 2),
+      ar: r.field(`${name} attack`, data[p + 4], 5),
+      d1: r.field(`${name} decay`, data[p + 5], 5),
+      d2: r.field(`${name} decay 2`, data[p + 6], 5),
+      rr: r.field(`${name} release`, data[p + 7], 4),
+      sl: r.field(`${name} sustain level`, data[p + 8], 4),
       am: 0,
-    })
-  }
+    }
+  })
 
-  return {
-    al,
-    fb,
-    fms: 0,
-    ams: 0,
-    operators,
-  } as Instrument
+  return { al, fb, fms: 0, ams: 0, operators } as Instrument
 }
 
 export { readTfi }

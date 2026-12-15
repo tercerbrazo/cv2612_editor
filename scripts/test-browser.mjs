@@ -2,23 +2,44 @@
 // Needs Chrome or Chromium (CHROME=/path overrides the lookup); without one it fails, never skips.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
+import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
+import { instrumentLinkUrl } from '../src/utils/shareLink.ts'
+import { writeDmp } from '../src/utils/writeDmp.ts'
+import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 
-const PORT = 4612
+// BROWSER_TEST_PORT: run beside another checkout's test
+const PORT = Number(process.env.BROWSER_TEST_PORT) || 4612
 const ORIGIN = `http://127.0.0.1:${PORT}`
-const fixtureV15 = readFileSync(new URL('./fixtures/state-v15.json', import.meta.url), 'utf8')
+const fixtureV15 = readFileSync(
+  new URL('./fixtures/state-v15.json', import.meta.url),
+  'utf8',
+)
 
 function findChrome() {
   if (process.env.CHROME) return process.env.CHROME
-  for (const name of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) {
+  for (const name of [
+    'google-chrome',
+    'google-chrome-stable',
+    'chromium',
+    'chromium-browser',
+  ]) {
     try {
       return execFileSync('which', [name], { encoding: 'utf8' }).trim()
     } catch {}
   }
-  throw new Error('test-browser: no Chrome/Chromium on PATH; set CHROME=/path/to/chrome')
+  throw new Error(
+    'test-browser: no Chrome/Chromium on PATH; set CHROME=/path/to/chrome',
+  )
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -36,32 +57,66 @@ const work = mkdtempSync(join(tmpdir(), 'cv2612-browser-'))
 const outDir = join(work, 'dist')
 const procs = []
 // each child leads its own process group, so its own children (Chrome's renderers) die with it
-const start = (cmd, args) => procs.push(spawn(cmd, args, { stdio: 'ignore', detached: true }))
+const start = (cmd, args) =>
+  procs.push(spawn(cmd, args, { stdio: 'ignore', detached: true }))
 const cleanup = () => {
-  for (const p of procs) try { process.kill(-p.pid, 'SIGKILL') } catch {}
+  for (const p of procs)
+    try {
+      process.kill(-p.pid, 'SIGKILL')
+    } catch {}
   rmSync(work, { recursive: true, force: true })
 }
 process.on('exit', cleanup)
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1))
 
-const VITE = new URL('../node_modules/vite/bin/vite.js', import.meta.url).pathname
-execFileSync(process.execPath, [VITE, 'build', '--outDir', outDir, '--logLevel', 'error'], { stdio: 'inherit' })
-start(process.execPath, [VITE, 'preview', '--outDir', outDir, '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'])
+const VITE = new URL('../node_modules/vite/bin/vite.js', import.meta.url)
+  .pathname
+execFileSync(
+  process.execPath,
+  [VITE, 'build', '--outDir', outDir, '--logLevel', 'error'],
+  { stdio: 'inherit' },
+)
+start(process.execPath, [
+  VITE,
+  'preview',
+  '--outDir',
+  outDir,
+  '--port',
+  String(PORT),
+  '--strictPort',
+  '--host',
+  '127.0.0.1',
+])
 await until('vite preview', () => fetch(ORIGIN).then((r) => r.ok))
 
 const profile = join(work, 'profile')
 start(findChrome(), [
-  '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
-  '--autoplay-policy=no-user-gesture-required', '--window-size=1500,900', 'about:blank',
+  '--headless=new',
+  '--remote-debugging-port=0',
+  `--user-data-dir=${profile}`,
+  '--no-first-run',
+  '--autoplay-policy=no-user-gesture-required',
+  '--window-size=1500,900',
+  'about:blank',
 ])
 const portFile = join(profile, 'DevToolsActivePort')
-await until('Chrome DevTools port', async () => existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n'))
+await until(
+  'Chrome DevTools port',
+  async () =>
+    existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n'),
+)
 const devPort = readFileSync(portFile, 'utf8').split('\n')[0]
 const target = await until('a page target', () =>
-  fetch(`http://127.0.0.1:${devPort}/json/list`).then((r) => r.json()).then((l) => l.find((t) => t.type === 'page')))
+  fetch(`http://127.0.0.1:${devPort}/json/list`)
+    .then((r) => r.json())
+    .then((l) => l.find((t) => t.type === 'page')),
+)
 
 const ws = new WebSocket(target.webSocketDebuggerUrl)
-await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
+await new Promise((r, j) => {
+  ws.onopen = r
+  ws.onerror = j
+})
 let nextId = 1
 const pending = new Map()
 const errors = []
@@ -73,28 +128,65 @@ ws.onmessage = (m) => {
     msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result)
   } else if (msg.method === 'Page.javascriptDialogOpening') {
     // a prompt/confirm/alert freezes the page; fail with its text instead of hanging
-    console.error(`test-browser: the page opened a ${msg.params.type} dialog: ${msg.params.message}`)
+    console.error(
+      `test-browser: the page opened a ${msg.params.type} dialog: ${msg.params.message}`,
+    )
     process.exit(1)
-  } else if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text)
+  } else if (msg.method === 'Runtime.exceptionThrown')
+    errors.push(
+      msg.params.exceptionDetails.exception?.description ??
+        msg.params.exceptionDetails.text,
+    )
 }
 const CDP_TIMEOUT_MS = 15000
-const cdp = (method, params = {}) => new Promise((resolve, reject) => {
-  const id = nextId++
-  const timer = setTimeout(() => {
-    pending.delete(id)
-    reject(new Error(`test-browser: ${method} got no answer in ${CDP_TIMEOUT_MS} ms`))
-  }, CDP_TIMEOUT_MS)
-  pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v) }, reject: (e) => { clearTimeout(timer); reject(e) } })
-  ws.send(JSON.stringify({ id, method, params }))
-})
+const cdp = (method, params = {}) =>
+  new Promise((resolve, reject) => {
+    const id = nextId++
+    const timer = setTimeout(() => {
+      pending.delete(id)
+      reject(
+        new Error(
+          `test-browser: ${method} got no answer in ${CDP_TIMEOUT_MS} ms`,
+        ),
+      )
+    }, CDP_TIMEOUT_MS)
+    pending.set(id, {
+      resolve: (v) => {
+        clearTimeout(timer)
+        resolve(v)
+      },
+      reject: (e) => {
+        clearTimeout(timer)
+        reject(e)
+      },
+    })
+    ws.send(JSON.stringify({ id, method, params }))
+  })
 const js = async (expression) => {
-  const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
-  if (r.exceptionDetails) throw new Error(`page threw: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`)
+  const r = await cdp('Runtime.evaluate', {
+    expression,
+    awaitPromise: true,
+    returnByValue: true,
+  })
+  if (r.exceptionDetails)
+    throw new Error(
+      `page threw: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`,
+    )
   return r.result.value
 }
 // the scroll event lands a frame later and closes any tooltip, so let it pass before pointing
-const center = (selector) => js(`(async () => { const e = ${selector}; if (!e) return null; e.scrollIntoView({ block: 'center' }); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
-const mouse = async (type, [x, y]) => cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1 })
+const center = (selector) =>
+  js(
+    `(async () => { const e = ${selector}; if (!e) return null; e.scrollIntoView({ block: 'center' }); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`,
+  )
+const mouse = async (type, [x, y]) =>
+  cdp('Input.dispatchMouseEvent', {
+    type,
+    x,
+    y,
+    button: 'left',
+    clickCount: type === 'mouseMoved' ? 0 : 1,
+  })
 const hover = async (selector) => mouse('mouseMoved', await center(selector))
 const click = async (selector) => {
   const at = await center(selector)
@@ -105,22 +197,33 @@ const click = async (selector) => {
 }
 const open = async (localState) => {
   await cdp('Page.navigate', { url: ORIGIN + '/' })
-  await until('the editor', () => js(`!!document.querySelector('button[title="Browse Instruments"]')`))
+  await until('the editor', () =>
+    js(`!!document.querySelector('button[title="Browse Instruments"]')`),
+  )
   if (localState === undefined) return
-  await js(`(() => { localStorage.clear(); ${localState === null ? '' : `localStorage.setItem('lastState', ${JSON.stringify(localState)})`} })()`)
+  await js(
+    `(() => { localStorage.clear(); ${localState === null ? '' : `localStorage.setItem('lastState', ${JSON.stringify(localState)})`} })()`,
+  )
   await cdp('Page.reload')
   await sleep(300)
-  await until('the editor after reload', () => js(`!!document.querySelector('button[title="Browse Instruments"]')`))
+  await until('the editor after reload', () =>
+    js(`!!document.querySelector('button[title="Browse Instruments"]')`),
+  )
 }
 await cdp('Page.enable')
 await cdp('Runtime.enable')
 let groups = 0
-const ok = (label) => { groups++; console.log(`browser: ${label}`) }
+const ok = (label) => {
+  groups++
+  console.log(`browser: ${label}`)
+}
 
 // every control stays readable under the pointer: text vs the background actually behind it
 const MIN_CONTRAST = 3 // WCAG 2.1 non-text and large-text minimum
 const contrastSweep = async (scope) => {
-  const n = await js(`(window.__ctl = [...document.querySelectorAll(${JSON.stringify(scope)})].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility === 'visible' && e.textContent.trim() })).length`)
+  const n = await js(
+    `(window.__ctl = [...document.querySelectorAll(${JSON.stringify(scope)})].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility === 'visible' && e.textContent.trim() })).length`,
+  )
   const bad = []
   for (let i = 0; i < n; i++) {
     const at = await center(`window.__ctl[${i}]`)
@@ -136,92 +239,981 @@ const contrastSweep = async (scope) => {
       const [a, b] = [lum(fg), lum(bg)].sort((p, q) => q - p)
       return { label: (e.title || e.textContent.trim()).slice(0, 30), ratio: +((a + 0.05) / (b + 0.05)).toFixed(2), fg: fg.join(','), bg: bg.join(','), disabled: e.disabled === true }
     })()`)
-    if (!m.disabled && m.ratio < MIN_CONTRAST) bad.push(`${m.label} ${m.ratio}:1 (${m.fg} on ${m.bg})`)
+    if (!m.disabled && m.ratio < MIN_CONTRAST)
+      bad.push(`${m.label} ${m.ratio}:1 (${m.fg} on ${m.bg})`)
   }
   return { n, bad }
 }
 await open(null)
 const sweepEditor = await contrastSweep('a, button, select')
 await click(`document.querySelector('button[title="Browse Instruments"]')`)
-const sweepBrowser = await contrastSweep('#browser a, #browser button, #browser select')
+const sweepBrowser = await contrastSweep(
+  '#browser a, #browser button, #browser select',
+)
 await click(`document.querySelector('#browser button[title="Close"]')`)
-await click(`[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'System')`)
-await until('the System page', () => js(`document.querySelectorAll('.system-page button, .system-page a, .system-page select').length > 0`))
-const sweepSystem = await contrastSweep('main a, main button, main select, .system-page a, .system-page button, .system-page select')
-await click(`[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor')`)
+await click(
+  `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'System')`,
+)
+await until('the System page', () =>
+  js(
+    `document.querySelectorAll('.system-page button, .system-page a, .system-page select').length > 0`,
+  ),
+)
+const sweepSystem = await contrastSweep(
+  'main a, main button, main select, .system-page a, .system-page button, .system-page select',
+)
+await click(
+  `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor')`,
+)
 const bad = [...sweepEditor.bad, ...sweepBrowser.bad, ...sweepSystem.bad]
-assert.deepEqual(bad, [], `hovered controls below ${MIN_CONTRAST}:1:\n  ${bad.join('\n  ')}`)
-assert.ok(sweepEditor.n > 10 && sweepBrowser.n > 40 && sweepSystem.n > 0, `swept ${sweepEditor.n}/${sweepBrowser.n}/${sweepSystem.n}: a view went missing`)
-ok(`${sweepEditor.n} editor, ${sweepBrowser.n} instrument-browser and ${sweepSystem.n} System controls readable under the pointer (>= ${MIN_CONTRAST}:1)`)
+assert.deepEqual(
+  bad,
+  [],
+  `hovered controls below ${MIN_CONTRAST}:1:\n  ${bad.join('\n  ')}`,
+)
+assert.ok(
+  sweepEditor.n > 10 && sweepBrowser.n > 40 && sweepSystem.n > 0,
+  `swept ${sweepEditor.n}/${sweepBrowser.n}/${sweepSystem.n}: a view went missing`,
+)
+ok(
+  `${sweepEditor.n} editor, ${sweepBrowser.n} instrument-browser and ${sweepSystem.n} System controls readable under the pointer (>= ${MIN_CONTRAST}:1)`,
+)
 
 // saved state: a real version 15 save loads with the user's instrument
 await open(fixtureV15)
 await click(`document.querySelector('button[title="Browse Instruments"]')`)
-const rows = await js(`[...document.querySelectorAll('#browser nav.instrument-entry a')].map((a) => a.textContent)`)
-assert.ok(rows.includes('Fixture Bass'), 'the v15 user instrument is in the library')
-assert.equal(rows.length, 44, '43 factory instruments + the user\'s')
+const rows = await js(
+  `[...document.querySelectorAll('#browser nav.instrument-entry a')].map((a) => a.textContent)`,
+)
+assert.ok(
+  rows.includes('Fixture Bass'),
+  'the v15 user instrument is in the library',
+)
+assert.equal(rows.length, 44, "43 factory instruments + the user's")
 ok('a version 15 save opens with its user instrument and the factory bank')
 
 // every row's ▶ is visible, and the row does not shift when its other buttons appear
-const ROW = (name) => `[...document.querySelectorAll('#browser nav.instrument-entry')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(name)})`
+const ROW = (name) =>
+  `[...document.querySelectorAll('#browser nav.instrument-entry')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(name)})`
 const play = (name) => `${ROW(name)}.querySelector('button.preview')`
-const hidden = await js(`[...document.querySelectorAll('#browser button.preview')].filter((b) => getComputedStyle(b).visibility !== 'visible' || b.getBoundingClientRect().width === 0).length`)
+const hidden = await js(
+  `[...document.querySelectorAll('#browser button.preview')].filter((b) => getComputedStyle(b).visibility !== 'visible' || b.getBoundingClientRect().width === 0).length`,
+)
 assert.equal(hidden, 0, `${hidden} ▶ buttons are not visible`)
-const widthBefore = await js(`${ROW('SyncLead')}.querySelector('a').getBoundingClientRect().width`)
+const widthBefore = await js(
+  `${ROW('SyncLead')}.querySelector('a').getBoundingClientRect().width`,
+)
 await hover(play('SyncLead'))
-assert.equal(await js(`${ROW('SyncLead')}.querySelector('a').getBoundingClientRect().width`), widthBefore, 'the row keeps its width on hover')
-const look = await js(`(() => { const s = getComputedStyle(${play('SyncLead')}); return [s.color, s.backgroundColor] })()`)
-assert.notEqual(look[0], look[1], `the hovered ▶ is drawn in its own background colour: ${look}`)
-ok(`all ${rows.length} ▶ visible; hovered ▶ ${look[0]} on ${look[1]}; row width steady`)
+assert.equal(
+  await js(
+    `${ROW('SyncLead')}.querySelector('a').getBoundingClientRect().width`,
+  ),
+  widthBefore,
+  'the row keeps its width on hover',
+)
+const look = await js(
+  `(() => { const s = getComputedStyle(${play('SyncLead')}); return [s.color, s.backgroundColor] })()`,
+)
+assert.notEqual(
+  look[0],
+  look[1],
+  `the hovered ▶ is drawn in its own background colour: ${look}`,
+)
+ok(
+  `all ${rows.length} ▶ visible; hovered ▶ ${look[0]} on ${look[1]}; row width steady`,
+)
 
 // the tooltip: opaque, untinted, not clipped by the scrolling list, no native duplicate
-const tip = await until('the tooltip', () => js(`(() => { const t = document.querySelector('.tooltip-layer'); if (!t || getComputedStyle(t).visibility !== 'visible') return null; const s = getComputedStyle(t), r = t.getBoundingClientRect(); return { text: t.textContent, opacity: s.opacity, filter: s.filter, inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, native: ${play('SyncLead')}.getAttribute('title') } })()`))
-assert.deepEqual(tip, { text: 'Preview (emulated YM2612)', opacity: '1', filter: 'none', inView: true, native: null })
+const tip = await until('the tooltip', () =>
+  js(
+    `(() => { const t = document.querySelector('.tooltip-layer'); if (!t || getComputedStyle(t).visibility !== 'visible') return null; const s = getComputedStyle(t), r = t.getBoundingClientRect(); return { text: t.textContent, opacity: s.opacity, filter: s.filter, inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, native: ${play('SyncLead')}.getAttribute('title') } })()`,
+  ),
+)
+assert.deepEqual(tip, {
+  text: 'Preview (emulated YM2612)',
+  opacity: '1',
+  filter: 'none',
+  inView: true,
+  native: null,
+})
 await mouse('mouseMoved', [2, 2]) // the page margin: nothing with a tooltip
-await until('the tooltip to close', () => js(`!document.querySelector('.tooltip-layer')`))
-assert.equal(await js(`${play('SyncLead')}.getAttribute('title')`), 'Preview (emulated YM2612)', 'the title comes back')
+await until('the tooltip to close', () =>
+  js(`!document.querySelector('.tooltip-layer')`),
+)
+assert.equal(
+  await js(`${play('SyncLead')}.getAttribute('title')`),
+  'Preview (emulated YM2612)',
+  'the title comes back',
+)
 const toolbarTip = await (async () => {
-  await click(`document.querySelector('#browser .close, #browser button[title="Close"]') ?? [...document.querySelectorAll('#browser button')].find((b) => b.textContent.trim() === 'x')`)
-  await hover(`document.querySelector('button[title="Save as New Instrument"]')`)
-  assert.equal(await js(`document.querySelector('.tooltip-layer')?.textContent ?? null`) === 'Close', false, 'no tooltip left over from the closed modal')
-  return until('the toolbar tooltip', () => js(`(() => { const t = document.querySelector('.tooltip-layer'); return t && getComputedStyle(t).visibility === 'visible' && [t.textContent, getComputedStyle(t).filter, getComputedStyle(t).color] })()`))
+  await click(
+    `document.querySelector('#browser .close, #browser button[title="Close"]') ?? [...document.querySelectorAll('#browser button')].find((b) => b.textContent.trim() === 'x')`,
+  )
+  await hover(
+    `document.querySelector('button[title="Save as New Instrument"]')`,
+  )
+  assert.equal(
+    (await js(
+      `document.querySelector('.tooltip-layer')?.textContent ?? null`,
+    )) === 'Close',
+    false,
+    'no tooltip left over from the closed modal',
+  )
+  return until('the toolbar tooltip', () =>
+    js(
+      `(() => { const t = document.querySelector('.tooltip-layer'); return t && getComputedStyle(t).visibility === 'visible' && [t.textContent, getComputedStyle(t).filter, getComputedStyle(t).color] })()`,
+    ),
+  )
 })()
 assert.equal(toolbarTip[0], 'Save as New Instrument')
-assert.equal(toolbarTip[1], 'none', 'the grayscale toolbar does not tint its tooltip')
-ok(`tooltips: opaque, untinted (${toolbarTip[2]}), inside the viewport, native title muted and restored`)
+assert.equal(
+  toolbarTip[1],
+  'none',
+  'the grayscale toolbar does not tint its tooltip',
+)
+ok(
+  `tooltips: opaque, untinted (${toolbarTip[2]}), inside the viewport, native title muted and restored`,
+)
 
-// the ▶ blinks from the click until its sample ends, and moves to the next one played
+// ▶ turns into a steady ■ from the click until its sample ends, moves to the next one played, and a click on ■ stops
 await click(`document.querySelector('button[title="Browse Instruments"]')`)
 const playing = `[...document.querySelectorAll('#browser button.preview.playing')].map((b) => b.closest('nav').querySelector('a').textContent)`
+const glyph = (name) => js(`${play(name)}.textContent`)
 await click(play('SyncLead'))
-assert.deepEqual(await js(playing), ['SyncLead'], 'blinks from the click')
-assert.equal(await js(`getComputedStyle(${play('SyncLead')}).animationName`), 'playing-blink')
+assert.deepEqual(await js(playing), ['SyncLead'], '■ from the click')
+assert.equal(await glyph('SyncLead'), '■')
+assert.equal(
+  await js(`getComputedStyle(${play('SyncLead')}).animationName`),
+  'none',
+  'steady, no blink',
+)
+await sleep(300)
+await click(play('SyncLead'))
+assert.deepEqual(await js(playing), [], 'a click on ■ stops')
+assert.equal(await glyph('SyncLead'), '▶')
+await sleep(300)
+assert.deepEqual(await js(playing), [], 'stays stopped')
+await click(play('SyncLead'))
 await sleep(500)
 await click(play('Chimes B'))
-assert.deepEqual(await until('Chimes B to take over', () => js(playing).then((p) => p[0] === 'Chimes B' && p)), ['Chimes B'])
+assert.deepEqual(
+  await until('Chimes B to take over', () =>
+    js(playing).then((p) => p[0] === 'Chimes B' && p),
+  ),
+  ['Chimes B'],
+)
 const t0 = Date.now()
-await until('the sample to end', () => js(playing).then((p) => p.length === 0), 8000)
+await until(
+  'the sample to end',
+  () => js(playing).then((p) => p.length === 0),
+  8000,
+)
 const lasted = Date.now() - t0
-assert.ok(lasted > 2500, `stopped blinking after ${lasted} ms, before the 3.5 s sample ended`)
-ok(`▶ blinks from the click, hands over to the next preview, stops ${lasted} ms later with the sample`)
+assert.ok(
+  lasted > 2500,
+  `■ went back to ▶ after ${lasted} ms, before the 3.5 s sample ended`,
+)
+ok(
+  `▶ shows a steady ■ until the sample ends, stops on a click, hands over to the next preview, stops ${lasted} ms later with the sample`,
+)
 
 // an unreadable save: fresh editor, the save kept byte for byte until dismissed
 const v14 = JSON.stringify({ ...JSON.parse(fixtureV15), version: 14 })
 await open(v14)
-assert.ok(await js(`!!document.querySelector('.rescue-notice')`), 'the rescue notice shows')
-const keptV14 = () => js(`localStorage.getItem('lastState.unreadable') === ${JSON.stringify(v14)}`)
+assert.ok(
+  await js(`!!document.querySelector('.rescue-notice')`),
+  'the rescue notice shows',
+)
+const keptV14 = () =>
+  js(`localStorage.getItem('lastState.unreadable') === ${JSON.stringify(v14)}`)
 assert.equal(await keptV14(), true, 'kept byte for byte')
 // any edit saves the fresh state over lastState: open and close the browser
 await click(`document.querySelector('button[title="Browse Instruments"]')`)
 await click(`document.querySelector('#browser button[title="Close"]')`)
-assert.equal(await js(`JSON.parse(localStorage.getItem('lastState')).version`), CURRENT, 'the fresh state was saved')
+assert.equal(
+  await js(`JSON.parse(localStorage.getItem('lastState')).version`),
+  CURRENT,
+  'the fresh state was saved',
+)
 await cdp('Page.reload')
-await until('the notice after a reload', () => js(`!!document.querySelector('.rescue-notice')`))
-assert.equal(await keptV14(), true, 'still kept after the fresh state was saved')
-await click(`[...document.querySelectorAll('.rescue-notice button')].find((b) => b.textContent === 'Dismiss')`)
-assert.equal(await js(`localStorage.getItem('lastState.unreadable')`), null, 'dismiss clears it')
+await until('the notice after a reload', () =>
+  js(`!!document.querySelector('.rescue-notice')`),
+)
+assert.equal(
+  await keptV14(),
+  true,
+  'still kept after the fresh state was saved',
+)
+await click(
+  `[...document.querySelectorAll('.rescue-notice button')].find((b) => b.textContent === 'Dismiss')`,
+)
+assert.equal(
+  await js(`localStorage.getItem('lastState.unreadable')`),
+  null,
+  'dismiss clears it',
+)
 assert.ok(await js(`!document.querySelector('.rescue-notice')`))
 ok('an unreadable save is kept across reloads and cleared only by Dismiss')
+
+// editable bank: pick, hear, count, persist, restore; and the flasher refuses a firmware without the header
+{
+  await open(null)
+  await cdp('Page.navigate', { url: ORIGIN + '/system#admin' })
+  await until('the bank panel', () =>
+    js(`document.querySelectorAll('.bank-slot').length || null`),
+  )
+  const slots = await js(
+    `[...document.querySelectorAll('.bank-slot .pos')].map((s) => s.textContent)`,
+  )
+  assert.deepEqual(
+    slots,
+    Array.from({ length: slots.length }, (_, i) => String(i + 1)),
+    'positions numbered 1..N in order',
+  )
+  assert.equal(slots.length, 42)
+  const SLOT = (i) => `document.querySelectorAll('.bank-slot')[${i}]`
+  const pick = (i, value) =>
+    js(
+      `(() => { const s = ${SLOT(i)}.querySelector('select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(value)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  const firstId = await js(`${SLOT(0)}.querySelector('select').value`)
+  const factory6 = await js(`${SLOT(6)}.querySelector('select').value`)
+  const state = () =>
+    js(
+      `({ changed: document.querySelectorAll('.bank-slot.changed').length, panel: document.querySelector('.bank .actions .info').textContent, flasher: [...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Bank').nextElementSibling.textContent, blocker: document.querySelector('.flasher:not(.bank) .actions .info')?.textContent ?? '', saved: JSON.parse(localStorage.getItem('lastState') ?? '{}').bank })`,
+    )
+  await pick(6, firstId)
+  await until(
+    'the change to show',
+    async () => (await state()).changed === 1 || null,
+  )
+  let s = await state()
+  assert.equal(s.panel, '42 positions, 1 changed')
+  assert.equal(s.flasher, 'your instrument bank (42 positions, 1 changed)')
+  assert.doesNotMatch(
+    s.blocker,
+    /bank/,
+    `the dev firmware carries the header: ${s.blocker}`,
+  )
+  assert.deepEqual(
+    s.saved,
+    { size: 42, overrides: { 6: firstId } },
+    'saved as one override',
+  )
+  await click(`${SLOT(6)}.querySelector('button.preview')`)
+  await until('the slot ▶ to turn ■', () =>
+    js(`${SLOT(6)}.querySelector('button.preview.playing') ? true : null`),
+  )
+  await cdp('Page.reload')
+  await until('the bank after a reload', () =>
+    js(`document.querySelectorAll('.bank-slot.changed').length === 1 || null`),
+  )
+  assert.equal(
+    await js(`${SLOT(6)}.querySelector('select').value`),
+    firstId,
+    'the choice survives a reload',
+  )
+  const widths = () =>
+    js(
+      `[...document.querySelectorAll('.bank-slot select')].map((s) => Math.round(s.getBoundingClientRect().width))`,
+    )
+  assert.equal(
+    new Set(await widths()).size,
+    1,
+    'a changed position keeps the same select width',
+  )
+  await click(`${SLOT(6)}.querySelector('button.back')`)
+  await until('↺ to restore the slot', async () =>
+    (await state()).changed === 0 ? true : null,
+  )
+  assert.equal(await js(`${SLOT(6)}.querySelector('select').value`), factory6)
+  // fewer positions: only those rows, the summary says so, and it survives a reload
+  const setSize = (n) =>
+    js(
+      `(() => { const s = document.querySelector('.bank-size select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${n}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  await setSize(5)
+  await until('5 rows', () =>
+    js(`document.querySelectorAll('.bank-slot').length === 5 || null`),
+  )
+  s = await state()
+  assert.equal(s.panel, '5 positions')
+  assert.equal(s.flasher, 'your instrument bank (5 positions)')
+  await js(`window.beforeReload = true`)
+  await cdp('Page.reload')
+  await until('the 5-position bank after a reload', () =>
+    js(
+      `(!window.beforeReload && document.querySelectorAll('.bank-slot').length === 5) || null`,
+    ),
+  )
+  await setSize(42)
+  await until('42 rows', () =>
+    js(`document.querySelectorAll('.bank-slot').length === 42 || null`),
+  )
+  await pick(2, firstId)
+  await pick(9, firstId)
+  await until('two changes', async () =>
+    (await state()).changed === 2 ? true : null,
+  )
+  // a firmware without the bank header: the flasher says why and does not flash
+  const noHeader = join(work, 'no-bank.hex')
+  const devHex = readFileSync(
+    new URL(
+      `../public/firmware/${JSON.parse(readFileSync(new URL('../public/firmware/manifest.json', import.meta.url), 'utf8')).firmwares[0].file}`,
+      import.meta.url,
+    ),
+    'utf8',
+  )
+  const magicHex = [0, 8, 16, 24]
+    .map((sh) => ((BANK_MAGIC >>> sh) & 0xff).toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()
+  // the + on a position: a popup that loads a file or a pasted share link into the library and onto that position
+  {
+    const POP = `document.querySelector('.bank-add')`
+    const libSize = () =>
+      js(
+        `Object.keys(JSON.parse(localStorage.getItem('lastState')).library).length`,
+      )
+    const idOf = (name) =>
+      js(
+        `Object.values(JSON.parse(localStorage.getItem('lastState')).library).find((e) => e.name === ${JSON.stringify(name)})?.id ?? null`,
+      )
+    const notice = () =>
+      js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+    const openAdd = async (i) => {
+      await click(`${SLOT(i)}.querySelector('button.add')`)
+      await until(`the popup on position ${i + 1}`, () =>
+        js(`${POP}?.textContent.includes('position ${i + 1}') || null`),
+      )
+      const [l, r, L, R] = await js(
+        `[${POP}.getBoundingClientRect().left, ${POP}.getBoundingClientRect().right, document.querySelector('.bank-slots').getBoundingClientRect().left, document.querySelector('.bank-slots').getBoundingClientRect().right]`,
+      )
+      assert.ok(
+        l >= L - 1 && r <= R + 1,
+        `popup on position ${i + 1} spills out of the bank (${l}..${r} vs ${L}..${R})`,
+      )
+    }
+    const paste = (text) =>
+      js(
+        `(() => { const i = ${POP}.querySelector('input[type=text]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event('input', { bubbles: true })); return true })()`,
+      )
+    const submit = () =>
+      js(`(${POP}.querySelector('form').requestSubmit(), true)`)
+    const before = await js(`${SLOT(9)}.querySelector('select').value`)
+
+    await openAdd(9)
+    assert.equal(
+      await js(`document.activeElement.placeholder`),
+      'Paste a share link',
+      'focus goes to the link field',
+    )
+    assert.equal(
+      await js(`${POP}.querySelector('button[type=submit]').disabled`),
+      true,
+      'Add is off while the field is empty',
+    )
+    const links = await js(
+      `[...${POP}.querySelectorAll('.info a')].map((a) => a.textContent + ' ' + a.href)`,
+    )
+    assert.deepEqual(
+      links.map((l) => l.split(' ')[0]),
+      ['.dmp', '.fui', '.tfi', '.vgi'],
+      'each format is listed',
+    )
+    assert.ok(
+      links.every((l) =>
+        / https:\/\/github\.com\/tildearrow\/furnace\//.test(l),
+      ),
+      `each format links to its reference: ${links}`,
+    )
+    await cdp('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+    await until('Esc to close it', () => js(`${POP} ? null : true`))
+    await openAdd(9)
+    await click(`document.querySelector('.bank .info')`)
+    await until('a click outside to close it', () => js(`${POP} ? null : true`))
+    await openAdd(9)
+    await click(`${SLOT(9)}.querySelector('button.add')`)
+    await until('the + to toggle it shut', () => js(`${POP} ? null : true`))
+
+    const n0 = await libSize()
+    await openAdd(9)
+    await paste('https://example.com/?i=2.garbage')
+    await submit()
+    await until(
+      'the bad link to be reported',
+      async () => /Not a valid instrument link/.test(await notice()) || null,
+    )
+    assert.ok(
+      await js(`!!${POP}`),
+      'a bad link leaves the popup open to fix it',
+    )
+    assert.equal(
+      await js(`${SLOT(9)}.querySelector('select').value`),
+      before,
+      'a bad link changes nothing',
+    )
+    assert.equal(await libSize(), n0, 'a bad link adds nothing')
+
+    const lib = JSON.parse(
+      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+    )
+    // altered, so neither matches a factory entry (an identical one would be reused)
+    const { name: _n, ...bell } = { ...lib[3], fb: (lib[3].fb + 1) % 8 }
+    await paste(`  ${instrumentLinkUrl(ORIGIN + '/', 'Pasted Bell', bell)}  `)
+    await submit()
+    await until(
+      'the pasted instrument on position 10',
+      async () =>
+        ((await idOf('Pasted Bell')) &&
+          (await js(`${SLOT(9)}.querySelector('select').value`)) ===
+            (await idOf('Pasted Bell'))) ||
+        null,
+    )
+    assert.ok(
+      await js(`${POP} ? false : true`),
+      'the popup closes once it is placed',
+    )
+    assert.ok(
+      await js(`${SLOT(9)}.classList.contains('changed')`),
+      'marked as changed',
+    )
+    assert.equal(await libSize(), n0 + 1, 'one new library entry')
+
+    await openAdd(10)
+    await paste(instrumentLinkUrl(ORIGIN + '/', 'Pasted Bell', bell))
+    await submit()
+    await until(
+      'the same link on position 11',
+      async () =>
+        (await js(`${SLOT(10)}.querySelector('select').value`)) ===
+          (await idOf('Pasted Bell')) || null,
+    )
+    assert.equal(
+      await libSize(),
+      n0 + 1,
+      'the same instrument again reuses its entry',
+    )
+    assert.equal(
+      await notice(),
+      'already in your library: Pasted Bell×',
+      'a reused instrument is reported as such',
+    )
+
+    const setFile = async (path) => {
+      const { root } = await cdp('DOM.getDocument')
+      const { nodeId } = await cdp('DOM.querySelector', {
+        nodeId: root.nodeId,
+        selector: '.bank-add input[type=file]',
+      })
+      await cdp('DOM.setFileInputFiles', { nodeId, files: [path] })
+    }
+    const { name: _m, ...lead } = { ...lib[20], al: (lib[20].al + 1) % 8 }
+    const dmp = join(work, 'File Lead.dmp')
+    writeFileSync(dmp, Buffer.from(writeDmp(lead)))
+    await openAdd(11)
+    assert.equal(
+      await js(`${POP}.querySelector('input[type=file]').accept`),
+      '.dmp,.fui,.tfi,.vgi',
+    )
+    await setFile(dmp)
+    await until(
+      'the file on position 12',
+      async () =>
+        ((await idOf('File Lead')) &&
+          (await js(`${SLOT(11)}.querySelector('select').value`)) ===
+            (await idOf('File Lead'))) ||
+        null,
+    )
+    assert.equal(await libSize(), n0 + 2)
+    assert.equal(await notice(), 'Imported: File Lead×')
+
+    const broken = join(work, 'broken.tfi')
+    writeFileSync(broken, Buffer.from([1, 2, 3]))
+    const slot12 = await js(`${SLOT(12)}.querySelector('select').value`)
+    await openAdd(12)
+    await setFile(broken)
+    await until(
+      'the broken file to be reported',
+      async () =>
+        /broken\.tfi: not a valid \.tfi instrument/.test(await notice()) ||
+        null,
+    )
+    assert.equal(
+      await js(`${SLOT(12)}.querySelector('select').value`),
+      slot12,
+      'a broken file changes nothing',
+    )
+    assert.equal(await libSize(), n0 + 2, 'a broken file adds nothing')
+    await click(`${SLOT(12)}.querySelector('button.add')`)
+  }
+
+  const lines = devHex.split(/\r?\n/)
+  const hit = lines.findIndex((l) =>
+    l.toUpperCase().slice(9, -2).includes(magicHex),
+  )
+  assert.ok(hit >= 0, 'the magic sits inside one record of the dev .hex')
+  const rec = lines[hit].toUpperCase()
+  const body = rec.slice(1, -2).replace(magicHex, '00000000')
+  const bytes = body.match(/../g).map((h) => parseInt(h, 16))
+  const cks = ((0x100 - (bytes.reduce((a, b) => a + b, 0) & 0xff)) & 0xff)
+    .toString(16)
+    .padStart(2, '0')
+    .toUpperCase()
+  lines[hit] = ':' + body + cks
+  writeFileSync(noHeader, lines.join('\n'))
+  const { root } = await cdp('DOM.getDocument')
+  const { nodeId } = await cdp('DOM.querySelector', {
+    nodeId: root.nodeId,
+    selector: '.flasher label.file input[type=file]',
+  })
+  await cdp('DOM.setFileInputFiles', { nodeId, files: [noHeader] })
+  await until('the flasher to refuse', async () =>
+    /instrument bank can't go into this firmware: this firmware has no editable bank/.test(
+      (await state()).blocker,
+    )
+      ? true
+      : null,
+  )
+  assert.equal(
+    await js(
+      `document.querySelector('.flasher:not(.bank) .actions button.primary').disabled`,
+    ),
+    true,
+    'Flash firmware is disabled',
+  )
+  await click(
+    `[...document.querySelectorAll('.bank .actions button')].find((b) => b.textContent === 'Restore factory bank')`,
+  )
+  await until('the factory bank', async () =>
+    (await state()).changed === 0 ? true : null,
+  )
+  s = await state()
+  assert.equal(s.panel, 'factory bank')
+  await until(
+    'the bank blocker to clear: the factory bank flashes into any firmware',
+    async () => (/bank/.test((await state()).blocker) ? null : true),
+  )
+  // every System section folds, and stays folded across a reload
+  const shown = () =>
+    js(
+      `[...document.querySelectorAll('details.flasher')].map((d) => d.className + ':' + (d.querySelector('summary').nextElementSibling.checkVisibility()))`,
+    )
+  assert.deepEqual(
+    await shown(),
+    ['flasher bank:true', 'flasher firmware:true', 'flasher calibration:true'],
+    'all sections open by default',
+  )
+  await click(`document.querySelector('details.bank > summary')`)
+  await until('the bank to fold', async () =>
+    (await shown())[0] === 'flasher bank:false' ? true : null,
+  )
+  // the toggle event (and its save) lands a task after the click
+  await until('the fold to be saved', () =>
+    js(`localStorage.getItem('panel.bank.open') === '0' || null`),
+  )
+  await js(`window.beforeReload = true`)
+  await cdp('Page.reload')
+  await until('System after a reload', () =>
+    js(
+      `(!window.beforeReload && document.querySelectorAll('details.flasher').length === 3) || null`,
+    ),
+  )
+  assert.equal(
+    await js(`localStorage.getItem('panel.bank.open')`),
+    '0',
+    'the fold survives the reload',
+  )
+  assert.deepEqual(
+    await shown(),
+    ['flasher bank:false', 'flasher firmware:true', 'flasher calibration:true'],
+    'only the folded section stays folded',
+  )
+  await click(`document.querySelector('details.bank > summary')`)
+  await until('the bank to unfold', async () =>
+    (await shown())[0] === 'flasher bank:true' ? true : null,
+  )
+  ok(
+    'bank: 42 positions; + loads a pasted link or a file onto a position (bad ones reported, duplicates reused); the count goes down to 5 and back, kept on reload; a change is marked, counted, saved, heard and kept on reload; ↺ and Restore undo it; a firmware without the header is refused with the reason; sections fold and stay folded',
+  )
+}
+
+// the tutorial's layout on a phone and a desktop: nothing runs off-screen, every diagram label
+// stays legible, numbered badges never straddle a drawn edge, and every lab control can be used
+{
+  const MIN_TEXT_PX = 12
+  const layout = () =>
+    js(`(async () => {
+      await document.fonts.ready
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+      const vw = document.documentElement.clientWidth
+      const scrolls = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false }
+      const name = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : '')
+      const offscreen = [...document.body.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 1 || r.left < -1) && !scrolls(e) }).map(name)
+      const texts = [...document.querySelectorAll('svg text')].filter((t) => t.getBoundingClientRect().width)
+      const small = texts.map((t) => [t, parseFloat(getComputedStyle(t).fontSize) * Math.hypot(t.getScreenCTM().a, t.getScreenCTM().b)]).filter(([, px]) => px < ${MIN_TEXT_PX} - 0.05).map(([t, px]) => t.textContent.slice(0, 20) + ' ' + px.toFixed(1) + 'px')
+      const box = (e) => e.getBoundingClientRect()
+      const ring = (e) => { const r = box(e); return [r.left + r.width / 2, r.top + r.height / 2, r.width / 2] }
+      const circlesCross = (a, b) => { const [ax, ay, ar] = ring(a), [bx, by, br] = ring(b), d = Math.hypot(ax - bx, ay - by); return d < ar + br && d > Math.abs(ar - br) }
+      const clash = (a, b) => (a.tagName === 'circle' && b.tagName === 'circle' ? circlesCross(a, b) : straddles(box(a), box(b)))
+      const straddles = (a, b) => { const x = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; const inside = a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5; const around = b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom; return x && !inside && !around }
+      const badges = [...document.querySelectorAll('#panel svg a circle')]
+      const shapes = [...document.querySelectorAll('#panel svg > rect, #panel svg > circle')]
+      const panelHits = badges.flatMap((b) => shapes.filter((s) => clash(b, s)).map((s) => b.parentElement.getAttribute('href') + ' x ' + s.tagName + '@' + Math.round(box(s).left) + ',' + Math.round(box(s).top)))
+      const pins = [...document.querySelectorAll('.shot-img .pin')]
+      const pinHits = pins.filter((p) => straddles(box(p), box(p.parentElement))).map((p) => 'pin ' + p.textContent)
+      const pinPairs = pins.flatMap((p, i) => pins.slice(i + 1).filter((q) => { const a = box(p), b = box(q); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom }).map((q) => 'pins ' + p.textContent + '/' + q.textContent))
+      const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+      const cells = [...document.querySelectorAll('.mtable .mt-row')].flatMap((row) => { const c = [...row.children].filter((e) => box(e).width); const parts = (e) => [e, ...e.querySelectorAll('*')].filter((x) => box(x).width); return c.flatMap((e) => c.filter((f) => f !== e && parts(e).some((x) => overlap(box(x), box(f)))).map((f) => row.querySelector('.mt-name').textContent.trim() + ': ' + e.className + ' over ' + f.className)) })
+      const rows = document.querySelectorAll('.mtable .mt-row').length
+      return { vw, rows, cells, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
+    })()`)
+  const seen = {}
+  for (const width of [1400, 390]) {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: width < 600,
+    })
+    await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+    await until('the tutorial', () =>
+      js(
+        `!!document.querySelector('#algos .algo svg') && !!document.querySelector('#lab-diagram text')`,
+      ),
+    )
+    const r = await layout()
+    // a desktop window keeps a scrollbar's width for itself
+    assert.ok(
+      r.vw <= width && r.vw > width - 20,
+      `the page is laid out at ${r.vw}px, not ${width}`,
+    )
+    assert.ok(
+      r.texts >= 100 && r.badges === 15 && r.pins === 9,
+      `the sweep is not reading the page: ${r.texts} svg texts, ${r.badges} panel badges, ${r.pins} pins`,
+    )
+    assert.deepEqual(
+      r.offscreen,
+      [],
+      `at ${width}px these run off-screen outside any scroller`,
+    )
+    assert.deepEqual(
+      r.small,
+      [],
+      `at ${width}px these SVG labels render under ${MIN_TEXT_PX}px`,
+    )
+    assert.deepEqual(
+      r.hits,
+      [],
+      `at ${width}px these badges straddle an edge or each other`,
+    )
+    assert.ok(r.rows === 7, `play-mode table has ${r.rows} rows`)
+    assert.deepEqual(
+      r.cells,
+      [],
+      `at ${width}px these play-mode cells cover each other`,
+    )
+    seen[width] = r.texts
+  }
+  // every lab button and slider, at phone width (the last one laid out), without a page error
+  const used = await js(`(async () => {
+    let n = 0
+    for (const lab of document.querySelectorAll('.lab')) {
+      for (const b of lab.querySelectorAll('button')) { if (b.closest('.lab-head')) continue; b.click(); n++; await new Promise(requestAnimationFrame) }
+      for (const i of lab.querySelectorAll('input[type=range]')) { i.value = i.max; i.dispatchEvent(new Event('input', { bubbles: true })); i.value = i.min; i.dispatchEvent(new Event('input', { bubbles: true })); n++ }
+    }
+    return n
+  })()`)
+  assert.ok(used >= 40, `only ${used} lab controls found`)
+  const after = await layout()
+  assert.deepEqual(
+    after.offscreen,
+    [],
+    'after using the labs, these run off-screen',
+  )
+  assert.deepEqual(
+    after.small,
+    [],
+    `after using the labs, these SVG labels render under ${MIN_TEXT_PX}px`,
+  )
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  ok(
+    `tutorial: at 390 and 1400 px nothing runs off-screen, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+  )
+}
+
+// the admin Monitor, with no serial attached: every panel mounts and waits
+{
+  await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
+  await until('the Monitor tab', () =>
+    js(
+      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+    ),
+  )
+  await click(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Monitor')`,
+  )
+  await until('the Monitor', () =>
+    js(`!!document.querySelector('.monitor nav.monitor-bar') || null`),
+  )
+  const m = await js(`(() => {
+    const root = document.querySelector('.monitor')
+    const all = (s) => [...root.querySelectorAll(s)]
+    return {
+      visible: getComputedStyle(root).display !== 'none',
+      bar: all('nav.monitor-bar button').map((b) => b.textContent),
+      status: root.querySelector('nav.monitor-bar .status').textContent,
+      voices: all('.voices .cells .cell').map((c) => c.textContent),
+      patch: all('.patch-live .pch.empty').length,
+      charts: all('.chart').map((c) => [c.querySelector('h5').textContent, c.querySelectorAll('canvas').length, c.querySelectorAll('.legend > span').length, c.querySelectorAll('.stats > span').length]),
+      live: root.querySelector('.live').textContent,
+      stimuli: !!root.querySelector('.stimuli'),
+      checklist: !!root.querySelector('.checklist'),
+      log: root.querySelector('.event-log').textContent,
+    }
+  })()`)
+  assert.ok(m.visible, 'the Monitor view is hidden')
+  assert.deepEqual(
+    m.bar,
+    ['Connect serial', 'Telemetry OFF', 'Calibrate module'],
+    'monitor bar buttons',
+  )
+  assert.equal(m.status, '○ disconnected')
+  assert.deepEqual(
+    m.voices,
+    ['0—', '1—', '2—', '3—', '4—', '5—'],
+    'six empty voice cells',
+  )
+  assert.equal(m.patch, 6, 'six empty live-patch rows')
+  assert.ok(
+    m.charts.length >= 4 &&
+      m.charts.every(
+        ([, canvas, legend, stats]) =>
+          canvas === 1 && legend > 0 && legend === stats,
+      ),
+    `each chart has a canvas and one legend chip and stat per series: ${JSON.stringify(m.charts)}`,
+  )
+  assert.match(m.live, /waiting for telemetry/)
+  assert.ok(m.stimuli && m.checklist, 'stimuli and checklist panels mount')
+  assert.match(m.log, /event log empty/)
+  ok(
+    `monitor: ${m.charts.length} charts, 6 voices, 6 patch rows, live values, stimuli, checklist and log mount with no serial`,
+  )
+}
+
+// the tutorial's labs: every preset and state sounds at the same level, through the worklet the page plays
+{
+  const sw = readFileSync(join(outDir, 'sw.js'), 'utf8')
+  const { modules, styles, fetched } = manualSources()
+  const unCached = [...modules.keys(), ...styles.keys(), ...fetched]
+    .map((f) => relative(join(MANUAL_DIR, '..'), f))
+    .filter((f) => !sw.includes(`"${f}"`))
+  assert.deepEqual(
+    unCached,
+    [],
+    `the PWA does not precache, so /manual offline lacks: ${unCached}`,
+  )
+
+  await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+  await until('the tutorial labs', () =>
+    js(`!!document.querySelector('#oplab #op-sliders input') || null`),
+  )
+  const consoleErrors = []
+  ws.addEventListener('message', (m) => {
+    const d = JSON.parse(m.data)
+    if (
+      d.method === 'Runtime.consoleAPICalled' &&
+      ['error', 'warning'].includes(d.params.type)
+    )
+      consoleErrors.push(
+        d.params.args.map((a) => a.value ?? a.description).join(' '),
+      )
+  })
+  await cdp('Runtime.enable')
+  // render what audio.js would send a lab now, offline through the page's own worklet at 48 kHz, and meter it
+  await js(`window.labLevel = async (id) => {
+    const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
+    const lab = a.LABS.get(id), { gain } = a.messageFor(lab)
+    let worst = -Infinity
+    for (const scene of lab.measure?.() ?? [lab.scene()]) {
+      const secs = (scene.seconds ?? scene.loop ?? 0.8) + 0.05
+      const ctx = new OfflineAudioContext(1, Math.round(48000 * secs), 48000)
+      await ctx.audioWorklet.addModule(a.WORKLET)
+      const node = new AudioWorkletNode(ctx, 'chip', { outputChannelCount: [1], processorOptions: { module: await a.wasmModule } })
+      node.connect(ctx.destination)
+      // posted after rendering starts, or the message lands once it is over and the meter reads silence
+      ctx.suspend(0.01).then(() => { node.port.postMessage({ scene, gain, retrigger: true }); ctx.resume() })
+      worst = Math.max(worst, Y.momentaryMax((await ctx.startRendering()).getChannelData(0), 48000))
+    }
+    return worst
+  }`)
+  // the voices lab plays by writes sent after its scene (keys, pitches): silent before them, sounding after
+  const [beforeKeys, afterKeys] = await js(`(async () => {
+    const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
+    const lab = a.LABS.get('modeslab'), scene = lab.scene(), keys = lab.measure()[0].writes.slice(scene.writes.length)
+    const ctx = new OfflineAudioContext(1, 48000 * 1.4, 48000)
+    await ctx.audioWorklet.addModule(a.WORKLET)
+    const node = new AudioWorkletNode(ctx, 'chip', { outputChannelCount: [1], processorOptions: { module: await a.wasmModule } })
+    node.connect(ctx.destination)
+    ctx.suspend(0.01).then(() => { node.port.postMessage({ scene, gain: 1, retrigger: true }); ctx.resume() })
+    ctx.suspend(0.6).then(() => { node.port.postMessage({ live: keys, gain: 1 }); ctx.resume() })
+    const x = (await ctx.startRendering()).getChannelData(0)
+    return [Y.momentaryMax(x.subarray(0, 28000), 48000), Y.momentaryMax(x.subarray(29000), 48000)]
+  })()`)
+  assert.ok(
+    beforeKeys < -45 && afterKeys > -30,
+    `voices lab: ${beforeKeys} LUFS before its key writes, ${afterKeys} after`,
+  )
+  // what the page plays (worklet, 48 kHz) = what the editor's preview renders (chip rate), partial by partial
+  const heardVsEditor = await js(`(async () => {
+    const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
+    const op = (o) => ({ ar: 31, d1: 0, sl: 0, d2: 0, rr: 8, tl: 0, mul: 1, rs: 0, am: 0, det: 0, ...o })
+    const pair = (car, mod, fb, al) => ({ al, fb, fms: 0, ams: 0, operators: [mod, op({ tl: 127 }), car, op({ tl: 127 })] })
+    const p = Y.ymPitch(Y.midiToHz(57)), hz = Y.chipHz(p.fnum, p.block), LEAD = 128 / 48000
+    const partials = (x, fs, t0) => Array.from({ length: 12 }, (_, k) => {
+      const N = Math.round((Math.floor(0.25 * hz) * fs) / hz), s0 = Math.round(t0 * fs)
+      let re = 0, im = 0
+      for (let i = 0; i < N; i++) { const ph = (2 * Math.PI * (k + 1) * hz * i) / fs; re += x[s0 + i] * Math.cos(ph); im -= x[s0 + i] * Math.sin(ph) }
+      return 20 * Math.log10(Math.hypot(re, im) / (N / 2) + 1e-9)
+    })
+    let worst = 0
+    for (const inst of [pair(op({}), op({ tl: 24 }), 0, 4), pair(op({ tl: 127 }), op({}), 7, 7)]) {
+      const scene = { writes: [...Y.channelWrites(inst, 0), ...Y.pitchWrites(0, p.fnum, p.block), Y.keyWrite(0, true)] }
+      const ctx = new OfflineAudioContext(1, 48000, 48000)
+      await ctx.audioWorklet.addModule(a.WORKLET)
+      const node = new AudioWorkletNode(ctx, 'chip', { outputChannelCount: [1], processorOptions: { module: await a.wasmModule } })
+      node.connect(ctx.destination)
+      ctx.suspend(LEAD).then(() => { node.port.postMessage({ scene, gain: 1, retrigger: true }); ctx.resume() })
+      const heard = partials((await ctx.startRendering()).getChannelData(0), 48000, 0.3 + LEAD)
+      const editor = partials(a.renderScene(scene, 1), Y.YM_SAMPLE_RATE, 0.3)
+      editor.forEach((v, i) => { if (v > -50) worst = Math.max(worst, Math.abs(v - heard[i])) })
+    }
+    return worst
+  })()`)
+  assert.ok(
+    heardVsEditor < 0.1,
+    `the tutorial's worklet departs from the editor's render by ${heardVsEditor} dB`,
+  )
+  // [lab id, selector of the controls whose every state is metered]
+  const PRESETS = [
+    ['fmlab', '#fmlab [data-p]'],
+    ['algolab', '#algos button'],
+    ['envlab', '#envlab [data-e]'],
+    ['oplab', '#oplab [data-preset]'],
+    ['modlab', '#mod-steps button'],
+    ['modeslab', '#mode-tabs button'],
+  ]
+  const levels = []
+  const meter = async (lab, state) => {
+    const l = await js(`labLevel(${JSON.stringify(lab)})`)
+    levels.push([`${lab} ${state}`, l])
+    // LAB_LEVELS=1: each state's level before the gain, and after
+    if (process.env.LAB_LEVELS) {
+      const g = await js(
+        `import('/manual-doc/audio.js').then((a) => a.messageFor(a.LABS.get(${JSON.stringify(lab)})).gain)`,
+      )
+      console.log(
+        `${lab} | ${state} | ${(l - 20 * Math.log10(g)).toFixed(1)} | ${l.toFixed(1)}`,
+      )
+    }
+  }
+  for (const [lab, sel] of PRESETS) {
+    const n = await js(
+      `document.querySelectorAll(${JSON.stringify(sel)}).length`,
+    )
+    assert.ok(n > 0, `${lab}: nothing matches ${sel}`)
+    for (let i = 0; i < n; i++) {
+      const name = await js(
+        `(() => { const b = document.querySelectorAll(${JSON.stringify(sel)})[${i}]; b.click(); return b.textContent.trim() })()`,
+      )
+      await meter(lab, name)
+    }
+  }
+  for (const v of [0, 42, 85, 170, 255]) {
+    await js(
+      `(() => { const k = document.getElementById('morph-knob'); k.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' })); for (let i = 0; i < ${v}; i++) k.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })) })()`,
+    )
+    await meter('morphlab', `knob ${v}`)
+  }
+  for (const m of ['MORPH', 'OVERRIDE']) {
+    await js(
+      `document.querySelector('#mod-steps button[data-s="2"]').click(); document.querySelector('#mod-tabs [data-m="${m}"]').click()`,
+    )
+    await meter('modlab', `step 2 in ${m}`)
+  }
+  for (const id of ['rc-epiano', 'rc-bell', 'rc-arp', 'rc-morph'])
+    await meter(id, 'recipe')
+  const off = levels.filter(([, l]) => !(Math.abs(l + 15) <= 3))
+  assert.deepEqual(
+    off,
+    [],
+    `labs off -15 ±3 LUFS momentary max: ${JSON.stringify(off)}`,
+  )
+  assert.ok(levels.length >= 40, `only ${levels.length} lab states metered`)
+  // a carrier at TL 127 is silence, and the +6 dB cap keeps it silent
+  await js(
+    `document.querySelector('#oplab [data-preset="pluck"]').click(); document.querySelector('#oplab [data-op="car"]').click()`,
+  )
+  await js(
+    `(() => { const i = [...document.querySelectorAll('#op-sliders label')].find((l) => / · tl /.test(l.textContent)).querySelector('input'); i.value = 127; i.dispatchEvent(new Event('input')) })()`,
+  )
+  const silent = await js(`labLevel('oplab')`)
+  const silentGain = await js(
+    `import('/manual-doc/audio.js').then((a) => a.messageFor(a.LABS.get('oplab')).gain)`,
+  )
+  // the YM2612's DAC leaks a +-1 LSB square from a keyed, fully attenuated operator (about -49 LUFS)
+  assert.ok(
+    silent < -45 && silentGain === 1,
+    `a carrier at TL 127 plays at ${silent} LUFS with gain ${silentGain}: the floor must not be raised`,
+  )
+  // every lab's ▶ starts the chip without an error, one at a time, and the keyboard of the voices lab plays it
+  const PLAY = `[...document.querySelectorAll('.lab .play:not(#modes-play), .recipe button.play')]`
+  const sounding = () =>
+    js(
+      `import('/manual-doc/audio.js').then((a) => [...a.LABS].filter(([, l]) => a.isSounding(l)).map(([id]) => id))`,
+    )
+  const plays = await js(`${PLAY}.length`)
+  const started = []
+  for (let i = 0; i < plays; i++) {
+    await js(`${PLAY}[${i}].click()`)
+    await sleep(200)
+    started.push(...(await sounding()))
+  }
+  // the tutorial scrolls smoothly: jump there first, or the pointer lands where the key used to be
+  await js(
+    `document.querySelector('#mode-kbd [data-n="60"]').scrollIntoView({ block: 'center', behavior: 'instant' })`,
+  )
+  await click(`document.querySelector('#mode-kbd [data-n="60"]')`)
+  await until('the voices lab sounding', async () =>
+    (await sounding()).includes('modeslab') ? true : null,
+  )
+  assert.deepEqual(
+    [...new Set(started)].sort(),
+    [
+      ...(await js(
+        `import('/manual-doc/audio.js').then((a) => [...a.LABS.keys()])`,
+      )),
+    ]
+      .filter((id) => id !== 'modeslab')
+      .sort(),
+    'each ▶ starts its own lab',
+  )
+  await sleep(300)
+  assert.deepEqual(
+    consoleErrors,
+    [],
+    `console errors in the tutorial: ${consoleErrors.join(' | ')}`,
+  )
+  const range = levels.map(([, l]) => l)
+  ok(
+    `tutorial: ${levels.length} lab states at ${Math.min(...range).toFixed(1)}..${Math.max(...range).toFixed(1)} LUFS through the worklet, TL 127 at ${silent === -Infinity ? 'digital silence' : silent.toFixed(1)}, ${plays} ▶ and the voices keyboard start clean, engine and wasm precached, worklet = editor render within ${heardVsEditor.toFixed(3)} dB`,
+  )
+}
 
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
 console.log(`browser: ${groups} groups passed, no page errors`)

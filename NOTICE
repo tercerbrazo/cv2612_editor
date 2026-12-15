@@ -7,6 +7,7 @@ vendor/nuked-opn2/ym3438.c, vendor/nuked-opn2/ym3438.h
   Source: https://github.com/nukeykt/Nuked-OPN2 at 335747d78cb0abbc3b55b004e62dad9763140115, unmodified.
   It is compiled with vendor/nuked-opn2/shim into src/audio/opn2.wasm by scripts/build-opn2.sh;
   rebuild after replacing those files to run a modified emulator.
+  The tutorial loads a byte-identical copy, public/manual-doc/opn2.wasm (scripts/gen-manual-engine.mjs).
 
-public/manual-doc.html, the envelope generator in the FM labs (egNew, egTick)
+src/audio/ym2612.js, the envelope generator (egNew, egTick), and its copy public/manual-doc/ym2612.js
   Ported from Nuked OPN2 (ym3438.c) above; that portion is under the same LGPL-2.1.

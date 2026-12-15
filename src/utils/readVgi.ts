@@ -1,60 +1,54 @@
-import { clampFileDt } from './detune.ts'
+import { ImportReport, OP_NAMES } from './importReport.ts'
 
 /*
- * VGI (VGM Music Maker instrument): 43 bytes = TFI plus one FMS/AMS byte.
- * Byte 2 layout per the spec is %00AA0FFF — AMS in bits 4-5, FMS in bits
- * 0-2 (register $B4 style). The DR byte carries the AM flag in bit 7.
+ * VGI (VGM Music Maker), 43 bytes: TFI plus a %00AA0FFF byte (AMS, FMS) after fb; each operator's
+ * decay byte carries AM in bit 7. As Furnace's loadVGI: https://github.com/tildearrow/furnace/blob/master/src/engine/fileOpsIns.cpp
  */
-const readVGI = (data: Uint8Array): Instrument | null => {
-  if (data.length < 43) return null
+const SIZE = 43
 
-  const al = data[0] & 0x07
-  const fb = data[1] & 0x07
+const readVGI = (
+  data: Uint8Array,
+  r = new ImportReport(),
+): Instrument | null => {
+  if (data.length < SIZE)
+    return r.reject(
+      data.length
+        ? `cut short: ${data.length} of ${SIZE} bytes`
+        : 'an empty file',
+    )
+  r.size(data.length, SIZE)
 
+  const al = r.field('algorithm', data[0], 3)
+  const fb = r.field('feedback', data[1], 3)
+  if (data[2] & 0xc8)
+    r.note(
+      `the FMS/AMS byte ${data[2]} has bits set outside %00AA0FFF; they were ignored`,
+    )
   const fms = data[2] & 0x07
   const ams = (data[2] >> 4) & 0x03
 
-  const operators: Operator[] = new Array(4)
-
-  for (let i = 0; i < 4; i++) {
+  const operators: Operator[] = OP_NAMES.map((name, i) => {
     const p = 3 + i * 10
-
-    const mul = data[p + 0] & 0x0f
-    const det = clampFileDt(data[p + 1])
-    const tl = data[p + 2] & 0x7f
-
-    const rs = data[p + 3] & 0x03
-    const ar = data[p + 4] & 0x1f
-
-    const am = data[p + 5] >> 7
-    const d1 = data[p + 5] & 0x1f
-
-    const d2 = data[p + 6] & 0x1f
-
-    const rr = data[p + 7] & 0x0f
-    const sl = data[p + 8] & 0x0f
-
-    operators[i] = {
-      mul,
-      tl,
-      ar,
-      d1,
-      sl,
-      rr,
-      am,
-      rs,
-      det,
-      d2,
+    if (data[p + 5] & 0x60)
+      r.note(
+        `${name} decay byte ${data[p + 5]} has bits 5-6 set; they were ignored`,
+      )
+    r.unsupported(name, 'SSG-EG', data[p + 9])
+    return {
+      mul: r.field(`${name} multiplier`, data[p + 0], 4),
+      det: r.detune(name, data[p + 1]),
+      tl: r.field(`${name} level`, data[p + 2], 7),
+      rs: r.field(`${name} rate scaling`, data[p + 3], 2),
+      ar: r.field(`${name} attack`, data[p + 4], 5),
+      am: data[p + 5] >> 7,
+      d1: data[p + 5] & 0x1f,
+      d2: r.field(`${name} decay 2`, data[p + 6], 5),
+      rr: r.field(`${name} release`, data[p + 7], 4),
+      sl: r.field(`${name} sustain level`, data[p + 8], 4),
     }
-  }
+  })
 
-  return {
-    fms,
-    fb,
-    al,
-    ams,
-    operators,
-  } as Instrument
+  return { fms, fb, al, ams, operators } as Instrument
 }
 
 export { readVGI }

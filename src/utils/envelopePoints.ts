@@ -1,38 +1,49 @@
-type CalculateEnvelopePointsArgs = {
+// The operator's envelope as the chip runs it (src/audio/ym2612.js), on the tutorial's scales:
+// ENV_VIEW seconds across with the key released at gateS, dB down the side.
+
+import { PREVIEW_NOTE } from '../audio/opn2Core.ts'
+import {
+  ENV_VIEW,
+  envelopeCurve,
+  kcodeOf,
+  midiToHz,
+  ymPitch,
+} from '../audio/ym2612.js'
+
+export type EnvelopeOperator = {
   ar: number
-  tl: number
   d1: number
   sl: number
   d2: number
   rr: number
+  tl: number
+  rs: number
 }
-const calculateEnvelopePoints = ({
-  ar,
-  tl,
-  d1,
-  sl,
-  d2,
-  rr,
-}: CalculateEnvelopePointsArgs) => {
-  const x1 = 1 - ar
-  const y1 = 1 - tl
-  const x2 = x1 + (1 - d1)
-  const y2 = y1 * (1 - sl)
-  const x3 = x2 + 1
-  const y3 = y2 * (1 - d2)
-  const x4 = x3 + (1 - rr)
 
-  const points = [
-    [0, 0],
-    [x1, y1],
-    [x2, y2],
-    [x3, y3],
-    [x4, 0],
-  ]
+export const ENVELOPE_BOX = { width: 400, height: 100 }
+const POINTS_PER_S = 100
+const cache = new Map<string, string>()
 
+// SVG polyline points: x = seconds, y = dB below full level
+export function envelopePoints(op: EnvelopeOperator, note = PREVIEW_NOTE) {
+  const key = [op.ar, op.d1, op.sl, op.d2, op.rr, op.tl, op.rs, note].join()
+  let points = cache.get(key)
+  if (points === undefined) {
+    const { fnum, block } = ymPitch(midiToHz(note))
+    const { db, perS } = envelopeCurve(op, {
+      kcode: kcodeOf(fnum, block),
+      perS: POINTS_PER_S,
+    })
+    const { width, height } = ENVELOPE_BOX
+    points = Array.from(db, (v, i) => {
+      const x = (i / perS / ENV_VIEW.totalS) * width
+      const y = (Math.min(v, ENV_VIEW.dbRange) / ENV_VIEW.dbRange) * height
+      return `${+x.toFixed(1)},${+y.toFixed(1)}`
+    }).join(' ')
+    cache.set(key, points)
+  }
   return points
-    .map(([x, y]) => `${Math.round(x * 100)},${Math.round((1 - y) * 100)}`)
-    .join(' ')
 }
 
-export { calculateEnvelopePoints }
+// where the key is released, in the same box
+export const releaseX = (ENV_VIEW.gateS / ENV_VIEW.totalS) * ENVELOPE_BOX.width
