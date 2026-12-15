@@ -33,7 +33,14 @@ import { carriersOf, EG_TICKS_PER_S, egNew, egTick, SLOT_OF_OP } from './opn2.js
       c.forEach((a, k) => { const x = (k / (c.length - 1)) * W; k ? ctx.lineTo(x, y(a)) : ctx.moveTo(x, y(a)) })
       ctx.stroke()
     })
-    ctx.lineWidth = 1; ctx.textAlign = 'right'; ctx.fillStyle = cssColor('--fg'); ctx.fillText('moduladoras', W - 6, 16); const mw = ctx.measureText('moduladoras').width; ctx.fillStyle = cssColor('--accent'); ctx.fillText('portadoras', W - 18 - mw, 16); ctx.textAlign = 'left'
+    // legend: a swatch of each line's stroke before its name, right-aligned
+    ctx.textAlign = 'right'
+    let x = W - 6
+    for (const [label, color, lw] of [['moduladoras', cssColor('--fg'), 1.5], ['portadoras', cssColor('--accent'), 2.5]]) {
+      ctx.fillStyle = color; ctx.fillText(label, x, 16); x -= ctx.measureText(label).width + 6
+      ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x - 16, 12); ctx.lineTo(x, 12); ctx.stroke(); x -= 30
+    }
+    ctx.textAlign = 'left'; ctx.lineWidth = 1
   }
   cards.forEach((card) => {
     const btn = card.querySelector('button.play'), cv = card.querySelector('canvas')

@@ -9,10 +9,10 @@ import { envAt, NOTE_S, wave } from './opn2.js'
   const md = $('env-md'), cd = $('env-cd'), play = $('env-play')
   if (!md) return
   const ENV_MSG = {
-    swell: 'El brillo sube de a poco: la nota empieza suave y se abre, como un bronce que entra.',
-    hold: 'El brillo no cae: el timbre queda igual de áspero mientras la nota se apaga. Suena a órgano, no a cuerda.',
-    pluck: 'El brillo cae antes que el volumen: el ataque suena brillante y la cola se vuelve un seno suave. Así suena una cuerda pulsada, y así se hacen los pianos eléctricos FM.',
-    even: 'El brillo dura tanto como el volumen: la nota se apaga sin cambiar de color.',
+    swell: 'El brillo sube de a poco: la nota se abre, como un bronce.',
+    hold: 'El brillo no cae: el timbre sigue áspero mientras la nota se apaga. Órgano, no cuerda.',
+    pluck: 'El brillo cae antes que el volumen: cuerda pulsada, piano eléctrico.',
+    even: 'El brillo dura lo mismo que el volumen: la nota se apaga sin cambiar de color.',
   }
   let ma = 0.005, hold = false // hold: brightness never decays (a preset; the slider stops at 3 s)
   const INDEX = 3.5

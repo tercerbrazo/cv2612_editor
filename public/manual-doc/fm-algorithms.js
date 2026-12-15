@@ -39,7 +39,7 @@ import { ALGOS, carriersOf, wave } from './opn2.js'
     g += `<path d="M${fx + R * 0.7} ${fy - R * 0.7} C ${fx + R + 12} ${fy - R - 20}, ${fx - R - 12} ${fy - R - 20}, ${fx - R * 0.75} ${fy - R * 0.8}" fill="none" stroke="var(--hot)" stroke-width="1.8" marker-end="url(#arrow-brand)"/>`
     for (const k of [1, 2, 3, 4]) {
       const [x, y] = at(k), c = car.has(k)
-      g += `<circle cx="${x}" cy="${y}" r="${R}" fill="${c ? 'var(--knob)' : 'var(--ink)'}" stroke="var(--paper)" stroke-width="1.5"/><text x="${x}" y="${y + 4.5}" text-anchor="middle" font-size="12.5" font-weight="700" fill="${c ? 'var(--knob-ink)' : 'var(--paper)'}" font-family="var(--f-mono)">${k}</text>`
+      g += `<circle cx="${x}" cy="${y}" r="${R}" fill="${c ? 'var(--knob)' : 'var(--ink)'}" stroke="var(--paper)" stroke-width="1.5"/><text x="${x}" y="${y + 6}" text-anchor="middle" font-size="18" font-weight="700" fill="${c ? 'var(--knob-ink)' : 'var(--paper)'}" font-family="var(--f-mono)">${k}</text>`
     }
     const b = document.createElement('button')
     b.type = 'button'; b.className = 'algo'

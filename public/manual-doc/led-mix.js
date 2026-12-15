@@ -18,8 +18,8 @@ import { MOD } from './mod-engine.js'
   $('led-presets').innerHTML = PRESETS.map(([t], i) => `<button type="button" data-i="${i}">${t}</button>`).join('')
   $('led-presets').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { const p = PRESETS[+b.dataset.i][1]; for (const a of ['x', 'y', 'z']) knobs[a].set(p[a]) } })
   const SAY = {
-    off: 'Los tres ejes en 0: el LED queda apagado. Es lo esperado, no una falla. Cerca de las 12 cada trimmer vale 0, por la zona muerta del centro.',
-    norm: 'La suma pasa de 255: el módulo baja los tres colores en la misma proporción, para que el brillo no cambie cuando se suman ejes.',
+    off: 'Los tres ejes en 0: LED apagado, como debe ser. Cerca de las 12 cada trimmer vale 0 (zona muerta del centro).',
+    norm: 'La suma pasa de 255: el módulo baja los tres colores en proporción, para que el brillo no cambie.',
     on: 'El color es la suma de lo que aporta cada eje.',
   }
   function show() {

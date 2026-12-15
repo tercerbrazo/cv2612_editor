@@ -1,3 +1,5 @@
+// smallest label drawn anywhere on the page, SVG or canvas
+const MIN_TEXT_PX = 12
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
 // a colour token resolved to rgb(), so canvases can take tokens built with var() or color-mix()
 let probe = null
@@ -8,8 +10,6 @@ function cssColor(v) {
   if (!css(v)) throw new Error(`manual: colour token ${v} is not defined`)
   return c
 }
-// smallest text a canvas may draw, in CSS px
-const MIN_TEXT_PX = 12
 // every lab registers its redraw; canvases follow the layout when the window changes
 const REDRAW = []
 // text heights reserved before the web fonts arrive are wrong: measure again once they do
@@ -36,6 +36,20 @@ function fitCanvas(c) {
   if (w && h && (c.width !== w || c.height !== h)) { c.width = w; c.height = h }
   return dpr
 }
+// canvas text has no wrapping of its own: break at spaces to fit maxW
+function wrapLines(ctx, text, maxW) {
+  const lines = ['']
+  for (const word of text.split(' ')) {
+    const t = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word
+    if (lines[lines.length - 1] && ctx.measureText(t).width > maxW) lines.push(word)
+    else lines[lines.length - 1] = t
+  }
+  return lines
+}
+// the last line sits on yLast, the others above it
+function fillLines(ctx, lines, x, yLast, lh) {
+  lines.forEach((l, i) => ctx.fillText(l, x, yLast - (lines.length - 1 - i) * lh))
+}
 function drawWave(canvas, w) {
   const dpr = fitCanvas(canvas), g = canvas.getContext('2d'), W = canvas.width, H = canvas.height
   g.clearRect(0, 0, W, H); g.strokeStyle = cssColor('--accent'); g.lineWidth = 2 * dpr; g.beginPath()
@@ -59,4 +73,4 @@ function drawSpectrum(canvas, w, periods) {
   for (let n = 1; n <= 32; n += 4) h.fillText(n, n * bw, SH - 3 * dpr)
 }
 
-export { css, cssColor, MIN_TEXT_PX, REDRAW, reserveText, fitCanvas, drawWave, drawSpectrum }
+export { css, cssColor, MIN_TEXT_PX, REDRAW, reserveText, fitCanvas, wrapLines, fillLines, drawWave, drawSpectrum }
