@@ -1,4 +1,9 @@
-import React, { type ChangeEvent, type MouseEventHandler } from 'react'
+import React, {
+  type ChangeEvent,
+  type MouseEventHandler,
+  type PointerEvent,
+  useRef,
+} from 'react'
 import { useSnapshot } from 'valtio'
 import {
   state,
@@ -7,6 +12,7 @@ import {
   useBinding,
   useParam,
 } from './context'
+import { displayParam } from './utils/paramDisplay'
 import { getParamMeta } from './utils/paramsHelpers'
 
 type SliderProps = {
@@ -16,12 +22,25 @@ type SliderProps = {
   inert?: boolean
   // override tooltip (kept short for the fixed bubble): role-aware TL text
   dataTitle?: string
+  // a second parameter kept equal to this one, shown under `label`
+  mirror?: Param
+  label?: string
 }
 
-const Slider = ({ id, op = 0, inert = false, dataTitle }: SliderProps) => {
+const Slider = ({
+  id,
+  op = 0,
+  inert = false,
+  dataTitle,
+  mirror,
+  label = id,
+}: SliderProps) => {
   const { title, max } = getParamMeta(id)
   const { bindingIndex, boundTo, bindingId } = useBinding(id, op)
-  const { value, mixed, ccHint } = useParam(id, op)
+  const { value, mixed: ownMixed, ccHint } = useParam(id, op)
+  // a mirrored pair that differs (an older save) reads as mixed until it is moved
+  const twin = useParam(mirror ?? id, op)
+  const mixed = ownMixed || twin.mixed || twin.value !== value
 
   const learn = bindingIndex !== undefined && bindingId !== undefined
   const className = `slider ${learn ? 'learn' : ''} ${mixed ? 'mixed' : ''} ${
@@ -34,10 +53,23 @@ const Slider = ({ id, op = 0, inert = false, dataTitle }: SliderProps) => {
     (boundTo === 1 && (pm === 1 || pm === 2 || pm === 3)) ||
     (boundTo === 2 && pm === 2)
 
+  const write = (val: number) => {
+    updateParam(id, op, val)
+    if (mirror) updateParam(mirror, op, val)
+  }
   const onChange = (ev: ChangeEvent<HTMLInputElement>) => {
     ev.preventDefault()
-    const val = parseInt(ev.target.value, 10)
-    updateParam(id, op, val)
+    write(parseInt(ev.target.value, 10))
+  }
+  // mixed cells show the first one's value; a primary press there fires no change, so commit it
+  // (only that: Tab, right-click or a learn-mode click must leave the cells alone)
+  const pressed = useRef(false)
+  const onPointerDown = (ev: PointerEvent<HTMLInputElement>) => {
+    pressed.current = ev.button === 0 && !learn
+  }
+  const commitMixed = (ev: PointerEvent<HTMLInputElement>) => {
+    if (pressed.current && mixed) write(parseInt(ev.currentTarget.value, 10))
+    pressed.current = false
   }
 
   const onClick: MouseEventHandler<HTMLDivElement> = (ev) => {
@@ -57,7 +89,7 @@ const Slider = ({ id, op = 0, inert = false, dataTitle }: SliderProps) => {
     >
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>
-        {id}
+        {label}
         <i
           className={`${boundTo !== undefined ? 'xyz'[boundTo] : ''} ${
             bindingBlocked ? 'blocked' : ''
@@ -76,8 +108,10 @@ const Slider = ({ id, op = 0, inert = false, dataTitle }: SliderProps) => {
         max={max}
         value={value}
         onChange={onChange}
+        onPointerDown={onPointerDown}
+        onPointerUp={commitMixed}
       />
-      <span>{value}</span>
+      <span>{displayParam(id, value)}</span>
     </div>
   )
 }

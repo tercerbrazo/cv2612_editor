@@ -206,6 +206,18 @@ export function parseInstrumentLink(text: string): SharedInstrument {
   return decodeInstrumentLink(t)
 }
 
+// the first of `name`, `name (2)`, `name (3)`... that is not taken
+export function freeName(taken: Iterable<string>, name: string): string {
+  const used = new Set(taken)
+  let unique = name
+  for (let n = 2; used.has(unique); n++) unique = `${name} (${n})`
+  return unique
+}
+
+// a copy of `name`: its numbered suffix is dropped first, so a copy of "Bass (2)" is "Bass (3)"
+export const copyName = (taken: Iterable<string>, name: string): string =>
+  freeName(taken, name.replace(/ \(\d+\)$/, ''))
+
 // where a shared instrument lands: an identical entry is reused, a taken name gets " (2)", " (3)"...
 export function placeInLibrary(
   entries: { id: string; name: string; instrument: Instrument }[],
@@ -214,10 +226,12 @@ export function placeInLibrary(
 ): { reuse: string } | { name: string } {
   const same = entries.find((e) => sameInstrument(e.instrument, inst))
   if (same) return { reuse: same.id }
-  const taken = new Set(entries.map((e) => e.name))
-  let unique = name
-  for (let n = 2; taken.has(unique); n++) unique = `${name} (${n})`
-  return { name: unique }
+  return {
+    name: freeName(
+      entries.map((e) => e.name),
+      name,
+    ),
+  }
 }
 
 export function instrumentLinkUrl(

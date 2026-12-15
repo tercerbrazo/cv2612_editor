@@ -1,5 +1,6 @@
 import {
   ChannelParamEnum,
+  COMMANDS_CHANNEL,
   MidiChannelEnum,
   OperatorParamEnum,
   PlayModeEnum,
@@ -7,6 +8,7 @@ import {
   SETTINGS_CHANNEL,
   SettingParamEnum,
 } from '../enums.ts'
+import { MOD_MODE_MENU, MOD_MODE_NAMES } from './modModes.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
 
 const PARAM_INDEXES = [
@@ -108,7 +110,29 @@ const paramBitness = {
   am: 1,
 } as const
 
-const getParamOptions = (id: Param): string[] => {
+type ParamOption = { label: string; value: number }
+
+// the module reads CCs on these as settings and commands, not as performance
+const RESERVED_RECEIVE_CHANNELS: readonly number[] = [
+  SETTINGS_CHANNEL,
+  COMMANDS_CHANNEL,
+]
+
+const receiveChannelOptions = (current: number): ParamOption[] =>
+  Object.entries(MidiChannelEnum)
+    .filter(([k]) => Number.isNaN(Number(k)))
+    .map(([label, value]) => ({ label, value: value as number }))
+    .filter(
+      ({ value }) =>
+        !RESERVED_RECEIVE_CHANNELS.includes(value) || value === current,
+    )
+    .map((o) =>
+      RESERVED_RECEIVE_CHANNELS.includes(o.value)
+        ? { ...o, label: `${o.label} (reserved: pick another)` }
+        : o,
+    )
+
+const getParamOptions = (id: Param, current = -1): ParamOption[] => {
   const playmodeOptions: Record<PlayModeEnum, string> = {
     [PlayModeEnum.MONO]: '🔴 MONO',
     [PlayModeEnum.DUO]: '🟠 DUO',
@@ -134,11 +158,21 @@ const getParamOptions = (id: Param): string[] => {
 
   switch (id) {
     case 'pm':
-      return Object.values(playmodeOptions)
+      return Object.values(playmodeOptions).map((label, value) => ({
+        label,
+        value,
+      }))
     case 'rc':
-      return Object.keys(MidiChannelEnum).filter((k) => Number.isNaN(Number(k)))
+      return receiveChannelOptions(current)
     case 'qz':
-      return quantizeOptions
+      return quantizeOptions.map((label, value) => ({ label, value }))
+    case 'mmx':
+    case 'mmy':
+    case 'mmz':
+      return MOD_MODE_MENU.map((value) => ({
+        label: MOD_MODE_NAMES[value],
+        value,
+      }))
     default:
       return []
   }
@@ -229,4 +263,5 @@ export {
   isOperatorParam,
   isSceneParam,
   isSettingParam,
+  RESERVED_RECEIVE_CHANNELS,
 }

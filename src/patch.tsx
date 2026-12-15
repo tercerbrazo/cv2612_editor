@@ -1,75 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
-import {
-  addToLibrary,
-  channelName,
-  createPatch,
-  isChannelDirty,
-  state,
-} from './context'
+import { downloadBackup, restoreBackup } from './backup'
+import { channelName, createPatch, state } from './context'
 import { Browser } from './instrument-browser'
 import { Stereo } from './stereo'
-import { hashInstrument } from './utils/hashing'
 
 const NavBar = () => {
   const snap = useSnapshot(state)
-  const { sid, cid } = snap.selection[0]
-  const ch = snap.patches[snap.pid].scenes[sid].channels[cid]
-  const origin = snap.library[ch.origin]
-
-  const dirty = isChannelDirty(ch, snap.library)
-  const multiEdit = snap.selection.length !== 1
-
-  const capabilities = {
-    save: !multiEdit && !origin.system && dirty,
-    create: true,
-    duplicate: !multiEdit,
-    restore: !multiEdit && dirty,
-  }
-
-  const duplicateAction = () => {
-    const ch = state.patches[state.pid].scenes[sid].channels[cid]
-
-    const name = prompt('Instrument name:', snap.library[ch.origin].name)
-    if (!name) {
-      return
-    }
-
-    const id = addToLibrary(name, ch)
-    ch.origin = id
-  }
-
-  const createAction = () => {
-    const name = prompt('Instrument name:')
-    if (!name) {
-      return
-    }
-
-    const id = addToLibrary(name)
-    if (!multiEdit) {
-      state.patches[state.pid].scenes[sid].channels[cid].origin = id
-    }
-  }
-
-  const saveAction = () => {
-    const copy = deepClone(state.patches[state.pid].scenes[sid].channels[cid])
-    state.library[ch.origin].instrument = copy
-    state.library[ch.origin].hash = hashInstrument(copy)
-  }
-
-  const restoreAction = () => {
-    const index = ch.origin
-    state.patches[state.pid].scenes[sid].channels[cid] = {
-      ...deepClone(state.library[index].instrument),
-      origin: index,
-    }
-  }
-
-  const browseAction = () => {
-    state.browserOn = true
-  }
-
   const handlePatchChange: React.ChangeEventHandler<HTMLSelectElement> = (
     ev,
   ) => {
@@ -98,8 +36,8 @@ const NavBar = () => {
   }
 
   return (
-    <nav>
-      <span>Patch:</span>
+    <nav className="section-bar">
+      <span>Patch</span>
       <select onChange={handlePatchChange} value={snap.pid}>
         {Object.values(snap.patches).map((p) => (
           <option key={p.id} value={p.id}>
@@ -118,43 +56,24 @@ const NavBar = () => {
         >
           ✚
         </button>
-
-        <span> | </span>
         <button
           type="button"
-          disabled={!capabilities.save}
-          title="Save Instrument"
-          onClick={saveAction}
+          className="text"
+          title="Export everything (every patch and the instrument library) to a .json backup"
+          onClick={downloadBackup}
         >
-          ✔
-        </button>
-        <button
-          type="button"
-          disabled={!capabilities.duplicate}
-          title="Save as New Instrument"
-          onClick={duplicateAction}
-        >
-          ⧉
+          export
         </button>
         <button
           type="button"
-          disabled={!capabilities.restore}
-          title="Restore from Instrument"
-          onClick={restoreAction}
+          className="text"
+          title="Import a .json backup: replaces every patch and the library"
+          onClick={restoreBackup}
         >
-          ↺
+          import
         </button>
-        <button
-          type="button"
-          disabled={!capabilities.create}
-          title="Create New Instrument"
-          onClick={createAction}
-        >
-          ✚
-        </button>
-        <button type="button" title="Browse Instruments" onClick={browseAction}>
-          ≡
-        </button>
+        {/* the slot ≡ takes in the Instrument bar, so both rows line up */}
+        <span className="slot" aria-hidden />
       </div>
     </nav>
   )
@@ -182,6 +101,8 @@ const Patch = () => {
 
   const [anchor, setAnchor] = useState<ChannelRef | null>(null)
   const didMoveRef = useRef(false)
+  // shift+click spans from the last plain or ctrl click, as in a spreadsheet
+  const lastClickRef = useRef<ChannelRef | null>(null)
 
   useEffect(() => {
     const handleUp = () => setAnchor(null)
@@ -253,10 +174,33 @@ const Patch = () => {
                       const isExtend = ev.ctrlKey || ev.metaKey
 
                       const isClick = !didMoveRef.current
+                      // a drag's start is where the next shift+click spans from
+                      if (!isClick) lastClickRef.current = anchor
+                      const here = { sid, cid } as ChannelRef
 
-                      if (isClick) {
-                        if (active) {
+                      if (isClick && ev.shiftKey) {
+                        // no click yet: span from the cell being edited
+                        const from = lastClickRef.current ?? snap.selection[0]
+                        const next: Map<string, ChannelRef> = isExtend
+                          ? new Map(
+                              snap.selection.map((s) => [
+                                `${s.sid}:${s.cid}`,
+                                s,
+                              ]),
+                            )
+                          : new Map()
+                        for (const s of getRange(from as ChannelRef, here))
+                          next.set(`${s.sid}:${s.cid}`, s)
+                        state.selection = Array.from(next.values())
+                      } else if (isClick) {
+                        lastClickRef.current = here
+                        if (active && !isExtend) {
                           state.browserOn = true
+                        } else if (active && snap.selection.length > 1) {
+                          // ctrl+click on a selected cell takes it out; the last one stays
+                          state.selection = state.selection.filter(
+                            (s) => s.sid !== sid || s.cid !== cid,
+                          )
                         } else {
                           // select single cell on click
 

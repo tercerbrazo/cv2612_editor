@@ -1,5 +1,3 @@
-import * as zip from '@zip.js/zip.js'
-import { BlobWriter, Uint8ArrayReader } from '@zip.js/zip.js'
 import React, { useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { PreviewButton } from './audio/PreviewButton'
@@ -7,95 +5,10 @@ import {
   assignFromChannel,
   assignFromLibrary,
   channelName,
-  loadBackup,
   state,
 } from './context'
-import { importInstrumentFiles } from './import-instruments'
 import { copyShareLink, ShareNotice, shareUi } from './share-notice'
-import { downloadBlob } from './utils/download'
-import {
-  INSTRUMENT_FILE_ACCEPT,
-  INSTRUMENT_FORMATS,
-} from './utils/readInstrumentFile'
-import { writeDmp } from './utils/writeDmp'
-
-const importInstruments = () => {
-  const fileInput = document.createElement('input')
-  fileInput.type = 'file'
-  fileInput.accept = INSTRUMENT_FILE_ACCEPT
-  fileInput.multiple = true
-  fileInput.addEventListener(
-    'change',
-    () => fileInput.files && importInstrumentFiles(fileInput.files),
-  )
-  fileInput.click()
-}
-
-const restoreBackup = () => {
-  const fileInput = document.createElement('input')
-  fileInput.type = 'file'
-  fileInput.accept = '.json'
-
-  fileInput.addEventListener('change', (event) => {
-    const target = event.target as HTMLInputElement
-
-    const file = target.files?.[0]
-
-    if (file) {
-      const reader = new FileReader()
-
-      reader.onload = (e) => {
-        // loadBackup reloads on success; a returned string is the failure reason
-        const err = loadBackup(e.target?.result as string)
-        if (err) {
-          console.error('Load Backup:', err)
-          alert(err)
-        }
-      }
-
-      reader.readAsText(file)
-    }
-  })
-
-  fileInput.click()
-}
-
-const downloadBackup = () =>
-  downloadBlob(
-    new Blob([JSON.stringify(state)], { type: 'application/json' }),
-    `backup-${new Date().toISOString().slice(0, 10)}.json`,
-  )
-
-const exportInstruments = async () => {
-  // create zip
-  const zipWriter = new zip.ZipWriter(new BlobWriter('application/zip'))
-
-  const indices = Object.values(state.library).map((i) => i.id)
-
-  // zip.js chokes on duplicate names and '/'; one bad instrument name would
-  // throw mid-export
-  const used = new Set<string>()
-  for (const index of indices) {
-    const libEntry = state.library[index]
-    const inst = libEntry.instrument
-    const base = (libEntry.name || 'instrument').replaceAll('/', '-')
-    let name = base
-    for (let n = 2; used.has(name); n++) name = `${base} (${n})`
-    used.add(name)
-    const bytes = writeDmp(inst)
-
-    // add file to zip
-    await zipWriter.add(
-      `${name}.dmp`,
-      new Uint8ArrayReader(new Uint8Array(bytes)),
-    )
-  }
-
-  // finalize zip
-  const zipBlob = await zipWriter.close()
-
-  downloadBlob(zipBlob, 'library.zip')
-}
+import { XButton } from './x-button'
 
 const LibraryBrowser = () => {
   const snap = useSnapshot(state)
@@ -314,33 +227,7 @@ export const Browser = () => {
             )}
 
             <div className="toolbar">
-              <button
-                type="button"
-                title="Save Backup"
-                onClick={downloadBackup}
-              >
-                💾
-              </button>
-              <button type="button" title="Load Backup" onClick={restoreBackup}>
-                📂
-              </button>
-              <button
-                type="button"
-                title={`Import instruments — ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}
-                onClick={importInstruments}
-              >
-                📥
-              </button>
-              <button
-                type="button"
-                title="Export library as .dmp files (DefleMask-compatible zip)"
-                onClick={exportInstruments}
-              >
-                📦
-              </button>
-              <button type="button" title="Close" onClick={closeAction}>
-                x
-              </button>
+              <XButton title="Close" onClick={closeAction} />
             </div>
           </nav>
           <br />

@@ -7,6 +7,7 @@ import {
   SHARE_PARAM,
   type SharedInstrument,
 } from './utils/shareLink'
+import { XButton } from './x-button'
 
 // not part of `state`: nothing here is persisted or synced
 export const shareUi = proxy<{
@@ -94,9 +95,7 @@ export const ShareNotice = ({
   return (
     <div className={`share-notice${ui.error ? ' error' : ''}`} role="status">
       <span>{ui.text}</span>
-      <button type="button" title="Dismiss" onClick={() => say('')}>
-        ×
-      </button>
+      <XButton title="Dismiss" onClick={() => say('')} />
     </div>
   )
 }

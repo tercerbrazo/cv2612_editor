@@ -1,6 +1,20 @@
 @use "sass:color"
 @use "theme" as *
 
+$axes: (x: $red, y: $green, z: $blue)
+
+// a parameter's binding: a bar under its label in its axis colour
+%axis-mark
+  &.x, &.y, &.z
+    position: absolute
+    bottom: -8px
+    left: 0
+    right: 8px
+    height: 4px
+  @each $axis, $c in $axes
+    &.#{$axis}
+      background: $c
+
 %no-select
   user-select: none
   -webkit-user-select: none
@@ -83,37 +97,6 @@ p
     margin: 30px auto
     width: 100%
 
-  .menu-dropdown
-    span
-      font-weight: normal
-    .options
-      position: relative
-      width: 100%
-      height: 1px
-      ul
-        left: 0
-        top: 0
-        margin: 0
-        padding: 0
-        list-style: none
-        position: absolute
-        width: 250px
-        background: $black
-        z-index: 999
-        border-top: 1px solid $white
-        li
-          color: $white
-          text-align: left
-          border: 1px solid $white
-          border-top: none
-          height: 30px
-          line-height: 30px
-          padding: 0 1em
-          cursor: pointer
-          &:hover
-            background: $white
-            color: $black
-
   nav
     position: relative
     @extend %no-select
@@ -129,10 +112,6 @@ p
       height: 1em
       pointer-events: none
       text-align: center
-      &.instrument-name
-        overflow: hidden
-        white-space: nowrap
-        text-overflow: ellipsis
         width: 220px
         flex: none
     a
@@ -176,23 +155,66 @@ p
       option
         text-align: center
         overflow: hidden
+    // four boxes on the editor's four columns
     &.midi
-      span i
-        line-height: 1em
-        background-color: $grey-80
-        box-shadow: rgba($pure-black, 0.2) 0 -1px 7px 1px, inset $pure-black 0 -1px 6px
-        width: 18px
-        height: 18px
-        display: inline-block
-        border-radius: 50%
-        margin-left: 15px
-        &.active
-          animation: blinkLed 0.1s infinite
-      select
-        max-width: 15%
-        font-size: 0.8em
-        &.speed
-          flex-grow: 0.1
+      display: grid
+      grid-template-columns: repeat(4, minmax(0, 1fr))
+      gap: 12px
+      padding: 0
+      .actions
+        display: flex
+        height: 25px
+        gap: 4px
+        a
+          display: flex
+          align-items: center
+          justify-content: center
+          flex: 1 1 auto
+          height: 25px
+          padding: 0 6px
+          line-height: 1
+          white-space: nowrap
+          border-radius: 3px
+          &:hover
+            background: $grey-27
+            color: $pure-white
+      .field
+        display: flex
+        flex-direction: column
+        gap: 4px
+        // a faint box per control: caption, LED and menu read as one thing
+        padding: 4px 8px 6px
+        border: 1px solid $grey-27
+        border-radius: 4px
+        background: $black
+        select
+          width: 100%
+          max-width: none
+          margin: 0
+          height: 25px
+          font-size: 0.8em
+      .caption
+        height: auto
+        padding: 0
+        text-align: left
+        font-size: 13px
+        color: $grey-60
+        text-transform: uppercase
+        letter-spacing: 1px
+        i
+          background-color: $grey-40
+          width: 10px
+          height: 10px
+          display: inline-block
+          border-radius: 50%
+          margin-left: 8px
+          &.active
+            background-color: $primary
+            animation: blinkLed 0.1s infinite
+      a
+        padding: 0
+        line-height: 25px
+        font-size: 0.85em
       &.connected
         select.out
           background: $cyan
@@ -203,13 +225,6 @@ p
         background: $black
       a
         font-weight: bold
-        // axis links: hovered or active, they fill with their colour (white text on it)
-        @each $axis, $c in (x: red, y: green, z: blue)
-          &.#{$axis}
-            color: $c
-            &.active, &:hover
-              background: $c
-              color: $pure-white
         // action greyed out when there is no MIDI output to send to; it does not react
         &.disabled
           opacity: 0.35
@@ -231,13 +246,118 @@ p
           color: $black
           outline: 0
 
+  // the Module, Patch and Instrument bars: one look, spaced so each starts its own section
+  nav.section-bar, .instruments
+    margin-top: 28px
+  // Module and Instrument sit in a faint raised frame; Patch stays on the page
+  section.panel
+    margin-top: 24px
+    padding: 0 12px 12px
+    border: 1px solid $grey-27
+    border-radius: 6px
+    background: $grey-16
+    box-shadow: inset 0 1px 0 $grey-33, 0 2px 6px $grey-9
+    // header band: full-bleed strip with the section title, its picker and its actions
+    nav.section-bar
+      margin: 0 -12px 16px
+      padding: 6px 12px
+      min-height: 38px
+      background: $grey-20
+      border-bottom: 1px solid $grey-27 !important
+      border-radius: 6px 6px 0 0
+      > span:first-child
+        font-weight: bold
+        color: $pure-white
+        margin-right: 8px
+    .instruments
+      margin-top: 0
+    &.midi-panel
+      padding: 8px 12px
+    // one frame per section: whitespace, not lines, inside it; titles start on the content's edge
+    nav
+      border: 0
+      > span:first-child
+        padding-left: 0
+    table
+      border-style: hidden
+    table th, table td
+      border-color: $grey-27
+    h4.subhead
+      margin: 8px 0 4px
+      font-size: 11px
+      font-weight: normal
+      color: $grey-60
+      text-transform: uppercase
+      letter-spacing: 1px
+      .x-button
+        margin-left: 8px
+      a.help
+        display: inline-block
+        width: 14px
+        height: 14px
+        margin-left: 6px
+        line-height: 14px
+        text-align: center
+        border: 1px solid $grey-40
+        border-radius: 50%
+        color: $grey-60
+        text-decoration: none
+        letter-spacing: 0
+        &:hover
+          color: $white
+          border-color: $white
+  nav.section-bar
+    margin-bottom: 10px
+    align-items: center
+    // the patch picker reads like every other dropdown in the editor
+    > select
+      height: 25px
+      min-width: 190px
+      font-size: 16px
+      text-align: center
+    > span
+      padding-top: 4px
+      padding-bottom: 4px
+    // one title column, so the Patch and Instrument pickers line up
+    > span:first-child
+      width: 120px
+      flex: none
+      text-align: left
+    .cell-ref
+      color: $grey-60
+      font-size: 14px
+      padding-left: 12px
   .toolbar
     margin: auto 10px auto auto
+    display: flex
+    gap: 6px
+    .slot
+      width: 25px
+      padding: 0
+      margin: 0
+      flex: none
+    // same box as the pickers: 25px, thin frame, no fill until hover
     button
       filter: grayscale(1)
-      width: 32px
-      height: 32px
-      border-radius: 50%
+      width: 25px
+      height: 25px
+      border: 1px solid $grey-40
+      border-radius: 4px
+      background: none
+      color: $grey-73
+      font-size: 17px
+      &:hover:not(:disabled)
+        background: $grey-27
+        color: $pure-white
+      &:disabled
+        opacity: 0.35
+        cursor: default
+      &.text
+        width: auto
+        padding: 0 10px
+        white-space: nowrap
+        font-size: 14px
+        filter: none
 
   // muted channel (routing off): dim its whole editing area — edits are inaudible
   .channel.muted
@@ -267,6 +387,144 @@ p
     background: $grey-33 !important
     opacity: 0.5
 
+  // instrument area: channel strip above four operator columns
+  // the strip sits on the operators' four columns: lfo…fb over OP1, al over OP2, the diagram over OP3-OP4
+  .channel-strip
+    display: grid
+    grid-template-columns: repeat(4, minmax(0, 1fr))
+    column-gap: 12px
+    margin-bottom: 18px
+    .col
+      width: auto
+    // lfo…fb over OP1; al over OP2-OP4: label, then the eight diagrams in two rows of four
+    .algo-strip
+      grid-column: 2 / 5
+      display: grid
+      grid-template-columns: 34px repeat(4, minmax(0, 1fr))
+      grid-template-rows: repeat(2, 1fr)
+      align-self: stretch
+      gap: 6px
+      > label
+        grid-row: 1 / 3
+        align-self: center
+      &.learn button
+        outline: 1px dashed $primary
+      > label
+        font-size: 20px
+        position: relative
+        i
+          @extend %axis-mark
+      button
+        position: relative
+        min-height: 60px
+        display: flex
+        align-items: center
+        justify-content: center
+        background: $black
+        color: $grey-73
+        border: 1px solid $grey-27
+        border-radius: 4px
+        padding: 0
+        cursor: pointer
+        &:hover
+          border-color: $grey-60
+        &.active
+          border-color: $primary
+        .n
+          position: absolute
+          top: 3px
+          left: 5px
+          font-size: 11px
+          color: $grey-60
+        &.active .n
+          color: $primary
+        // drawn at full size and zoomed: the box glyphs only meet at their own size
+        pre.algorithm
+          zoom: 0.62
+          padding: 0
+          text-align: left
+          color: $grey-73
+          .algo-mod
+            color: $grey-53
+  .op-head
+    display: flex
+    align-items: center
+    gap: 8px
+    height: 30px
+    border-bottom: 1px solid $grey-33
+    margin-bottom: 6px
+    .op-role
+      display: inline
+      font-size: 0.7em
+    .op-fb
+      font-size: 0.7em
+    .op-reset
+      margin-left: auto
+  .op-badge
+    color: $black
+    font-weight: bold
+    padding: 0 5px
+  .op1
+    --op: #{$amber}
+  .op2
+    --op: #{$cyan}
+  .op3
+    --op: #{$lavender}
+  .op4
+    --op: #{$orange}
+  .op-badge
+    background: var(--op)
+  pre.algorithm.by-op
+    span
+      color: var(--op)
+  // groups by spacing, not labels: pitch+level | envelope | rate scaling+AM
+  .operator .envelope
+    margin: 6px 0
+  .op-minor
+    margin-top: 10px
+  // X/Y/Z under the module settings: the axis letter in its colour, bind button below the mode
+  .modulation
+    margin-top: 6px
+    .axis
+      @each $axis, $c in $axes
+        &.#{$axis}
+          label
+            color: $c
+            font-weight: bold
+          a.bind
+            &:hover, &.active
+              background: $c
+              // dark text: the light axis colours carry it at 5:1, white falls under 3:1
+              color: $black
+      // bind · N | all | ×: one bordered control per axis
+      .bind-row
+        display: flex
+        margin-left: 34px
+        width: 190px
+        box-sizing: border-box
+        border: 1px solid $grey-40
+        font-size: 0.75em
+        line-height: 22px
+        a.bind
+          flex: 1
+          text-align: center
+          color: $grey-73
+          text-decoration: none
+        button.all, .x-button
+          border: 0
+          border-left: 1px solid $grey-40
+          background: none
+          color: $grey-60
+          font: inherit
+          padding: 0 8px
+          cursor: pointer
+          &:hover
+            color: $white
+    .learn-hint
+      margin: 6px 0 0
+      font-size: 0.75em
+      color: $grey-73
+
   .two-cols
     display: flex
     gap: 12px
@@ -278,6 +536,17 @@ p
     gap: 12px
     .col
       width: 25%
+  // faint divider in the gap between operator columns; drawn, so the grid stays aligned
+  .channel .four-cols > .col + .col
+    position: relative
+    &::before
+      content: ''
+      position: absolute
+      left: -6.5px
+      top: 0
+      bottom: 0
+      width: 1px
+      background: $grey-27
     .tcol
       width: 75%
 
@@ -305,6 +574,9 @@ p
   .dropdown
     // nasty whitespace removal trick
     font-size: 0
+    // one row per control, whatever it is: columns of sliders and dropdowns line up
+    height: 26px
+    margin-bottom: 4px
     label
       font-size: 20px
     select
@@ -323,22 +595,12 @@ p
         border: 2px dashed $primary
     label
       i
+        @extend %axis-mark
         &.x, &.y, &.z
-          position: absolute
-          bottom: -8px
-          height: 4px
           box-shadow: 1px 1px 1px $white
-          left: 0px
-          right: 8px
-        &.x
-          background: red
-        &.y
-          background: green
-        &.z
-          background: blue
     span
       position: absolute
-      top: 3px
+      top: 0
       left: 50%
       z-index: 10
       color: $grey-20
@@ -379,27 +641,32 @@ p
       display: inline-block
       color: $black
 
+  // 6 voices × 16 steps across the panel; the voice number sits in the label column
   .seq
     .seq-row
-      display: flex
+      display: grid
+      grid-template-columns: 32px repeat(16, 1fr)
+      gap: 2px
+      margin-bottom: 2px
       .seq-cell
-        width: 30px
-        height: 30px
-        border: 1px solid white
+        height: 22px
+        border: 1px solid $grey-33
         cursor: pointer
-        opacity: 0.8
         &.step-on
-          background: white
+          background: $primary
+          border-color: $primary
         &.inactive
-          opacity: 0.3
-        &.seq-header
-          border: 1px solid transparent
-          font-size: 0.75em
-          line-height: 30px
-          text-align: center
+          opacity: 0.35
         &:hover
-          opacity: 1
-          // filter: drop-shadow(0 0 5px $white)
+          border-color: $grey-73
+        &.seq-header
+          border: none
+          font-size: 0.75em
+          line-height: 22px
+          text-align: center
+          color: $grey-60
+          &.active
+            color: $grey-80
 
   .instruments
     table
@@ -417,7 +684,7 @@ p
     th, td
       border: 1px solid $white
     td
-      height: 28px
+      height: 24px
 
   .instruments-matrix
     .cell
@@ -664,3 +931,14 @@ p
 // a preview that is sounding: ■, steady
 button.playing
   color: $primary
+
+// XButton: one look for every clear / reset / dismiss / close; a toolbar may restyle it
+.x-button
+  background: none
+  border: 0
+  padding: 0 4px
+  color: $grey-47
+  font-size: 0.9em
+  cursor: pointer
+  &:hover
+    color: $white

@@ -6,11 +6,13 @@ type DropdownProps = {
   id: SettingParam
   // extra explanation, shown under the label in the tooltip
   hint?: string
+  // caption in place of the parameter's mnemonic
+  label?: string
 }
 
-const Dropdown = ({ id, hint }: DropdownProps) => {
-  const options = getParamOptions(id)
+const Dropdown = ({ id, hint, label = id }: DropdownProps) => {
   const { value, ccHint } = useParam(id, 0)
+  const options = getParamOptions(id, value)
   const { title } = getParamMeta(id)
 
   const onChange = (ev: React.ChangeEvent<HTMLSelectElement>) => {
@@ -22,11 +24,11 @@ const Dropdown = ({ id, hint }: DropdownProps) => {
   return (
     <div className="dropdown" data-title={`${title} - ${ccHint}`} title={hint}>
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
-      <label>{id}</label>
+      <label>{label}</label>
       <select onChange={onChange} value={value}>
-        {options.map((o, i) => (
-          <option key={o} value={i}>
-            {o}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
           </option>
         ))}
       </select>

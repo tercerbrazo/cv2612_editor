@@ -1,6 +1,6 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
-import Algorithm from './algorithm'
+import { AlgorithmPicker } from './algorithm'
 import { state } from './context'
 import Operator from './operator'
 import Slider from './slider'
@@ -36,21 +36,14 @@ const Channel = () => {
       className={muted ? 'channel muted' : 'channel'}
       title={muted ? 'Muted channel (both stereo outs off)' : undefined}
     >
-      <div className="four-cols">
+      <div className="channel-strip">
         <div className="col">
           <Slider id="lfo" />
-        </div>
-        <div className="col">
           <Slider id="ams" inert={amsInert} />
           <Slider id="fms" inert={lfoOff} />
-        </div>
-        <div className="col">
-          <Slider id="al" />
           <Slider id="fb" />
         </div>
-        <div className="col">
-          <Algorithm />
-        </div>
+        <AlgorithmPicker />
       </div>
       <div className="four-cols">
         {operatorsOrder.map((o) => (

@@ -403,6 +403,13 @@ const bindAll = (modulator?: number) => {
   })
 }
 
+// one axis lets go of everything it drives; the other axes keep theirs
+const unbindAxis = (modulator: BindingId) => {
+  for (const bi of state.bindings[modulator])
+    sendMidiCmd(BINDING_CMDS[modulator], bi)
+  state.bindings[modulator] = []
+}
+
 const syncMidi = () => {
   // the message list IS the protocol — see utils/syncMessages.ts, shared
   // with the wire-level tests against the firmware's native suite
@@ -415,10 +422,6 @@ const resetOperator = (op: OperatorId) => {
   Object.entries(initialInstrument.operators[0]).forEach(([k, v]) => {
     updateParam(k as OperatorParam, op, v)
   })
-}
-
-const resetChannel = () => {
-  assignFromLibrary(INIT_INSTRUMENT_ID)
 }
 
 // TODO: send crc32 checks periodically or after certain actions
@@ -611,7 +614,6 @@ export {
   isChannelDirty,
   loadBackup,
   resetBank,
-  resetChannel,
   resetOperator,
   saveState,
   sendCrc32,
@@ -621,6 +623,7 @@ export {
   state,
   syncMidi,
   toggleParamBinding,
+  unbindAxis,
   updateParam,
   useBinding,
   useParam,

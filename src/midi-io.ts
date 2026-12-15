@@ -1,14 +1,22 @@
-import { loadMidiOutId, saveMidiOutId } from './utils/storage.ts'
+import {
+  loadMidiOutId,
+  readItem,
+  STORAGE_KEY,
+  saveMidiOutId,
+  writeItem,
+} from './utils/storage.ts'
 
 type SpeedPreset = 'turbo' | 'fast' | 'normal' | 'slow' | 'shitty'
 const state: {
   ma?: MIDIAccess
   midiOutId: string
+  midiInId: string
   speedPreset: SpeedPreset
   accessError: string | null
 } = {
   ma: undefined,
   midiOutId: '',
+  midiInId: '',
   speedPreset: 'normal',
   accessError: null,
 }
@@ -34,6 +42,8 @@ type EventMap = {
   midiStateChanged: { outputs: MIDIOutput[] }
   midiOutProgress: { done: boolean }
   midiOutSelected: { id: string } // every view of the selection follows this
+  midiInputs: { inputs: MIDIInput[]; selected: string }
+  midiNote: { note: number; on: boolean }
 }
 
 type Callback<T extends keyof EventMap> = (data: EventMap[T]) => void
@@ -42,9 +52,20 @@ const events: { [K in keyof EventMap]: Set<Callback<K>> } = {
   midiStateChanged: new Set(),
   midiOutProgress: new Set(),
   midiOutSelected: new Set(),
+  midiInputs: new Set(),
+  midiNote: new Set(),
 }
 
+// events that describe state: a late subscriber gets the last one, the rest are moments
+const STATE_EVENTS = new Set<keyof EventMap>([
+  'midiStateChanged',
+  'midiOutSelected',
+  'midiInputs',
+])
+const last: Partial<EventMap> = {}
+
 const pub = <T extends keyof EventMap>(event: T, data: EventMap[T]) => {
+  if (STATE_EVENTS.has(event)) last[event] = data
   // a snapshot: a callback may unsubscribe while this loop runs
   for (const callback of [...events[event]]) callback(data)
 }
@@ -52,6 +73,8 @@ const pub = <T extends keyof EventMap>(event: T, data: EventMap[T]) => {
 // returns the unsubscribe function
 const sub = <T extends keyof EventMap>(event: T, callback: Callback<T>) => {
   events[event].add(callback)
+  const seen = last[event]
+  if (seen !== undefined) callback(seen)
   return () => {
     events[event].delete(callback)
   }
@@ -76,6 +99,36 @@ const refresh = () => {
   pub('midiStateChanged', {
     outputs,
   })
+  listen()
+}
+
+// note on/off from the chosen input, any channel; velocity 0 is a note off
+const onMessage = (ev: MIDIMessageEvent) => {
+  const [status, note, vel] = ev.data ?? []
+  const kind = status & 0xf0
+  if (kind === 0x90 || kind === 0x80)
+    pub('midiNote', { note, on: kind === 0x90 && vel > 0 })
+}
+
+let listening: MIDIInput | undefined
+const listen = () => {
+  if (!state.ma) return
+  const input = state.ma.inputs.get(state.midiInId)
+  if (input !== listening) {
+    if (listening) listening.onmidimessage = null
+    if (input) input.onmidimessage = onMessage
+    listening = input
+  }
+  pub('midiInputs', {
+    inputs: Array.from(state.ma.inputs.values()),
+    selected: input ? state.midiInId : '',
+  })
+}
+
+const setMidiInId = (id: string) => {
+  state.midiInId = id
+  writeItem(STORAGE_KEY.midiInId, id)
+  listen()
 }
 
 const init = async () => {
@@ -87,6 +140,7 @@ const init = async () => {
     // telemetry can keep flowing and hide that stimuli have no output to send to
     const saved = loadMidiOutId()
     if (saved && ma.outputs.get(saved)) state.midiOutId = saved
+    state.midiInId = readItem(STORAGE_KEY.midiInId) ?? ''
     state.accessError = null
     refresh()
   } catch (e) {
@@ -175,6 +229,7 @@ export default {
   pub,
   sub,
   setMidiOutId,
+  setMidiInId,
   setSpeedPreset,
   sendCC,
   sendRaw,

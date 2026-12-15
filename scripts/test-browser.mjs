@@ -105,6 +105,8 @@ start(findChrome(), [
   `--user-data-dir=${profile}`,
   '--no-first-run',
   '--autoplay-policy=no-user-gesture-required',
+  // the ▶ and MIDI In checks play real audio; keep it off the speakers
+  '--mute-audio',
   '--window-size=1500,900',
   'about:blank',
 ])
@@ -188,21 +190,23 @@ const center = (selector) =>
   js(
     `(async () => { const e = ${selector}; if (!e) return null; e.scrollIntoView({ block: 'center' }); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`,
   )
-const mouse = async (type, [x, y]) =>
+// modifiers: CDP bit mask, 2 = ctrl, 8 = shift
+const mouse = async (type, [x, y], modifiers = 0) =>
   cdp('Input.dispatchMouseEvent', {
     type,
     x,
     y,
+    modifiers,
     button: 'left',
     clickCount: type === 'mouseMoved' ? 0 : 1,
   })
 const hover = async (selector) => mouse('mouseMoved', await center(selector))
-const click = async (selector) => {
+const click = async (selector, modifiers = 0) => {
   const at = await center(selector)
   assert.ok(at, `nothing to click: ${selector}`)
-  await mouse('mouseMoved', at)
-  await mouse('mousePressed', at)
-  await mouse('mouseReleased', at)
+  await mouse('mouseMoved', at, modifiers)
+  await mouse('mousePressed', at, modifiers)
+  await mouse('mouseReleased', at, modifiers)
 }
 const open = async (localState) => {
   await cdp('Page.navigate', { url: `${ORIGIN}/` })
@@ -333,6 +337,507 @@ ok(
 }
 
 // saved state: a real version 15 save loads with the user's instrument
+// the instrument area: pictures never reset; each init button resets its own scope and nothing else
+{
+  await open(null)
+  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  await click(
+    `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
+  )
+  const cellName = () =>
+    js(
+      `document.querySelector('.instruments-matrix td.cell.active').textContent`,
+    )
+  await until(
+    'DX Piano 01 in the active cell',
+    async () => (await cellName()) === 'DX Piano 01' || null,
+  )
+  const ops = () =>
+    js(
+      `[...document.querySelectorAll('.channel .operator')].map((o) => [...o.querySelectorAll('.slider span')].map((s) => s.textContent).join(' '))`,
+    )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('.op-badge')].map((b) => b.textContent)`,
+    ),
+    ['1', '2', '3', '4'],
+    'columns are numbered as the diagram boxes',
+  )
+  for (const d of [1, 2, 3, 4])
+    assert.ok(
+      await js(
+        `!!document.querySelector('.algo-strip button.active pre.algorithm .op${d}')`,
+      ),
+      `diagram box ${d} carries its operator colour`,
+    )
+  // shape only: every attack peaks at the top; with TL a tl-60 modulator peaks at -45 dB, near the floor
+  const peaks = await js(
+    `[...document.querySelectorAll('.channel .operator .envelope polyline')].map((p) => Math.min(...p.getAttribute('points').trim().split(' ').map((xy) => +xy.split(',')[1])))`,
+  )
+  assert.equal(peaks.length, 4)
+  for (const [i, y] of peaks.entries())
+    assert.ok(y < 2, `operator ${i + 1} envelope peaks at the top, at y=${y}`)
+  // the Instrument bar names the cell and what is in it, and holds the instrument actions
+  assert.deepEqual(
+    await js(
+      `[document.querySelector('nav.section-bar .cell-ref').textContent, document.querySelector('section.instrument nav.section-bar > select').selectedOptions[0].textContent]`,
+    ),
+    ['scene A · voice 1', 'DX Piano 01'],
+  )
+  assert.ok(
+    await js(
+      `!!document.querySelector('nav.section-bar button[title="Browse Instruments"]') && !document.querySelector('.instruments nav button[title="Browse Instruments"]')`,
+    ),
+    'instrument actions sit in the Instrument bar, not the Patch bar',
+  )
+  // ▶ in the Instrument bar plays what is being edited, unsaved changes included
+  await js(
+    `(() => { window.__edit = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { const d = this.buffer.getChannelData(0); let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + Math.round(d[i] * 1e4)) | 0; window.__edit.push({ n: d.length, h, peak: Math.max(...d.slice(0, 48000).map(Math.abs)) }); return start.apply(this, a) } })()`,
+  )
+  const play = async (n) => {
+    await click(`document.querySelector('nav.section-bar button.preview')`)
+    await until(`preview ${n}`, () =>
+      js(`window.__edit.length === ${n} || null`),
+    )
+    await click(`document.querySelector('nav.section-bar button.preview')`)
+  }
+  await play(1)
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '60'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await play(2)
+  const [heard, edited] = await js('window.__edit')
+  assert.ok(heard.peak > 0.01, `▶ is audible: peak ${heard.peak}`)
+  assert.notEqual(edited.h, heard.h, 'an unsaved edit changes what ▶ plays')
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '10'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await until(
+    'the edit undone',
+    async () => (await cellName()) === 'DX Piano 01' || null,
+  )
+  // save / save as… / revert: shown only when they apply; a factory sound is only ever copied
+  const actions = () =>
+    js(
+      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button')].map((b) => b.getAttribute('aria-label') ?? b.textContent).filter((t) => ['save', 'save as…', 'revert'].includes(t))`,
+    )
+  const setTl4 = (v) =>
+    js(
+      `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+  const textButton = (t) =>
+    `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === '${t}')`
+  assert.deepEqual(
+    await actions(),
+    ['save as…'],
+    'a clean sound offers only a copy',
+  )
+  await setTl4(60)
+  await until('dirty', async () => (await cellName()) !== 'DX Piano 01' || null)
+  assert.deepEqual(
+    await actions(),
+    ['save as…', 'revert'],
+    'an edited factory sound can be copied or reverted, never overwritten',
+  )
+  await click(textButton('revert'))
+  await until(
+    'reverted',
+    async () => (await cellName()) === 'DX Piano 01' || null,
+  )
+  assert.deepEqual(await actions(), ['save as…'])
+  await js(
+    `window.__asked = null; window.prompt = (_, d) => ((window.__asked = d), d)`,
+  )
+  await click(textButton('save as…'))
+  await until(
+    'saved as a copy',
+    async () => (await cellName()) === 'DX Piano 01 (2)' || null,
+  )
+  assert.equal(
+    await js('window.__asked'),
+    'DX Piano 01 (2)',
+    'save as… offers a free name',
+  )
+  await setTl4(60)
+  await until(
+    'the copy dirty',
+    async () => (await cellName()) !== 'DX Piano 01 (2)' || null,
+  )
+  assert.deepEqual(
+    await actions(),
+    ['save', 'save as…', 'revert'],
+    'an edited user sound can be saved over',
+  )
+  await click(textButton('save'))
+  await until(
+    'saved',
+    async () => (await cellName()) === 'DX Piano 01 (2)' || null,
+  )
+  assert.deepEqual(await actions(), ['save as…'])
+  await setTl4(10)
+  await click(textButton('save'))
+  await until(
+    'saved back',
+    async () => (await cellName()) === 'DX Piano 01 (2)' || null,
+  )
+  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  await click(
+    `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
+  )
+  await until(
+    'back on DX Piano 01',
+    async () => (await cellName()) === 'DX Piano 01' || null,
+  )
+  // grid selection as in a spreadsheet: shift+click spans a rectangle, ctrl+click takes a cell out
+  const cell = (sid, cid) =>
+    `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
+  const selected = () =>
+    js(
+      `[...document.querySelectorAll('.instruments-matrix tbody tr')].flatMap((tr, s) => [...tr.querySelectorAll('td.cell')].map((td, c) => td.classList.contains('active') ? 'ABCD'[s] + (c + 1) : null)).filter(Boolean).join(' ')`,
+    )
+  assert.equal(await selected(), 'A1')
+  await click(cell(2, 1), 8)
+  assert.equal(
+    await selected(),
+    'A1 A2 B1 B2 C1 C2',
+    'shift+click selects the rectangle from A1',
+  )
+  assert.equal(
+    await js(`document.querySelector('nav.section-bar .cell-ref').textContent`),
+    '6 cells',
+    'the Instrument bar edits all six',
+  )
+  await click(cell(1, 0), 2)
+  assert.equal(
+    await selected(),
+    'A1 A2 B2 C1 C2',
+    'ctrl+click takes a selected cell out',
+  )
+  // DX Piano and Init disagree on OP1 mul: the slider reads mixed; a click on its thumb unifies them
+  const mul1 = `document.querySelectorAll('.channel .operator')[0].querySelector('.slider')`
+  assert.ok(await js(`${mul1}.classList.contains('mixed')`), 'OP1 mul is mixed')
+  const mixedCount = () =>
+    js(`document.querySelectorAll('.channel .slider.mixed').length`)
+  const mixedBefore = await mixedCount()
+  // passing through with Tab, or a right-click, must not unify the cells
+  await js(`document.querySelector('.channel .slider input').focus()`)
+  for (let i = 0; i < 30; i++) {
+    await cdp('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Tab',
+      code: 'Tab',
+      windowsVirtualKeyCode: 9,
+    })
+    await cdp('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Tab',
+      code: 'Tab',
+      windowsVirtualKeyCode: 9,
+    })
+  }
+  const thumbAt = () =>
+    js(
+      `(() => { const i = ${mul1}.querySelector('input'); i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
+    )
+  const right = await thumbAt()
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: right[0],
+    y: right[1],
+    button: 'right',
+    clickCount: 1,
+  })
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: right[0],
+    y: right[1],
+    button: 'right',
+    clickCount: 1,
+  })
+  await sleep(200)
+  assert.equal(
+    await mixedCount(),
+    mixedBefore,
+    'Tab and right-click leave mixed sliders mixed',
+  )
+  const thumb = await thumbAt()
+  await mouse('mouseMoved', thumb)
+  await mouse('mousePressed', thumb)
+  await mouse('mouseReleased', thumb)
+  await until('OP1 mul unified', () =>
+    js(`!${mul1}.classList.contains('mixed') || null`),
+  )
+  await click(cell(3, 5))
+  await click(cell(0, 0))
+  assert.equal(await selected(), 'A1', 'a plain click selects one cell again')
+  assert.ok(
+    await js(`!document.querySelector('#browser')`),
+    'a plain click on an unselected cell does not open the library',
+  )
+  // the instrument picker asks before an arrow key throws away unsaved edits
+  const tl4 = (v) =>
+    js(
+      `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+  const tl4Was = await js(
+    `document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2].value`,
+  )
+  await tl4(60)
+  await until(
+    'A1 edited',
+    async () => (await cellName()) !== 'DX Piano 01' || null,
+  )
+  const pick = (answer) =>
+    js(
+      `(() => { window.confirm = () => ${answer}; const sel = document.querySelector('section.instrument nav.section-bar > select'); const other = [...sel.options].find((o) => !o.selected).value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, other); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  await pick(false)
+  await sleep(200)
+  assert.equal(
+    await cellName(),
+    'DX Piano 01 (*)',
+    'cancelling keeps the edited instrument',
+  )
+  await tl4(tl4Was)
+  await until(
+    'A1 clean again',
+    async () => (await cellName()) === 'DX Piano 01' || null,
+  )
+  // al is picked from its diagrams; in learn mode the same click binds al instead
+  const activeAl = () =>
+    js(
+      `Number(document.querySelector('.algo-strip button.active .n')?.textContent)`,
+    )
+  const alButton = (n) =>
+    `document.querySelector('.algo-strip button[aria-label="algorithm ${n}"]')`
+  assert.equal(await activeAl(), 1, 'DX Piano 01 is algorithm 1')
+  assert.equal(
+    await js(`document.querySelectorAll('.algo-strip button').length`),
+    8,
+    'all eight diagrams are on show',
+  )
+  await click(alButton(4))
+  await until(
+    'algorithm 4 picked',
+    async () => (await activeAl()) === 4 || null,
+  )
+  await click(alButton(1))
+  await until('algorithm 1 again', async () => (await activeAl()) === 1 || null)
+  await click(`document.querySelector('a[title="Bind parameters to X"]')`)
+  await click(alButton(4))
+  await until('al bound to X', () =>
+    js(`!!document.querySelector('.algo-strip label i.x') || null`),
+  )
+  assert.equal(
+    await activeAl(),
+    1,
+    'a learn-mode click binds, it does not pick',
+  )
+  const bindX = () => js(`document.querySelector('.axis.x a.bind').textContent`)
+  assert.equal(await bindX(), 'done · 1', 'the X button counts what X drives')
+  assert.ok(
+    await js(`!!document.querySelector('.learn-hint')`),
+    'binding shows how to finish',
+  )
+  await click(alButton(4))
+  await until('al unbound', () =>
+    js(`!document.querySelector('.algo-strip label i.x') || null`),
+  )
+  await click(`document.querySelector('a[title="Bind parameters to X"]')`)
+  assert.equal(await bindX(), 'bind · 0')
+  // all / none under each axis: everything to that axis, then only that axis lets go
+  const axisText = (a) =>
+    js(`document.querySelector('.axis.${a} a.bind').textContent`)
+  const axisAction = (a, t) =>
+    `document.querySelector('.axis.${a} .bind-row ${t === 'all' ? 'button.all' : '.x-button'}')`
+  await click(axisAction('y', 'all'))
+  assert.equal(
+    await axisText('y'),
+    'bind · 37',
+    'all binds the 5 channel and 32 operator parameters',
+  )
+  await click(axisAction('x', 'none'))
+  assert.equal(
+    await axisText('y'),
+    'bind · 37',
+    "none on X leaves Y's bindings alone",
+  )
+  await click(axisAction('y', 'none'))
+  assert.equal(
+    await js(
+      `document.querySelector('nav.midi a[title="Sync MIDI"]').dataset.title`,
+    ),
+    'Pick a MIDI Out first',
+    'with no MIDI Out the greyed actions say why',
+  )
+  // the ? beside Modulation opens the tutorial tab at its section, without reloading the editor
+  await js(`window.__stayed = true`)
+  await click(`document.querySelector('a.help')`)
+  await until('tutorial frame at #mod', () =>
+    js(
+      `(document.querySelector('iframe.manual-frame')?.getAttribute('src') ?? '').endsWith('#mod') || null`,
+    ),
+  )
+  assert.ok(
+    await js(`window.__stayed === true`),
+    'the ? does not reload the page',
+  )
+  assert.equal(await js(`location.pathname + location.hash`), '/manual#mod')
+  await click(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
+  )
+  assert.equal(await axisText('y'), 'bind · 0', 'none unbinds that axis')
+  assert.ok(await js(`!document.querySelector('.learn-hint')`))
+  const before = await ops()
+  assert.match(before[0], /^×9 \+3 60 /, `OP1 loaded: ${before[0]}`)
+  for (let i = 0; i < 4; i++)
+    await click(
+      `document.querySelectorAll('.channel .operator .envelope svg')[${i}]`,
+    )
+  await click(`document.querySelector('.algo-strip button.active')`)
+  await sleep(200)
+  assert.deepEqual(await ops(), before, 'clicking the pictures changes nothing')
+  assert.equal(await cellName(), 'DX Piano 01')
+  await click(
+    `document.querySelector('button[title="Reset operator 2 to Init"]')`,
+  )
+  await sleep(200)
+  const after = await ops()
+  assert.match(after[1], /^×2 0 0 /, `OP2 back to Init: ${after[1]}`)
+  assert.deepEqual(
+    [after[0], after[2], after[3]],
+    [before[0], before[2], before[3]],
+    'the other operators keep their values',
+  )
+  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  await click(
+    `document.querySelector('#browser .instrument-entry a[title="Init"]')`,
+  )
+  await until(
+    'Init in the active cell',
+    async () => (await cellName()) === 'Init' || null,
+  )
+  for (const o of await ops())
+    assert.match(o, /^×2 0 0 /, `every operator Init: ${o}`)
+  ok(
+    'operator columns: numbered, shape-only envelopes, pictures inert, × resets one operator',
+  )
+}
+
+// MIDI In: a keyboard (faked, headless Chrome has none) plays the edited instrument on the chip worklet
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      const input = { id: 'kbd', name: 'Test Keys', onmidimessage: null }
+      window.__keys = (bytes) => input.onmidimessage?.({ data: new Uint8Array(bytes) })
+      const ma = { inputs: new Map([['kbd', input]]), outputs: new Map(), onstatechange: null }
+      navigator.requestMIDIAccess = async () => ma
+      window.__posted = []
+      const post = MessagePort.prototype.postMessage
+      MessagePort.prototype.postMessage = function (m, ...r) { if (m && (m.live || m.scene)) window.__posted.push(JSON.parse(JSON.stringify(m))); return post.call(this, m, ...r) }
+    })()`,
+  })
+  await open(null)
+  await until('the fake keyboard listed', () =>
+    js(
+      `[...document.querySelectorAll('select.in option')].some((o) => o.textContent === 'Test Keys') || null`,
+    ),
+  )
+  await js(
+    `(() => { const s = document.querySelector('select.in'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'kbd'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  await click(
+    `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
+  )
+  // a tap faster than the engine loads must not leave a key held
+  await js(`window.__keys([0x90, 62, 100]); window.__keys([0x80, 62, 0])`)
+  await js(`window.__keys([0x90, 60, 100])`)
+  await until('a key-on reaches the chip', () =>
+    js(
+      `window.__posted.some((m) => m.live?.some(([p, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0)) || null`,
+    ),
+  )
+  const on = await js(
+    `window.__posted.find((m) => m.live?.some(([, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0))`,
+  )
+  // DX Piano 01 is algorithm 1: channel 0's feedback/algorithm register 0xB0 carries it
+  assert.ok(
+    on.scene.writes.some(([p, r, v]) => p === 0 && r === 0xb0 && (v & 7) === 1),
+    'the notes play the edited instrument',
+  )
+  const keyOns = await js(
+    `window.__posted.filter((m) => m.live?.some(([, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0)).length`,
+  )
+  assert.equal(keyOns, 1, 'the quick tap released before loading never keys on')
+  // a held note keeps its channel while others come and go and free ones remain
+  const held =
+    on.live.find(([, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0)[2] & 7
+  await js(`window.__posted.length = 0`)
+  const keyOnCount = () =>
+    js(
+      `window.__posted.filter((m) => m.live?.some(([, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0)).length`,
+    )
+  // six notes: enough for a plain round-robin to come back to the held channel
+  const taps = [64, 65, 67, 69, 71, 72]
+  for (const [i, k] of taps.entries()) {
+    await js(`window.__keys([0x90, ${k}, 100])`)
+    await until(
+      `note ${k} keys on`,
+      async () => (await keyOnCount()) > i || null,
+    )
+    await js(`window.__keys([0x80, ${k}, 0])`)
+  }
+  assert.ok(
+    await js(
+      `!window.__posted.some((m) => m.live?.some(([, r, v]) => r === 0x28 && (v & 7) === ${held}))`,
+    ),
+    'a held note is not cut while free channels remain',
+  )
+  await js(`window.__posted.length = 0`)
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '40'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await until('an edit while the key is held goes to the chip', () =>
+    js(`window.__posted.some((m) => m.scene && !m.live) || null`),
+  )
+  await js(`window.__keys([0x80, 60, 0])`)
+  await until('the key-off reaches the chip', () =>
+    js(
+      `window.__posted.some((m) => m.live?.some(([p, r, v]) => r === 0x28 && (v & 0xf0) === 0)) || null`,
+    ),
+  )
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok('MIDI In: a keyboard plays the edited instrument, edits sound while held')
+}
+
+// pb is one symmetric control: it writes both bend ranges
+{
+  await open(null)
+  await js(
+    `(() => { const r = [...document.querySelectorAll('.slider')].find((d) => d.querySelector('label').textContent === 'pb').querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '7'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  const bend = await until('the bend range saved', () =>
+    js(
+      `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState}) ?? '{}').settings; return s?.pbu === 7 ? [s.pbu, s.pbd] : null })()`,
+    ),
+  )
+  assert.deepEqual(bend, [7, 7], 'pb sets up and down together')
+  // an older save with different ranges reads as mixed, not as the up range alone
+  const saved = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  saved.settings.pbu = 2
+  saved.settings.pbd = 12
+  await open(JSON.stringify(saved))
+  const pbMixed = () =>
+    js(
+      `[...document.querySelectorAll('.slider')].find((d) => d.querySelector('label').textContent === 'pb').classList.contains('mixed')`,
+    )
+  assert.equal(await pbMixed(), true, 'pb with pbu ≠ pbd shows as mixed')
+  ok('pb: one control writes both bend ranges')
+}
+
 await open(fixtureV15)
 await click(`document.querySelector('button[title="Browse Instruments"]')`)
 const rows = await js(
@@ -403,7 +908,7 @@ const toolbarTip = await (async () => {
     `document.querySelector('#browser .close, #browser button[title="Close"]') ?? [...document.querySelectorAll('#browser button')].find((b) => b.textContent.trim() === 'x')`,
   )
   await hover(
-    `document.querySelector('button[title="Save as New Instrument"]')`,
+    `document.querySelector('nav.section-bar button[title="Create New Instrument"]')`,
   )
   assert.equal(
     (await js(
@@ -418,7 +923,7 @@ const toolbarTip = await (async () => {
     ),
   )
 })()
-assert.equal(toolbarTip[0], 'Save as New Instrument')
+assert.equal(toolbarTip[0], 'Create New Instrument')
 assert.equal(
   toolbarTip[1],
   'none',

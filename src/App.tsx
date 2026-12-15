@@ -4,9 +4,11 @@ import Channel from './channel'
 import { state } from './context'
 import Dropdown from './dropdown'
 import { PlayModeEnum } from './enums'
+import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
 import logo from './logo.png'
 import Midi from './midi'
+import Modulation from './modulation'
 import Patch from './patch'
 import { RescueNotice } from './rescue-notice'
 import Sequencer from './sequencer'
@@ -56,6 +58,7 @@ const Header = ({ admin }: { admin: boolean }) => {
   )
 }
 
+// on the operators' four columns: notes in, pitch, pitch shaping, levels
 const Settings = () => {
   return (
     <div className="four-cols">
@@ -65,19 +68,23 @@ const Settings = () => {
       </div>
       <div className="col">
         <Slider id="tr" />
-        <Slider id="vs" />
+        <Slider id="tu" />
       </div>
       <div className="col">
-        <Slider id="tu" />
         <Dropdown
           id="qz"
           hint="Snaps the pitch CV to the selected scale. Quantization happens before transpose, so the Transpose setting rotates the scale and picks the key."
         />
+        <Slider
+          id="pbu"
+          mirror="pbd"
+          label="pb"
+          dataTitle="Pitch Bend range, up and down (semitones)"
+        />
       </div>
       <div className="col">
+        <Slider id="vs" />
         <Slider id="lb" />
-        <Slider id="pbu" />
-        <Slider id="pbd" />
       </div>
     </div>
   )
@@ -107,7 +114,7 @@ const App = () => {
   useEffect(openSharedLinkOnce, [])
   // fixed at load: a src that followed the URL would reload the manual on every section change
   const manualFrame = useRef<HTMLIFrameElement>(null)
-  const [manualSrc] = useState(
+  const [manualSrc, setManualSrc] = useState(
     () =>
       `${MANUAL_FILE}${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`,
   )
@@ -155,6 +162,12 @@ const App = () => {
         path + (location.hash === ADMIN_HASH ? ADMIN_HASH : ''),
       )
   }
+  // in-app link to a tutorial section: the frame mounts with the tab, so it starts there, no reload
+  const openManualAt = (section: string) => {
+    setManualSrc(MANUAL_FILE + section)
+    open('manual')
+    history.replaceState(null, '', MANUAL_PATH + section)
+  }
 
   return (
     <>
@@ -179,13 +192,39 @@ const App = () => {
         ))}
       </nav>
       <div style={{ display: activeView === 'editor' ? undefined : 'none' }}>
-        <Midi />
-        <br />
-        <Settings />
-        {snap.settings.pm === PlayModeEnum.SEQ && <Sequencer />}
-        <Patch />
-        <br />
-        <Channel />
+        <section className="panel midi-panel">
+          <Midi />
+        </section>
+        <section className="panel module">
+          <nav className="section-bar">
+            <span>Module</span>
+          </nav>
+          <h4 className="subhead">Global</h4>
+          <Settings />
+          <h4 className="subhead">
+            Modulation
+            <a
+              className="help"
+              href={`${MANUAL_PATH}#mod`}
+              onClick={(ev) => {
+                ev.preventDefault()
+                openManualAt('#mod')
+              }}
+              title="How X, Y and Z modulate, in the tutorial"
+            >
+              ?
+            </a>
+          </h4>
+          <Modulation />
+          {snap.settings.pm === PlayModeEnum.SEQ && <Sequencer />}
+        </section>
+        <section className="panel patch">
+          <Patch />
+        </section>
+        <section className="panel instrument">
+          <InstrumentBar />
+          <Channel />
+        </section>
       </div>
       {activeView === 'manual' && (
         <iframe
