@@ -35,7 +35,7 @@ const NavBar = () => {
   }
 
   return (
-    <nav>
+    <nav className="section-bar">
       <span>Patch:</span>
       <select onChange={handlePatchChange} value={snap.pid}>
         {Object.values(snap.patches).map((p) => (

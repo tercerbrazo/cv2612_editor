@@ -187,7 +187,7 @@ p
         flex-direction: column
         gap: 4px
         // a faint box per control: caption, LED and menu read as one thing
-        padding: 6px 8px 8px
+        padding: 4px 8px 6px
         border: 1px solid $grey-27
         border-radius: 4px
         background: $black
@@ -255,16 +255,18 @@ p
     margin-top: 28px
   // Module and Instrument sit in a faint raised frame; Patch stays on the page
   section.panel
-    margin-top: 24px
-    padding: 0 16px 16px
+    margin-top: 16px
+    padding: 0 12px 12px
     border: 1px solid $grey-27
     border-radius: 6px
     background: $grey-16
     box-shadow: inset 0 1px 0 $grey-33, 0 2px 6px $grey-9
-    nav.section-bar, .instruments
-      margin-top: 10px
+    nav.section-bar
+      margin-top: 4px
+    .instruments
+      margin-top: 8px
     &.midi-panel
-      padding: 12px 16px
+      padding: 8px 12px
     // one frame per section: whitespace, not lines, inside it; titles start on the content's edge
     nav
       border: 0
@@ -275,7 +277,7 @@ p
     table th, table td
       border-color: $grey-27
     h4.subhead
-      margin: 16px 0 8px
+      margin: 8px 0 4px
       font-size: 11px
       font-weight: normal
       color: $grey-60
@@ -284,7 +286,17 @@ p
       .x-button
         margin-left: 8px
   nav.section-bar
-    margin-bottom: 14px
+    margin-bottom: 4px
+    align-items: center
+    // the patch picker reads like every other dropdown in the editor
+    > select
+      height: 25px
+      min-width: 190px
+      font-size: 16px
+      text-align: center
+    > span
+      padding-top: 4px
+      padding-bottom: 4px
     .cell-ref
       color: $primary
       padding-right: 0
@@ -339,7 +351,7 @@ p
     display: grid
     grid-template-columns: repeat(4, minmax(0, 1fr))
     column-gap: 12px
-    margin-bottom: 18px
+    margin-bottom: 10px
     .col
       width: auto
     .algo-col
@@ -638,7 +650,7 @@ p
     th, td
       border: 1px solid $white
     td
-      height: 28px
+      height: 24px
 
   .instruments-matrix
     .cell
