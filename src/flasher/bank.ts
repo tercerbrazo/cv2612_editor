@@ -52,6 +52,10 @@ export function readBank(mem: Uint8Array): Uint8Array[] {
   )
 }
 
+// the bytes each position gets in the image
+export const bankBytes = (bank: readonly Instrument[]) =>
+  bank.map((inst) => encodeChannel(inst, BANK_LR))
+
 // the bank in, its count in the header, the unused room zeroed
 export function withBank(img: Image, bank: readonly Instrument[]): Image {
   const { data, capacity } = findBank(img.mem)
@@ -62,9 +66,7 @@ export function withBank(img: Image, bank: readonly Instrument[]): Image {
   const mem = img.mem.slice()
   mem[data - BANK_HEADER_LEN + 4] = bank.length
   mem.fill(0, data, data + capacity * CHANNEL_T_LEN)
-  bank.forEach((inst, i) =>
-    mem.set(encodeChannel(inst, BANK_LR), data + i * CHANNEL_T_LEN),
-  )
+  bankBytes(bank).forEach((b, i) => mem.set(b, data + i * CHANNEL_T_LEN))
   return { ...img, mem }
 }
 
@@ -109,13 +111,16 @@ export function withUserBank(
   initId: string,
 ): Image {
   if (isShippedBank(bank, defaultIds)) return img
-  return withBank(
-    img,
-    bankIds(bank, defaultIds, library, initId).map(
-      (id) => library[id].instrument,
-    ),
-  )
+  return withBank(img, userBankInstruments(bank, defaultIds, library, initId))
 }
+
+export const userBankInstruments = (
+  bank: UserBank,
+  defaultIds: readonly string[],
+  library: Library,
+  initId: string,
+) =>
+  bankIds(bank, defaultIds, library, initId).map((id) => library[id].instrument)
 
 // one line for the panel and the flasher: what goes into the module
 export function bankSummary(

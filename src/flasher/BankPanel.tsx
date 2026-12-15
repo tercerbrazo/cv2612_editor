@@ -14,11 +14,19 @@ import {
   importInstrumentLink,
 } from '../import-instruments'
 import { BANK_CAPACITY } from '../utils/defaultBank.gen'
+import { INIT_INSTRUMENT_ID } from '../utils/persist'
 import {
   INSTRUMENT_FILE_ACCEPT,
   INSTRUMENT_FORMATS,
 } from '../utils/readInstrumentFile'
-import { bankSummary, isShippedBank } from './bank'
+import {
+  bankBytes,
+  bankSummary,
+  isShippedBank,
+  userBankInstruments,
+} from './bank'
+import { pendingSlots, toHex } from './onModule'
+import { onModule } from './onModuleStore'
 import Panel from './Panel'
 
 // «+»: one instrument from a file or a pasted share link, into the library and onto this position
@@ -107,6 +115,19 @@ export default function BankPanel() {
     .sort((a, b) => a.name.localeCompare(b.name))
   const shipped = isShippedBank(snap.bank, DEFAULT_BANK_IDS)
   const [adding, setAdding] = useState<number | null>(null)
+  const sent = useSnapshot(onModule)
+  const current = bankBytes(
+    // state, not snap: the encoders take mutable types; snap above already re-renders on change
+    userBankInstruments(
+      state.bank,
+      DEFAULT_BANK_IDS,
+      state.library,
+      INIT_INSTRUMENT_ID,
+    ),
+  ).map(toHex)
+  const pending = new Set(
+    sent.record?.bank ? pendingSlots(current, sent.record) : [],
+  )
 
   return (
     <Panel id="bank" title="Instrument bank">
@@ -114,6 +135,26 @@ export default function BankPanel() {
         The instruments the PATCH knob dials in config mode, from position 1 up.
         Your bank goes into the module with the next firmware flash below, and
         stays in every later one.
+      </p>
+      <p className="info on-module">
+        {sent.problem
+          ? `Can't tell what the module holds: ${sent.problem}.`
+          : !sent.record
+            ? "No flash from this browser yet: the editor can't read the module, so it doesn't know what it holds."
+            : `On the module (last flash from this browser, ${new Date(
+                sent.record.at,
+              ).toLocaleString(undefined, {
+                dateStyle: 'short',
+                timeStyle: 'short',
+              })}): ${sent.record.firmware}, ${
+                !sent.record.bank
+                  ? 'a firmware without an editable bank.'
+                  : `${sent.record.bank.length} positions. ${
+                      pending.size === 0
+                        ? 'Your bank matches it.'
+                        : `${pending.size} ${pending.size === 1 ? 'differs' : 'differ'} (marked •): ${pending.size === 1 ? 'it goes' : 'they go'} in with the next flash.`
+                    }`
+              }`}
       </p>
       <label className="bank-size">
         <span className="label">Positions</span>
@@ -140,8 +181,20 @@ export default function BankPanel() {
           const id = own ? snap.bank.overrides[slot] : factoryId
           const key = `bank-${slot}`
           return (
-            <div key={slot} className={`bank-slot${own ? ' changed' : ''}`}>
-              <span className="pos">{slot + 1}</span>
+            <div
+              key={slot}
+              className={`bank-slot${own ? ' changed' : ''}${pending.has(slot) ? ' pending' : ''}`}
+            >
+              <span
+                className="pos"
+                title={
+                  pending.has(slot)
+                    ? `The module has ${sent.record?.bank?.[slot]?.name ?? 'nothing'} here`
+                    : undefined
+                }
+              >
+                {slot + 1}
+              </span>
               <select
                 value={id}
                 aria-label={`Bank position ${slot + 1}`}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { DEFAULT_BANK_IDS, state } from '../context'
 import MidiIO from '../midi-io'
@@ -23,7 +23,13 @@ import {
   releaseBridge,
   SerialPortLike,
 } from '../utils/serialBridge'
-import { BankError, bankSummary, isShippedBank, withUserBank } from './bank'
+import {
+  BankError,
+  bankIds,
+  bankSummary,
+  isShippedBank,
+  withUserBank,
+} from './bank'
 import {
   appOnly,
   Catalog,
@@ -39,6 +45,8 @@ import InterfaceTest from './InterfaceTest'
 import LedDot, { LED_NAME, LedLegend } from './LedDot'
 import MidiFlashGuide, { MidiStep } from './MidiFlashGuide'
 import MidiOutputSelect from './MidiOutputSelect'
+import { OnModule, recordFlash } from './onModule'
+import { saveOnModule } from './onModuleStore'
 import Panel from './Panel'
 import './flasher.sass'
 
@@ -127,6 +135,23 @@ export default function FirmwareFlasher({
               : bankError
                 ? `your instrument bank can't go into this firmware: ${bankError}`
                 : null
+
+  // what a flash of `image` leaves in the module, as the bank panel compares against it
+  const recordOf = (image: Image): OnModule =>
+    recordFlash(
+      image.mem,
+      bankIds(
+        state.bank,
+        DEFAULT_BANK_IDS,
+        state.library,
+        INIT_INSTRUMENT_ID,
+      ).map((id) => state.library[id].name),
+      entry?.label ?? (source?.kind === 'file' ? source.name : '?'),
+      route,
+      new Date(),
+    )
+  // a MIDI flash counts once the user confirms the green LED
+  const midiSent = useRef<OnModule | null>(null)
 
   // every route flashes this: the chosen firmware carrying the user's bank
   const currentImage = async (): Promise<Image> => {
@@ -237,6 +262,7 @@ export default function FirmwareFlasher({
         memToFrames(image.mem),
         (d, t) => progress(d, t),
       )
+      midiSent.current = recordOf(image)
       setMidiStep('ask-done')
       return `Firmware sent over MIDI (${r.frames} pages, ${r.seconds.toFixed(0)} s).`
     })
@@ -263,6 +289,7 @@ export default function FirmwareFlasher({
             throw new Error(
               `verify failed on ${r.verifyBad} pages (${fuse}): flash again`,
             )
+          saveOnModule(recordOf(image))
           return `Firmware flashed over ICSP (${r.pages} pages, ${r.seconds.toFixed(0)} s, ${
             r.bootloader ? 'with MIDI bootloader' : 'no bootloader'
           }, EEPROM ${eeprom === 'keep' ? 'kept' : 'reset to factory'}, ${fuse}).`
@@ -489,6 +516,8 @@ export default function FirmwareFlasher({
           onSend={() => void sendMidi()}
           onStep={setMidiStep}
           onDone={() => {
+            if (midiSent.current) saveOnModule(midiSent.current)
+            midiSent.current = null
             setMidiStep(null)
             setStatus({ kind: 'ok', text: 'Firmware updated.' })
           }}

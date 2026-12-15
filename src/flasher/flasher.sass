@@ -48,6 +48,11 @@
       border-left: 3px solid transparent
       &.changed
         border-left-color: $primary
+      &.pending .pos::after
+        content: "•"
+        margin-left: 3px
+        font-weight: bold
+        color: $amber
       .pos
         width: 2em
         text-align: right

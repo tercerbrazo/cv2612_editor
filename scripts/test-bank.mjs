@@ -4,14 +4,22 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   BANK_LR,
+  bankBytes,
   bankIds,
   bankSummary,
   findBank,
   readBank,
+  userBankInstruments,
   withBank,
   withUserBank,
 } from '../src/flasher/bank.ts'
 import { imageFromHex } from '../src/flasher/firmwareCatalog.ts'
+import {
+  parseOnModule,
+  pendingSlots,
+  recordFlash,
+  toHex,
+} from '../src/flasher/onModule.ts'
 import { decodePatchChannel } from '../src/monitor/frames.ts'
 import {
   BANK_HEADER_LEN,
@@ -340,6 +348,90 @@ function user(size, overrides = {}) {
   )
   ok(
     `a user bank of ${insts.length} reaches the wire byte for byte as the firmware's with_bank + fw2syx`,
+  )
+}
+
+{
+  // what this browser last flashed: read back from the image, then compared with the bank being edited
+  const names = ids.map((id) => library[id].name)
+  const sent = withUserBank(
+    image(),
+    user(5, { 2: ids[9] }),
+    ids,
+    library,
+    INIT_INSTRUMENT_ID,
+  )
+  const rec = recordFlash(
+    sent.mem,
+    names,
+    'v2.2-dev (test)',
+    'midi',
+    new Date(0),
+  )
+  const nowBytes = (size, overrides) =>
+    bankBytes(
+      userBankInstruments(
+        user(size, overrides),
+        ids,
+        library,
+        INIT_INSTRUMENT_ID,
+      ),
+    ).map(toHex)
+  assert.deepEqual(
+    rec.bank.map((e) => e.bytes),
+    nowBytes(5, { 2: ids[9] }),
+    'record bytes = the bank the image carries',
+  )
+  assert.deepEqual(
+    pendingSlots(nowBytes(5, { 2: ids[9] }), rec),
+    [],
+    'nothing pending right after',
+  )
+  assert.deepEqual(
+    pendingSlots(nowBytes(5, { 2: ids[9], 4: ids[0] }), rec),
+    [4],
+    'one slot changed',
+  )
+  assert.deepEqual(
+    pendingSlots(nowBytes(7, { 2: ids[9] }), rec),
+    [5, 6],
+    'grown: the new positions',
+  )
+  assert.deepEqual(
+    pendingSlots(nowBytes(3, { 2: ids[9] }), rec),
+    [3, 4],
+    'shrunk: the dropped ones',
+  )
+  const noHeader = {
+    mem: new Uint8Array(1024).fill(0xff),
+    appBytes: 0,
+    hasBootloader: false,
+  }
+  assert.equal(
+    recordFlash(noHeader.mem, names, 'old', 'icsp', new Date(0)).bank,
+    null,
+  )
+  assert.deepEqual(
+    parseOnModule(null),
+    { record: null, problem: null },
+    'never flashed is not a problem',
+  )
+  assert.deepEqual(parseOnModule(JSON.stringify(rec)), {
+    record: rec,
+    problem: null,
+  })
+  for (const bad of [
+    '{',
+    '{}',
+    JSON.stringify({ ...rec, route: 'usb' }),
+    JSON.stringify({ ...rec, bank: [{ name: 1 }] }),
+  ])
+    assert.ok(
+      parseOnModule(bad).problem,
+      `accepted a broken record: ${bad.slice(0, 40)}`,
+    )
+  ok(
+    'on-module record: read back from the image, pending slots on change/grow/shrink, broken records reported',
   )
 }
 
