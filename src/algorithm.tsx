@@ -84,7 +84,8 @@ export const AlgorithmView = ({
 const ALGORITHMS = [0, 1, 2, 3, 4, 5, 6, 7]
 
 // the al control: pick a diagram; in learn mode a click binds al to X/Y/Z instead, as a slider does
-export const AlgorithmPicker = () => {
+// the eight algorithms flank `center` (the current diagram), four a side, one per strip row
+export const AlgorithmPicker = ({ center }: { center: React.ReactNode }) => {
   const { value, mixed, ccHint } = useParam('al', 0)
   const { bindingIndex, boundTo, bindingId } = useBinding('al', 0)
   const learn = bindingIndex !== undefined && bindingId !== undefined
@@ -101,10 +102,12 @@ export const AlgorithmPicker = () => {
         className={`algo-picker ${learn ? 'learn' : ''}`}
         data-title={`${getParamMeta('al').title} - ${ccHint}`}
       >
+        <div className="algo-center">{center}</div>
         {ALGORITHMS.map((al) => (
           <button
             type="button"
             key={al}
+            style={{ gridColumn: al < 4 ? 1 : 3, gridRow: (al % 4) + 1 }}
             className={!mixed && al === value ? 'active' : ''}
             aria-label={`algorithm ${al}`}
             aria-pressed={!mixed && al === value}

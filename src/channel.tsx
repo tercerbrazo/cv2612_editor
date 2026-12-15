@@ -44,8 +44,7 @@ const Channel = () => {
           <Slider id="fb" />
         </div>
         <div className="col algo-col">
-          <Algorithm />
-          <AlgorithmPicker />
+          <AlgorithmPicker center={<Algorithm />} />
         </div>
       </div>
       <div className="four-cols">
