@@ -1,4 +1,5 @@
 import React from 'react'
+import Panel from './Panel'
 import { useSnapshot } from 'valtio'
 import { previewInstrument, previewUi } from '../audio/preview'
 import { FACTORY_BANK_IDS, resetBank, setBankSlot, state } from '../context'
@@ -14,8 +15,7 @@ export default function BankPanel() {
   const changed = Object.keys(snap.bank).length
 
   return (
-    <section className="flasher bank">
-      <h5>Instrument bank</h5>
+    <Panel id="bank" title="Instrument bank">
       <p className="info">
         The instruments the main knob dials in config mode, position 1 to {FACTORY_BANK_IDS.length}. Your bank goes into
         the module with the next firmware flash below, and stays in every later one.
@@ -75,6 +75,6 @@ export default function BankPanel() {
           {changed === 0 ? 'factory bank' : `${changed} of ${FACTORY_BANK_IDS.length} positions changed`}
         </span>
       </div>
-    </section>
+    </Panel>
   )
 }

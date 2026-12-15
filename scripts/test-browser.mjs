@@ -280,7 +280,21 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   s = await state()
   assert.equal(s.panel, 'factory bank')
   await until('the bank blocker to clear: the factory bank flashes into any firmware', async () => (/bank/.test((await state()).blocker) ? null : true))
-  ok('bank: 43 positions; a change is marked, counted, saved, heard and kept on reload; ↺ and Restore undo it; a firmware without the header is refused with the reason')
+  // every System section folds, and stays folded across a reload
+  const shown = () => js(`[...document.querySelectorAll('details.flasher')].map((d) => d.className + ':' + (d.querySelector('summary').nextElementSibling.checkVisibility()))`)
+  assert.deepEqual(await shown(), ['flasher bank:true', 'flasher firmware:true', 'flasher calibration:true'], 'all sections open by default')
+  await click(`document.querySelector('details.bank > summary')`)
+  await until('the bank to fold', async () => ((await shown())[0] === 'flasher bank:false' ? true : null))
+  // the toggle event (and its save) lands a task after the click
+  await until('the fold to be saved', () => js(`localStorage.getItem('panel.bank.open') === '0' || null`))
+  await js(`window.beforeReload = true`)
+  await cdp('Page.reload')
+  await until('System after a reload', () => js(`(!window.beforeReload && document.querySelectorAll('details.flasher').length === 3) || null`))
+  assert.equal(await js(`localStorage.getItem('panel.bank.open')`), '0', 'the fold survives the reload')
+  assert.deepEqual(await shown(), ['flasher bank:false', 'flasher firmware:true', 'flasher calibration:true'], 'only the folded section stays folded')
+  await click(`document.querySelector('details.bank > summary')`)
+  await until('the bank to unfold', async () => ((await shown())[0] === 'flasher bank:true' ? true : null))
+  ok('bank: 43 positions; a change is marked, counted, saved, heard and kept on reload; ↺ and Restore undo it; a firmware without the header is refused with the reason; sections fold and stay folded')
 }
 
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)

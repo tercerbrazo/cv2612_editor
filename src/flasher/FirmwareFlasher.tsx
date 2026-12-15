@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import Panel from './Panel'
 import { useSnapshot } from 'valtio'
 import { FACTORY_BANK_IDS, state } from '../context'
 import MidiIO from '../midi-io'
@@ -211,8 +212,7 @@ export default function FirmwareFlasher({
       : entry && `${entry.bytes} B${entry.dev ? ' · development build' : ''}`
 
   return (
-    <section className="flasher">
-      <h5>Flash firmware</h5>
+    <Panel id="firmware" title="Flash firmware">
       <div className="grid">
         {routes.length > 1 && (
           <>
@@ -375,6 +375,6 @@ export default function FirmwareFlasher({
           }}
         />
       )}
-    </section>
+    </Panel>
   )
 }

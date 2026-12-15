@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import Panel from './Panel'
 import MidiIO from '../midi-io'
 import { sendCaptureRests } from '../monitor-stimuli'
 import { hasMidiOutput } from './MidiOutputSelect'
@@ -14,8 +15,7 @@ export default function CalibrationPanel() {
   const out = hasMidiOutput()
 
   return (
-    <section className="flasher calibration">
-      <h5>Calibrate rests</h5>
+    <Panel id="calibration" title="Calibrate rests">
       <p className="info">
         Stores this unit's resting levels (pitch, X/Y/Z and the trimmer centers) in its memory.
         Anything patched while it captures is stored as the new rest and detunes the module.
@@ -51,6 +51,6 @@ export default function CalibrationPanel() {
           ✅ Sent. The module captures in a fraction of a second; it can't confirm over MIDI.
         </div>
       )}
-    </section>
+    </Panel>
   )
 }
