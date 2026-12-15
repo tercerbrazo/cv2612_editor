@@ -841,6 +841,110 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
+// the tutorial's layout on a phone and a desktop: nothing runs off-screen, every diagram label
+// stays legible, numbered badges never straddle a drawn edge, and every lab control can be used
+{
+  const MIN_TEXT_PX = 12
+  const layout = () =>
+    js(`(async () => {
+      await document.fonts.ready
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+      const vw = document.documentElement.clientWidth
+      const scrolls = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false }
+      const name = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : '')
+      const offscreen = [...document.body.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > vw + 1 || r.left < -1) && !scrolls(e) }).map(name)
+      const texts = [...document.querySelectorAll('svg text')].filter((t) => t.getBoundingClientRect().width)
+      const small = texts.map((t) => [t, parseFloat(getComputedStyle(t).fontSize) * Math.hypot(t.getScreenCTM().a, t.getScreenCTM().b)]).filter(([, px]) => px < ${MIN_TEXT_PX} - 0.05).map(([t, px]) => t.textContent.slice(0, 20) + ' ' + px.toFixed(1) + 'px')
+      const box = (e) => e.getBoundingClientRect()
+      const ring = (e) => { const r = box(e); return [r.left + r.width / 2, r.top + r.height / 2, r.width / 2] }
+      const circlesCross = (a, b) => { const [ax, ay, ar] = ring(a), [bx, by, br] = ring(b), d = Math.hypot(ax - bx, ay - by); return d < ar + br && d > Math.abs(ar - br) }
+      const clash = (a, b) => (a.tagName === 'circle' && b.tagName === 'circle' ? circlesCross(a, b) : straddles(box(a), box(b)))
+      const straddles = (a, b) => { const x = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; const inside = a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5; const around = b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom; return x && !inside && !around }
+      const badges = [...document.querySelectorAll('#panel svg a circle')]
+      const shapes = [...document.querySelectorAll('#panel svg > rect, #panel svg > circle')]
+      const panelHits = badges.flatMap((b) => shapes.filter((s) => clash(b, s)).map((s) => b.parentElement.getAttribute('href') + ' x ' + s.tagName + '@' + Math.round(box(s).left) + ',' + Math.round(box(s).top)))
+      const pins = [...document.querySelectorAll('.shot-img .pin')]
+      const pinHits = pins.filter((p) => straddles(box(p), box(p.parentElement))).map((p) => 'pin ' + p.textContent)
+      const pinPairs = pins.flatMap((p, i) => pins.slice(i + 1).filter((q) => { const a = box(p), b = box(q); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom }).map((q) => 'pins ' + p.textContent + '/' + q.textContent))
+      const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+      const cells = [...document.querySelectorAll('.mtable .mt-row')].flatMap((row) => { const c = [...row.children].filter((e) => box(e).width); const parts = (e) => [e, ...e.querySelectorAll('*')].filter((x) => box(x).width); return c.flatMap((e) => c.filter((f) => f !== e && parts(e).some((x) => overlap(box(x), box(f)))).map((f) => row.querySelector('.mt-name').textContent.trim() + ': ' + e.className + ' over ' + f.className)) })
+      const rows = document.querySelectorAll('.mtable .mt-row').length
+      return { vw, rows, cells, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
+    })()`)
+  const seen = {}
+  for (const width of [1400, 390]) {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: width < 600,
+    })
+    await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+    await until('the tutorial', () =>
+      js(
+        `!!document.querySelector('#algos .algo svg') && !!document.querySelector('#lab-diagram text')`,
+      ),
+    )
+    const r = await layout()
+    // a desktop window keeps a scrollbar's width for itself
+    assert.ok(
+      r.vw <= width && r.vw > width - 20,
+      `the page is laid out at ${r.vw}px, not ${width}`,
+    )
+    assert.ok(
+      r.texts >= 100 && r.badges === 15 && r.pins === 9,
+      `the sweep is not reading the page: ${r.texts} svg texts, ${r.badges} panel badges, ${r.pins} pins`,
+    )
+    assert.deepEqual(
+      r.offscreen,
+      [],
+      `at ${width}px these run off-screen outside any scroller`,
+    )
+    assert.deepEqual(
+      r.small,
+      [],
+      `at ${width}px these SVG labels render under ${MIN_TEXT_PX}px`,
+    )
+    assert.deepEqual(
+      r.hits,
+      [],
+      `at ${width}px these badges straddle an edge or each other`,
+    )
+    assert.ok(r.rows === 7, `play-mode table has ${r.rows} rows`)
+    assert.deepEqual(
+      r.cells,
+      [],
+      `at ${width}px these play-mode cells cover each other`,
+    )
+    seen[width] = r.texts
+  }
+  // every lab button and slider, at phone width (the last one laid out), without a page error
+  const used = await js(`(async () => {
+    let n = 0
+    for (const lab of document.querySelectorAll('.lab')) {
+      for (const b of lab.querySelectorAll('button')) { if (b.closest('.lab-head')) continue; b.click(); n++; await new Promise(requestAnimationFrame) }
+      for (const i of lab.querySelectorAll('input[type=range]')) { i.value = i.max; i.dispatchEvent(new Event('input', { bubbles: true })); i.value = i.min; i.dispatchEvent(new Event('input', { bubbles: true })); n++ }
+    }
+    return n
+  })()`)
+  assert.ok(used >= 40, `only ${used} lab controls found`)
+  const after = await layout()
+  assert.deepEqual(
+    after.offscreen,
+    [],
+    'after using the labs, these run off-screen',
+  )
+  assert.deepEqual(
+    after.small,
+    [],
+    `after using the labs, these SVG labels render under ${MIN_TEXT_PX}px`,
+  )
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  ok(
+    `tutorial: at 390 and 1400 px nothing runs off-screen, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+  )
+}
+
 // the admin Monitor, with no serial attached: every panel mounts and waits
 {
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
