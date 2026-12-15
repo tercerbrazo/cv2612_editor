@@ -1,9 +1,25 @@
 // Loading a saved editor state (localStorage or a backup file) into this version of the editor.
 // Pure: no DOM, so scripts/test-persist.mjs runs exactly this code.
+
+import { NUM_VOICES } from '../monitor/frames.ts'
 import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
 import { hashInstrument } from './hashing.ts'
+import { BINDING_INDEX_COUNT } from './paramsHelpers.ts'
 
 export const INIT_INSTRUMENT_ID = 'sys_init'
+export const SCENE_COUNT = 4
+
+// a new patch, and the shape a saved one is checked against
+export const blankPatch = (init: Instrument, id: string, name: string): Patch =>
+  ({
+    id,
+    name,
+    routing: Array(NUM_VOICES).fill(0b11),
+    scenes: Array(SCENE_COUNT).fill({
+      lfo: 0,
+      channels: Array(NUM_VOICES).fill({ ...init, origin: INIT_INSTRUMENT_ID }),
+    }),
+  }) as Patch
 
 // biome-ignore lint/suspicious/noExplicitAny: past versions' JSON; isRestorableState checks what the migrations produce
 type Raw = Record<string, any>
@@ -92,27 +108,61 @@ function remapOrigins(s: Raw, to: (id: string) => string): Raw {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v)
 
-// the fields the first render reads; a truncated file must not get past this
-const isRestorableState = (s: unknown): boolean => {
+// every field of ref, of the same type, arrays of ref's length; extra fields pass
+const sameShape = (v: unknown, ref: unknown): boolean => {
+  if (Array.isArray(ref))
+    return (
+      Array.isArray(v) &&
+      v.length === ref.length &&
+      v.every((x, i) => sameShape(x, ref[i]))
+    )
+  if (isRecord(ref))
+    return isRecord(v) && Object.keys(ref).every((k) => sameShape(v[k], ref[k]))
+  return (
+    typeof v === typeof ref && (typeof v !== 'number' || Number.isFinite(v))
+  )
+}
+
+const inRange = (v: unknown, n: number) =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) < n
+
+// what the app renders from a save, checked against the shapes the app itself creates
+const isRestorableState = (
+  s: unknown,
+  init: Instrument,
+  settingsRef: Settings,
+): boolean => {
   if (!isRecord(s) || s.version !== CURRENT_VERSION) return false
   const { patches, pid, selection, settings, library, bindings, bank } = s
+  const patchRef = blankPatch(init, '', '')
+  const entryRef = { id: '', name: '', instrument: init }
   return (
     isRecord(patches) &&
     typeof pid === 'string' &&
     pid in patches &&
-    Object.values(patches).every(
-      (p) =>
-        isRecord(p) &&
-        Array.isArray(p.scenes) &&
-        p.scenes.every((sc) => isRecord(sc) && Array.isArray(sc.channels)),
-    ) &&
+    Object.values(patches).every((p) => sameShape(p, patchRef)) &&
     Array.isArray(selection) &&
     selection.length > 0 &&
-    !!settings &&
-    typeof settings === 'object' &&
-    !!library &&
-    typeof library === 'object' &&
+    selection.every(
+      (r) =>
+        isRecord(r) &&
+        inRange(r.sid, SCENE_COUNT) &&
+        inRange(r.cid, NUM_VOICES),
+    ) &&
+    isRecord(settings) &&
+    Object.entries(settingsRef).every(
+      ([k, ref]) => !(k in settings) || sameShape(settings[k], ref),
+    ) &&
+    isRecord(library) &&
+    Object.values(library).every(
+      (e) => (isRecord(e) && e.system === true) || sameShape(e, entryRef),
+    ) &&
     Array.isArray(bindings) &&
+    bindings.length === 3 &&
+    bindings.every(
+      (b) =>
+        Array.isArray(b) && b.every((i) => inRange(i, BINDING_INDEX_COUNT)),
+    ) &&
     isRecord(bank) &&
     typeof bank.size === 'number' &&
     Number.isInteger(bank.size) &&
@@ -151,7 +201,9 @@ export function restoreState(
     }
   for (let at = v; at < CURRENT_VERSION; at++)
     s = MIGRATIONS[at - OLDEST_READABLE](s)
-  if (!isRestorableState(s))
+  const init = factory[INIT_INSTRUMENT_ID]?.instrument
+  if (!init) throw new Error('the factory library has no Init')
+  if (!isRestorableState(s, init, defaults.settings))
     return { ok: false, reason: 'incomplete or corrupt' }
 
   const mine = Object.fromEntries(
