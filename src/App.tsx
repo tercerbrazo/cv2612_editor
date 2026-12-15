@@ -58,33 +58,34 @@ const Header = ({ admin }: { admin: boolean }) => {
   )
 }
 
-// grouped by what they act on: how notes arrive, the pitch CV, then bend and LED
+// on the operators' four columns: notes in, pitch, pitch shaping, levels
 const Settings = () => {
   return (
     <div className="four-cols">
       <div className="col">
         <Dropdown id="pm" />
         <Dropdown id="rc" />
-        <Slider id="vs" />
       </div>
       <div className="col">
         <Slider id="tr" />
         <Slider id="tu" />
+      </div>
+      <div className="col">
         <Dropdown
           id="qz"
           hint="Snaps the pitch CV to the selected scale. Quantization happens before transpose, so the Transpose setting rotates the scale and picks the key."
         />
-      </div>
-      <div className="col">
         <Slider
           id="pbu"
           mirror="pbd"
           label="pb"
           dataTitle="Pitch Bend range, up and down (semitones)"
         />
+      </div>
+      <div className="col">
+        <Slider id="vs" />
         <Slider id="lb" />
       </div>
-      <div className="col" />
     </div>
   )
 }
@@ -185,7 +186,9 @@ const App = () => {
         ))}
       </nav>
       <div style={{ display: activeView === 'editor' ? undefined : 'none' }}>
-        <Midi />
+        <section className="panel midi-panel">
+          <Midi />
+        </section>
         <section className="panel module">
           <nav className="section-bar">
             <span>Module</span>

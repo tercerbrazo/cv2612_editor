@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { saveState, sendCrc32, syncMidi } from './context'
+import { MidiField } from './midi-field'
 import { MidiIn } from './midi-in'
 import MidiIO, { type SpeedPreset } from './midi-io'
 import {
@@ -18,6 +19,8 @@ const speedPresetOptions: { value: SpeedPreset; label: string }[] = [
   { value: 'slow', label: '🐢 Slow' },
   { value: 'shitty', label: '💩 Shitty' },
 ]
+
+const NO_OUT_HINT = 'Pick a MIDI Out first'
 
 const Midi = () => {
   const [speed, setSpeed] = useState('normal')
@@ -77,72 +80,79 @@ const Midi = () => {
 
   return (
     <nav className="midi">
-      <span className={noOut ? 'no-out' : ''}>
-        MIDI Out
-        <i className={midiOutActivity ? 'active' : ''} />
-      </span>
-      <select
-        className={noOut ? 'out no-out' : 'out'}
-        value={midiOutId}
-        onChange={(ev) => setMidiOutId(ev.target.value)}
-      >
-        <option key="" value="">
-          Not Connected
-        </option>
-        {midiOuts.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
+      <MidiField caption="MIDI Out" led={midiOutActivity} warn={noOut}>
+        <select
+          className={noOut ? 'out no-out' : 'out'}
+          value={midiOutId}
+          onChange={(ev) => setMidiOutId(ev.target.value)}
+        >
+          <option key="" value="">
+            Not Connected
           </option>
-        ))}
-      </select>
+          {midiOuts.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name}
+            </option>
+          ))}
+        </select>
+      </MidiField>
       <MidiIn />
-      <select
-        className="speed"
-        value={speed}
-        onChange={(ev) => handleSpeedChange(ev.target.value as SpeedPreset)}
-      >
-        {speedPresetOptions.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <a
-        href="/"
-        title="Sync MIDI"
-        className={noOut ? 'disabled' : ''}
-        onClick={(ev) => {
-          ev.preventDefault()
-          if (noOut) return
-          syncMidi()
-        }}
-      >
-        SYNC
-      </a>
-      <a
-        href="/"
-        title="Verify State Checksum"
-        className={noOut ? 'disabled' : ''}
-        onClick={(ev) => {
-          ev.preventDefault()
-          if (noOut) return
-          sendCrc32()
-        }}
-      >
-        VERIFY
-      </a>
-      <a
-        href="/"
-        title="Save state to EEPROM"
-        className={noOut ? 'disabled' : ''}
-        onClick={(ev) => {
-          ev.preventDefault()
-          if (noOut) return
-          saveState()
-        }}
-      >
-        SAVE STATE
-      </a>
+      <MidiField caption="Speed">
+        <select
+          className="speed"
+          value={speed}
+          onChange={(ev) => handleSpeedChange(ev.target.value as SpeedPreset)}
+        >
+          {speedPresetOptions.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </MidiField>
+      <MidiField caption="Module">
+        <div className="actions">
+          <a
+            href="/"
+            title="Sync MIDI"
+            className={noOut ? 'disabled' : ''}
+            data-title={noOut ? NO_OUT_HINT : undefined}
+            onClick={(ev) => {
+              ev.preventDefault()
+              if (noOut) return
+              syncMidi()
+            }}
+          >
+            SYNC
+          </a>
+          <a
+            href="/"
+            title="Verify State Checksum"
+            className={noOut ? 'disabled' : ''}
+            data-title={noOut ? NO_OUT_HINT : undefined}
+            onClick={(ev) => {
+              ev.preventDefault()
+              if (noOut) return
+              sendCrc32()
+            }}
+          >
+            VERIFY
+          </a>
+          <a
+            href="/"
+            title="Save state to EEPROM"
+            className={noOut ? 'disabled' : ''}
+            data-title={noOut ? NO_OUT_HINT : undefined}
+            onClick={(ev) => {
+              ev.preventDefault()
+              if (noOut) return
+              saveState()
+            }}
+          >
+            SAVE STATE
+          </a>
+        </div>
+      </MidiField>
     </nav>
   )
 }

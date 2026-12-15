@@ -547,6 +547,13 @@ ok(
     "none on X leaves Y's bindings alone",
   )
   await click(axisAction('y', 'none'))
+  assert.equal(
+    await js(
+      `document.querySelector('nav.midi a[title="Sync MIDI"]').dataset.title`,
+    ),
+    'Pick a MIDI Out first',
+    'with no MIDI Out the greyed actions say why',
+  )
   assert.equal(await axisText('y'), 'bind · 0', 'none unbinds that axis')
   assert.ok(await js(`!document.querySelector('.learn-hint')`))
   const before = await ops()

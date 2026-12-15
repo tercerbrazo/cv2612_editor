@@ -1,7 +1,7 @@
 @use "sass:color"
 @use "theme" as *
 
-$axes: (x: $axis-x, y: $axis-y, z: $axis-z)
+$axes: (x: $red, y: $green, z: $blue)
 
 // a parameter's binding: a bar under its label in its axis colour
 %axis-mark
@@ -159,23 +159,66 @@ p
       option
         text-align: center
         overflow: hidden
+    // four boxes on the editor's four columns
     &.midi
-      span i
-        line-height: 1em
-        background-color: $grey-80
-        box-shadow: rgba($pure-black, 0.2) 0 -1px 7px 1px, inset $pure-black 0 -1px 6px
-        width: 18px
-        height: 18px
-        display: inline-block
-        border-radius: 50%
-        margin-left: 15px
-        &.active
-          animation: blinkLed 0.1s infinite
-      select
-        max-width: 15%
-        font-size: 0.8em
-        &.speed
-          flex-grow: 0.1
+      display: grid
+      grid-template-columns: repeat(4, minmax(0, 1fr))
+      gap: 12px
+      padding: 0
+      .actions
+        display: flex
+        height: 25px
+        gap: 4px
+        a
+          display: flex
+          align-items: center
+          justify-content: center
+          flex: 1 1 auto
+          height: 25px
+          padding: 0 6px
+          line-height: 1
+          white-space: nowrap
+          border-radius: 3px
+          &:hover
+            background: $grey-27
+            color: $pure-white
+      .field
+        display: flex
+        flex-direction: column
+        gap: 4px
+        // a faint box per control: caption, LED and menu read as one thing
+        padding: 6px 8px 8px
+        border: 1px solid $grey-27
+        border-radius: 4px
+        background: $black
+        select
+          width: 100%
+          max-width: none
+          margin: 0
+          height: 25px
+          font-size: 0.8em
+      .caption
+        height: auto
+        padding: 0
+        text-align: left
+        font-size: 13px
+        color: $grey-60
+        text-transform: uppercase
+        letter-spacing: 1px
+        i
+          background-color: $grey-40
+          width: 10px
+          height: 10px
+          display: inline-block
+          border-radius: 50%
+          margin-left: 8px
+          &.active
+            background-color: $primary
+            animation: blinkLed 0.1s infinite
+      a
+        padding: 0
+        line-height: 25px
+        font-size: 0.85em
       &.connected
         select.out
           background: $cyan
@@ -212,19 +255,27 @@ p
     margin-top: 28px
   // Module and Instrument sit in a faint raised frame; Patch stays on the page
   section.panel
-    margin-top: 28px
-    padding: 0 14px 14px
+    margin-top: 24px
+    padding: 0 16px 16px
     border: 1px solid $grey-27
     border-radius: 6px
     background: $grey-16
     box-shadow: inset 0 1px 0 $grey-33, 0 2px 6px $grey-9
     nav.section-bar, .instruments
       margin-top: 10px
-    // inside a frame, headers and grid lines take the frame's grey, not a second white box
-    nav, table th, table td
-      border-color: $grey-33
+    &.midi-panel
+      padding: 12px 16px
+    // one frame per section: whitespace, not lines, inside it; titles start on the content's edge
+    nav
+      border: 0
+      > span:first-child
+        padding-left: 0
+    table
+      border-style: hidden
+    table th, table td
+      border-color: $grey-27
     h4.subhead
-      margin: 12px 0 6px
+      margin: 16px 0 8px
       font-size: 11px
       font-weight: normal
       color: $grey-60
@@ -409,7 +460,8 @@ p
           a.bind
             &:hover, &.active
               background: $c
-              color: $pure-white
+              // dark text: the light axis colours carry it at 5:1, white falls under 3:1
+              color: $black
       // bind · N | all | ×: one bordered control per axis
       .bind-row
         display: flex
