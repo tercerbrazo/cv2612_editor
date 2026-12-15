@@ -30,6 +30,7 @@ const InstrumentBar = () => {
     save: !multiEdit && !origin.system && dirty,
     saveAs: !multiEdit,
     revert: !multiEdit && dirty,
+    rename: !multiEdit && !origin.system,
   }
 
   const duplicateAction = () => {
@@ -66,6 +67,11 @@ const InstrumentBar = () => {
     state.library[ch.origin].hash = hashInstrument(copy)
   }
 
+  const renameAction = () => {
+    const name = prompt('Instrument name:', origin.name)
+    if (name) state.library[ch.origin].name = name
+  }
+
   const restoreAction = () => {
     const index = ch.origin
     state.patches[state.pid].scenes[sid].channels[cid] = {
@@ -80,12 +86,11 @@ const InstrumentBar = () => {
 
   const where = multiEdit
     ? `${snap.selection.length} cells`
-    : `${'ABCD'[sid]}${cid + 1}`
+    : `scene ${'ABCD'[sid]} · voice ${cid + 1}`
 
   return (
     <nav className="section-bar">
       <span>Instrument</span>
-      <span className="cell-ref">{where}</span>
       <select
         title="Load a library instrument into the selected cells"
         value={multiEdit ? '' : ch.origin}
@@ -100,8 +105,27 @@ const InstrumentBar = () => {
           </option>
         ))}
       </select>
+      <span className="cell-ref">{where}</span>
       <div className="toolbar">
         <PreviewButton id="editing" instrument={ch} />
+        {show.rename && (
+          <button
+            type="button"
+            className="text"
+            title="Rename the library instrument"
+            onClick={renameAction}
+          >
+            rename
+          </button>
+        )}
+        <button
+          type="button"
+          className="text"
+          title="Create New Instrument"
+          onClick={createAction}
+        >
+          new
+        </button>
         {show.save && (
           <button
             type="button"
@@ -132,14 +156,6 @@ const InstrumentBar = () => {
             revert
           </button>
         )}
-        <button
-          type="button"
-          className="text"
-          title="Create New Instrument"
-          onClick={createAction}
-        >
-          new
-        </button>
         <button type="button" title="Browse Instruments" onClick={browseAction}>
           ≡
         </button>

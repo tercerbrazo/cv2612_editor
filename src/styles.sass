@@ -318,20 +318,36 @@ p
     > span
       padding-top: 4px
       padding-bottom: 4px
+    // one title column, so the Patch and Instrument pickers line up
+    > span:first-child
+      width: 120px
+      flex: none
+      text-align: left
     .cell-ref
-      color: $primary
-      padding-right: 0
+      color: $grey-60
+      font-size: 14px
+      padding-left: 12px
   .toolbar
     margin: auto 10px auto auto
+    display: flex
+    gap: 6px
+    // same box as the pickers: 25px, thin frame, no fill until hover
     button
       filter: grayscale(1)
-      width: 32px
-      height: 32px
-      border-radius: 50%
+      width: 25px
+      height: 25px
+      border: 1px solid $grey-40
+      border-radius: 4px
+      background: none
+      color: $grey-73
+      font-size: 14px
+      &:hover
+        background: $grey-27
+        color: $pure-white
       &.text
         width: auto
-        border-radius: 16px
         padding: 0 10px
+        white-space: nowrap
         filter: none
 
   // muted channel (routing off): dim its whole editing area — edits are inaudible

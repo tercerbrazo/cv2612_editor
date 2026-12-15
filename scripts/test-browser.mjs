@@ -374,9 +374,9 @@ ok(
   // the Instrument bar names the cell and what is in it, and holds the instrument actions
   assert.deepEqual(
     await js(
-      `[document.querySelector('nav.section-bar .cell-ref').textContent, document.querySelector('nav.section-bar .cell-ref + select').selectedOptions[0].textContent]`,
+      `[document.querySelector('nav.section-bar .cell-ref').textContent, document.querySelector('section.instrument nav.section-bar > select').selectedOptions[0].textContent]`,
     ),
-    ['A1', 'DX Piano 01'],
+    ['scene A · voice 1', 'DX Piano 01'],
   )
   assert.ok(
     await js(
@@ -413,7 +413,7 @@ ok(
   // save / save as… / revert: shown only when they apply; a factory sound is only ever copied
   const actions = () =>
     js(
-      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button.text')].map((b) => b.textContent).filter((t) => t !== 'new')`,
+      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button.text')].map((b) => b.textContent).filter((t) => !['new', 'rename'].includes(t))`,
     )
   const setTl4 = (v) =>
     js(
