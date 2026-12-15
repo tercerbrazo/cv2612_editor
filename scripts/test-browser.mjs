@@ -663,6 +663,16 @@ ok(
     ),
   )
   assert.deepEqual(bend, [7, 7], 'pb sets up and down together')
+  // an older save with different ranges reads as mixed, not as the up range alone
+  const saved = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  saved.settings.pbu = 2
+  saved.settings.pbd = 12
+  await open(JSON.stringify(saved))
+  const pbMixed = () =>
+    js(
+      `[...document.querySelectorAll('.slider')].find((d) => d.querySelector('label').textContent === 'pb').classList.contains('mixed')`,
+    )
+  assert.equal(await pbMixed(), true, 'pb with pbu ≠ pbd shows as mixed')
   ok('pb: one control writes both bend ranges')
 }
 

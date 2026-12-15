@@ -32,7 +32,10 @@ const Slider = ({
 }: SliderProps) => {
   const { title, max } = getParamMeta(id)
   const { bindingIndex, boundTo, bindingId } = useBinding(id, op)
-  const { value, mixed, ccHint } = useParam(id, op)
+  const { value, mixed: ownMixed, ccHint } = useParam(id, op)
+  // a mirrored pair that differs (an older save) reads as mixed until it is moved
+  const twin = useParam(mirror ?? id, op)
+  const mixed = ownMixed || twin.mixed || twin.value !== value
 
   const learn = bindingIndex !== undefined && bindingId !== undefined
   const className = `slider ${learn ? 'learn' : ''} ${mixed ? 'mixed' : ''} ${
