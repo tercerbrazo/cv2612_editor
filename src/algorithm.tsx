@@ -1,7 +1,13 @@
 import React from 'react'
-import { useParam } from './context'
+import {
+  toggleParamBinding,
+  updateParam,
+  useBinding,
+  useParam,
+} from './context'
 import algorithmAscii from './utils/algorithmAscii'
 import { CARRIER_OPS, OP_TO_DIGIT } from './utils/carriers'
+import { getParamMeta } from './utils/paramsHelpers'
 
 // each box's characters, by the digit inside it: the digit and its 8 neighbours
 const boxDigits = (ascii: string): (string | undefined)[][] => {
@@ -72,6 +78,43 @@ export const AlgorithmView = ({
         ),
       )}
     </pre>
+  )
+}
+
+const ALGORITHMS = [0, 1, 2, 3, 4, 5, 6, 7]
+
+// the al control: pick a diagram; in learn mode a click binds al to X/Y/Z instead, as a slider does
+export const AlgorithmPicker = () => {
+  const { value, mixed, ccHint } = useParam('al', 0)
+  const { bindingIndex, boundTo, bindingId } = useBinding('al', 0)
+  const learn = bindingIndex !== undefined && bindingId !== undefined
+  const pick = (al: number) =>
+    learn ? toggleParamBinding('al', 0) : updateParam('al', 0, al)
+  return (
+    <div className="algo-row">
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
+      <label>
+        al
+        <i className={boundTo !== undefined ? 'xyz'[boundTo] : ''} />
+      </label>
+      <div
+        className={`algo-picker ${learn ? 'learn' : ''}`}
+        data-title={`${getParamMeta('al').title} - ${ccHint}`}
+      >
+        {ALGORITHMS.map((al) => (
+          <button
+            type="button"
+            key={al}
+            className={!mixed && al === value ? 'active' : ''}
+            aria-label={`algorithm ${al}`}
+            aria-pressed={!mixed && al === value}
+            onClick={() => pick(al)}
+          >
+            <AlgorithmView al={al} />
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 

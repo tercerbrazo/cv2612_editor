@@ -371,6 +371,42 @@ ok(
   assert.equal(peaks.length, 4)
   for (const [i, y] of peaks.entries())
     assert.ok(y < 2, `operator ${i + 1} envelope peaks at the top, at y=${y}`)
+  // al is picked from its diagrams; in learn mode the same click binds al instead
+  const activeAl = () =>
+    js(
+      `[...document.querySelectorAll('.algo-picker button')].findIndex((b) => b.classList.contains('active'))`,
+    )
+  assert.equal(await activeAl(), 1, 'DX Piano 01 is algorithm 1')
+  await click(
+    `document.querySelector('.algo-picker button[aria-label="algorithm 4"]')`,
+  )
+  await until(
+    'algorithm 4 picked',
+    async () => (await activeAl()) === 4 || null,
+  )
+  await click(
+    `document.querySelector('.algo-picker button[aria-label="algorithm 1"]')`,
+  )
+  await until('algorithm 1 again', async () => (await activeAl()) === 1 || null)
+  await click(`document.querySelector('a[title="Bind parameters to X"]')`)
+  await click(
+    `document.querySelector('.algo-picker button[aria-label="algorithm 6"]')`,
+  )
+  await until('al bound to X', () =>
+    js(`!!document.querySelector('.algo-row label i.x') || null`),
+  )
+  assert.equal(
+    await activeAl(),
+    1,
+    'a learn-mode click binds, it does not pick',
+  )
+  await click(
+    `document.querySelector('.algo-picker button[aria-label="algorithm 6"]')`,
+  )
+  await until('al unbound', () =>
+    js(`!document.querySelector('.algo-row label i.x') || null`),
+  )
+  await click(`document.querySelector('a[title="Bind parameters to X"]')`)
   const before = await ops()
   assert.match(before[0], /^×9 \+3 60 /, `OP1 loaded: ${before[0]}`)
   for (let i = 0; i < 4; i++)

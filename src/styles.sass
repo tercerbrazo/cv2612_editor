@@ -276,8 +276,58 @@ p
       width: 25%
     .algo-col
       width: 50%
+  // the al control: its label, then the 8 diagrams to pick from
+  .algo-row
+    display: flex
+    align-items: center
+    width: 100%
+    > label
+      width: 32px
+      position: relative
+      i
+        &.x, &.y, &.z
+          position: absolute
+          bottom: -8px
+          left: 0
+          right: 8px
+          height: 4px
+        &.x
+          background: red
+        &.y
+          background: green
+        &.z
+          background: blue
+  .algo-picker
+    flex: 1
+    display: grid
+    grid-template-columns: repeat(8, 1fr)
+    gap: 4px
+    border: 2px solid transparent
+    &.learn
+      background: color.adjust($black, $lightness: 10%)
+      &:hover
+        cursor: pointer
+        border: 2px dashed $primary
+    button
+      background: none
+      color: $grey-60
+      border: 1px solid $grey-27
+      padding: 4px 0
+      cursor: pointer
+      &:hover
+        border-color: $grey-60
+      &.active
+        border-color: $primary
       pre.algorithm
-        font-size: 1.4em
+        font-size: 5px
+        padding: 0
+        display: inline-block
+        text-align: left
+        color: $grey-60
+        .algo-mod
+          color: $grey-40
+      &.active pre.algorithm
+        color: $primary
   .algo-col
     display: flex
     flex-direction: column
