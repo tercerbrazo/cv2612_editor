@@ -4,20 +4,30 @@ import Channel from './channel'
 import { state } from './context'
 import Dropdown from './dropdown'
 import { PlayModeEnum } from './enums'
+import InstrumentCard from './instrument-card'
 import logo from './logo.png'
 import Midi from './midi'
 import Patch from './patch'
-import Sequencer from './sequencer'
-import InstrumentCard from './instrument-card'
-import { openSharedLinkOnce, ShareNotice } from './share-notice'
-import { TooltipLayer } from './tooltip'
 import { RescueNotice } from './rescue-notice'
+import Sequencer from './sequencer'
+import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
-import { ADMIN_HASH, isManualPage, isSystemPage, MANUAL_FILE, MANUAL_PATH, manualSectionUrl, SYSTEM_PATH, takeLegacyAdminTab, useAdmin } from './use-hash-view'
+import { TooltipLayer } from './tooltip'
+import {
+  ADMIN_HASH,
+  isManualPage,
+  isSystemPage,
+  MANUAL_FILE,
+  MANUAL_PATH,
+  manualSectionUrl,
+  SYSTEM_PATH,
+  takeLegacyAdminTab,
+  useAdmin,
+} from './use-hash-view'
 import './styles.sass'
 
 // Lazy so they stay out of the editor bundle until their tab is opened.
-const Monitor = lazy(() => import('./monitor'))
+const Monitor = lazy(() => import('./monitor/Monitor'))
 const SystemPage = lazy(() => import('./flasher/SystemPage'))
 
 // before the first render: old #programmer / #monitor links land on #admin
@@ -33,7 +43,10 @@ const Header = ({ admin }: { admin: boolean }) => {
         <h3 style={{ textAlign: 'right' }}>
           CV2612 Editor
           {admin && (
-            <span className="admin-badge" title="workshop tools: remove #admin from the URL to leave">
+            <span
+              className="admin-badge"
+              title="workshop tools: remove #admin from the URL to leave"
+            >
               ADMIN
             </span>
           )}
@@ -76,26 +89,44 @@ const TAB_LABEL = {
 } as const
 type Tab = keyof typeof TAB_LABEL
 // public tabs have a path, so they can be shared; the Monitor lives under #admin
-const TAB_PATH: Partial<Record<Tab, string>> = { editor: '/', system: SYSTEM_PATH, manual: MANUAL_PATH }
+const TAB_PATH: Partial<Record<Tab, string>> = {
+  editor: '/',
+  system: SYSTEM_PATH,
+  manual: MANUAL_PATH,
+}
 
 const App = () => {
   const snap = useSnapshot(state)
-  const [tab, setTab] = useState<Tab>(LEGACY_TAB ?? (isSystemPage() ? 'system' : isManualPage() ? 'manual' : 'editor'))
+  const [tab, setTab] = useState<Tab>(
+    LEGACY_TAB ??
+      (isSystemPage() ? 'system' : isManualPage() ? 'manual' : 'editor'),
+  )
   const admin = useAdmin(setTab)
   useEffect(openSharedLinkOnce, [])
   // fixed at load: a src that followed the URL would reload the manual on every section change
   const manualFrame = useRef<HTMLIFrameElement>(null)
-  const [manualSrc] = useState(() => `${MANUAL_FILE}${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`)
+  const [manualSrc] = useState(
+    () =>
+      `${MANUAL_FILE}${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`,
+  )
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== location.origin) return
-      const url = manualSectionUrl(location.pathname, location.hash, e.data?.manualSection)
+      const url = manualSectionUrl(
+        location.pathname,
+        location.hash,
+        e.data?.manualSection,
+      )
       if (url) history.replaceState(null, '', url)
     }
     // a section link pasted while already on /manual is a same-document hash change: pass it in
     const onHash = () => {
       const frame = manualFrame.current?.contentWindow
-      if (frame && manualSectionUrl(location.pathname, '', location.hash) && frame.location.hash !== location.hash)
+      if (
+        frame &&
+        manualSectionUrl(location.pathname, '', location.hash) &&
+        frame.location.hash !== location.hash
+      )
         frame.location.hash = location.hash
     }
     window.addEventListener('message', onMessage)
@@ -107,13 +138,20 @@ const App = () => {
   }, [])
 
   // one tab bar everywhere: Editor | System | Tutorial, plus the Monitor in admin mode
-  const tabs: Tab[] = admin ? ['editor', 'system', 'manual', 'monitor'] : ['editor', 'system', 'manual']
+  const tabs: Tab[] = admin
+    ? ['editor', 'system', 'manual', 'monitor']
+    : ['editor', 'system', 'manual']
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   const open = (v: Tab) => {
     setTab(v)
     // the URL follows the public tabs so they can be shared; #admin stays, a manual section does not
     const path = TAB_PATH[v]
-    if (path) history.replaceState(null, '', path + (location.hash === ADMIN_HASH ? ADMIN_HASH : ''))
+    if (path)
+      history.replaceState(
+        null,
+        '',
+        path + (location.hash === ADMIN_HASH ? ADMIN_HASH : ''),
+      )
   }
 
   return (
@@ -148,7 +186,12 @@ const App = () => {
         <Channel />
       </div>
       {activeView === 'manual' && (
-        <iframe ref={manualFrame} className="manual-frame" title="Tutorial" src={manualSrc} />
+        <iframe
+          ref={manualFrame}
+          className="manual-frame"
+          title="Tutorial"
+          src={manualSrc}
+        />
       )}
       {activeView === 'system' && (
         <Suspense fallback={null}>

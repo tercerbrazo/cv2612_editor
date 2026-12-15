@@ -4,9 +4,17 @@ import algorithmAscii from './utils/algorithmAscii'
 import { CARRIER_OPS, OP_TO_DIGIT } from './utils/carriers'
 
 // Grey modulator digits so carriers stay green. Skip on mixed-algo selection.
-export const AlgorithmView = ({ al, mixed = false }: { al: number; mixed?: boolean }) => {
+export const AlgorithmView = ({
+  al,
+  mixed = false,
+}: {
+  al: number
+  mixed?: boolean
+}) => {
   const ascii = algorithmAscii(al)
-  const carrierDigits = new Set((CARRIER_OPS[al] ?? []).map((op) => OP_TO_DIGIT[op]))
+  const carrierDigits = new Set(
+    (CARRIER_OPS[al] ?? []).map((op) => OP_TO_DIGIT[op]),
+  )
   const isModDigit = (ch: string) => /[1-4]/.test(ch) && !carrierDigits.has(ch)
   return (
     <pre className={`algorithm ${mixed ? 'mixed' : ''} `}>

@@ -1,13 +1,28 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
 import { AlgorithmView } from './algorithm'
-import { EnvelopeView } from './envelope'
 import { PreviewButton } from './audio/PreviewButton'
+import { EnvelopeView } from './envelope'
 import { addPending, dismissPending, shareUi } from './share-notice'
-import { CARRIER_OPS, OPERATOR_DISPLAY_ORDER, OP_TO_DIGIT } from './utils/carriers'
+import {
+  CARRIER_OPS,
+  OP_TO_DIGIT,
+  OPERATOR_DISPLAY_ORDER,
+} from './utils/carriers'
 
 const CARD_PREVIEW = 'shared-card'
-const COLS = ['mul', 'tl', 'ar', 'd1', 'sl', 'd2', 'rr', 'det', 'rs', 'am'] as const
+const COLS = [
+  'mul',
+  'tl',
+  'ar',
+  'd1',
+  'sl',
+  'd2',
+  'rr',
+  'det',
+  'rs',
+  'am',
+] as const
 
 // A shared instrument before it joins the library: hear it, see it, then decide.
 const InstrumentCard = () => {
@@ -19,13 +34,22 @@ const InstrumentCard = () => {
 
   return (
     <div className="modal">
-      <div className="modal-content instrument-card" role="dialog" aria-label={`Shared instrument ${shared.name}`}>
+      <div
+        className="modal-content instrument-card"
+        role="dialog"
+        aria-label={`Shared instrument ${shared.name}`}
+      >
         <header>
           <div>
             <div className="card-kicker">Shared instrument</div>
             <h2>{shared.name}</h2>
           </div>
-          <PreviewButton id={CARD_PREVIEW} instrument={inst} className="card-play" label="Play" />
+          <PreviewButton
+            id={CARD_PREVIEW}
+            instrument={inst}
+            className="card-play"
+            label="Play"
+          />
         </header>
 
         <div className="card-top">
@@ -61,7 +85,9 @@ const InstrumentCard = () => {
                 <tr key={op} className={carrier ? 'carrier' : 'modulator'}>
                   <td className="op-digit">{OP_TO_DIGIT[op]}</td>
                   <td>
-                    <span className={carrier ? 'op-role carrier' : 'op-role'}>{carrier ? 'carrier' : 'mod'}</span>
+                    <span className={carrier ? 'op-role carrier' : 'op-role'}>
+                      {carrier ? 'carrier' : 'mod'}
+                    </span>
                   </td>
                   {COLS.map((c) => (
                     <td key={c}>{o[c]}</td>

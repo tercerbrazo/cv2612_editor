@@ -38,7 +38,11 @@ export const TooltipLayer = () => {
     }
     const show = (ev: Event) => {
       // focus left behind by a click is not a request for help; keyboard focus is
-      if (ev.type === 'focusin' && !(ev.target as Element).matches?.(':focus-visible')) return
+      if (
+        ev.type === 'focusin' &&
+        !(ev.target as Element).matches?.(':focus-visible')
+      )
+        return
       const el = (ev.target as Element | null)?.closest?.(SOURCE) ?? null
       if (el === anchor.current && el?.isConnected) return
       hide()
@@ -49,7 +53,12 @@ export const TooltipLayer = () => {
       anchor.current = el
       const r = el.getBoundingClientRect()
       const below = r.top < 48
-      setTip({ text, x: r.left + r.width / 2, y: below ? r.bottom : r.top, below })
+      setTip({
+        text,
+        x: r.left + r.width / 2,
+        y: below ? r.bottom : r.top,
+        below,
+      })
     }
     // the hovered element can unmount under the pointer (a closing modal); its tooltip goes with it
     const gone = new MutationObserver(() => {
@@ -77,15 +86,25 @@ export const TooltipLayer = () => {
     const el = box.current
     if (!el || !tip) return
     const w = el.offsetWidth
-    const left = Math.max(GAP, Math.min(window.innerWidth - w - GAP, tip.x - w / 2))
+    const left = Math.max(
+      GAP,
+      Math.min(window.innerWidth - w - GAP, tip.x - w / 2),
+    )
     el.style.left = `${left}px`
-    el.style.top = tip.below ? `${tip.y + GAP}px` : `${tip.y - el.offsetHeight - GAP}px`
+    el.style.top = tip.below
+      ? `${tip.y + GAP}px`
+      : `${tip.y - el.offsetHeight - GAP}px`
     el.style.visibility = 'visible'
   }, [tip])
 
   if (!tip) return null
   return (
-    <div ref={box} className="tooltip-layer" role="tooltip" style={{ visibility: 'hidden' }}>
+    <div
+      ref={box}
+      className="tooltip-layer"
+      role="tooltip"
+      style={{ visibility: 'hidden' }}
+    >
       {tip.text}
     </div>
   )

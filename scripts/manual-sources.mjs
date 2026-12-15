@@ -15,26 +15,48 @@ const read = (path) => {
   try {
     return readFileSync(path, 'utf8')
   } catch {
-    assert.fail(`the tutorial loads ${relative(PUBLIC, path)}, which does not exist`)
+    assert.fail(
+      `the tutorial loads ${relative(PUBLIC, path)}, which does not exist`,
+    )
   }
 }
 
 export function manualSources() {
   const html = read(MANUAL_HTML)
-  const css = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((m) => m[1]).filter(local)
-  const entries = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*><\/script>/g)].map((m) => m[1]).filter(local)
+  const css = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)]
+    .map((m) => m[1])
+    .filter(local)
+  const entries = [
+    ...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*><\/script>/g),
+  ]
+    .map((m) => m[1])
+    .filter(local)
   const modules = new Map()
   const visit = (path) => {
     if (modules.has(path)) return
     const text = read(path)
     modules.set(path, text)
-    for (const m of text.matchAll(/^import\b[^'"]*['"]([^'"]+)['"]/gm)) visit(resolve(dirname(path), m[1]))
+    for (const m of text.matchAll(/^import\b[^'"]*['"]([^'"]+)['"]/gm))
+      visit(resolve(dirname(path), m[1]))
   }
   for (const src of entries) visit(resolve(PUBLIC, src))
-  const styles = new Map(css.map((href) => [resolve(PUBLIC, href), read(resolve(PUBLIC, href))]))
+  const styles = new Map(
+    css.map((href) => [resolve(PUBLIC, href), read(resolve(PUBLIC, href))]),
+  )
   const loaded = new Set([...modules.keys(), ...styles.keys()])
   const onDisk = readdirSync(MANUAL_DIR).map((f) => join(MANUAL_DIR, f))
-  const orphans = onDisk.filter((f) => !loaded.has(f)).map((f) => relative(PUBLIC, f))
-  assert.deepEqual(orphans, [], `files in public/manual-doc/ the tutorial never loads: ${orphans}`)
-  return { html, modules, styles, text: [html, ...modules.values(), ...styles.values()].join('\n') }
+  const orphans = onDisk
+    .filter((f) => !loaded.has(f))
+    .map((f) => relative(PUBLIC, f))
+  assert.deepEqual(
+    orphans,
+    [],
+    `files in public/manual-doc/ the tutorial never loads: ${orphans}`,
+  )
+  return {
+    html,
+    modules,
+    styles,
+    text: [html, ...modules.values(), ...styles.values()].join('\n'),
+  }
 }

@@ -3,9 +3,22 @@ import { useParam } from './context'
 import { calculateEnvelopePoints } from './utils/envelopePoints'
 import { getParamMeta } from './utils/paramsHelpers'
 
-type EnvelopeValues = { ar: number; d1: number; sl: number; d2: number; rr: number; tl: number }
+type EnvelopeValues = {
+  ar: number
+  d1: number
+  sl: number
+  d2: number
+  rr: number
+  tl: number
+}
 
-export const EnvelopeView = ({ values, mixed = false }: { values: EnvelopeValues; mixed?: boolean }) => {
+export const EnvelopeView = ({
+  values,
+  mixed = false,
+}: {
+  values: EnvelopeValues
+  mixed?: boolean
+}) => {
   const points = useMemo(() => {
     const normalizedValues = Object.fromEntries(
       Object.entries(values).map(([k, v]) => {
@@ -18,7 +31,12 @@ export const EnvelopeView = ({ values, mixed = false }: { values: EnvelopeValues
 
   return (
     <div className={`envelope ${mixed ? 'mixed' : ''}`}>
-      <svg height="100" width="400" viewBox="0 0 400 100" xmlns="http://www.w3.org/2000/svg">
+      <svg
+        height="100"
+        width="400"
+        viewBox="0 0 400 100"
+        xmlns="http://www.w3.org/2000/svg"
+      >
         <polyline points={points} />
       </svg>
     </div>

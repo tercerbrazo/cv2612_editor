@@ -7,6 +7,13 @@
 // setSignals() for the DTR reset that restarts the Uno into ArduinoISP.
 
 import {
+  BOARD_LFUSE,
+  BOOT_HFUSE_BITS,
+  BOOT_HFUSE_MASK,
+  BOOT_LOCK_BITS,
+  BOOT_START,
+} from './bootProtocol.gen.ts'
+import {
   CAL_MAGIC,
   CAL_MAGIC_ADDRESS,
   CALIBRATION_ADDRESS,
@@ -15,13 +22,6 @@ import {
   LEGACY_CALIBRATION_ADDRESS,
   MAGIC_ADDRESS,
 } from './eepromLayout.gen.ts'
-import {
-  BOARD_LFUSE,
-  BOOT_HFUSE_BITS,
-  BOOT_HFUSE_MASK,
-  BOOT_LOCK_BITS,
-  BOOT_START,
-} from './bootProtocol.gen.ts'
 
 export interface FlashablePort {
   readable: ReadableStream<Uint8Array> | null
@@ -40,10 +40,19 @@ export const TARGET_SIGNATURE = '1e9516'
 export const MIN_IMAGE_BYTES = 1024
 // The firmware reseeds patches/settings when the global magic mismatches; the calibration
 // has its own magic past it and must never be touched (layout generated from module.h).
-if (MAGIC_ADDRESS + 2 > CALIBRATION_ADDRESS) throw new Error('EEPROM layout: the global magic overlaps the calibration')
+if (MAGIC_ADDRESS + 2 > CALIBRATION_ADDRESS)
+  throw new Error('EEPROM layout: the global magic overlaps the calibration')
 // ArduinoISP addresses EEPROM by word (start = here * 2): an odd byte address is unreachable
-for (const a of [MAGIC_ADDRESS, CALIBRATION_ADDRESS, CAL_MAGIC_ADDRESS, LEGACY_CALIBRATION_ADDRESS])
-  if (a % 2) throw new Error(`EEPROM layout: address ${a} is odd, ArduinoISP cannot reach it`)
+for (const a of [
+  MAGIC_ADDRESS,
+  CALIBRATION_ADDRESS,
+  CAL_MAGIC_ADDRESS,
+  LEGACY_CALIBRATION_ADDRESS,
+])
+  if (a % 2)
+    throw new Error(
+      `EEPROM layout: address ${a} is odd, ArduinoISP cannot reach it`,
+    )
 
 const EOP = 0x20
 const INSYNC = 0x14
@@ -54,21 +63,52 @@ export const MEM_EEPROM = 0x45
 // Pure stk500 command builders, exported so tests freeze the exact bytes.
 // SET_DEVICE carries pagesize=128 (bytes 12-13) and eepromsize=1024 (14-15).
 export const SET_DEVICE_CMD: readonly number[] = [
-  0x42, 0x86, 0, 0, 1, 1, 1, 1, 3, 0xff, 0xff, 0xff, 0xff, 0x00, 0x80, 0x04,
-  0x00, 0x00, 0x00, 0x80, 0x00, EOP,
+  0x42,
+  0x86,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  3,
+  0xff,
+  0xff,
+  0xff,
+  0xff,
+  0x00,
+  0x80,
+  0x04,
+  0x00,
+  0x00,
+  0x00,
+  0x80,
+  0x00,
+  EOP,
 ]
 export const loadAddressCmd = (wordAddr: number): number[] => [
-  0x55, wordAddr & 0xff, (wordAddr >> 8) & 0xff, EOP,
+  0x55,
+  wordAddr & 0xff,
+  (wordAddr >> 8) & 0xff,
+  EOP,
 ]
 export const progPageCmd = (mem: number, data: number[]): number[] => [
-  0x64, (data.length >> 8) & 0xff, data.length & 0xff, mem, ...data, EOP,
+  0x64,
+  (data.length >> 8) & 0xff,
+  data.length & 0xff,
+  mem,
+  ...data,
+  EOP,
 ]
 
 // Serial-programming instructions (ATmega328PB datasheet, Serial Programming
 // Instruction Set), sent through stk500 UNIVERSAL (0x56).
-export const universalCmd = (a: number, b: number, c: number, d: number): number[] => [
-  0x56, a, b, c, d, EOP,
-]
+export const universalCmd = (
+  a: number,
+  b: number,
+  c: number,
+  d: number,
+): number[] => [0x56, a, b, c, d, EOP]
 export const READ_HFUSE = [0x58, 0x08, 0x00, 0x00] as const
 export const WRITE_HFUSE = (v: number) => [0xac, 0xa8, 0x00, v] as const
 export const READ_LOCK = [0x58, 0x00, 0x00, 0x00] as const
@@ -87,19 +127,23 @@ const LOCK_MASK = 0x3f // bits 7..6 are unimplemented and may read either way
 // app-only, BOOTRST unprogrammed so reset starts at 0x0000 as before.
 export function planHfuse(current: number, withBootloader: boolean): number {
   if (!(current & HFUSE_RSTDISBL) || current & HFUSE_SPIEN)
-    throw new Error(`hfuse 0x${current.toString(16)} has ISP disabled bits: refusing to touch it`)
+    throw new Error(
+      `hfuse 0x${current.toString(16)} has ISP disabled bits: refusing to touch it`,
+    )
   return withBootloader
     ? (current & ~BOOT_HFUSE_MASK) | BOOT_HFUSE_BITS
     : current | HFUSE_BOOTRST
 }
 
-export const hasBootloader = (mem: Uint8Array): boolean => mem.subarray(BOOT_START).some((b) => b !== 0xff)
+export const hasBootloader = (mem: Uint8Array): boolean =>
+  mem.subarray(BOOT_START).some((b) => b !== 0xff)
 
 // Pages with data; chip erase already left the rest at 0xFF.
 export function pagesToWrite(mem: Uint8Array, len: number): number[] {
   const pages: number[] = []
   for (let addr = 0; addr < len; addr += PAGE)
-    if (mem.subarray(addr, addr + PAGE).some((b) => b !== 0xff)) pages.push(addr)
+    if (mem.subarray(addr, addr + PAGE).some((b) => b !== 0xff))
+      pages.push(addr)
   return pages
 }
 
@@ -145,7 +189,8 @@ export function parseIntelHex(text: string): { mem: Uint8Array; len: number } {
     }
     if (b.length < 5) fail('too short for a record')
     const n = b[0]
-    if (b.length !== n + 5) fail(`says ${n} data bytes, carries ${b.length - 5}`)
+    if (b.length !== n + 5)
+      fail(`says ${n} data bytes, carries ${b.length - 5}`)
     if (b.reduce((s, v) => s + v, 0) & 0xff) fail('checksum mismatch')
     const addr = (b[1] << 8) | b[2]
     const type = b[3]
@@ -154,7 +199,8 @@ export function parseIntelHex(text: string): { mem: Uint8Array; len: number } {
       case 0x00:
         data.forEach((v, k) => {
           const a = base + addr + k
-          if (a >= FLASH_SIZE) fail(`address 0x${a.toString(16)} is past the end of flash`)
+          if (a >= FLASH_SIZE)
+            fail(`address 0x${a.toString(16)} is past the end of flash`)
           mem[a] = v
           if (a + 1 > len) len = a + 1
         })
@@ -171,10 +217,15 @@ export function parseIntelHex(text: string): { mem: Uint8Array; len: number } {
       case 0x05:
         break // start address: meaningless for an AVR image
       default:
-        fail(`record type ${type.toString(16).padStart(2, '0')} is not Intel HEX`)
+        fail(
+          `record type ${type.toString(16).padStart(2, '0')} is not Intel HEX`,
+        )
     }
   })
-  if (!ended) throw new Error('.hex has no end-of-file record (truncated download, or not a .hex)')
+  if (!ended)
+    throw new Error(
+      '.hex has no end-of-file record (truncated download, or not a .hex)',
+    )
   return { mem, len }
 }
 
@@ -219,12 +270,17 @@ class Stk500 {
   private async ok(label: string) {
     const r = await this.take(2, 2000)
     if (r.length < 2 || r[0] !== INSYNC || r[1] !== OK)
-      throw new Error(`${label} failed: [${r.map((x) => x.toString(16)).join(' ')}]`)
+      throw new Error(
+        `${label} failed: [${r.map((x) => x.toString(16)).join(' ')}]`,
+      )
   }
 
   // DTR pulse resets the Uno; it boots optiboot (~2s) then runs ArduinoISP.
   async reset() {
-    await this.port.setSignals({ dataTerminalReady: false, requestToSend: false })
+    await this.port.setSignals({
+      dataTerminalReady: false,
+      requestToSend: false,
+    })
     await this.sleep(120)
     await this.port.setSignals({ dataTerminalReady: true, requestToSend: true })
     await this.sleep(50)
@@ -248,7 +304,9 @@ class Stk500 {
   async readSignature(): Promise<string> {
     await this.send([0x75, EOP])
     const r = await this.take(5, 2000)
-    return [r[1], r[2], r[3]].map((x) => (x ?? 0).toString(16).padStart(2, '0')).join('')
+    return [r[1], r[2], r[3]]
+      .map((x) => (x ?? 0).toString(16).padStart(2, '0'))
+      .join('')
   }
   async setDevice() {
     await this.send([...SET_DEVICE_CMD])
@@ -260,14 +318,18 @@ class Stk500 {
     await this.send([0x56, 0xac, 0x80, 0x00, 0x00, EOP])
     const r = await this.take(3, 3000)
     if (r.length < 3 || r[0] !== INSYNC || r[2] !== OK)
-      throw new Error(`chip_erase failed: [${r.map((x) => x.toString(16)).join(' ')}]`)
+      throw new Error(
+        `chip_erase failed: [${r.map((x) => x.toString(16)).join(' ')}]`,
+      )
     await this.sleep(50)
   }
   async universal(cmd: readonly number[]): Promise<number> {
     await this.send(universalCmd(cmd[0], cmd[1], cmd[2], cmd[3]))
     const r = await this.take(3, 2000)
     if (r.length < 3 || r[0] !== INSYNC || r[2] !== OK)
-      throw new Error(`universal failed: [${r.map((x) => x.toString(16)).join(' ')}]`)
+      throw new Error(
+        `universal failed: [${r.map((x) => x.toString(16)).join(' ')}]`,
+      )
     return r[1]
   }
   async writeFuseChecked(
@@ -299,7 +361,11 @@ class Stk500 {
   async readEeprom(byteAddr: number, length: number): Promise<number[]> {
     return this.readPage(MEM_EEPROM, byteAddr >> 1, length)
   }
-  private async readPage(mem: number, wordAddr: number, length: number): Promise<number[]> {
+  private async readPage(
+    mem: number,
+    wordAddr: number,
+    length: number,
+  ): Promise<number[]> {
     await this.loadAddress(wordAddr)
     await this.send([0x74, (length >> 8) & 0xff, length & 0xff, mem, EOP])
     const r = await this.take(length + 2, 2000)
@@ -335,15 +401,19 @@ async function enterIsp(stk: Stk500, onProgress: Progress) {
   await stk.sync()
   await stk.enterProgmode()
   const sig = await stk.readSignature()
-  if (sig !== TARGET_SIGNATURE) throw new Error(`target signature 0x${sig} != 0x${TARGET_SIGNATURE}`)
+  if (sig !== TARGET_SIGNATURE)
+    throw new Error(`target signature 0x${sig} != 0x${TARGET_SIGNATURE}`)
   await stk.setDevice()
 }
 
 const u16 = (b: number[]) => b[0] | (b[1] << 8) // avr-gcc stores little-endian
 const le16 = (v: number) => [v & 0xff, v >> 8]
 
-// fw 2.2 migrates the v2.1 calibration only under the legacy magic, which the clobber destroys (DR-51)
-export function mustRescueLegacyCalibration(globalMagic: number, calMagic: number): boolean {
+// fw 2.2 migrates the v2.1 calibration only under the legacy magic, which the clobber destroys
+export function mustRescueLegacyCalibration(
+  globalMagic: number,
+  calMagic: number,
+): boolean {
   return globalMagic === LEGACY_CAL_EEPROM_MAGIC && calMagic !== CAL_MAGIC
 }
 
@@ -352,7 +422,10 @@ async function clobberMagic(stk: Stk500) {
   const magic = u16(await stk.readEeprom(MAGIC_ADDRESS, 2))
   const calMagic = u16(await stk.readEeprom(CAL_MAGIC_ADDRESS, 2))
   if (mustRescueLegacyCalibration(magic, calMagic)) {
-    await stk.writeEeprom(CALIBRATION_ADDRESS, await stk.readEeprom(LEGACY_CALIBRATION_ADDRESS, CALIBRATION_BYTES))
+    await stk.writeEeprom(
+      CALIBRATION_ADDRESS,
+      await stk.readEeprom(LEGACY_CALIBRATION_ADDRESS, CALIBRATION_BYTES),
+    )
     await stk.writeEeprom(CAL_MAGIC_ADDRESS, le16(CAL_MAGIC))
   }
   await stk.writeEeprom(MAGIC_ADDRESS, [0xff, 0xff])
@@ -368,7 +441,8 @@ export async function flashFirmware(
   onProgress: Progress,
   eeprom: EepromMode,
 ): Promise<FlashResult> {
-  if (mem.length !== FLASH_SIZE) throw new Error(`image is ${mem.length} B, expected ${FLASH_SIZE}`)
+  if (mem.length !== FLASH_SIZE)
+    throw new Error(`image is ${mem.length} B, expected ${FLASH_SIZE}`)
   let len = mem.length
   while (len > 0 && mem[len - 1] === 0xff) len--
   // guard BEFORE the chip erase: a 404 HTML page, an empty file or a
@@ -391,7 +465,11 @@ export async function flashFirmware(
     const hfuseAfter = planHfuse(hfuseBefore, bootloader)
     if (hfuseNow & HFUSE_EESAVE) {
       hfuseNow &= ~HFUSE_EESAVE
-      await stk.writeFuseChecked('hfuse (EESAVE)', WRITE_HFUSE(hfuseNow), READ_HFUSE)
+      await stk.writeFuseChecked(
+        'hfuse (EESAVE)',
+        WRITE_HFUSE(hfuseNow),
+        READ_HFUSE,
+      )
     }
     // the clock fuse is read before erasing too, written only over a verified image
     lfuseBefore = await stk.universal(READ_LFUSE)
@@ -399,7 +477,10 @@ export async function flashFirmware(
     const t0 = performance.now()
     for (let i = 0; i < pages.length; i++) {
       const addr = pages[i]
-      await stk.progFlashPage(addr >> 1, Array.from(mem.slice(addr, addr + PAGE)))
+      await stk.progFlashPage(
+        addr >> 1,
+        Array.from(mem.slice(addr, addr + PAGE)),
+      )
       onProgress('flash', i + 1, pages.length)
     }
     if (eeprom === 'factory') await clobberMagic(stk)
@@ -425,11 +506,20 @@ export async function flashFirmware(
     if (verifyBad === 0) {
       if (lfuseBefore !== LFUSE_16MHZ_XTAL) {
         onProgress('lfuse', 1, 1)
-        await stk.writeFuseChecked('lfuse', WRITE_LFUSE(LFUSE_16MHZ_XTAL), READ_LFUSE)
+        await stk.writeFuseChecked(
+          'lfuse',
+          WRITE_LFUSE(LFUSE_16MHZ_XTAL),
+          READ_LFUSE,
+        )
         lfuseAfter = LFUSE_16MHZ_XTAL
       }
       if (bootloader) {
-        await stk.writeFuseChecked('lock', WRITE_LOCK(BOOT_LOCK_BITS), READ_LOCK, LOCK_MASK)
+        await stk.writeFuseChecked(
+          'lock',
+          WRITE_LOCK(BOOT_LOCK_BITS),
+          READ_LOCK,
+          LOCK_MASK,
+        )
         lock = BOOT_LOCK_BITS
       }
     }
@@ -450,7 +540,11 @@ export async function flashFirmware(
     // a failure mid-way must not leave EESAVE changed (best-effort: may be desynced)
     if (!finished && hfuseBefore >= 0 && hfuseNow !== hfuseBefore)
       try {
-        await stk.writeFuseChecked('hfuse (restore)', WRITE_HFUSE(hfuseBefore), READ_HFUSE)
+        await stk.writeFuseChecked(
+          'hfuse (restore)',
+          WRITE_HFUSE(hfuseBefore),
+          READ_HFUSE,
+        )
       } catch {
         /* reported by the original error */
       }
@@ -466,7 +560,10 @@ export async function flashFirmware(
 }
 
 // Just reseed: clobber the magic, no flash write.
-export async function eraseEeprom(port: FlashablePort, onProgress: Progress): Promise<void> {
+export async function eraseEeprom(
+  port: FlashablePort,
+  onProgress: Progress,
+): Promise<void> {
   const stk = new Stk500(port)
   try {
     await enterIsp(stk, onProgress)

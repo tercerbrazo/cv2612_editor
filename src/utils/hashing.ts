@@ -23,10 +23,18 @@ function hashInstrument(inst: Instrument | Snapshot<Instrument>): number {
   return h >>> 0
 }
 
-function sameInstrument(a: Instrument | Snapshot<Instrument>, b: Instrument | Snapshot<Instrument>): boolean {
+function sameInstrument(
+  a: Instrument | Snapshot<Instrument>,
+  b: Instrument | Snapshot<Instrument>,
+): boolean {
   const ch = Object.values(ChannelParamEnum).every((k) => a[k] === b[k])
-  return ch && [0, 1, 2, 3].every((o) =>
-    Object.values(OperatorParamEnum).every((k) => a.operators[o][k] === b.operators[o][k]),
+  return (
+    ch &&
+    [0, 1, 2, 3].every((o) =>
+      Object.values(OperatorParamEnum).every(
+        (k) => a.operators[o][k] === b.operators[o][k],
+      ),
+    )
   )
 }
 

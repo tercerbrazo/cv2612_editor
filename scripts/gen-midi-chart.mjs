@@ -16,23 +16,50 @@ import {
   SETTINGS_CHANNEL,
   SettingParamEnum,
 } from '../src/enums.ts'
-import {
-  getParamMeta,
-  getParamMidiCc,
-} from '../src/utils/paramsHelpers.ts'
-import { OPERATOR_DISPLAY_ORDER, OP_TO_DIGIT } from '../src/utils/carriers.ts'
+import { OP_TO_DIGIT, OPERATOR_DISPLAY_ORDER } from '../src/utils/carriers.ts'
 import { MOD_MODE_NAMES } from '../src/utils/modModes.ts'
+import { getParamMeta, getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 
 // the data behind every table below; --json prints it instead of the markdown
 const PERFORMANCE = [
-  { msg: 'Note on/off', effect: 'Play (mode-dependent voice allocation), velocity honored' },
-  { msg: 'Pitch bend', effect: '± bend range settings, applied on the quantized note' },
-  { cc: 1, msg: 'CC1 (mod wheel)', effect: 'Morph blend W (holds the knob until it moves again)' },
-  { cc: 2, msg: 'CC2 / CC3 / CC4', effect: 'Modulation X / Y / Z (holds the jack+trimmer per axis)' },
-  { cc: 5, msg: 'CC5', effect: 'LFO rate, live (unless the LFO is bound to a modulator)' },
-  { cc: 64, msg: 'CC64 (sustain)', effect: 'Pedal: releasing keeps only keys still held down' },
-  { cc: 120, msg: 'CC120 (all sound off)', effect: 'Panic + SEQ re-sync to the downbeat' },
-  { cc: 123, msg: 'CC123 (all notes off)', effect: 'Releases notes (respects the pedal)' },
+  {
+    msg: 'Note on/off',
+    effect: 'Play (mode-dependent voice allocation), velocity honored',
+  },
+  {
+    msg: 'Pitch bend',
+    effect: '± bend range settings, applied on the quantized note',
+  },
+  {
+    cc: 1,
+    msg: 'CC1 (mod wheel)',
+    effect: 'Morph blend W (holds the knob until it moves again)',
+  },
+  {
+    cc: 2,
+    msg: 'CC2 / CC3 / CC4',
+    effect: 'Modulation X / Y / Z (holds the jack+trimmer per axis)',
+  },
+  {
+    cc: 5,
+    msg: 'CC5',
+    effect: 'LFO rate, live (unless the LFO is bound to a modulator)',
+  },
+  {
+    cc: 64,
+    msg: 'CC64 (sustain)',
+    effect: 'Pedal: releasing keeps only keys still held down',
+  },
+  {
+    cc: 120,
+    msg: 'CC120 (all sound off)',
+    effect: 'Panic + SEQ re-sync to the downbeat',
+  },
+  {
+    cc: 123,
+    msg: 'CC123 (all notes off)',
+    effect: 'Releases notes (respects the pedal)',
+  },
 ]
 const L = []
 const p = (s = '') => L.push(s)
@@ -80,7 +107,9 @@ p()
 p('| Channel | Role |')
 p('|---|---|')
 p('| 1-12 | Patch params: channels 1-6 = scenes A/B, 7-12 = scenes C/D |')
-p('| receive channel (or OMNI) | Notes, bend, performance CCs — voice allocation is per play mode |')
+p(
+  '| receive channel (or OMNI) | Notes, bend, performance CCs — voice allocation is per play mode |',
+)
 p('| 15 | Settings (CC 20-34) |')
 p('| 16 | Commands (CC 101-115) |')
 p('| 13-14 | Unassigned |')
@@ -103,12 +132,21 @@ p('| CC | Setting | Range |')
 p('|---|---|---|')
 // effective ranges the firmware clamps to (values above are ignored/clamped)
 const SETTING_RANGE = {
-  pm: '0-6', rc: '0-16', stp: '0-15 (steps played = value+1)',
-  tr: '16-112 (clamped)', tu: '32-96 (clamped)',
-  mmx: '0-2 (unvalidated)', mmy: '0-2 (unvalidated)', mmz: '0-2 (unvalidated)',
+  pm: '0-6',
+  rc: '0-16',
+  stp: '0-15 (steps played = value+1)',
+  tr: '16-112 (clamped)',
+  tu: '32-96 (clamped)',
+  mmx: '0-2 (unvalidated)',
+  mmy: '0-2 (unvalidated)',
+  mmz: '0-2 (unvalidated)',
   qz: '0-7 (clamped)',
 }
-const settings = Object.values(SettingParamEnum).map((id) => ({ id, cc: getParamMidiCc(id, 0, 0, 0).cc, range: SETTING_RANGE[id] ?? '0-127' }))
+const settings = Object.values(SettingParamEnum).map((id) => ({
+  id,
+  cc: getParamMidiCc(id, 0, 0, 0).cc,
+  range: SETTING_RANGE[id] ?? '0-127',
+}))
 for (const s of settings) p(`| ${s.cc} | ${NAMES[s.id] ?? s.id} | ${s.range} |`)
 p()
 
@@ -133,7 +171,10 @@ const patch = [
   ccB: getParamMidiCc(id, 1, 0, op ?? 0).cc,
   ...getParamMeta(id),
 }))
-for (const r of patch) p(`| ${r.ccA} | ${r.ccB} | ${r.opDigit === null ? '' : `Op${r.opDigit} `}${NAMES[r.id] ?? r.id} | ${r.bits} | 0-${r.max} |`)
+for (const r of patch)
+  p(
+    `| ${r.ccA} | ${r.ccB} | ${r.opDigit === null ? '' : `Op${r.opDigit} `}${NAMES[r.id] ?? r.id} | ${r.bits} | 0-${r.max} |`,
+  )
 p()
 
 p('## Commands — channel 16')
@@ -149,17 +190,32 @@ const CMD_DESC = {
   SAVE_STATE: ['Save everything to EEPROM', 'any'],
   CLEAR_SEQ: ['Clear the sequence', 'any'],
   CLEAR_BINDINGS: ['Clear all bindings', 'any'],
-  SET_CALIBRATION_STEP: ['Calibration step', '1-8 span capture, 9 rest capture, 0 exit'],
+  SET_CALIBRATION_STEP: [
+    'Calibration step',
+    '1-8 span capture, 9 rest capture, 0 exit',
+  ],
   TOGGLE_DEBUG: ['Telemetry stream toggle', '0 = off, else on'],
   SEND_CRC32_CHUNK: ['Sync check, 8 nibbles', '(index<<4) | nibble, low first'],
 }
-const commands = Object.entries(MidiCommands).filter(([, v]) => typeof v === 'number').map(([name, cc]) => ({ name, cc, value: CMD_DESC[name]?.[1] ?? '' }))
-for (const c of commands) p(`| ${c.cc} | ${CMD_DESC[c.name]?.[0] ?? c.name} | ${c.value} |`)
+const commands = Object.entries(MidiCommands)
+  .filter(([, v]) => typeof v === 'number')
+  .map(([name, cc]) => ({ name, cc, value: CMD_DESC[name]?.[1] ?? '' }))
+for (const c of commands)
+  p(`| ${c.cc} | ${CMD_DESC[c.name]?.[0] ?? c.name} | ${c.value} |`)
 p()
 p('MIDI channels above are 1-based (wire channel 0 = "channel 1").')
 
 if (process.argv[2] === '--json') {
-  process.stdout.write(JSON.stringify({ settingsChannel: SETTINGS_CHANNEL + 1, commandsChannel: COMMANDS_CHANNEL + 1, performance: PERFORMANCE, settings, patch, commands }) + '\n')
+  process.stdout.write(
+    JSON.stringify({
+      settingsChannel: SETTINGS_CHANNEL + 1,
+      commandsChannel: COMMANDS_CHANNEL + 1,
+      performance: PERFORMANCE,
+      settings,
+      patch,
+      commands,
+    }) + '\n',
+  )
   process.exit(0)
 }
 const out = L.join('\n') + '\n'

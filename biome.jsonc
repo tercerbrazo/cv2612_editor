@@ -12,7 +12,11 @@
       "!**/node_modules",
       "!**/dist",
       "!**/.parcel-cache",
-      "!**/.tsbuild"
+      "!**/.tsbuild",
+      // written byte-for-byte by cv2612_fw's export_editor.py, which flags any reformat as drift
+      "!**/*.gen.ts",
+      // verbatim snapshots of saved state; the persist tests read the raw text
+      "!scripts/fixtures"
     ]
   },
   "formatter": {

@@ -5,7 +5,7 @@
  * the module block-averages all inputs (~60ms) and persists the rests to
  * EEPROM when it receives SET_CALIBRATION_STEP (CC 113 on channel 15) with
  * value 9. Everything here is side-effect free and unit-testable in node:
- * `node scripts/test-calibration.mjs`. The UI in monitor.tsx only collects
+ * `node scripts/test-calibration.mjs`. The UI in Monitor.tsx only collects
  * telemetry samples and renders the results.
  */
 
@@ -127,7 +127,10 @@ export type RestCheck =
   | { kind: 'unverifiable'; why: string }
   | { kind: 'match' | 'mismatch'; rest: number; raw: number }
 
-export const rawAtCapture = (samples: Pick<RestSample, 'rt' | 'pitchRaw'>[], sentAt: number): number | null => {
+export const rawAtCapture = (
+  samples: Pick<RestSample, 'rt' | 'pitchRaw'>[],
+  sentAt: number,
+): number | null => {
   const v = samples
     .filter((s) => s.rt <= sentAt && s.rt > sentAt - RAW_WINDOW_MS)
     .map((s) => s.pitchRaw)
@@ -153,12 +156,19 @@ export const pitchRestCheck = (
   raw: number | null,
   samples: Pick<RestSample, 'rt' | 'pitchRest'>[],
 ): RestCheck => {
-  if (raw === null) return { kind: 'unverifiable', why: 'no pitch reading at capture' }
+  if (raw === null)
+    return { kind: 'unverifiable', why: 'no pitch reading at capture' }
   const settled = samples.filter((s) => s.rt >= sentAt + REST_SETTLE_MS)
   if (!settled.length) return { kind: 'waiting' }
   const carrying = settled.filter((s) => s.pitchRest !== undefined)
-  if (!carrying.length) return { kind: 'unverifiable', why: 'text telemetry carries no rest' }
+  if (!carrying.length)
+    return { kind: 'unverifiable', why: 'text telemetry carries no rest' }
   const rest = carrying[carrying.length - 1].pitchRest
-  if (rest === null || rest === undefined) return { kind: 'unverifiable', why: 'firmware does not report its rest' }
-  return { kind: Math.abs(rest - raw) <= REST_MATCH_TOL ? 'match' : 'mismatch', rest, raw }
+  if (rest === null || rest === undefined)
+    return { kind: 'unverifiable', why: 'firmware does not report its rest' }
+  return {
+    kind: Math.abs(rest - raw) <= REST_MATCH_TOL ? 'match' : 'mismatch',
+    rest,
+    raw,
+  }
 }

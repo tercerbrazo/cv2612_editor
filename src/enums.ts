@@ -1,4 +1,8 @@
-import { SETTINGS_CHANNEL, TRANSPOSE_CENTER, TUNING_CENTER } from './utils/settingsCC.ts'
+import {
+  SETTINGS_CHANNEL,
+  TRANSPOSE_CENTER,
+  TUNING_CENTER,
+} from './utils/settingsCC.ts'
 
 // only enums
 enum SettingParamEnum {
@@ -90,20 +94,22 @@ enum MidiChannelEnum {
 const COMMANDS_CHANNEL = MidiChannelEnum.CH16
 
 // every channel / operator param, typed as the string ids the state paths carry
-const CHANNEL_PARAMS: readonly `${ChannelParamEnum}`[] = Object.values(ChannelParamEnum)
-const OPERATOR_PARAMS: readonly `${OperatorParamEnum}`[] = Object.values(OperatorParamEnum)
+const CHANNEL_PARAMS: readonly `${ChannelParamEnum}`[] =
+  Object.values(ChannelParamEnum)
+const OPERATOR_PARAMS: readonly `${OperatorParamEnum}`[] =
+  Object.values(OperatorParamEnum)
 
 export {
   CHANNEL_PARAMS,
-  OPERATOR_PARAMS,
   ChannelParamEnum,
   COMMANDS_CHANNEL,
   MidiChannelEnum,
-  SETTINGS_CHANNEL,
   MidiCommands,
+  OPERATOR_PARAMS,
   OperatorParamEnum,
   PlayModeEnum,
   SceneParamEnum,
+  SETTINGS_CHANNEL,
   SettingParamEnum,
   TRANSPOSE_CENTER,
   TUNING_CENTER,

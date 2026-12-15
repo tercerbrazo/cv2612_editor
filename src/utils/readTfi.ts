@@ -7,8 +7,16 @@ import { ImportReport, OP_NAMES } from './importReport.ts'
  */
 const SIZE = 42
 
-const readTfi = (data: Uint8Array, r = new ImportReport()): Instrument | null => {
-  if (data.length < SIZE) return r.reject(data.length ? `cut short: ${data.length} of ${SIZE} bytes` : 'an empty file')
+const readTfi = (
+  data: Uint8Array,
+  r = new ImportReport(),
+): Instrument | null => {
+  if (data.length < SIZE)
+    return r.reject(
+      data.length
+        ? `cut short: ${data.length} of ${SIZE} bytes`
+        : 'an empty file',
+    )
   r.size(data.length, SIZE)
 
   const al = r.field('algorithm', data[0], 3)

@@ -1,8 +1,8 @@
 /*
  * Pure evaluators for the Monitor tab's factory checklist ("Unit test").
  * Each one works over an array of already-parsed telemetry samples
- * (see monitor-parsers.ts), so the whole PASS/FAIL logic is unit-testable
- * in node: `node scripts/test-checklist.mjs`. The UI in monitor.tsx only
+ * (see parsers.ts), so the whole PASS/FAIL logic is unit-testable
+ * in node: `node scripts/test-checklist.mjs`. The UI in Monitor.tsx only
  * collects samples and renders the results.
  */
 
@@ -151,15 +151,10 @@ export const evalSweep = (
   const collapseAt = checkCollapse ? detectRailCollapse(values) : null
   const reasons: string[] = []
   if (!negOk)
-    reasons.push(
-      `did not reach negative end (min ${min}, need ≤${SWEEP_NEG})`,
-    )
+    reasons.push(`did not reach negative end (min ${min}, need ≤${SWEEP_NEG})`)
   if (!posOk)
-    reasons.push(
-      `did not reach positive end (max ${max}, need ≥${SWEEP_POS})`,
-    )
-  if (collapseAt !== null)
-    reasons.push(`rail collapse at sample ${collapseAt}`)
+    reasons.push(`did not reach positive end (max ${max}, need ≥${SWEEP_POS})`)
+  if (collapseAt !== null) reasons.push(`rail collapse at sample ${collapseAt}`)
   return {
     pass: reasons.length === 0,
     min,

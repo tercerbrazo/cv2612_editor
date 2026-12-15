@@ -5,13 +5,22 @@ import { ImportReport, OP_NAMES } from './importReport.ts'
 const GENESIS_SYSTEMS = [0x02, 0x09] // Genesis; Neo Geo carries the same OPN FM data
 const BODY = 4 + 4 * 11
 const FM_MODE = 0x01
-const notFm = (mode: number) => (mode === 0 ? 'a standard (non-FM) instrument' : `an unknown instrument mode (${mode})`)
+const notFm = (mode: number) =>
+  mode === 0
+    ? 'a standard (non-FM) instrument'
+    : `an unknown instrument mode (${mode})`
 
-const readDmp = (data: Uint8Array, r = new ImportReport()): Instrument | null => {
+const readDmp = (
+  data: Uint8Array,
+  r = new ImportReport(),
+): Instrument | null => {
   const version = data[0]
   let header: number
   if (version === 0x0b) {
-    if (!GENESIS_SYSTEMS.includes(data[1])) return r.reject(`made for another chip (system ${data[1]}), not the YM2612`)
+    if (!GENESIS_SYSTEMS.includes(data[1]))
+      return r.reject(
+        `made for another chip (system ${data[1]}), not the YM2612`,
+      )
     if (data[2] !== FM_MODE) return r.reject(notFm(data[2]))
     header = 3
   } else if (version === 0x0a) {
@@ -20,12 +29,18 @@ const readDmp = (data: Uint8Array, r = new ImportReport()): Instrument | null =>
   } else if (version >= 0x07 && version <= 0x09) {
     if (data[1] !== FM_MODE) return r.reject(notFm(data[1]))
     // the third byte is the operator count except in a 51-byte file, where Furnace ignores it
-    if (data.length > 3 + BODY && data[2] === 0) return r.reject('a 2-operator instrument; the YM2612 needs 4')
+    if (data.length > 3 + BODY && data[2] === 0)
+      return r.reject('a 2-operator instrument; the YM2612 needs 4')
     header = 3
   } else {
-    return r.reject(version === undefined ? 'an empty file' : `DMP version ${version} (this reads 7 to 11)`)
+    return r.reject(
+      version === undefined
+        ? 'an empty file'
+        : `DMP version ${version} (this reads 7 to 11)`,
+    )
   }
-  if (data.length < header + BODY) return r.reject(`cut short: ${data.length} of ${header + BODY} bytes`)
+  if (data.length < header + BODY)
+    return r.reject(`cut short: ${data.length} of ${header + BODY} bytes`)
   r.size(data.length, header + BODY)
 
   const fms = r.field('FMS', data[header], 3)

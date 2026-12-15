@@ -3,9 +3,8 @@ import { useSnapshot } from 'valtio'
 import Algorithm from './algorithm'
 import { state } from './context'
 import Operator from './operator'
-import { OPERATOR_DISPLAY_ORDER } from './utils/carriers'
 import Slider from './slider'
-import { CARRIER_OPS } from './utils/carriers'
+import { CARRIER_OPS, OPERATOR_DISPLAY_ORDER } from './utils/carriers'
 
 const operatorsOrder = OPERATOR_DISPLAY_ORDER
 

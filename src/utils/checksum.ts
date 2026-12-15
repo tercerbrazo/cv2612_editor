@@ -196,7 +196,12 @@ const calculate_crc32 = (state: State) => {
     data.push(scene.lfo === 0 ? 0 : scene.lfo | (1 << 3))
 
     for (let cid = 0; cid < 6; cid++)
-      data.push(...encodeChannel(scene.channels[cid], state.patches[state.pid].routing[cid]))
+      data.push(
+        ...encodeChannel(
+          scene.channels[cid],
+          state.patches[state.pid].routing[cid],
+        ),
+      )
   }
 
   // BINDINGS

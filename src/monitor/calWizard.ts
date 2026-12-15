@@ -2,7 +2,7 @@
  * Pure logic for the Monitor's guided "Calibration mode" wizard. It drives the
  * operator through capturing the rests AND verifying the module end-to-end, and
  * every decision here is side-effect free and unit-testable in node:
- * `node scripts/test-cal-wizard.mjs`. The React view in monitor.tsx feeds it
+ * `node scripts/test-cal-wizard.mjs`. The React view in Monitor.tsx feeds it
  * live telemetry and sends the MIDI; it owns no DOM and no timers.
  *
  * Why a separate verify from the "Unit test" checklist: that checklist sweeps
@@ -17,8 +17,7 @@ import {
   evalPrecheck,
   type PrecheckResult,
   type RestSample,
-} from './monitor-calibration.ts'
-
+} from './calibration.ts'
 
 // An attenuverter within this many counts of 0 counts as "centered". Capturing
 // the rests also stores the trimmer centers, so an off-center trimmer bakes a

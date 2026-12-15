@@ -1,15 +1,21 @@
 import React, { useEffect, useState } from 'react'
-import Panel from './Panel'
 import { useSnapshot } from 'valtio'
 import { DEFAULT_BANK_IDS, state } from '../context'
-import { INIT_INSTRUMENT_ID } from '../utils/persist'
 import MidiIO from '../midi-io'
 import { holdReload } from '../utils/appUpdate'
-import { eraseEeprom, flashFirmware, EepromMode } from '../utils/ispFlasher'
-import { enterBootloader, estimateSeconds, expectedLed, memToFrames, openSysexOutput, sendFrames } from '../utils/midiFlasher'
+import { EepromMode, eraseEeprom, flashFirmware } from '../utils/ispFlasher'
 import {
-  bridgeOwner,
+  enterBootloader,
+  estimateSeconds,
+  expectedLed,
+  memToFrames,
+  openSysexOutput,
+  sendFrames,
+} from '../utils/midiFlasher'
+import { INIT_INSTRUMENT_ID } from '../utils/persist'
+import {
   BRIDGE_BAUD,
+  bridgeOwner,
   claimBridge,
   getSerial,
   onBridgeChange,
@@ -17,6 +23,7 @@ import {
   releaseBridge,
   SerialPortLike,
 } from '../utils/serialBridge'
+import { BankError, bankSummary, isShippedBank, withUserBank } from './bank'
 import {
   appOnly,
   Catalog,
@@ -28,16 +35,23 @@ import {
   loadImage,
   withBootloader,
 } from './firmwareCatalog'
-import { BankError, bankSummary, isShippedBank, withUserBank } from './bank'
 import InterfaceTest from './InterfaceTest'
-import LedDot, { LedLegend, LED_NAME } from './LedDot'
+import LedDot, { LED_NAME, LedLegend } from './LedDot'
 import MidiFlashGuide, { MidiStep } from './MidiFlashGuide'
 import MidiOutputSelect from './MidiOutputSelect'
+import Panel from './Panel'
 import './flasher.sass'
 
 type Route = 'icsp' | 'midi'
-type Source = { kind: 'release'; id: string } | { kind: 'file'; name: string; image: Image }
-type Status = { kind: 'busy' | 'ok' | 'error'; text: string; done?: number; total?: number }
+type Source =
+  | { kind: 'release'; id: string }
+  | { kind: 'file'; name: string; image: Image }
+type Status = {
+  kind: 'busy' | 'ok' | 'error'
+  text: string
+  done?: number
+  total?: number
+}
 
 const ROUTE_LABEL: Record<Route, string> = { icsp: 'ICSP', midi: 'MIDI' }
 const ROUTE_INFO: Record<Route, string> = {
@@ -90,29 +104,47 @@ export default function FirmwareFlasher({
       .catch((e) => setStatus({ kind: 'error', text: errText(e) }))
   }, [admin])
 
-
   const releases = (catalog?.firmwares ?? []).filter(offered)
   const entry: FirmwareEntry | undefined =
-    source?.kind === 'release' ? releases.find((f) => f.id === source.id) : undefined
+    source?.kind === 'release'
+      ? releases.find((f) => f.id === source.id)
+      : undefined
   const outputs = MidiIO.getOutputs()
   const midiOutId = MidiIO.getMidiOutId()
   const monitorHoldsUno = bridgeOwner() === 'monitor'
 
   const blocker =
-    !releases.length && !admin ? 'no firmware for MIDI updates has been released yet'
-    : !source ? 'pick a firmware'
-    : route === 'icsp' && !getSerial() ? 'this browser has no Web Serial (use Chrome)'
-    : route === 'icsp' && monitorHoldsUno ? 'the Monitor holds the Uno: disconnect it first'
-    : route === 'midi' && !outputs.some((o) => o.id === midiOutId) ? 'pick a MIDI output'
-    : bankError ? `your instrument bank can't go into this firmware: ${bankError}`
-    : null
+    !releases.length && !admin
+      ? 'no firmware for MIDI updates has been released yet'
+      : !source
+        ? 'pick a firmware'
+        : route === 'icsp' && !getSerial()
+          ? 'this browser has no Web Serial (use Chrome)'
+          : route === 'icsp' && monitorHoldsUno
+            ? 'the Monitor holds the Uno: disconnect it first'
+            : route === 'midi' && !outputs.some((o) => o.id === midiOutId)
+              ? 'pick a MIDI output'
+              : bankError
+                ? `your instrument bank can't go into this firmware: ${bankError}`
+                : null
 
   // every route flashes this: the chosen firmware carrying the user's bank
   const currentImage = async (): Promise<Image> => {
     if (!source) throw new Error('pick a firmware first')
-    const base = source.kind === 'file' ? source.image : entry ? await loadImage(entry.file) : null
+    const base =
+      source.kind === 'file'
+        ? source.image
+        : entry
+          ? await loadImage(entry.file)
+          : null
     if (!base) throw new Error('pick a firmware first')
-    return withUserBank(base, state.bank, DEFAULT_BANK_IDS, state.library, INIT_INSTRUMENT_ID)
+    return withUserBank(
+      base,
+      state.bank,
+      DEFAULT_BANK_IDS,
+      state.library,
+      INIT_INSTRUMENT_ID,
+    )
   }
 
   // estimated from what currentImage would really send, so a bank it can't carry shows up here
@@ -133,15 +165,22 @@ export default function FirmwareFlasher({
   const pickFile = async (file: File | undefined) => {
     if (!file) return
     try {
-      setSource({ kind: 'file', name: file.name, image: imageFromHex(await file.text()) })
+      setSource({
+        kind: 'file',
+        name: file.name,
+        image: imageFromHex(await file.text()),
+      })
       setStatus(null)
     } catch (e) {
       setStatus({ kind: 'error', text: `${file.name}: ${errText(e)}` })
     }
   }
 
-  const withUno = async <T,>(fn: (port: SerialPortLike) => Promise<T>): Promise<T> => {
-    if (!claimBridge('programmer')) throw new Error('the Monitor holds the Uno: disconnect it first')
+  const withUno = async <T,>(
+    fn: (port: SerialPortLike) => Promise<T>,
+  ): Promise<T> => {
+    if (!claimBridge('programmer'))
+      throw new Error('the Monitor holds the Uno: disconnect it first')
     try {
       const port = await openBridgePort()
       try {
@@ -158,10 +197,20 @@ export default function FirmwareFlasher({
     }
   }
 
-  const run = async (label: string, fn: (progress: (d: number, t: number, phase?: string) => void) => Promise<string>) => {
+  const run = async (
+    label: string,
+    fn: (
+      progress: (d: number, t: number, phase?: string) => void,
+    ) => Promise<string>,
+  ) => {
     if (busy) return
     const progress = (done: number, total: number, phase?: string) =>
-      setStatus({ kind: 'busy', text: phase ? `${label} · ${phase}` : label, done, total })
+      setStatus({
+        kind: 'busy',
+        text: phase ? `${label} · ${phase}` : label,
+        done,
+        total,
+      })
     setStatus({ kind: 'busy', text: label })
     try {
       setStatus({ kind: 'ok', text: await fn(progress) })
@@ -183,27 +232,47 @@ export default function FirmwareFlasher({
     run('Flashing over MIDI', async (progress) => {
       setMidiStep(null)
       const image = await currentImage()
-      const r = await sendFrames(await openSysexOutput(midiOutId), memToFrames(image.mem), (d, t) => progress(d, t))
+      const r = await sendFrames(
+        await openSysexOutput(midiOutId),
+        memToFrames(image.mem),
+        (d, t) => progress(d, t),
+      )
       setMidiStep('ask-done')
       return `Firmware sent over MIDI (${r.frames} pages, ${r.seconds.toFixed(0)} s).`
     })
 
   const flash = () =>
-    route === 'midi' ? enterMidi() : run(`Flashing over ${ROUTE_LABEL[route]}`, async (progress) => {
-      if (!source || !catalog) throw new Error('pick a firmware')
-      const image = await currentImage()
-      const img = withBoot ? withBootloader(image, await loadBootloader(catalog)) : appOnly(image)
-      const r = await withUno((port) => flashFirmware(port, img.mem, (ph, d, t) => progress(d, t, ph), eeprom))
-      const fuse = `lfuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)}, hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}`
-      if (r.verifyBad) throw new Error(`verify failed on ${r.verifyBad} pages (${fuse}): flash again`)
-      return `Firmware flashed over ICSP (${r.pages} pages, ${r.seconds.toFixed(0)} s, ${
-        r.bootloader ? 'with MIDI bootloader' : 'no bootloader'
-      }, EEPROM ${eeprom === 'keep' ? 'kept' : 'reset to factory'}, ${fuse}).`
-    })
+    route === 'midi'
+      ? enterMidi()
+      : run(`Flashing over ${ROUTE_LABEL[route]}`, async (progress) => {
+          if (!source || !catalog) throw new Error('pick a firmware')
+          const image = await currentImage()
+          const img = withBoot
+            ? withBootloader(image, await loadBootloader(catalog))
+            : appOnly(image)
+          const r = await withUno((port) =>
+            flashFirmware(
+              port,
+              img.mem,
+              (ph, d, t) => progress(d, t, ph),
+              eeprom,
+            ),
+          )
+          const fuse = `lfuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)}, hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}`
+          if (r.verifyBad)
+            throw new Error(
+              `verify failed on ${r.verifyBad} pages (${fuse}): flash again`,
+            )
+          return `Firmware flashed over ICSP (${r.pages} pages, ${r.seconds.toFixed(0)} s, ${
+            r.bootloader ? 'with MIDI bootloader' : 'no bootloader'
+          }, EEPROM ${eeprom === 'keep' ? 'kept' : 'reset to factory'}, ${fuse}).`
+        })
 
   const wipeEeprom = () =>
     run('Erasing EEPROM over ICSP', async (progress) => {
-      await withUno((port) => eraseEeprom(port, (ph, d, t) => progress(d, t, ph)))
+      await withUno((port) =>
+        eraseEeprom(port, (ph, d, t) => progress(d, t, ph)),
+      )
       return 'EEPROM reset: the factory bank reloads on the next power-up (firmware 2.2 keeps the calibration).'
     })
 
@@ -221,13 +290,20 @@ export default function FirmwareFlasher({
             <div className="field">
               {routes.map((r) => (
                 <label key={r} className="choice">
-                  <input type="radio" checked={route === r} disabled={busy} onChange={() => setRoute(r)} />
+                  <input
+                    type="radio"
+                    checked={route === r}
+                    disabled={busy}
+                    onChange={() => setRoute(r)}
+                  />
                   {ROUTE_LABEL[r]}
                 </label>
               ))}
               <span className="info">
                 {ROUTE_INFO[route]}
-                {route === 'midi' && midiSeconds !== null && ` · ~${Math.round(midiSeconds)} s`}
+                {route === 'midi' &&
+                  midiSeconds !== null &&
+                  ` · ~${Math.round(midiSeconds)} s`}
               </span>
             </div>
           </>
@@ -249,7 +325,9 @@ export default function FirmwareFlasher({
           <select
             disabled={busy || !releases.length}
             value={source?.kind === 'release' ? source.id : ''}
-            onChange={(ev) => setSource({ kind: 'release', id: ev.target.value })}
+            onChange={(ev) =>
+              setSource({ kind: 'release', id: ev.target.value })
+            }
           >
             {source?.kind === 'file' && <option value="">{source.name}</option>}
             {releases.map((f) => (
@@ -261,7 +339,12 @@ export default function FirmwareFlasher({
           {admin && (
             <label className={`file${busy ? ' disabled' : ''}`}>
               Load .hex…
-              <input type="file" accept=".hex" disabled={busy} onChange={(ev) => void pickFile(ev.target.files?.[0])} />
+              <input
+                type="file"
+                accept=".hex"
+                disabled={busy}
+                onChange={(ev) => void pickFile(ev.target.files?.[0])}
+              />
             </label>
           )}
           {sourceInfo && <span className="info">{sourceInfo}</span>}
@@ -269,15 +352,17 @@ export default function FirmwareFlasher({
         <span className="label">Bank</span>
         <div className="field">
           <span className={bankError ? 'warn' : 'info'}>
-            {bankShipped ? 'factory instrument bank' : `your instrument bank (${bankSummary(snap.bank, DEFAULT_BANK_IDS)})`}
+            {bankShipped
+              ? 'factory instrument bank'
+              : `your instrument bank (${bankSummary(snap.bank, DEFAULT_BANK_IDS)})`}
           </span>
         </div>
         {route === 'midi' && entry && !entry.autoEnter && (
           <>
             <span />
             <div className="field warn">
-              This firmware can't enter the bootloader by itself: power off the rack, hold the
-              module button and power on.
+              This firmware can't enter the bootloader by itself: power off the
+              rack, hold the module button and power on.
             </div>
           </>
         )}
@@ -287,18 +372,33 @@ export default function FirmwareFlasher({
             <span className="label">Bootloader</span>
             <div className="field">
               <label className="choice">
-                <input type="checkbox" checked={withBoot} disabled={busy} onChange={(ev) => setWithBoot(ev.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={withBoot}
+                  disabled={busy}
+                  onChange={(ev) => setWithBoot(ev.target.checked)}
+                />
                 Include the MIDI bootloader
               </label>
             </div>
             <span className="label">EEPROM</span>
             <div className="field">
               <label className="choice">
-                <input type="radio" checked={eeprom === 'keep'} disabled={busy} onChange={() => setEeprom('keep')} />
+                <input
+                  type="radio"
+                  checked={eeprom === 'keep'}
+                  disabled={busy}
+                  onChange={() => setEeprom('keep')}
+                />
                 Keep patches
               </label>
               <label className="choice">
-                <input type="radio" checked={eeprom === 'factory'} disabled={busy} onChange={() => setEeprom('factory')} />
+                <input
+                  type="radio"
+                  checked={eeprom === 'factory'}
+                  disabled={busy}
+                  onChange={() => setEeprom('factory')}
+                />
                 Reset to factory
               </label>
             </div>
@@ -315,18 +415,29 @@ export default function FirmwareFlasher({
                 </div>
               </>
             )}
-            <InterfaceTest outputId={midiOutId} image={currentImage} disabled={busy} />
+            <InterfaceTest
+              outputId={midiOutId}
+              image={currentImage}
+              disabled={busy}
+            />
             <span className="label">LED</span>
             <div className="field info">
               <LedLegend />
-              <span>Keeps your patches; the module answers only with its LED.</span>
+              <span>
+                Keeps your patches; the module answers only with its LED.
+              </span>
             </div>
           </>
         )}
       </div>
 
       <div className="actions">
-        <button type="button" className="primary" disabled={busy || blocker !== null} onClick={() => void flash()}>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || blocker !== null}
+          onClick={() => void flash()}
+        >
           Flash firmware
         </button>
         {blocker && !busy && <span className="info">{blocker}</span>}
@@ -346,17 +457,26 @@ export default function FirmwareFlasher({
         <div className={`status ${status.kind}`}>
           {status.total ? (
             <div className="bar">
-              <div style={{ width: `${(100 * (status.done ?? 0)) / status.total}%` }} />
+              <div
+                style={{
+                  width: `${(100 * (status.done ?? 0)) / status.total}%`,
+                }}
+              />
             </div>
           ) : null}
           <span>
             {status.kind === 'ok' ? '✅ ' : status.kind === 'error' ? '✕ ' : ''}
             {status.text}
-            {status.total ? ` ${status.done}/${status.total}` : status.kind === 'busy' ? '…' : ''}
+            {status.total
+              ? ` ${status.done}/${status.total}`
+              : status.kind === 'busy'
+                ? '…'
+                : ''}
           </span>
           {busy && route === 'midi' && status.total ? (
             <span className="led-now">
-              <LedDot code={expectedLed(status.done ?? 0, status.total)} /> module LED now:{' '}
+              <LedDot code={expectedLed(status.done ?? 0, status.total)} />{' '}
+              module LED now:{' '}
               {LED_NAME[expectedLed(status.done ?? 0, status.total)]}
             </span>
           ) : null}

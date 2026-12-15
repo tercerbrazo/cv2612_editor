@@ -3,13 +3,18 @@
  * a note sweep and a pitch-bend ramp, meant to be fired while watching the
  * telemetry charts. Everything goes through the shared MidiIO singleton, so
  * the stimuli use the SAME MIDI output the Editor tab has selected.
- * Only timing/sequencing here — the buttons live in monitor.tsx.
+ * Only timing/sequencing here — the buttons live in Monitor.tsx.
  */
-import { COMMANDS_CHANNEL, MidiCommands, PlayModeEnum, SettingParamEnum } from './enums'
-import { getParamMidiCc } from './utils/paramsHelpers'
-import MidiIO from './midi-io'
-import { cleanStateCCs } from './utils/settingsCC'
-import { CAPTURE_RESTS_VALUE } from './monitor-calibration'
+import {
+  COMMANDS_CHANNEL,
+  MidiCommands,
+  PlayModeEnum,
+  SettingParamEnum,
+} from '../enums'
+import MidiIO from '../midi-io'
+import { getParamMidiCc } from '../utils/paramsHelpers'
+import { cleanStateCCs } from '../utils/settingsCC'
+import { CAPTURE_RESTS_VALUE } from './calibration'
 
 // notes/bend go out on channel 0: the module filters by midi_recv_channel,
 // which defaults to OMNI, so any channel works
@@ -57,7 +62,11 @@ export const sendSinePatch = () => {
 // block-averages all inputs (~60ms) and persists pitch/X/Y/Z rests plus the
 // trimmer centers to EEPROM.
 export const sendCaptureRests = () =>
-  MidiIO.sendCC(COMMANDS_CHANNEL, MidiCommands.SET_CALIBRATION_STEP, CAPTURE_RESTS_VALUE)
+  MidiIO.sendCC(
+    COMMANDS_CHANNEL,
+    MidiCommands.SET_CALIBRATION_STEP,
+    CAPTURE_RESTS_VALUE,
+  )
 
 // telemetry ON/OFF via CC114 on the commands channel (val 1/0); stream returns over Web Serial
 export const sendToggleDebug = (on: boolean) =>

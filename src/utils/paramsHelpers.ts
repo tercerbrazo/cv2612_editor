@@ -1,10 +1,10 @@
 import {
   ChannelParamEnum,
   MidiChannelEnum,
-  SETTINGS_CHANNEL,
   OperatorParamEnum,
-  SceneParamEnum,
   PlayModeEnum,
+  SceneParamEnum,
+  SETTINGS_CHANNEL,
   SettingParamEnum,
 } from '../enums.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
@@ -218,12 +218,12 @@ const getParamMeta = (id: Param): ParamMeta => {
 }
 
 export {
-  isSettingParam,
-  isSceneParam,
-  isChannelParam,
-  isOperatorParam,
-  getParamMidiCc,
   getParamBindingIndex,
   getParamMeta,
+  getParamMidiCc,
   getParamOptions,
+  isChannelParam,
+  isOperatorParam,
+  isSceneParam,
+  isSettingParam,
 }

@@ -12,9 +12,16 @@ export const RescueNotice = () => {
   }
   return (
     <div className="share-notice error rescue-notice" role="alert">
-      Your saved editor state could not be loaded here, so the editor started fresh. It is kept: download it before
-      dismissing.{' '}
-      <button onClick={() => downloadBlob(new Blob([raw], { type: 'application/json' }), 'unreadable-editor-state.json')}>
+      Your saved editor state could not be loaded here, so the editor started
+      fresh. It is kept: download it before dismissing.{' '}
+      <button
+        onClick={() =>
+          downloadBlob(
+            new Blob([raw], { type: 'application/json' }),
+            'unreadable-editor-state.json',
+          )
+        }
+      >
         Download
       </button>{' '}
       <button onClick={dismiss}>Dismiss</button>

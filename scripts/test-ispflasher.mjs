@@ -11,19 +11,19 @@
  */
 import assert from 'node:assert/strict'
 import {
-  parseIntelHex,
   FLASH_SIZE,
-  PAGE,
-  MIN_IMAGE_BYTES,
-  SET_DEVICE_CMD,
-  loadAddressCmd,
-  progPageCmd,
-  MEM_FLASH,
-  MEM_EEPROM,
-  universalCmd,
-  READ_LFUSE,
-  WRITE_LFUSE,
   LFUSE_16MHZ_XTAL,
+  loadAddressCmd,
+  MEM_EEPROM,
+  MEM_FLASH,
+  MIN_IMAGE_BYTES,
+  PAGE,
+  parseIntelHex,
+  progPageCmd,
+  READ_LFUSE,
+  SET_DEVICE_CMD,
+  universalCmd,
+  WRITE_LFUSE,
 } from '../src/utils/ispFlasher.ts'
 
 let passed = 0
@@ -40,7 +40,11 @@ const hexLine = (addr, bytes, type = 0x00) => {
   return ':' + [...b, cks].map((x) => x.toString(16).padStart(2, '0')).join('')
 }
 const EOF_LINE = ':00000001FF'
-const withChecksum = (b) => ':' + [...b, (0x100 - (b.reduce((a, c) => a + c, 0) & 0xff)) & 0xff].map((x) => x.toString(16).padStart(2, '0')).join('')
+const withChecksum = (b) =>
+  ':' +
+  [...b, (0x100 - (b.reduce((a, c) => a + c, 0) & 0xff)) & 0xff]
+    .map((x) => x.toString(16).padStart(2, '0'))
+    .join('')
 
 // ---------------------------------------------------------------------------
 // Intel HEX parser
@@ -77,7 +81,9 @@ const withChecksum = (b) => ':' + [...b, (0x100 - (b.reduce((a, c) => a + c, 0) 
 
 // non-colon lines are skipped, not fatal
 {
-  const { len } = parseIntelHex('; a comment\n\n' + hexLine(0, [1, 2, 3]) + '\n' + EOF_LINE)
+  const { len } = parseIntelHex(
+    '; a comment\n\n' + hexLine(0, [1, 2, 3]) + '\n' + EOF_LINE,
+  )
   assert.equal(len, 3, 'ignores blank/comment lines')
   ok('parseIntelHex: tolerates comment/blank lines')
 }
@@ -86,34 +92,83 @@ const withChecksum = (b) => ':' + [...b, (0x100 - (b.reduce((a, c) => a + c, 0) 
 {
   const good = [hexLine(0, [1, 2, 3, 4]), hexLine(4, [5, 6]), EOF_LINE]
   const swap = (i, line) => good.map((l, j) => (j === i ? line : l)).join('\n')
-  const flip = (line, at) => line.slice(0, at) + (line[at] === '0' ? '1' : '0') + line.slice(at + 1)
+  const flip = (line, at) =>
+    line.slice(0, at) + (line[at] === '0' ? '1' : '0') + line.slice(at + 1)
   const broken = {
-    'an HTML 404 page': ['<!doctype html><title>404 Not Found</title>', /no end-of-file record/],
+    'an HTML 404 page': [
+      '<!doctype html><title>404 Not Found</title>',
+      /no end-of-file record/,
+    ],
     'an empty download': ['', /no end-of-file record/],
-    'cut before the end record (truncated download)': [good.slice(0, 2).join('\n'), /no end-of-file record/],
-    'cut mid-byte': [good[0] + '\n' + good[1].slice(0, 10), /line 2: odd number of hex digits/],
-    'cut between bytes': [good[0] + '\n' + good[1].slice(0, 13), /line 2: says 2 data bytes, carries 1/],
+    'cut before the end record (truncated download)': [
+      good.slice(0, 2).join('\n'),
+      /no end-of-file record/,
+    ],
+    'cut mid-byte': [
+      good[0] + '\n' + good[1].slice(0, 10),
+      /line 2: odd number of hex digits/,
+    ],
+    'cut between bytes': [
+      good[0] + '\n' + good[1].slice(0, 13),
+      /line 2: says 2 data bytes, carries 1/,
+    ],
     'one data digit flipped': [swap(0, flip(good[0], 10)), /line 1: checksum/],
-    'checksum digit flipped': [swap(1, flip(good[1], good[1].length - 1)), /line 2: checksum/],
-    'a non-hex character': [swap(0, good[0].slice(0, 10) + 'zz' + good[0].slice(12)), /line 1: not hex/],
+    'checksum digit flipped': [
+      swap(1, flip(good[1], good[1].length - 1)),
+      /line 2: checksum/,
+    ],
+    'a non-hex character': [
+      swap(0, good[0].slice(0, 10) + 'zz' + good[0].slice(12)),
+      /line 1: not hex/,
+    ],
     // count byte says 5, two bytes follow, and the checksum is right for that: only the length check sees it
-    'byte count larger than the line': [swap(1, withChecksum([5, 0, 4, 0, 5, 6])), /line 2: says 5 data bytes, carries 2/],
-    'data after the end record (two files glued)': [[...good, hexLine(8, [9])].join('\n'), /after the end-of-file record/],
-    'two end records': [[...good, EOF_LINE].join('\n'), /after the end-of-file record/],
-    'an unknown record type': [swap(1, hexLine(4, [5, 6], 0x07)), /line 2: record type 07/],
-    'data past the end of flash': [[':020000040001F9' /* base 0x10000 */, hexLine(0, [1]), EOF_LINE].join('\n'), /past the end of flash/],
+    'byte count larger than the line': [
+      swap(1, withChecksum([5, 0, 4, 0, 5, 6])),
+      /line 2: says 5 data bytes, carries 2/,
+    ],
+    'data after the end record (two files glued)': [
+      [...good, hexLine(8, [9])].join('\n'),
+      /after the end-of-file record/,
+    ],
+    'two end records': [
+      [...good, EOF_LINE].join('\n'),
+      /after the end-of-file record/,
+    ],
+    'an unknown record type': [
+      swap(1, hexLine(4, [5, 6], 0x07)),
+      /line 2: record type 07/,
+    ],
+    'data past the end of flash': [
+      [':020000040001F9' /* base 0x10000 */, hexLine(0, [1]), EOF_LINE].join(
+        '\n',
+      ),
+      /past the end of flash/,
+    ],
   }
   for (const [what, [text, why]] of Object.entries(broken))
     assert.throws(() => parseIntelHex(text), why, `${what} must be refused`)
-  assert.ok(0 < MIN_IMAGE_BYTES, 'and below the parser, the erase guard still holds')
-  ok(`parseIntelHex: ${Object.keys(broken).length} kinds of damaged file refused with their line`)
+  assert.ok(
+    0 < MIN_IMAGE_BYTES,
+    'and below the parser, the erase guard still holds',
+  )
+  ok(
+    `parseIntelHex: ${Object.keys(broken).length} kinds of damaged file refused with their line`,
+  )
 }
 
 // what the spec allows still parses: text before ':', start-address records, LF or CRLF
 {
-  const { len } = parseIntelHex(['junk before the colon ' + hexLine(0, [7, 8]), ':0400000500000000F7', EOF_LINE].join('\r\n'))
+  const { len } = parseIntelHex(
+    [
+      'junk before the colon ' + hexLine(0, [7, 8]),
+      ':0400000500000000F7',
+      EOF_LINE,
+    ].join('\r\n'),
+  )
   assert.equal(len, 2)
-  ok('parseIntelHex: ignores text before the start code and start-address records')
+  ok(
+    'parseIntelHex: ignores text before the start code and start-address records',
+  )
 }
 
 // every .hex the editor ships parses strictly: the catalog firmware and the bootloader
@@ -121,7 +176,10 @@ const withChecksum = (b) => ':' + [...b, (0x100 - (b.reduce((a, c) => a + c, 0) 
   const { readdirSync, readFileSync } = await import('node:fs')
   const dir = new URL('../public/firmware/', import.meta.url)
   const shipped = readdirSync(dir).filter((f) => f.endsWith('.hex'))
-  assert.ok(shipped.length >= 2, `public/firmware has ${shipped.length} .hex files`)
+  assert.ok(
+    shipped.length >= 2,
+    `public/firmware has ${shipped.length} .hex files`,
+  )
   for (const f of shipped) {
     const { len } = parseIntelHex(readFileSync(new URL(f, dir), 'utf8'))
     assert.ok(len > 0, `${f} has data`)
@@ -148,7 +206,11 @@ const withChecksum = (b) => ':' + [...b, (0x100 - (b.reduce((a, c) => a + c, 0) 
 }
 {
   // LOAD_ADDRESS is little-endian word address
-  assert.deepEqual(loadAddressCmd(0x1234), [0x55, 0x34, 0x12, 0x20], 'load addr LE')
+  assert.deepEqual(
+    loadAddressCmd(0x1234),
+    [0x55, 0x34, 0x12, 0x20],
+    'load addr LE',
+  )
   assert.deepEqual(loadAddressCmd(0), [0x55, 0x00, 0x00, 0x20], 'load addr 0')
   ok('loadAddressCmd: little-endian word address')
 }
@@ -160,7 +222,11 @@ const withChecksum = (b) => ':' + [...b, (0x100 - (b.reduce((a, c) => a + c, 0) 
     [0x64, 0x00, 0x02, 0x46, 0xaa, 0xbb, 0x20],
     'prog flash page',
   )
-  assert.equal(progPageCmd(MEM_EEPROM, data)[3], 0x45, 'eeprom mem-type is E (0x45)')
+  assert.equal(
+    progPageCmd(MEM_EEPROM, data)[3],
+    0x45,
+    'eeprom mem-type is E (0x45)',
+  )
   const full = progPageCmd(MEM_FLASH, new Array(PAGE).fill(0))
   assert.equal(full[1], 0x00, 'len hi for 128')
   assert.equal(full[2], 0x80, 'len lo for 128')
@@ -178,7 +244,11 @@ const withChecksum = (b) => ':' + [...b, (0x100 - (b.reduce((a, c) => a + c, 0) 
     'UNIVERSAL frame: 0x56 + 4 bytes + EOP',
   )
   assert.deepEqual([...READ_LFUSE], [0x50, 0x00, 0x00, 0x00], 'read fuse low')
-  assert.deepEqual(WRITE_LFUSE(0xff), [0xac, 0xa0, 0x00, 0xff], 'write fuse low')
+  assert.deepEqual(
+    WRITE_LFUSE(0xff),
+    [0xac, 0xa0, 0x00, 0xff],
+    'write fuse low',
+  )
   assert.equal(LFUSE_16MHZ_XTAL, 0xff, '16MHz-crystal lfuse value')
   ok('fuse opcodes: READ_LFUSE 0x50, WRITE_LFUSE 0xAC 0xA0, lfuse=0xFF')
 }
