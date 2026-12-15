@@ -8,7 +8,7 @@ const { html, modules, styles } = manualSources()
 // inline blocks the page may keep: data the generator writes, and the embed check that must run before paint
 const INLINE_SCRIPTS = { 'fw-data': 'application/json' }
 const EMBED_CHECK_MAX = 120
-const INLINE_STYLES = ['fw-style']
+const INLINE_STYLES = ['fw-style', 'theme-tokens']
 
 const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].filter((m) => !/\bsrc=/.test(m[1]))
 const named = scripts.filter((m) => /\bid="/.test(m[1]))
@@ -25,7 +25,7 @@ for (const [, , body] of anonymous)
 const blocks = [...html.matchAll(/<style\b([^>]*)>/g)].map((m) => m[1].match(/\bid="([^"]+)"/)?.[1] ?? '(no id)')
 const stray = blocks.filter((id) => !INLINE_STYLES.includes(id))
 assert.deepEqual(stray, [], `inline <style> blocks ${stray}: hand-written CSS belongs in public/manual-doc/manual.css`)
-assert.deepEqual(blocks.sort(), [...INLINE_STYLES].sort(), 'the generator needs its <style> blocks')
+assert.deepEqual(blocks.sort(), [...INLINE_STYLES].sort(), 'the generator needs both of its <style> blocks')
 
 assert.ok(modules.size >= 10 && styles.size === 1, `loaded ${modules.size} modules and ${styles.size} stylesheets: the scan is not following the page`)
 console.log(`ok - tutorial: ${modules.size} modules and ${styles.size} stylesheet from ${relative(process.cwd(), MANUAL_DIR)}/, ${named.length + anonymous.length} inline scripts, ${blocks.length} generated style blocks`)

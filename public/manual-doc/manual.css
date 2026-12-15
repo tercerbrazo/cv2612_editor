@@ -11,10 +11,10 @@
   --knob: #268004;         /* accent: the editor's green (hue 104°) at a tone that reads on paper, 5:1 with white */
   --knob-hw: #1f8a4c;      /* the real PATCH knob, for drawings of the panel only */
   --knob-hw-2: #25995a;
-  /* the editor's palette (cv2612_editor _theme.sass and styles.sass), same meanings here */
-  --ed-ink: #222222;       /* editor background */
-  --ed-paper: #dddddd;     /* editor text */
-  --ed-green: #3ed107;     /* editor primary: only on --ed-ink, where it reads (7.8:1) */
+  /* the editor's palette: --black/--white/--primary come from its _theme.sass (#theme-tokens) */
+  --ed-ink: var(--black);       /* editor background */
+  --ed-paper: var(--white);     /* editor text */
+  --ed-green: var(--primary);   /* editor primary: only on --ed-ink, where it reads (7.8:1) */
   --ax-x: #cc0000;         /* axis X: the editor's red, 5.3:1 on paper */
   --ax-y: #008000;         /* axis Y: the editor's green, 4.7:1 */
   --ax-z: #0000eb;         /* axis Z: the editor's blue, 8.7:1 */
