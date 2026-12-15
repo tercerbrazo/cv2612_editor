@@ -2,6 +2,7 @@ import React from 'react'
 import { useSnapshot } from 'valtio'
 import { bindAll, state, unbindAxis } from './context'
 import Dropdown from './dropdown'
+import { MOD_MODE_HINT } from './utils/modModes'
 import { XButton } from './x-button'
 
 const AXES = [0, 1, 2] as const
@@ -15,7 +16,11 @@ const Modulation = () => {
       <div className="four-cols">
         {AXES.map((i) => (
           <div className={`col axis ${'xyz'[i]}`} key={i}>
-            <Dropdown id={MODE_PARAMS[i]} label={'XYZ'[i]} />
+            <Dropdown
+              id={MODE_PARAMS[i]}
+              label={'XYZ'[i]}
+              hint={MOD_MODE_HINT}
+            />
             <div className="bind-row">
               <a
                 href="/"

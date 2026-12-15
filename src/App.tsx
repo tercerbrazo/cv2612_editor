@@ -195,7 +195,16 @@ const App = () => {
           </nav>
           <h4 className="subhead">Global</h4>
           <Settings />
-          <h4 className="subhead">Modulation</h4>
+          <h4 className="subhead">
+            Modulation
+            <a
+              className="help"
+              href={`${MANUAL_PATH}#mod`}
+              title="How X, Y and Z modulate, in the tutorial"
+            >
+              ?
+            </a>
+          </h4>
           <Modulation />
           {snap.settings.pm === PlayModeEnum.SEQ && <Sequencer />}
         </section>

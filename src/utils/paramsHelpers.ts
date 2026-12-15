@@ -8,7 +8,7 @@ import {
   SETTINGS_CHANNEL,
   SettingParamEnum,
 } from '../enums.ts'
-import { MOD_MODE_NAMES } from './modModes.ts'
+import { MOD_MODE_MENU, MOD_MODE_NAMES } from './modModes.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
 
 const PARAM_INDEXES = [
@@ -169,8 +169,8 @@ const getParamOptions = (id: Param, current = -1): ParamOption[] => {
     case 'mmx':
     case 'mmy':
     case 'mmz':
-      return MOD_MODE_NAMES.map((label, value) => ({
-        label,
+      return MOD_MODE_MENU.map((value) => ({
+        label: MOD_MODE_NAMES[value],
         value,
       }))
     default:

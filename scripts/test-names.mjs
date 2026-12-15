@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { MOD_MODE_NAMES } from '../src/utils/modModes.ts'
+import { MOD_MODE_MENU, MOD_MODE_NAMES } from '../src/utils/modModes.ts'
 import { manualSources } from './manual-sources.mjs'
 
 const manual = manualSources().text
@@ -36,6 +36,27 @@ assert.deepEqual(
   [...label[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(),
   [...MOD_MODE_NAMES].sort(),
   'manual lab LABEL values = MOD_MODE_NAMES',
+)
+const xyzLab = readFileSync(
+  new URL('../public/manual-doc/xyz-lab.js', import.meta.url),
+  'utf8',
+)
+const say = xyzLab.match(/const SAY = \{([\s\S]*?)\n\s*\}/)
+assert.ok(say, 'the manual lab must keep its SAY map')
+const labelOf = Object.fromEntries(
+  [...label[1].matchAll(/(\w+): '([^']+)'/g)].map((m) => [m[1], m[2]]),
+)
+assert.deepEqual(
+  [...say[1].matchAll(/^\s*(\w+): '/gm)].map((m) => labelOf[m[1]]),
+  MOD_MODE_MENU.map((v) => MOD_MODE_NAMES[v]),
+  'the editor menu lists the modes in the tutorial lab order',
+)
+const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+const helpAnchor = app.match(/MANUAL_PATH\}#([\w-]+)/)?.[1]
+assert.ok(helpAnchor, 'the Modulation ? links to a tutorial section')
+assert.ok(
+  manual.includes(`id="${helpAnchor}"`),
+  `the tutorial has the #${helpAnchor} section the Modulation ? points at`,
 )
 
 const RETIRED =
