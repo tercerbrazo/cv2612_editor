@@ -110,9 +110,6 @@ const InstrumentBar = () => {
       <span className="cell-ref">{where}</span>
       <div className="toolbar">
         <PreviewButton id="editing" instrument={ch} />
-        <button type="button" title="Browse Instruments" onClick={browseAction}>
-          ≡
-        </button>
         {show.save && (
           <button
             type="button"
@@ -177,6 +174,9 @@ const InstrumentBar = () => {
           onClick={importInstruments}
         >
           import
+        </button>
+        <button type="button" title="Browse Instruments" onClick={browseAction}>
+          ≡
         </button>
       </div>
     </nav>

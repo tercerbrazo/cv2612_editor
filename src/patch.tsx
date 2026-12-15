@@ -72,6 +72,8 @@ const NavBar = () => {
         >
           import
         </button>
+        {/* the slot ≡ takes in the Instrument bar, so both rows line up */}
+        <span className="slot" aria-hidden />
       </div>
     </nav>
   )
