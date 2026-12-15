@@ -604,24 +604,24 @@
   <span class="silk num"></span>
   <h2>Firmware y calibración</h2>
   <h3 id="calibrar-los-reposos">Calibrar los reposos</h3>
-  <p class="prose">El módulo necesita saber cuánto miden sus entradas en reposo: V/OCT, X, Y, Z y el centro de cada trimmer. Los valores de fábrica son genéricos; calibrar mide los de tu unidad. Hacelo después de actualizar el firmware, o si un CV «hace cosas» sin cable o el centro de un trimmer no es silencio. Tarda segundos.</p>
+  <p class="prose">Calibrar mide cuánto leen en reposo V/OCT, X, Y, Z y el centro de cada trimmer de tu unidad; los valores de fábrica son genéricos. Hacelo si un CV «hace cosas» sin cable, si un trimmer a las 12 no anula, o si las notas de una versión nueva lo piden. Tarda segundos.</p>
   <ol class="prose steps">
-    <li><b>Desenchufá todos los cables de CV</b> (V/OCT, X, Y, Z) y dejá los tres trimmers a las 12. Lo que quede enchufado se guarda como el nuevo reposo y desafina el módulo.</li>
-    <li>Conectá la salida MIDI de la compu al MIDI IN del módulo y abrí el editor en Chrome. Arriba, entrá a <span class="ui">SYSTEM</span> y elegí esa salida en <span class="ui">MIDI output</span>.</li>
+    <li><b>Desenchufá todos los cables de CV</b> (V/OCT, X, Y, Z) y dejá los tres trimmers a las 12. Lo que quede enchufado se guarda como reposo y desafina el módulo.</li>
+    <li>Conectá la salida MIDI de la compu al MIDI IN del módulo. En el editor (Chrome), entrá a <span class="ui">SYSTEM</span> y elegí esa salida en <span class="ui">MIDI output</span>.</li>
     <li>Marcá la casilla <span class="ui">All CV cables are unplugged and the three trimmers are centered</span> y apretá <span class="ui">Calibrate rests</span>.</li>
-    <li>Listo: el módulo captura en una fracción de segundo y lo guarda en su memoria. Por MIDI no puede confirmarlo; si algo quedó raro, repetilo con todo desenchufado.</li>
+    <li>El módulo captura y guarda en una fracción de segundo. Por MIDI no puede confirmarlo: si algo quedó raro, repetí con todo desenchufado.</li>
   </ol>
-  <p class="prose">Los rangos completos de X, Y y Z (para que −5 V y +5 V lleguen justo a los extremos) se calibran aparte, con el flujo guiado del monitor del editor y tu fuente de CV. Es opcional: sin eso, un eje puede no recorrer todo su rango.</p>
+  <p class="prose">Opcional: los rangos de X, Y y Z (que −5 V y +5 V lleguen justo a los extremos) se calibran aparte, con el flujo guiado del monitor del editor y una fuente de CV. Sin eso, un eje puede no recorrer todo su rango.</p>
   <h3 id="actualizar-el-firmware">Actualizar el firmware</h3>
-  <p class="prose">Se actualiza por MIDI, desde la página <span class="ui">SYSTEM</span> del editor: el mismo cable MIDI con el que usás el editor, sin abrir el case ni programadores. Tus patches quedan en el módulo.</p>
+  <p class="prose">Por MIDI, desde <span class="ui">SYSTEM</span> en el editor, con el mismo cable: sin abrir el case ni programadores. Tus patches se conservan.</p>
   <ol class="prose steps">
-    <li>Conectá la salida MIDI de la compu al MIDI IN del módulo y abrí el editor en Chrome. Entrá a <span class="ui">SYSTEM</span> y elegí esa salida en <span class="ui">MIDI output</span>.</li>
-    <li>En <span class="ui">Flash firmware</span>, elegí la versión en <span class="ui">Firmware</span>. El editor muestra cuánto va a tardar: unos minutos.</li>
-    <li>Apretá <span class="ui">Flash firmware</span> y no toques nada hasta que termine. El módulo no puede contestar por MIDI; el que avisa es el LED: <b>azul</b> esperando, <b>cian y azul</b> grabando, <b>verde</b> listo, <b>rojo</b> hay que volver a apretar <span class="ui">Flash firmware</span>.</li>
-    <li>Con el LED en verde, el módulo arranca con el firmware nuevo. Si la versión nueva lo pide en sus notas, <b>calibrá los reposos</b> (arriba).</li>
+    <li>Conectá la salida MIDI de la compu al MIDI IN del módulo. En el editor (Chrome), entrá a <span class="ui">SYSTEM</span> y elegí esa salida en <span class="ui">MIDI output</span>.</li>
+    <li>En <span class="ui">Flash firmware</span>, elegí la versión en <span class="ui">Firmware</span>. El editor muestra cuánto tarda: unos minutos.</li>
+    <li>Apretá <span class="ui">Flash firmware</span> y no toques nada hasta que termine. El módulo no contesta por MIDI; avisa el LED: <b>azul</b> esperando, <b>cian y azul</b> grabando, <b>verde</b> listo, <b>rojo</b> volvé a apretar <span class="ui">Flash firmware</span>.</li>
+    <li>En verde, el módulo arranca con el firmware nuevo. Si las notas de la versión lo piden, <b>calibrá los reposos</b> (arriba).</li>
   </ol>
-  <p class="prose"><b>Si algo sale mal</b> (se cortó la luz, se desconectó el cable, el LED quedó en rojo): no pasa nada. Apagá el rack, mantené apretado el botón del módulo y prendé: el LED se queda en azul, esperando. Volvé a apretar <span class="ui">Flash firmware</span>. Lo mismo vale para un firmware viejo que no sabe entrar solo al modo de actualización; el editor te avisa cuando hace falta.</p>
-  <p class="prose">Actualizá el editor y el firmware juntos: el chequeo de sincronización puede cambiar entre versiones, y un lado viejo contra uno nuevo da rojo aunque suene igual.</p>
+  <p class="prose"><b>Si algo sale mal</b> (corte de luz, cable desconectado, LED en rojo), no pasa nada: apagá el rack, mantené apretado el botón y prendé; el LED queda en azul, esperando. Volvé a apretar <span class="ui">Flash firmware</span>. Lo mismo con un firmware viejo que no entra solo al modo de actualización; el editor avisa cuando hace falta.</p>
+  <p class="prose">Actualizá editor y firmware juntos: el chequeo de sincronización puede cambiar entre versiones, y un lado viejo contra uno nuevo da rojo aunque suene igual.</p>
 </section>
 
 <section id="trouble">
@@ -631,67 +631,67 @@
     <article>
       <h3 id="patcheo-un-lfo-en-x-y-no-pasa-nada">Patcheo un LFO en X y no pasa nada</h3>
       <p><b>Causa</b>X no tiene parámetros asignados, o el trimmer de X está a las 12.</p>
-      <p><b>Arreglo</b>En el editor, asigná parámetros a X. Girá el trimmer fuera del centro.</p>
+      <p><b>Arreglo</b>Asigná parámetros a X en el editor y sacá el trimmer del centro.</p>
     </article>
     <article>
-      <h3 id="verify-da-rojo">Verify da rojo</h3>
-      <p><b>Causa</b>El módulo y el editor tienen estados distintos, o se perdió un mensaje en el Sync.</p>
-      <p><b>Arreglo</b>Hacé Sync y después Verify. Si sigue rojo, bajá la velocidad de transmisión un escalón.</p>
+      <h3 id="verify-da-rojo">VERIFY da rojo</h3>
+      <p><b>Causa</b>Módulo y editor tienen estados distintos, o se perdió un mensaje en el <span class="ui">SYNC</span>.</p>
+      <p><b>Arreglo</b><span class="ui">SYNC</span> y después <span class="ui">VERIFY</span>. Si sigue rojo, bajá un escalón la velocidad de envío (MIDI Out).</p>
     </article>
     <article>
       <h3 id="el-led-se-apaga-cuando-muevo-un-trimmer">El LED se apaga cuando muevo un trimmer</h3>
-      <p><b>Causa</b>Con los tres ejes en cero el LED no tiene nada que mostrar.</p>
+      <p><b>Causa</b>Con los tres ejes en cero, el LED no tiene nada que mostrar.</p>
       <p><b>Arreglo</b>Ninguno: es lo esperado.</p>
     </article>
     <article>
       <h3 id="mando-notas-midi-y-el-modulo-no-reaccion">Mando notas MIDI y el módulo no reacciona</h3>
-      <p><b>Causa</b>El adaptador de MIDI DIN a TRS es de la otra convención (el módulo viene en la de Arturia; la de Korg se elige con unas islas de soldadura en la placa), o el canal de recepción no es el de tu teclado.</p>
-      <p><b>Arreglo</b>Probá con un adaptador de la convención Arturia. En el editor, poné el canal de recepción en OMNI o en el de tu teclado. Usá el editor en Chrome.</p>
+      <p><b>Causa</b>El adaptador DIN a TRS es de la otra convención (el módulo viene en Arturia; Korg se elige con islas de soldadura en la placa), o el canal de recepción no es el de tu teclado.</p>
+      <p><b>Arreglo</b>Usá un adaptador Arturia. En el editor (Chrome), poné el canal de recepción en OMNI o en el de tu teclado.</p>
     </article>
     <article>
       <h3 id="muevo-el-pan-o-la-expression-del-teclado">Muevo el pan o la expression del teclado y el sonido cambia</h3>
-      <p><b>Causa</b>Por los canales 1 a 12, muchos CCs editan el patch en vivo: el pan cambia las salidas de las cuatro escenas, otros cambian el algoritmo.</p>
-      <p><b>Arreglo</b>Mandá el teclado por un canal del 13 al 16, o sacá esos CCs de su configuración. Ver la tabla MIDI en Referencia.</p>
+      <p><b>Causa</b>Por los canales 1 a 12, muchos CCs editan el patch: el pan cambia las salidas de las cuatro escenas, otros el algoritmo.</p>
+      <p><b>Arreglo</b>Mandá el teclado por un canal del 13 al 16, o sacá esos CCs de su configuración (tabla MIDI, en Referencia).</p>
     </article>
     <article>
       <h3 id="despues-de-actualizar-el-modulo-no-arran">Después de actualizar, el módulo no arranca o el LED quedó en rojo</h3>
       <p><b>Causa</b>Se cortó la grabación del firmware (cable, corte de luz, otra pestaña usando el MIDI).</p>
-      <p><b>Arreglo</b>Apagá el rack, mantené apretado el botón y prendé: el LED queda en azul, esperando. En SYSTEM, volvé a apretar <span class="ui">Flash firmware</span>.</p>
+      <p><b>Arreglo</b>Apagá el rack, mantené apretado el botón y prendé (LED azul). En <span class="ui">SYSTEM</span>, volvé a apretar <span class="ui">Flash firmware</span>.</p>
     </article>
     <article>
       <h3 id="edite-todo-en-el-editor-apague-y-se-perd">Edité todo en el editor, apagué y se perdió</h3>
-      <p><b>Causa</b><b>Sync</b> le manda al módulo lo que tiene el editor, pero no lo guarda: queda en la memoria de trabajo.</p>
-      <p><b>Arreglo</b>Después de Sync, apretá <b>Save State</b>. El LED se pone amarillo un segundo: ahí quedó guardado.</p>
+      <p><b>Causa</b><span class="ui">SYNC</span> manda lo del editor a la memoria de trabajo, pero no lo guarda.</p>
+      <p><b>Arreglo</b>Después de <span class="ui">SYNC</span>, apretá <span class="ui">SAVE STATE</span>: el LED amarillo un segundo confirma que se guardó.</p>
     </article>
     <article>
-      <h3 id="hice-save-state-y-se-guardo-lo-de-antes">Hice Save State y se guardó lo de antes</h3>
-      <p><b>Causa</b>Save State guarda lo que el módulo tiene en ese momento; no le pide nada al editor. Si no hiciste Sync antes, guardaste el estado anterior.</p>
-      <p><b>Arreglo</b>Siempre en este orden: primero Sync, después Save State.</p>
+      <h3 id="hice-save-state-y-se-guardo-lo-de-antes">Hice SAVE STATE y se guardó lo de antes</h3>
+      <p><b>Causa</b><span class="ui">SAVE STATE</span> guarda lo que tiene el módulo, no lo del editor: sin <span class="ui">SYNC</span> antes, guardaste lo anterior.</p>
+      <p><b>Arreglo</b>Primero <span class="ui">SYNC</span>, después <span class="ui">SAVE STATE</span>.</p>
     </article>
     <article>
       <h3 id="cargue-un-instrumento-con-el-dial-apague">Cargué un instrumento con el dial, apagué y volvió el de antes</h3>
-      <p><b>Causa</b>Al salir del modo configuración el módulo guarda los settings, pero no el instrumento: lo cargado con el dial es una prueba.</p>
-      <p><b>Arreglo</b>Si te gusta, guardalo con Save State desde el editor. Para deshacer sin apagar, la posición 0 del dial vuelve a lo guardado.</p>
+      <p><b>Causa</b>Al salir del modo configuración se guardan los settings, no el instrumento: lo cargado con el dial es una prueba.</p>
+      <p><b>Arreglo</b>Para quedártelo, <span class="ui">SAVE STATE</span> desde el editor, sin <span class="ui">SYNC</span> antes (lo pisaría con lo del editor). Para deshacer, la posición 0 del dial vuelve a lo guardado.</p>
     </article>
     <article>
       <h3 id="un-cv-hace-cosas-con-el-jack-desenchufad">Un CV hace cosas con el jack desenchufado, o el trimmer a las 12 no anula</h3>
       <p><b>Causa</b>Los reposos de fábrica son genéricos y tu unidad mide un poco distinto.</p>
-      <p><b>Arreglo</b>Calibrá los reposos (Firmware y calibración): todos los cables afuera, trimmers a las 12, <span class="ui">Calibrate rests</span> en SYSTEM.</p>
+      <p><b>Arreglo</b>Calibrá los reposos (Firmware y calibración).</p>
     </article>
     <article>
       <h3 id="x-y-o-z-no-llegan-a-los-extremos-con-5-y">X, Y o Z no llegan a los extremos con −5 y +5 V</h3>
       <p><b>Causa</b>El eje no tiene su rango calibrado.</p>
-      <p><b>Arreglo</b>Calibrá los rangos con el flujo guiado del monitor del editor y tu fuente de CV. Si un paso se captura sin señal, el módulo lo descarta y vuelve al rango completo.</p>
+      <p><b>Arreglo</b>Calibrá los rangos con el flujo guiado del monitor del editor. Un paso capturado sin señal se descarta y el eje vuelve al rango completo.</p>
     </article>
     <article>
       <h3 id="con-5-v-fijo-en-un-eje-la-modulacion-se-">Con −5 V fijo en un eje, la modulación se corta</h3>
-      <p><b>Causa</b>El módulo detecta el cable por el valor que lee, y −5 V sostenido se parece a «sin cable»: el eje vuelve al trimmer y el LED puede parpadear en rojo como al desenchufar.</p>
-      <p><b>Arreglo</b>Es una limitación de la detección. Evitá dejar el CV clavado en −5 V; en movimiento (un LFO, una envolvente) funciona normal.</p>
+      <p><b>Causa</b>El módulo detecta el cable por el valor que lee, y −5 V sostenido parece «sin cable»: el eje vuelve al trimmer y el LED puede parpadear en rojo.</p>
+      <p><b>Arreglo</b>Ninguno: es un límite de la detección. Evitá −5 V fijo; en movimiento (LFO, envolvente) anda bien.</p>
     </article>
     <article>
       <h3 id="por-arriba-de-unos-3-v-en-v-oct-todo-sue">Por arriba de unos 3 V en V/OCT todo suena un semitono abajo</h3>
-      <p><b>Causa</b>En una unidad rev 6.2 medida en banco, la entrada de V/OCT da un escalón de un semitono hacia abajo cerca de 3,03 V; arriba de eso sigue el 1 V/oct normal, corrida. Todavía no se sabe si pasa en todas las unidades ni por qué.</p>
-      <p><b>Arreglo</b>Si te pasa, tocá por debajo de 3 V y subí la tesitura con transpose (modo configuración, trimmer X).</p>
+      <p><b>Causa</b>En una unidad rev 6.2 medida en banco, V/OCT baja un semitono cerca de 3,03 V y arriba sigue a 1 V/oct, corrida. No se sabe todavía si pasa en todas ni por qué.</p>
+      <p><b>Arreglo</b>Tocá por debajo de 3 V y subí con transpose (modo configuración, trimmer X).</p>
     </article>
   </div>
 </section>
