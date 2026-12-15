@@ -20,6 +20,7 @@ const SUITES = [
   ['loopback', 'node', 'scripts/test-loopback.mjs'],
   ['catalog', 'node', 'scripts/test-catalog.mjs'],
   ['share-link', 'node', TS, 'scripts/test-share-link.mjs'],
+  ['settings-options', 'node', TS, 'scripts/test-settings-options.mjs'],
   ['isp-fuses', 'node', 'scripts/test-isp-fuses.mjs'],
   ['system', 'node', 'scripts/test-system.mjs'],
   ['licenses', 'node', 'scripts/test-licenses.mjs'],
