@@ -205,10 +205,13 @@ const paramMax = Object.fromEntries(
   Object.entries(paramBitness).map(([k, b]) => [k, 2 ** b - 1]),
 ) as typeof paramBitness
 
+// the module takes 0..127 semitones; past two octaves a bend is no longer playable
+const settingMax: Partial<Record<SettingParam, number>> = { pbu: 24, pbd: 24 }
+
 const getParamMeta = (id: Param): ParamMeta => {
   const bits = isSettingParam(id) ? 7 : paramBitness[id]
   const title = paramTitle[id]
-  const max = isSettingParam(id) ? 127 : paramMax[id]
+  const max = isSettingParam(id) ? (settingMax[id] ?? 127) : paramMax[id]
 
   return {
     title,

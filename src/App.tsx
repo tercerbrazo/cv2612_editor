@@ -76,6 +76,8 @@ const Settings = () => {
       </div>
       <div className="col">
         <Slider id="lb" />
+        <Slider id="pbu" />
+        <Slider id="pbd" />
       </div>
     </div>
   )
