@@ -19,6 +19,7 @@ import { readTfi } from '../src/utils/readTfi.ts'
 import { readVGI } from '../src/utils/readVgi.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
+import { INSTRUMENT_FILE_ACCEPT, readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 
 let passed = 0
 const ok = (name) => {
@@ -168,6 +169,27 @@ const dmpOp = (i) => [
   assert.deepEqual(back, inst,
     'a library instrument must survive the export/import round trip exactly')
   ok('DMP writer: byte-exact round trip through readDmp')
+}
+
+// ---------------------------------------------------------------------------
+// readInstrumentFile: the one dispatcher the library ✚ and the bank + share
+// ---------------------------------------------------------------------------
+{
+  assert.equal(INSTRUMENT_FILE_ACCEPT, '.dmp,.fui,.tfi,.vgi')
+  const tfi = new Uint8Array([2, 5, ...tfiOp(0), ...tfiOp(1), ...tfiOp(2), ...tfiOp(3)])
+  const got = readInstrumentFile('My.Bass.TFI', tfi)
+  assert.equal(got.name, 'My.Bass', 'only the extension is dropped, case-insensitively')
+  assert.deepEqual(got.instrument, readTfi(tfi), 'dispatches to the TFI reader')
+  const dmp = writeDmp(got.instrument)
+  assert.deepEqual(readInstrumentFile('x.dmp', new Uint8Array(dmp)).instrument, readDmp(new Uint8Array(dmp)))
+  // a valid TFI under another extension goes to that reader, which rejects it
+  assert.throws(() => readInstrumentFile('x.dmp', tfi), /not a valid \.dmp instrument/)
+  assert.throws(() => readInstrumentFile('x.vgi', tfi.subarray(0, 10)), /not a valid \.vgi instrument/)
+  assert.throws(() => readInstrumentFile('x.fui', tfi), /not a valid \.fui instrument/)
+  assert.throws(() => readInstrumentFile('x.tfi', tfi.subarray(0, 41)), /not a valid \.tfi instrument/)
+  assert.throws(() => readInstrumentFile('patch.syx', tfi), /not an instrument file/)
+  assert.throws(() => readInstrumentFile('noext', tfi), /not an instrument file/)
+  ok('readInstrumentFile: dispatch by extension, names kept, every rejection says why')
 }
 
 console.log(`\n== RESULT: ${passed} groups passed ==`)

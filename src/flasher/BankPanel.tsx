@@ -1,10 +1,65 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import Panel from './Panel'
 import { useSnapshot } from 'valtio'
 import { PreviewButton } from '../audio/PreviewButton'
 import { DEFAULT_BANK_IDS, resetBank, setBankSize, setBankSlot, shippedAt, state } from '../context'
 import { BANK_CAPACITY } from '../utils/defaultBank.gen'
 import { bankSummary, isShippedBank } from './bank'
+import { importInstrumentFiles, importInstrumentLink } from '../import-instruments'
+import { INSTRUMENT_FILE_ACCEPT } from '../utils/readInstrumentFile'
+
+// «+»: one instrument from a file or a pasted share link, into the library and onto this position
+function AddToSlot({ slot, onDone }: { slot: number; onDone: () => void }) {
+  const [link, setLink] = useState('')
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const out = (ev: MouseEvent) => {
+      const t = ev.target as HTMLElement
+      if (!box.current?.contains(t) && !t.closest('button.add.open')) onDone()
+    }
+    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && onDone()
+    document.addEventListener('mousedown', out)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', out)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [onDone])
+  const put = (id: string | null | undefined) => {
+    if (!id) return
+    setBankSlot(slot, id)
+    onDone()
+  }
+  return (
+    <div ref={box} className="bank-add" role="dialog" aria-label={`Add an instrument to position ${slot + 1}`}>
+      <div className="title">Load an instrument into position {slot + 1}</div>
+      <label className="file">
+        Open file…
+        <input
+          type="file"
+          accept={INSTRUMENT_FILE_ACCEPT}
+          onChange={async (ev) => {
+            const files = ev.target.files
+            if (files?.length) put((await importInstrumentFiles([files[0]]))[0])
+            ev.target.value = ''
+          }}
+        />
+      </label>
+      <span className="info">{INSTRUMENT_FILE_ACCEPT.replaceAll(',', ' ')}</span>
+      <form
+        onSubmit={(ev) => {
+          ev.preventDefault()
+          put(importInstrumentLink(link))
+        }}
+      >
+        <input autoFocus type="text" placeholder="Paste a share link" value={link} onChange={(ev) => setLink(ev.target.value)} />
+        <button type="submit" disabled={!link.trim()}>
+          Add
+        </button>
+      </form>
+    </div>
+  )
+}
 
 // What the main knob dials in config mode; written into the firmware image the flasher sends.
 export default function BankPanel() {
@@ -13,6 +68,7 @@ export default function BankPanel() {
   const factory = entries.filter((e) => e.system)
   const mine = entries.filter((e) => !e.system).sort((a, b) => a.name.localeCompare(b.name))
   const shipped = isShippedBank(snap.bank, DEFAULT_BANK_IDS)
+  const [adding, setAdding] = useState<number | null>(null)
 
   return (
     <Panel id="bank" title="Instrument bank">
@@ -60,6 +116,14 @@ export default function BankPanel() {
               </select>
               <PreviewButton id={key} instrument={state.library[id].instrument} />
               <button
+                className={`add${adding === slot ? ' open' : ''}`}
+                title="Add from a file or a share link"
+                aria-expanded={adding === slot}
+                onClick={() => setAdding(adding === slot ? null : slot)}
+              >
+                +
+              </button>
+              <button
                 className="back"
                 title={own ? `Back to ${snap.library[factoryId].name}` : undefined}
                 disabled={!own}
@@ -67,6 +131,7 @@ export default function BankPanel() {
               >
                 ↺
               </button>
+              {adding === slot && <AddToSlot slot={slot} onDone={() => setAdding(null)} />}
             </div>
           )
         })}

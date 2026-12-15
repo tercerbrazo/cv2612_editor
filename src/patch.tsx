@@ -16,13 +16,11 @@ import {
   state,
 } from './context'
 import { Stereo } from './stereo'
-import { readDmp } from './utils/readDmp'
 import { deepClone } from 'valtio/utils'
 import { hashInstrument } from './utils/hashing'
-import { readVGI } from './utils/readVgi'
-import { readFui } from './utils/readFui'
-import { readTfi } from './utils/readTfi'
 import { writeDmp } from './utils/writeDmp'
+import { INSTRUMENT_FILE_ACCEPT } from './utils/readInstrumentFile'
+import { importInstrumentFiles } from './import-instruments'
 import { BlobWriter, Uint8ArrayReader } from '@zip.js/zip.js'
 
 const restoreBackup = () => {
@@ -465,47 +463,9 @@ const NavBar = () => {
 const importInstruments = () => {
   const fileInput = document.createElement('input')
   fileInput.type = 'file'
-  fileInput.accept = '.dmp,.vgi,.fui,.tfi'
+  fileInput.accept = INSTRUMENT_FILE_ACCEPT
   fileInput.multiple = true
-
-  fileInput.addEventListener('change', async (event) => {
-    const { files } = event.target as HTMLInputElement
-    if (!files) return
-
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i]
-
-      const reader = new FileReader()
-
-      reader.onload = (e) => {
-        if (!e.target) return
-
-        const data = new Uint8Array(e.target.result as ArrayBuffer)
-
-        const ext = file.name.split('.').pop()?.toLowerCase()
-        const name = file.name.replace(/\.(dmp|vgi|fui|tfi)$/i, '')
-
-        let instrument: Instrument | null = null
-
-        if (ext === 'dmp') {
-          instrument = readDmp(data)
-        } else if (ext === 'vgi') {
-          instrument = readVGI(data)
-        } else if (ext === 'fui') {
-          instrument = readFui(data)
-        } else if (ext === 'tfi') {
-          instrument = readTfi(data)
-        }
-
-        if (!instrument) return
-
-        addToLibrary(name, instrument)
-      }
-
-      reader.readAsArrayBuffer(file)
-    }
-  })
-
+  fileInput.addEventListener('change', () => fileInput.files && importInstrumentFiles(fileInput.files))
   fileInput.click()
 }
 

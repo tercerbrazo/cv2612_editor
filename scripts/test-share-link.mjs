@@ -13,6 +13,8 @@ import {
   LAYOUT_V2,
   crc8,
   placeInLibrary,
+  parseInstrumentLink,
+  instrumentLinkUrl,
 } from '../src/utils/shareLink.ts'
 import { getParamMeta } from '../src/utils/paramsHelpers.ts'
 import { ChannelParamEnum, OperatorParamEnum } from '../src/enums.ts'
@@ -195,6 +197,23 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
   const noName = Buffer.concat([body.subarray(0, 22), Buffer.from([0])])
   assert.throws(() => decodeInstrumentLink(resign(noName)), Error, 'empty name was accepted')
   ok('payloads with a valid CRC but set padding, bad UTF-8 or no name are rejected')
+}
+
+{
+  // what the bank + accepts: the whole URL, the bare token, padded with spaces
+  const { name, inst } = split(factory[7])
+  const url = instrumentLinkUrl('https://example.com/system#admin', name, inst)
+  const token = new URL(url).searchParams.get(SHARE_PARAM)
+  for (const pasted of [url, token, `  ${url}\n`, ` ${token} `]) {
+    const got = parseInstrumentLink(pasted)
+    assert.equal(got.name, name)
+    assert.deepEqual(got.instrument, inst, `instrument from ${JSON.stringify(pasted.slice(0, 12))}`)
+  }
+  assert.throws(() => parseInstrumentLink('   '), /nothing pasted/)
+  assert.throws(() => parseInstrumentLink('https://example.com/system'), /carries no instrument/)
+  assert.throws(() => parseInstrumentLink('hello'), /no version/)
+  assert.throws(() => parseInstrumentLink(token.slice(0, -3)), Error, 'a truncated token was accepted')
+  ok('parseInstrumentLink: URL or token, trimmed; empty, bare URL, junk and truncation rejected')
 }
 
 console.log(`${passed} passed`)

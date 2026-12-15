@@ -58,6 +58,34 @@
       // hidden, not removed: every row keeps the same select width
       button.back:disabled
         visibility: hidden
+      position: relative
+      button.add.open
+        border-color: $primary
+      .bank-add
+        position: absolute
+        top: 100%
+        right: 0
+        z-index: 10
+        width: 22em
+        display: flex
+        flex-wrap: wrap
+        align-items: center
+        gap: 8px 10px
+        padding: 10px
+        border: 1px solid $primary
+        border-radius: 4px
+        background: $black
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6)
+        form
+          display: flex
+          gap: 6px
+          flex-basis: 100%
+        .title
+          flex-basis: 100%
+          color: $primary
+        input[type=text]
+          flex: 1
+          min-width: 0
     .actions
       margin-left: 0
   details.flasher

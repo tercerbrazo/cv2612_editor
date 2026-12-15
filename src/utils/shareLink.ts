@@ -144,6 +144,18 @@ export function instrumentLinkFromUrl(url: string): SharedInstrument | null {
   return token === null ? null : decodeInstrumentLink(token)
 }
 
+// what someone pastes: the whole share URL, or just its token
+export function parseInstrumentLink(text: string): SharedInstrument {
+  const t = text.trim()
+  if (!t) throw new Error('nothing pasted')
+  if (/^https?:\/\//i.test(t)) {
+    const shared = instrumentLinkFromUrl(t)
+    if (!shared) throw new Error(`this URL carries no instrument (no ?${SHARE_PARAM}=)`)
+    return shared
+  }
+  return decodeInstrumentLink(t)
+}
+
 // where a shared instrument lands: an identical entry is reused, a taken name gets " (2)", " (3)"...
 export function placeInLibrary(
   entries: { id: string; name: string; instrument: Instrument }[],

@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
+import { instrumentLinkUrl } from '../src/utils/shareLink.ts'
+import { writeDmp } from '../src/utils/writeDmp.ts'
 
 const PORT = 4612
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -282,6 +284,82 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const noHeader = join(work, 'no-bank.hex')
   const devHex = readFileSync(new URL(`../public/firmware/${JSON.parse(readFileSync(new URL('../public/firmware/manifest.json', import.meta.url), 'utf8')).firmwares[0].file}`, import.meta.url), 'utf8')
   const magicHex = [0, 8, 16, 24].map((sh) => ((BANK_MAGIC >>> sh) & 0xff).toString(16).padStart(2, '0')).join('').toUpperCase()
+  // the + on a position: a popup that loads a file or a pasted share link into the library and onto that position
+  {
+    const POP = `document.querySelector('.bank-add')`
+    const libSize = () => js(`Object.keys(JSON.parse(localStorage.getItem('lastState')).library).length`)
+    const idOf = (name) => js(`Object.values(JSON.parse(localStorage.getItem('lastState')).library).find((e) => e.name === ${JSON.stringify(name)})?.id ?? null`)
+    const notice = () => js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+    const openAdd = async (i) => {
+      await click(`${SLOT(i)}.querySelector('button.add')`)
+      await until(`the popup on position ${i + 1}`, () => js(`${POP}?.textContent.includes('position ${i + 1}') || null`))
+    }
+    const paste = (text) => js(`(() => { const i = ${POP}.querySelector('input[type=text]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+    const submit = () => js(`(${POP}.querySelector('form').requestSubmit(), true)`)
+    const before = await js(`${SLOT(9)}.querySelector('select').value`)
+
+    await openAdd(9)
+    assert.equal(await js(`document.activeElement.placeholder`), 'Paste a share link', 'focus goes to the link field')
+    assert.equal(await js(`${POP}.querySelector('button[type=submit]').disabled`), true, 'Add is off while the field is empty')
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+    await until('Esc to close it', () => js(`${POP} ? null : true`))
+    await openAdd(9)
+    await click(`document.querySelector('.bank .info')`)
+    await until('a click outside to close it', () => js(`${POP} ? null : true`))
+    await openAdd(9)
+    await click(`${SLOT(9)}.querySelector('button.add')`)
+    await until('the + to toggle it shut', () => js(`${POP} ? null : true`))
+
+    const n0 = await libSize()
+    await openAdd(9)
+    await paste('https://example.com/?i=2.garbage')
+    await submit()
+    await until('the bad link to be reported', async () => (/Not a valid instrument link/.test(await notice()) || null))
+    assert.ok(await js(`!!${POP}`), 'a bad link leaves the popup open to fix it')
+    assert.equal(await js(`${SLOT(9)}.querySelector('select').value`), before, 'a bad link changes nothing')
+    assert.equal(await libSize(), n0, 'a bad link adds nothing')
+
+    const lib = JSON.parse(readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'))
+    // altered, so neither matches a factory entry (an identical one would be reused)
+    const { name: _n, ...bell } = { ...lib[3], fb: (lib[3].fb + 1) % 8 }
+    await paste(`  ${instrumentLinkUrl(ORIGIN + '/', 'Pasted Bell', bell)}  `)
+    await submit()
+    await until('the pasted instrument on position 10', async () => (await idOf('Pasted Bell')) && (await js(`${SLOT(9)}.querySelector('select').value`)) === (await idOf('Pasted Bell')) || null)
+    assert.ok(await js(`${POP} ? false : true`), 'the popup closes once it is placed')
+    assert.ok(await js(`${SLOT(9)}.classList.contains('changed')`), 'marked as changed')
+    assert.equal(await libSize(), n0 + 1, 'one new library entry')
+
+    await openAdd(10)
+    await paste(instrumentLinkUrl(ORIGIN + '/', 'Pasted Bell', bell))
+    await submit()
+    await until('the same link on position 11', async () => ((await js(`${SLOT(10)}.querySelector('select').value`)) === (await idOf('Pasted Bell')) || null))
+    assert.equal(await libSize(), n0 + 1, 'the same instrument again reuses its entry')
+
+    const setFile = async (path) => {
+      const { root } = await cdp('DOM.getDocument')
+      const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '.bank-add input[type=file]' })
+      await cdp('DOM.setFileInputFiles', { nodeId, files: [path] })
+    }
+    const { name: _m, ...lead } = { ...lib[20], al: (lib[20].al + 1) % 8 }
+    const dmp = join(work, 'File Lead.dmp')
+    writeFileSync(dmp, Buffer.from(writeDmp(lead)))
+    await openAdd(11)
+    assert.equal(await js(`${POP}.querySelector('input[type=file]').accept`), '.dmp,.fui,.tfi,.vgi')
+    await setFile(dmp)
+    await until('the file on position 12', async () => (await idOf('File Lead')) && (await js(`${SLOT(11)}.querySelector('select').value`)) === (await idOf('File Lead')) || null)
+    assert.equal(await libSize(), n0 + 2)
+
+    const broken = join(work, 'broken.tfi')
+    writeFileSync(broken, Buffer.from([1, 2, 3]))
+    const slot12 = await js(`${SLOT(12)}.querySelector('select').value`)
+    await openAdd(12)
+    await setFile(broken)
+    await until('the broken file to be reported', async () => (/broken\.tfi: not a valid \.tfi instrument/.test(await notice()) || null))
+    assert.equal(await js(`${SLOT(12)}.querySelector('select').value`), slot12, 'a broken file changes nothing')
+    assert.equal(await libSize(), n0 + 2, 'a broken file adds nothing')
+    await click(`${SLOT(12)}.querySelector('button.add')`)
+  }
+
   const lines = devHex.split(/\r?\n/)
   const hit = lines.findIndex((l) => l.toUpperCase().slice(9, -2).includes(magicHex))
   assert.ok(hit >= 0, 'the magic sits inside one record of the dev .hex')
@@ -315,7 +393,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   assert.deepEqual(await shown(), ['flasher bank:false', 'flasher firmware:true', 'flasher calibration:true'], 'only the folded section stays folded')
   await click(`document.querySelector('details.bank > summary')`)
   await until('the bank to unfold', async () => ((await shown())[0] === 'flasher bank:true' ? true : null))
-  ok('bank: 42 positions; the count goes down to 5 and back, kept on reload; a change is marked, counted, saved, heard and kept on reload; ↺ and Restore undo it; a firmware without the header is refused with the reason; sections fold and stay folded')
+  ok('bank: 42 positions; + loads a pasted link or a file onto a position (bad ones reported, duplicates reused); the count goes down to 5 and back, kept on reload; a change is marked, counted, saved, heard and kept on reload; ↺ and Restore undo it; a firmware without the header is refused with the reason; sections fold and stay folded')
 }
 
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
