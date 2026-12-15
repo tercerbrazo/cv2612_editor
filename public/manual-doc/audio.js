@@ -1,7 +1,7 @@
 import { ALGOS, carriersOf, CHIP_FS, EG_STEPHI, EG_TICKS_PER_S, egAmp, egNew, egTick, envAt, FB, FN_NOTE, kcodeOf, NOTE_S, SLOT_OF_OP, step4 } from './opn2.js'
 
 // shared audio: one context; each lab owns one node, made on its first click
-let audioCtx = null
+let audioCtx = null, fmLoaded = null
 const WORKLET = `const FB = ${JSON.stringify(FB)}
 const ALGOS = ${JSON.stringify(ALGOS.map((a) => ({ e: a.e })))}
 ${carriersOf.toString()}
@@ -64,22 +64,27 @@ function silenceOthers(except) {
 async function toggleSound(btn, lab) {
   lab.btn = btn
   try {
-    if (!audioCtx) {
-      audioCtx = new AudioContext()
-      await audioCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })))
-    }
-    if (audioCtx.state === 'suspended') await audioCtx.resume()
+    const ctx = await fmContext()
     if (lab.node) { lab.node.disconnect(); lab.node = null; SOUNDING.delete(lab); btn.setAttribute('aria-pressed', 'false'); btn.textContent = '▶ Escuchar'; return }
     silenceOthers(lab)
     SOUNDING.add(lab)
-    lab.node = new AudioWorkletNode(audioCtx, 'fm4', { outputChannelCount: [2] })
+    lab.node = new AudioWorkletNode(ctx, 'fm4', { outputChannelCount: [2] })
     lab.node.port.postMessage(lab.params())
-    lab.node.connect(audioCtx.destination)
+    lab.node.connect(ctx.destination)
     btn.setAttribute('aria-pressed', 'true'); btn.textContent = '■ Parar'
   } catch (e) { btn.textContent = 'Este navegador no deja reproducir audio acá' }
 }
 
-// the labs that build their own graph share this context
-function setAudioCtx(c) { audioCtx = c }
+async function audioContext() {
+  audioCtx ??= new AudioContext()
+  if (audioCtx.state === 'suspended') await audioCtx.resume()
+  return audioCtx
+}
+// fm4 loads on the shared context whichever lab opens it, so a lab that sounds first cannot leave it out
+async function fmContext() {
+  audioCtx ??= new AudioContext()
+  await (fmLoaded ??= audioCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))))
+  return audioContext()
+}
 
-export { audioCtx, setAudioCtx, SOUNDING, silenceOthers, toggleSound, WORKLET }
+export { audioContext, fmContext, SOUNDING, silenceOthers, toggleSound }

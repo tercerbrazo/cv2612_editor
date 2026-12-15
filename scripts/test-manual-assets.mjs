@@ -27,5 +27,9 @@ const stray = blocks.filter((id) => !INLINE_STYLES.includes(id))
 assert.deepEqual(stray, [], `inline <style> blocks ${stray}: hand-written CSS belongs in public/manual-doc/manual.css`)
 assert.deepEqual(blocks.sort(), [...INLINE_STYLES].sort(), 'the generator needs both of its <style> blocks')
 
+// one AudioContext, made in audio.js: a lab with its own context would hear none of the shared worklet
+const contexts = [...modules].flatMap(([path, src]) => (src.match(/new AudioContext\b/g) ?? []).map(() => relative(MANUAL_DIR, path)))
+assert.deepEqual([...new Set(contexts)], ['audio.js'], `AudioContext made in ${contexts}: labs take audio.js's audioContext()/fmContext()`)
+
 assert.ok(modules.size >= 10 && styles.size === 1, `loaded ${modules.size} modules and ${styles.size} stylesheets: the scan is not following the page`)
 console.log(`ok - tutorial: ${modules.size} modules and ${styles.size} stylesheet from ${relative(process.cwd(), MANUAL_DIR)}/, ${named.length + anonymous.length} inline scripts, ${blocks.length} generated style blocks`)

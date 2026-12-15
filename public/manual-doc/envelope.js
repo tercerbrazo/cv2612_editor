@@ -1,4 +1,4 @@
-import { audioCtx, setAudioCtx, silenceOthers, SOUNDING, WORKLET } from './audio.js'
+import { fmContext, silenceOthers, SOUNDING } from './audio.js'
 import { css, drawWave, fitCanvas, REDRAW, reserveText } from './draw.js'
 import { envAt, NOTE_S, wave } from './opn2.js'
 
@@ -41,14 +41,10 @@ import { envAt, NOTE_S, wave } from './opn2.js'
   }
   async function pluck() {
     try {
-      if (!audioCtx) {
-        setAudioCtx(new AudioContext())
-        await audioCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })))
-      }
-      if (audioCtx.state === 'suspended') await audioCtx.resume()
+      const ctx = await fmContext()
       silenceOthers(lab)
       SOUNDING.add(lab)
-      if (!lab.node) { lab.node = new AudioWorkletNode(audioCtx, 'fm4', { outputChannelCount: [2] }); lab.node.connect(audioCtx.destination) }
+      if (!lab.node) { lab.node = new AudioWorkletNode(ctx, 'fm4', { outputChannelCount: [2] }); lab.node.connect(ctx.destination) }
       lab.node.port.postMessage({ ...params(), trigger: performance.now() })
     } catch (e) { play.textContent = 'Este navegador no deja reproducir audio acá' }
   }

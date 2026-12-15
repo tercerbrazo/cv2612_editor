@@ -1,4 +1,4 @@
-import { audioCtx, setAudioCtx, silenceOthers, SOUNDING } from './audio.js'
+import { audioContext, silenceOthers, SOUNDING } from './audio.js'
 import { REDRAW, reserveText } from './draw.js'
 import { fwData } from './fw.js'
 import { bipolarKnob } from './knob.js'
@@ -86,12 +86,11 @@ import { makeVoiceEngine } from './voice-engine.js'
   let wantSound = true
   async function ensureSound() {
     if (!wantSound || lab.node) return
-    if (!audioCtx) setAudioCtx(new AudioContext())
-    if (audioCtx.state === 'suspended') await audioCtx.resume()
+    const ctx = await audioContext()
     silenceOthers(lab); SOUNDING.add(lab)
-    lab.node = audioCtx.createGain(); lab.node.gain.value = 0.9; lab.node.connect(audioCtx.destination)
+    lab.node = ctx.createGain(); lab.node.gain.value = 0.9; lab.node.connect(ctx.destination)
     for (let i = 0; i < 6; i++) {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain()
+      const o = ctx.createOscillator(), g = ctx.createGain()
       o.type = 'triangle'; g.gain.value = 0; o.connect(g).connect(lab.node); o.start()
       lab.osc.push(o); lab.gain.push(g)
     }
@@ -99,7 +98,7 @@ import { makeVoiceEngine } from './voice-engine.js'
   }
   function sound() {
     if (!lab.node) return
-    const t = audioCtx.currentTime
+    const t = lab.node.context.currentTime
     eng.voices().forEach((v, i) => {
       if (v.on) lab.osc[i].frequency.setTargetAtTime(440 * Math.pow(2, (v.semi - 69) / 12), t, 0.005)
       lab.gain[i].gain.setTargetAtTime(v.on ? 0.05 : 0, t, v.on ? 0.006 : 0.08)
