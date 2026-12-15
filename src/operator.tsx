@@ -3,6 +3,7 @@ import { resetOperator } from './context'
 import Envelope from './envelope'
 import Slider from './slider'
 import { OP_TO_DIGIT } from './utils/carriers'
+import { XButton } from './x-button'
 
 type OperatorProps = {
   op: OperatorId
@@ -73,14 +74,11 @@ const Operator = ({
             fb
           </span>
         )}
-        <button
-          type="button"
+        <XButton
           className="op-reset"
           title={`Reset operator ${digit} to Init`}
           onClick={() => resetOperator(op)}
-        >
-          ×
-        </button>
+        />
       </div>
       {/* grouped by spacing: pitch and level, the envelope, then rate scaling and AM */}
       <Slider id="mul" op={op} />

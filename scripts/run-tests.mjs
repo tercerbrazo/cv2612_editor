@@ -23,6 +23,7 @@ const SUITES = [
   ['settings-options', 'node', TS, 'scripts/test-settings-options.mjs'],
   ['param-display', 'node', TS, 'scripts/test-param-display.mjs'],
   ['copy-name', 'node', TS, 'scripts/test-copy-name.mjs'],
+  ['one-x', 'node', 'scripts/test-one-x.mjs'],
   ['midi-io-replay', 'node', TS, 'scripts/test-midi-io-replay.mjs'],
   ['isp-fuses', 'node', 'scripts/test-isp-fuses.mjs'],
   ['system', 'node', 'scripts/test-system.mjs'],

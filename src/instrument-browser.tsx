@@ -18,6 +18,7 @@ import {
   INSTRUMENT_FORMATS,
 } from './utils/readInstrumentFile'
 import { writeDmp } from './utils/writeDmp'
+import { XButton } from './x-button'
 
 const importInstruments = () => {
   const fileInput = document.createElement('input')
@@ -338,9 +339,7 @@ export const Browser = () => {
               >
                 📦
               </button>
-              <button type="button" title="Close" onClick={closeAction}>
-                x
-              </button>
+              <XButton title="Close" onClick={closeAction} />
             </div>
           </nav>
           <br />

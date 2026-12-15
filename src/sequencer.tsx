@@ -1,6 +1,7 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
 import { clearSequence, state, updateParam } from './context'
+import { XButton } from './x-button'
 
 const Sequencer = () => {
   const snap = useSnapshot(state)
@@ -13,14 +14,7 @@ const Sequencer = () => {
     <>
       <h4 className="subhead">
         Sequencer
-        <button
-          type="button"
-          className="subhead-action"
-          title="Clear every step"
-          onClick={() => clearSequence()}
-        >
-          clear
-        </button>
+        <XButton title="Clear every step" onClick={() => clearSequence()} />
       </h4>
       <div className="seq">
         {snap.settings.sequence.map((voiceSteps, voiceIndex) => (
