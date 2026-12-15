@@ -1,6 +1,6 @@
 import { proxy } from 'valtio'
 import wasmUrl from './opn2.wasm?url'
-import { Opn2, renderPreview, YM_SAMPLE_RATE } from './opn2Core'
+import { type Opn2, renderPreview, YM_SAMPLE_RATE } from './opn2Core'
 
 let chip: Promise<Opn2> | null = null
 let ctx: AudioContext | null = null

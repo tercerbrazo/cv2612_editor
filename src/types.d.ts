@@ -1,14 +1,10 @@
 /// <reference types="vite-plugin-pwa/client" />
 import type {
   ChannelParamEnum,
-  MidiChannelEnum,
-  MidiCommands,
   OperatorParamEnum,
   SceneParamEnum,
-  PlayModeEnum,
   SettingParamEnum,
 } from './enums'
-import Operator from './operator'
 
 declare global {
   type SceneId = 0 | 1 | 2 | 3

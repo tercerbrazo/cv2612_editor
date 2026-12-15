@@ -17,6 +17,7 @@ export const RescueNotice = () => {
       Your saved editor state could not be loaded here, so the editor started
       fresh. It is kept: download it before dismissing.{' '}
       <button
+        type="button"
         onClick={() =>
           downloadBlob(
             new Blob([raw], { type: 'application/json' }),
@@ -26,7 +27,9 @@ export const RescueNotice = () => {
       >
         Download
       </button>{' '}
-      <button onClick={dismiss}>Dismiss</button>
+      <button type="button" onClick={dismiss}>
+        Dismiss
+      </button>
     </div>
   )
 }

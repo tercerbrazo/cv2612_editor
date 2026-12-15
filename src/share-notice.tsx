@@ -70,7 +70,7 @@ export const dismissPending = () => {
 }
 
 export async function copyShareLink(name: string, inst: Instrument) {
-  const link = instrumentLinkUrl(window.location.origin + '/', name, inst)
+  const link = instrumentLinkUrl(`${window.location.origin}/`, name, inst)
   try {
     await navigator.clipboard.writeText(link)
     say(`Link copied: ${name}`)
@@ -94,7 +94,7 @@ export const ShareNotice = ({
   return (
     <div className={`share-notice${ui.error ? ' error' : ''}`} role="status">
       <span>{ui.text}</span>
-      <button title="Dismiss" onClick={() => say('')}>
+      <button type="button" title="Dismiss" onClick={() => say('')}>
         ×
       </button>
     </div>

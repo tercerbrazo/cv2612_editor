@@ -1,4 +1,4 @@
-import { proxy, Snapshot, subscribe, useSnapshot } from 'valtio'
+import { proxy, type Snapshot, subscribe, useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import {
   unstable_enableOp,
@@ -6,12 +6,9 @@ import {
 } from 'valtio/vanilla'
 import {
   CHANNEL_PARAMS,
-  ChannelParamEnum,
   COMMANDS_CHANNEL,
   MidiCommands,
   OPERATOR_PARAMS,
-  OperatorParamEnum,
-  SettingParamEnum,
   TRANSPOSE_CENTER,
   TUNING_CENTER,
 } from './enums'
@@ -47,7 +44,6 @@ unstable_enableOp()
 const SC_IDXS = [0, 1, 2, 3] as const
 const CH_IDXS = [0, 1, 2, 3, 4, 5] as const
 const OP_IDXS = [0, 1, 2, 3] as const
-const SETTING_PARAMS = Object.values(SettingParamEnum)
 
 const initialLibrary: Library = factoryLibrary(
   initialLibraryJson as unknown as (Instrument & { name: string })[],
@@ -456,7 +452,7 @@ const useBinding = (id: Param, op: OperatorId) => {
   const snap = useSnapshot(state)
   const bindingIndex = getParamBindingIndex(id, op)
 
-  let boundTo: BindingId | undefined = undefined
+  let boundTo: BindingId | undefined
   if (bindingIndex !== undefined) {
     ;([0, 1, 2] as const).forEach((mod) => {
       if (snap.bindings[mod].includes(bindingIndex)) {
@@ -575,7 +571,7 @@ const assignFromChannel = (sid: number, cid: number) => {
 // the reason), else persist it and reboot through the same localStorage path
 // getInitialState uses, so the reload gets the version-check and settings backfill
 const loadBackup = (raw: string): string | null => {
-  let parsed: any
+  let parsed: unknown
   try {
     parsed = JSON.parse(raw)
   } catch {

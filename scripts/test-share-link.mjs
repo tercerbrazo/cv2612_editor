@@ -75,7 +75,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
 {
   const { name, inst } = split(factory[1])
   const good = { name, ...inst }
-  const tok = (obj) => '1.' + b64url(JSON.stringify(obj))
+  const tok = (obj) => `1.${b64url(JSON.stringify(obj))}`
   const opOver = (k, v) => ({
     ...good,
     operators: good.operators.map((o, i) => (i === 2 ? { ...o, [k]: v } : o)),
@@ -84,9 +84,9 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
   const bad = {
     empty: '',
     'no version': b64url('{}'),
-    'unknown version': '9.' + b64url(JSON.stringify(good)),
+    'unknown version': `9.${b64url(JSON.stringify(good))}`,
     'not base64url': '1.@@@',
-    'not JSON': '1.' + b64url('not json'),
+    'not JSON': `1.${b64url('not json')}`,
     'JSON array': tok([1, 2, 3]),
     'missing channel param': tok(noAl),
     'channel param out of range': tok({ ...good, al: 8 }),
@@ -134,7 +134,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
 {
   const lib = factory
     .slice(0, 3)
-    .map((e, i) => ({ id: 'id' + i, ...split(e), instrument: split(e).inst }))
+    .map((e, i) => ({ id: `id${i}`, ...split(e), instrument: split(e).inst }))
   const { name, inst } = split(factory[1])
   assert.deepEqual(
     placeInLibrary(lib, 'Otro nombre', inst),
@@ -209,7 +209,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
     const b = Buffer.from(bytes)
     b[i >> 3] ^= 0x80 >> (i & 7)
     assert.throws(
-      () => decodeInstrumentLink('2.' + b.toString('base64url')),
+      () => decodeInstrumentLink(`2.${b.toString('base64url')}`),
       Error,
       `bit ${i} flipped was accepted`,
     )
@@ -218,7 +218,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
   for (let n = 0; n < bytes.length; n++)
     assert.throws(
       () =>
-        decodeInstrumentLink('2.' + bytes.subarray(0, n).toString('base64url')),
+        decodeInstrumentLink(`2.${bytes.subarray(0, n).toString('base64url')}`),
       Error,
       `cut at ${n} bytes was accepted`,
     )
@@ -236,14 +236,17 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
 {
   // fuzz: random links must either throw an Error or decode to a valid instrument
   let seed = 12345
-  const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) >>> 8) & 0xff
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) >>> 0
+    return (seed >>> 8) & 0xff
+  }
   let decoded = 0
   for (let n = 0; n < 20000; n++) {
     const len = rnd() % 64
     const bytes = Buffer.from(Array.from({ length: len }, rnd))
     let res
     try {
-      res = decodeInstrumentLink('2.' + bytes.toString('base64url'))
+      res = decodeInstrumentLink(`2.${bytes.toString('base64url')}`)
     } catch (e) {
       assert.ok(
         e instanceof Error,
@@ -266,7 +269,10 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
 {
   // random valid instruments and names: every one survives the round trip
   let seed = 777
-  const rnd = (n) => ((seed = (seed * 1103515245 + 12345) >>> 0) >>> 8) % n
+  const rnd = (n) => {
+    seed = (seed * 1103515245 + 12345) >>> 0
+    return (seed >>> 8) % n
+  }
   const names = [
     'a',
     'Ñandú bajo',
@@ -378,7 +384,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
   const body = Buffer.from(GOLDEN.slice(2), 'base64url')
   const resign = (b) => {
     b[b.length - 1] = crc8(b.subarray(0, b.length - 1))
-    return '2.' + b.toString('base64url')
+    return `2.${b.toString('base64url')}`
   }
   const padded = Buffer.from(body)
   padded[21] |= 0x01

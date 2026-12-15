@@ -19,7 +19,6 @@ import {
   PROBE_FRAMES,
   PROBE_MFR,
   PROBE_NOTE,
-  probeOf,
   runLoopback,
 } from '../src/utils/midiLoopback.ts'
 
@@ -50,9 +49,8 @@ const probes = loopbackProbes(frames)
 ok('probes keep the length of the real messages', () => {
   assert.equal(probes.length, 1 + PROBE_FRAMES)
   assert.equal(probes[0].length, enterBootloaderMsg().length)
-  probes
-    .slice(1)
-    .forEach((p, i) => assert.equal(p.length, frames[i].length, `frame ${i}`))
+  for (const [i, p] of probes.slice(1).entries())
+    assert.equal(p.length, frames[i].length, `frame ${i}`)
 })
 
 ok(

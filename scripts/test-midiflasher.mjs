@@ -57,7 +57,7 @@ const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url)
     starts.every((b) => b === 0xf0) && frames.every((f) => f.at(-1) === 0xf7),
   )
   assert.ok(
-    frames.flat().every((b, i, a) => b < 0x80 || b === 0xf0 || b === 0xf7),
+    frames.flat().every((b) => b < 0x80 || b === 0xf0 || b === 0xf7),
     '8-bit data byte',
   )
   ok(
@@ -105,12 +105,11 @@ const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url)
   assert.equal(sleeps[0], ENTER_WAIT_MS)
   assert.ok(PACE > 1, 'never faster than the wire')
   assert.ok(FRAME_GAP_MS >= 40, 'gap after F7 below the 40 ms vendors use')
-  frames.forEach((f, i) =>
+  for (const [i, f] of frames.entries())
     assert.ok(
       sleeps[i + 1] >= f.length * BYTE_MS + FRAME_GAP_MS,
       `frame ${i} paced below wire time + gap`,
-    ),
-  )
+    )
   ok(
     'flashOverMidi: entry SysEx, wait, frames paced at >= wire time + gap after F7',
   )

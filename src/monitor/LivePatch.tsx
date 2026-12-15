@@ -1,5 +1,5 @@
 import React from 'react'
-import { type PatchFrame } from './frames'
+import type { PatchFrame } from './frames'
 
 // channels dim after this long without a fresh 'P' frame
 // (full rotation is ~6s, so >10s means the stream stopped or drifted)
@@ -31,8 +31,8 @@ export const LivePatch = ({
             b.toString(16).padStart(2, '0'),
           ).join(' ')
           return (
-            // biome-ignore lint/suspicious/noArrayIndexKey: fixed-slot rows
             <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
               key={i}
               className={cls}
               title={`ch ${i} — LR:${ch.lr} AMS:${ch.ams} FMS:${ch.fms}${

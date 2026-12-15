@@ -239,8 +239,10 @@ class Stk500 {
 
   constructor(port: FlashablePort) {
     this.port = port
-    this.reader = port.readable!.getReader()
-    this.writer = port.writable!.getWriter()
+    if (!port.readable || !port.writable)
+      throw new Error('serial port is not open')
+    this.reader = port.readable.getReader()
+    this.writer = port.writable.getWriter()
     this.pump = this.read()
   }
   private async read() {

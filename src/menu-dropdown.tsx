@@ -36,6 +36,7 @@ const MenuDropdown = <T extends string | number>({
         {open && (
           <ul>
             {options.map((o) => (
+              // biome-ignore lint/a11y/useKeyWithClickEvents: mouse-only control; keyboard access is its own change
               <li key={o.value} onClick={() => onSelect(o.value)}>
                 {o.label}
               </li>
@@ -47,4 +48,4 @@ const MenuDropdown = <T extends string | number>({
   )
 }
 
-export { MenuDropdown, MenuDropdownOption }
+export { MenuDropdown, type MenuDropdownOption }

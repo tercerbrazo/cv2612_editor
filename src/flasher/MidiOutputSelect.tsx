@@ -8,9 +8,15 @@ export default function MidiOutputSelect({
   disabled?: boolean
 }) {
   const [, setTick] = useState(0)
-  const refresh = () => setTick((v) => v + 1)
-  useEffect(() => MidiIO.sub('midiStateChanged', refresh), [])
-  useEffect(() => MidiIO.sub('midiOutSelected', refresh), [])
+  useEffect(() => {
+    const refresh = () => setTick((v) => v + 1)
+    const offState = MidiIO.sub('midiStateChanged', refresh)
+    const offSelected = MidiIO.sub('midiOutSelected', refresh)
+    return () => {
+      offState()
+      offSelected()
+    }
+  }, [])
   const outputs = MidiIO.getOutputs()
   const id = MidiIO.getMidiOutId()
   const err = MidiIO.getAccessError()

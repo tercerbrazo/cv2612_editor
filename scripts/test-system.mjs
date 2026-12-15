@@ -126,7 +126,7 @@ console.log(`\n${passed} passed`)
   const pub = new URL('../public/', import.meta.url)
   const shadows = readdirSync(pub, { recursive: true })
     .filter((f) => String(f).endsWith('.html'))
-    .map((f) => '/' + String(f).replace(/(\/index)?\.html$/, ''))
+    .map((f) => `/${String(f).replace(/(\/index)?\.html$/, '')}`)
     .filter((route) => PUBLIC_PATHS.includes(route))
   assert.deepEqual(shadows, [], `public/ files shadow app routes: ${shadows}`)
   assert.ok(

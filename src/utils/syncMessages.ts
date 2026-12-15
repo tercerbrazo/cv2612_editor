@@ -7,10 +7,8 @@
  */
 import {
   CHANNEL_PARAMS,
-  ChannelParamEnum,
   MidiCommands,
   OPERATOR_PARAMS,
-  OperatorParamEnum,
   SettingParamEnum,
 } from '../enums.ts'
 import { calculate_crc32 } from './checksum.ts'

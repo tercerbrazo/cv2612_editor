@@ -5,6 +5,7 @@ import { hashInstrument } from './hashing.ts'
 
 export const INIT_INSTRUMENT_ID = 'sys_init'
 
+// biome-ignore lint/suspicious/noExplicitAny: past versions' JSON; isRestorableState checks what the migrations produce
 type Raw = Record<string, any>
 type Migration = (s: Raw) => Raw
 
@@ -88,36 +89,38 @@ function remapOrigins(s: Raw, to: (id: string) => string): Raw {
   return { ...s, patches }
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v)
+
 // the fields the first render reads; a truncated file must not get past this
-export const isRestorableState = (s: any): boolean =>
-  !!s &&
-  typeof s === 'object' &&
-  !Array.isArray(s) &&
-  s.version === CURRENT_VERSION &&
-  !!s.patches &&
-  typeof s.patches === 'object' &&
-  !Array.isArray(s.patches) &&
-  typeof s.pid === 'string' &&
-  s.pid in s.patches &&
-  Object.values<any>(s.patches).every(
-    (p) =>
-      Array.isArray(p?.scenes) &&
-      p.scenes.every((sc: any) => Array.isArray(sc?.channels)),
-  ) &&
-  Array.isArray(s.selection) &&
-  s.selection.length > 0 &&
-  !!s.settings &&
-  typeof s.settings === 'object' &&
-  !!s.library &&
-  typeof s.library === 'object' &&
-  Array.isArray(s.bindings) &&
-  !!s.bank &&
-  Number.isInteger(s.bank.size) &&
-  s.bank.size >= 0 &&
-  s.bank.size <= BANK_CAPACITY &&
-  !!s.bank.overrides &&
-  typeof s.bank.overrides === 'object' &&
-  !Array.isArray(s.bank.overrides)
+export const isRestorableState = (s: unknown): boolean => {
+  if (!isRecord(s) || s.version !== CURRENT_VERSION) return false
+  const { patches, pid, selection, settings, library, bindings, bank } = s
+  return (
+    isRecord(patches) &&
+    typeof pid === 'string' &&
+    pid in patches &&
+    Object.values(patches).every(
+      (p) =>
+        isRecord(p) &&
+        Array.isArray(p.scenes) &&
+        p.scenes.every((sc) => isRecord(sc) && Array.isArray(sc.channels)),
+    ) &&
+    Array.isArray(selection) &&
+    selection.length > 0 &&
+    !!settings &&
+    typeof settings === 'object' &&
+    !!library &&
+    typeof library === 'object' &&
+    Array.isArray(bindings) &&
+    isRecord(bank) &&
+    typeof bank.size === 'number' &&
+    Number.isInteger(bank.size) &&
+    bank.size >= 0 &&
+    bank.size <= BANK_CAPACITY &&
+    isRecord(bank.overrides)
+  )
+}
 
 export type Restored =
   | { ok: true; state: State; dangling: number }

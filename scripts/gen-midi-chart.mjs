@@ -297,18 +297,18 @@ p('MIDI channels above are 1-based (wire channel 0 = "channel 1").')
 
 if (process.argv[2] === '--json') {
   process.stdout.write(
-    JSON.stringify({
+    `${JSON.stringify({
       settingsChannel: SETTINGS_CHANNEL + 1,
       commandsChannel: COMMANDS_CHANNEL + 1,
       performance: PERFORMANCE,
       settings,
       patch,
       commands,
-    }) + '\n',
+    })}\n`,
   )
   process.exit(0)
 }
-const out = L.join('\n') + '\n'
+const out = `${L.join('\n')}\n`
 const dest = process.argv[2]
 if (dest) writeFileSync(dest, out)
 else process.stdout.write(out)

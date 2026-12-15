@@ -37,7 +37,7 @@ const hexLine = (addr, bytes, type = 0x00) => {
   const b = [bytes.length, (addr >> 8) & 0xff, addr & 0xff, type, ...bytes]
   const sum = b.reduce((a, c) => a + c, 0)
   const cks = (0x100 - (sum & 0xff)) & 0xff
-  return ':' + [...b, cks].map((x) => x.toString(16).padStart(2, '0')).join('')
+  return `:${[...b, cks].map((x) => x.toString(16).padStart(2, '0')).join('')}`
 }
 const EOF_LINE = ':00000001FF'
 const withChecksum = (b) =>
@@ -82,7 +82,7 @@ const withChecksum = (b) =>
 // non-colon lines are skipped, not fatal
 {
   const { len } = parseIntelHex(
-    '; a comment\n\n' + hexLine(0, [1, 2, 3]) + '\n' + EOF_LINE,
+    `; a comment\n\n${hexLine(0, [1, 2, 3])}\n${EOF_LINE}`,
   )
   assert.equal(len, 3, 'ignores blank/comment lines')
   ok('parseIntelHex: tolerates comment/blank lines')
@@ -105,11 +105,11 @@ const withChecksum = (b) =>
       /no end-of-file record/,
     ],
     'cut mid-byte': [
-      good[0] + '\n' + good[1].slice(0, 10),
+      `${good[0]}\n${good[1].slice(0, 10)}`,
       /line 2: odd number of hex digits/,
     ],
     'cut between bytes': [
-      good[0] + '\n' + good[1].slice(0, 13),
+      `${good[0]}\n${good[1].slice(0, 13)}`,
       /line 2: says 2 data bytes, carries 1/,
     ],
     'one data digit flipped': [swap(0, flip(good[0], 10)), /line 1: checksum/],
@@ -118,7 +118,7 @@ const withChecksum = (b) =>
       /line 2: checksum/,
     ],
     'a non-hex character': [
-      swap(0, good[0].slice(0, 10) + 'zz' + good[0].slice(12)),
+      swap(0, `${good[0].slice(0, 10)}zz${good[0].slice(12)}`),
       /line 1: not hex/,
     ],
     // count byte says 5, two bytes follow, and the checksum is right for that: only the length check sees it
@@ -160,7 +160,7 @@ const withChecksum = (b) =>
 {
   const { len } = parseIntelHex(
     [
-      'junk before the colon ' + hexLine(0, [7, 8]),
+      `junk before the colon ${hexLine(0, [7, 8])}`,
       ':0400000500000000F7',
       EOF_LINE,
     ].join('\r\n'),

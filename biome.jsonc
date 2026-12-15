@@ -27,7 +27,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": false,
+      "recommended": true,
       "style": {
         "noRestrictedGlobals": {
           "level": "error",
@@ -43,11 +43,30 @@
   },
   "overrides": [
     {
+      // a bare block scopes one test's constants
+      "includes": ["scripts/**"],
+      "linter": {
+        "rules": { "complexity": { "noUselessLoneBlockStatements": "off" } }
+      }
+    },
+    {
       "includes": ["src/utils/storage.ts"],
       "linter": { "rules": { "style": { "noRestrictedGlobals": "off" } } }
+    },
+    {
+      // unlinted until the open on-module branch, which rewrites them, lands; last so it wins
+      "includes": [
+        "src/flasher/BankPanel.tsx",
+        "src/flasher/bank.ts",
+        "src/flasher/FirmwareFlasher.tsx",
+        "scripts/test-bank.mjs"
+      ],
+      "linter": { "enabled": false }
     }
   ],
   "javascript": {
+    // tsconfig "jsx": "react": every JSX file needs React in scope
+    "jsxRuntime": "reactClassic",
     "formatter": {
       "quoteStyle": "single",
       "semicolons": "asNeeded"

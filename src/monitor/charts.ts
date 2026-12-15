@@ -1,7 +1,7 @@
 // Strip-chart series, canvas drawing and per-series window stats.
 import { THEME } from '../theme.gen'
 import { freqHz, type MonitorState } from './frames'
-import { type CvLine, type ModLine } from './parsers'
+import type { CvLine, ModLine } from './parsers'
 
 export const WINDOW_MS = 30000 // strip charts show the last ~30s
 export const FRAME_MS = 33 // ~30fps

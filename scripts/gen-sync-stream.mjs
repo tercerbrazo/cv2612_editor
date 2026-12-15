@@ -40,7 +40,7 @@ for (const [name, rich] of [
       `${bytes.length} bytes, crc32 0x${crc.toString(16).padStart(8, '0')}`,
   )
   if (outdir) {
-    writeFileSync(join(outdir, `editor_sync_${name}.hex`), header + hex + '\n')
+    writeFileSync(join(outdir, `editor_sync_${name}.hex`), `${header + hex}\n`)
   } else if (process.env.DUMP) {
     console.log(hex)
   }

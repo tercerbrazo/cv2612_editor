@@ -20,6 +20,7 @@ export function PreviewButton({
   const on = useSnapshot(previewUi).playing === id
   return (
     <button
+      type="button"
       className={`${className}${on ? ' playing' : ''}`}
       title={on ? 'Stop' : 'Preview (emulated YM2612)'}
       onClick={() =>

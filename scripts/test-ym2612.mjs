@@ -277,18 +277,16 @@ assert.deepEqual(OP_TO_DIGIT, { 0: '1', 1: '3', 2: '2', 3: '4' })
     0.73248077421585,
   ]
   const BS1770_HP = [1, -2, 1, -1.99004745483398, 0.99007225036621]
-  shelf.forEach((v, i) =>
+  for (const [i, v] of shelf.entries())
     assert.ok(
       Math.abs(v - BS1770_SHELF[i]) < 1e-8,
       `K shelf coefficient ${i}: ${v}`,
-    ),
-  )
-  hp.forEach((v, i) =>
+    )
+  for (const [i, v] of hp.entries())
     assert.ok(
       Math.abs(v - BS1770_HP[i]) < 1e-8,
       `K high-pass coefficient ${i}: ${v}`,
-    ),
-  )
+    )
   for (const fs of [48000, Y.YM_SAMPLE_RATE]) {
     const x = new Float32Array(fs)
     for (let i = 0; i < fs; i++) x[i] = Math.sin((2 * Math.PI * 997 * i) / fs)

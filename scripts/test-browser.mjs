@@ -205,7 +205,7 @@ const click = async (selector) => {
   await mouse('mouseReleased', at)
 }
 const open = async (localState) => {
-  await cdp('Page.navigate', { url: ORIGIN + '/' })
+  await cdp('Page.navigate', { url: `${ORIGIN}/` })
   await until('the editor', () =>
     js(`!!document.querySelector('button[title="Browse Instruments"]')`),
   )
@@ -511,7 +511,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
 // editable bank: pick, hear, count, persist, restore; and the flasher refuses a firmware without the header
 {
   await open(null)
-  await cdp('Page.navigate', { url: ORIGIN + '/system#admin' })
+  await cdp('Page.navigate', { url: `${ORIGIN}/system#admin` })
   await until('the bank panel', () =>
     js(`document.querySelectorAll('.bank-slot').length || null`),
   )
@@ -718,7 +718,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     )
     // altered, so neither matches a factory entry (an identical one would be reused)
     const { name: _n, ...bell } = { ...lib[3], fb: (lib[3].fb + 1) % 8 }
-    await paste(`  ${instrumentLinkUrl(ORIGIN + '/', 'Pasted Bell', bell)}  `)
+    await paste(`  ${instrumentLinkUrl(`${ORIGIN}/`, 'Pasted Bell', bell)}  `)
     await submit()
     await until(
       'the pasted instrument on position 10',
@@ -739,7 +739,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     assert.equal(await libSize(), n0 + 1, 'one new library entry')
 
     await openAdd(10)
-    await paste(instrumentLinkUrl(ORIGIN + '/', 'Pasted Bell', bell))
+    await paste(instrumentLinkUrl(`${ORIGIN}/`, 'Pasted Bell', bell))
     await submit()
     await until(
       'the same link on position 11',
@@ -818,7 +818,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     .toString(16)
     .padStart(2, '0')
     .toUpperCase()
-  lines[hit] = ':' + body + cks
+  lines[hit] = `:${body}${cks}`
   writeFileSync(noHeader, lines.join('\n'))
   const { root } = await cdp('DOM.getDocument')
   const { nodeId } = await cdp('DOM.querySelector', {

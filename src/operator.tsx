@@ -21,7 +21,7 @@ const Operator = ({
   feedbackOp = false,
   fbZero = false,
 }: OperatorProps) => {
-  const onEnvelopeClick = (ev) => {
+  const onEnvelopeClick = (ev: React.MouseEvent) => {
     ev.preventDefault()
     resetOperator(op)
   }
@@ -68,6 +68,7 @@ const Operator = ({
               : 'TL — modulator timbre'
         }
       />
+      {/* biome-ignore lint/a11y/useValidAnchor: link used as a button; its handler calls preventDefault */}
       <a href="!#" onClick={onEnvelopeClick}>
         <Envelope op={op} />
       </a>

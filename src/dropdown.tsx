@@ -13,7 +13,7 @@ const Dropdown = ({ id, hint }: DropdownProps) => {
   const { value, ccHint } = useParam(id, 0)
   const { title } = getParamMeta(id)
 
-  const onChange = (ev) => {
+  const onChange = (ev: React.ChangeEvent<HTMLSelectElement>) => {
     ev.preventDefault()
     const val = parseInt(ev.target.value, 10)
     updateParam(id, 0, val)
@@ -21,6 +21,7 @@ const Dropdown = ({ id, hint }: DropdownProps) => {
 
   return (
     <div className="dropdown" data-title={`${title} - ${ccHint}`} title={hint}>
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>{id}</label>
       <select onChange={onChange} value={value}>
         {options.map((o, i) => (

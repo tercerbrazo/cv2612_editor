@@ -32,6 +32,7 @@ export const ChartsPanel = ({
 
   // window stats refresh (~2Hz, deliberately decoupled from the 30fps
   // chart redraw — stats don't need per-frame precision)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: samplesRef is a ref, read fresh on every tick
   useEffect(() => {
     const id = setInterval(() => {
       if (!visibleRef.current) return
@@ -41,6 +42,7 @@ export const ChartsPanel = ({
   }, [])
 
   // chart redraw loop (~30fps, skipped while the tab is hidden)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: samplesRef is a ref, read fresh on every frame
   useEffect(() => {
     let raf = 0
     let last = 0

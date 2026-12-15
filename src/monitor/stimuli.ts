@@ -5,14 +5,8 @@
  * the stimuli use the SAME MIDI output the Editor tab has selected.
  * Only timing/sequencing here — the buttons live in Monitor.tsx.
  */
-import {
-  COMMANDS_CHANNEL,
-  MidiCommands,
-  PlayModeEnum,
-  SettingParamEnum,
-} from '../enums'
+import { COMMANDS_CHANNEL, MidiCommands } from '../enums'
 import MidiIO from '../midi-io'
-import { getParamMidiCc } from '../utils/paramsHelpers'
 import { cleanStateCCs } from '../utils/settingsCC'
 import { CAPTURE_RESTS_VALUE } from './calibration'
 

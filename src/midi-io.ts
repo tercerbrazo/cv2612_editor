@@ -38,25 +38,23 @@ type EventMap = {
 
 type Callback<T extends keyof EventMap> = (data: EventMap[T]) => void
 
-const events: Record<string, Callback<any>[]> = {}
-
-const pub = <T extends keyof EventMap>(event: T, data: EventMap[T]) => {
-  if (!events[event]) return
-  events[event].forEach((callback) => callback(data))
+const events: { [K in keyof EventMap]: Set<Callback<K>> } = {
+  midiStateChanged: new Set(),
+  midiOutProgress: new Set(),
+  midiOutSelected: new Set(),
 }
 
+const pub = <T extends keyof EventMap>(event: T, data: EventMap[T]) => {
+  // a snapshot: a callback may unsubscribe while this loop runs
+  for (const callback of [...events[event]]) callback(data)
+}
+
+// returns the unsubscribe function
 const sub = <T extends keyof EventMap>(event: T, callback: Callback<T>) => {
-  if (!events[event]) events[event] = []
-  events[event].push(callback)
-
-  // Return an unsubscribe function
-  const unsubscribe = () => {
-    if (events[event]) {
-      events[event] = events[event].filter((e) => e !== callback)
-    }
+  events[event].add(callback)
+  return () => {
+    events[event].delete(callback)
   }
-
-  return unsubscribe
 }
 
 const setMidiOutId = (midiOutId: string) => {

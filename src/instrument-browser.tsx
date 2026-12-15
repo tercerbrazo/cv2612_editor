@@ -102,6 +102,7 @@ const LibraryBrowser = () => {
   const ui = useSnapshot(shareUi)
 
   // a link-opened instrument lands in "Your instruments", below the fold: bring it into view
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ui.highlight is the trigger; the query reads its result in the DOM
   useEffect(() => {
     document
       .querySelector('#browser .instrument-entry.shared')
@@ -117,6 +118,7 @@ const LibraryBrowser = () => {
       className={`instrument-entry${inst.id === ui.highlight ? ' shared' : ''}`}
       key={inst.id}
     >
+      {/* biome-ignore lint/a11y/useValidAnchor: link used as a button; its handler calls preventDefault */}
       <a
         href="#"
         title={inst.name}
@@ -131,6 +133,7 @@ const LibraryBrowser = () => {
       <div className="toolbar">
         {!inst.system && (
           <button
+            type="button"
             title="Rename"
             onClick={() => {
               const name = prompt(
@@ -148,6 +151,7 @@ const LibraryBrowser = () => {
         )}
         <PreviewButton id={inst.id} instrument={inst.instrument} />
         <button
+          type="button"
           title="Copy share link"
           onClick={() =>
             copyShareLink(
@@ -168,6 +172,7 @@ const LibraryBrowser = () => {
     return (
       <div className="four-cols">
         {Array.from({ length: cols }, (_, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
           <div className="col" key={i}>
             {items.slice(i * perCol, (i + 1) * perCol).map(entry)}
           </div>
@@ -198,6 +203,7 @@ const PatchBrowser = () => {
         <tr>
           <th></th>
           {snap.patches[snap.pid].scenes[0].channels.map((_ch, cid) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
             <th key={cid}>
               <span>{cid + 1}</span>
             </th>
@@ -206,11 +212,14 @@ const PatchBrowser = () => {
       </thead>
       <tbody>
         {snap.patches[snap.pid].scenes.map((p, sid) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
           <tr key={sid}>
             <td>{'ABCD'[sid]}</td>
             {p.channels.map((ch, cid) => {
               return (
+                // biome-ignore lint/a11y/useKeyWithClickEvents: mouse-only control; keyboard access is its own change
                 <td
+                  // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
                   key={cid}
                   className={`cell`}
                   onClick={() => {
@@ -280,6 +289,7 @@ export const Browser = () => {
                   ))}
                 </select>
                 <button
+                  type="button"
                   title="Patch Browser"
                   onClick={() => {
                     state.browserType = 'patch'
@@ -292,6 +302,7 @@ export const Browser = () => {
               <>
                 <span>Copy from Patch</span>
                 <button
+                  type="button"
                   title="Library Browser"
                   onClick={() => {
                     state.browserType = 'library'
@@ -303,25 +314,31 @@ export const Browser = () => {
             )}
 
             <div className="toolbar">
-              <button title="Save Backup" onClick={downloadBackup}>
+              <button
+                type="button"
+                title="Save Backup"
+                onClick={downloadBackup}
+              >
                 💾
               </button>
-              <button title="Load Backup" onClick={restoreBackup}>
+              <button type="button" title="Load Backup" onClick={restoreBackup}>
                 📂
               </button>
               <button
+                type="button"
                 title={`Import instruments — ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}
                 onClick={importInstruments}
               >
                 📥
               </button>
               <button
+                type="button"
                 title="Export library as .dmp files (DefleMask-compatible zip)"
                 onClick={exportInstruments}
               >
                 📦
               </button>
-              <button title="Close" onClick={closeAction}>
+              <button type="button" title="Close" onClick={closeAction}>
                 x
               </button>
             </div>

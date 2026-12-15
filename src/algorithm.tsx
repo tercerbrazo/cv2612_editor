@@ -22,6 +22,7 @@ export const AlgorithmView = ({
         ? ascii
         : [...ascii].map((ch, i) =>
             isModDigit(ch) ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
               <span key={i} className="algo-mod">
                 {ch}
               </span>
@@ -42,6 +43,7 @@ const Algorithm = () => {
   }
 
   return (
+    // biome-ignore lint/a11y/useValidAnchor: link used as a button; its handler calls preventDefault
     <a href="!#" onClick={handleClick} style={{ textDecoration: 'none' }}>
       <AlgorithmView al={value} mixed={mixed} />
     </a>

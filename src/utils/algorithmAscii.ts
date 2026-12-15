@@ -1,4 +1,4 @@
-function _algorithmAscii(algorithm) {
+function _algorithmAscii(algorithm: number) {
   switch (algorithm) {
     case 0:
       return `
@@ -99,10 +99,9 @@ function _algorithmAscii(algorithm) {
   }
 }
 
-const algorithmAscii = (algorithm) => {
+const algorithmAscii = (algorithm: number) => {
   const str = _algorithmAscii(algorithm)
-  const [firstLine, ...rest] = str.split('\n')
-  return rest.join('\n')
+  return str.split('\n').slice(1).join('\n')
 }
 
 export default algorithmAscii

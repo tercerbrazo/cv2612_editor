@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { bindAll, saveState, sendCrc32, state, syncMidi } from './context'
 import { MenuDropdown } from './menu-dropdown'
-import MidiIO, { SpeedPreset } from './midi-io'
+import MidiIO, { type SpeedPreset } from './midi-io'
 import { MOD_MODE_NAMES } from './utils/modModes'
 import { getParamMidiCc } from './utils/paramsHelpers'
 import {
@@ -30,6 +30,7 @@ const options = [
 
 // indexed by mode value: OVERRIDE 🎯, MORPH ⚡, PATCH+CV 🔗
 const modulation_mode_icons = ['🎯', '⚡', '🔗']
+const MOD_MODE_PARAMS = ['mmx', 'mmy', 'mmz'] as const satisfies SettingParam[]
 
 const speedPresetOptions: { value: SpeedPreset; label: string }[] = [
   { value: 'turbo', label: '🚀 Turbo' },
@@ -145,7 +146,7 @@ const Midi = () => {
           key={i}
         >
           {'XYZ'[i]}
-          {modulation_mode_icons[snap.settings[`mm${'xyz'[i]}`]]}
+          {modulation_mode_icons[snap.settings[MOD_MODE_PARAMS[i]]]}
         </a>
       ))}
       <MenuDropdown

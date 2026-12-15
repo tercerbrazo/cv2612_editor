@@ -108,15 +108,20 @@ const NavBar = () => {
         ))}
       </select>
       <div className="toolbar">
-        <button title="Rename Patch" onClick={renamePatchAction}>
+        <button type="button" title="Rename Patch" onClick={renamePatchAction}>
           ✎
         </button>
-        <button title="Create New Patch" onClick={createPatchAction}>
+        <button
+          type="button"
+          title="Create New Patch"
+          onClick={createPatchAction}
+        >
           ✚
         </button>
 
         <span> | </span>
         <button
+          type="button"
           disabled={!capabilities.save}
           title="Save Instrument"
           onClick={saveAction}
@@ -124,6 +129,7 @@ const NavBar = () => {
           ✔
         </button>
         <button
+          type="button"
           disabled={!capabilities.duplicate}
           title="Save as New Instrument"
           onClick={duplicateAction}
@@ -131,6 +137,7 @@ const NavBar = () => {
           ⧉
         </button>
         <button
+          type="button"
           disabled={!capabilities.restore}
           title="Restore from Instrument"
           onClick={restoreAction}
@@ -138,13 +145,14 @@ const NavBar = () => {
           ↺
         </button>
         <button
+          type="button"
           disabled={!capabilities.create}
           title="Create New Instrument"
           onClick={createAction}
         >
           ✚
         </button>
-        <button title="Browse Instruments" onClick={browseAction}>
+        <button type="button" title="Browse Instruments" onClick={browseAction}>
           ≡
         </button>
       </div>
@@ -190,6 +198,7 @@ const Patch = () => {
           <tr>
             <th></th>
             {snap.patches[snap.pid].scenes[0].channels.map((_ch, cid) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
               <th key={cid}>
                 <span>{cid + 1}</span>
                 <Stereo cid={cid as ChannelId} />
@@ -199,6 +208,7 @@ const Patch = () => {
         </thead>
         <tbody>
           {snap.patches[snap.pid].scenes.map((p, sid) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
             <tr key={sid}>
               <td>{'ABCD'[sid]}</td>
               {p.channels.map((ch, cid) => {
@@ -208,6 +218,7 @@ const Patch = () => {
 
                 return (
                   <td
+                    // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
                     key={cid}
                     className={`cell ${active ? 'active' : ''}`}
                     onMouseEnter={(ev) => {

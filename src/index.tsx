@@ -11,5 +11,6 @@ registerSW({
 })
 
 const container = document.getElementById('app')
-const root = createRoot(container!)
+if (!container) throw new Error('index.html has no #app element')
+const root = createRoot(container)
 root.render(<App />)

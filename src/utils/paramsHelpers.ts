@@ -136,7 +136,7 @@ const getParamOptions = (id: Param): string[] => {
     case 'pm':
       return Object.values(playmodeOptions)
     case 'rc':
-      return Object.keys(MidiChannelEnum).filter((k) => isNaN(Number(k)))
+      return Object.keys(MidiChannelEnum).filter((k) => Number.isNaN(Number(k)))
     case 'qz':
       return quantizeOptions
     default:

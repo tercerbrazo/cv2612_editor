@@ -4,7 +4,7 @@ import { THEME } from '../theme.gen'
 import { FW_VERSION_LATEST, HW_REVISION } from '../utils/firmwareVersion.gen'
 import { bendDisplay, modVolts, noteName, pitchVolts } from './format'
 import { freqHz, type MonitorState, modeName, QUANTIZE_NAMES } from './frames'
-import { type CvLine, type ModLine } from './parsers'
+import type { CvLine, ModLine } from './parsers'
 
 // min free SRAM (bytes) below which the RAM row turns amber; 0 is always crit
 const RAM_WARN_BYTES = 48

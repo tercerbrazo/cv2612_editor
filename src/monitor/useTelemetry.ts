@@ -2,6 +2,7 @@
  * Serial telemetry from the debug bridge: owns the port, splits frames from
  * text lines, keeps the latest values in refs and queues the event log.
  */
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import MidiIO from '../midi-io'
 import {
@@ -10,9 +11,9 @@ import {
   getSerial,
   openBridgePort,
   releaseBridge,
-  SerialPortLike,
+  type SerialPortLike,
 } from '../utils/serialBridge'
-import { type ChkSample, type ChkSubscribe } from './ChecklistPanel'
+import type { ChkSample, ChkSubscribe } from './ChecklistPanel'
 import type { WizSample } from './calWizard'
 import { type Sample, WINDOW_MS } from './charts'
 import { instrumentName } from './format'
@@ -121,11 +122,11 @@ export const useTelemetry = () => {
   }
 
   const notifyChecklist = (s: ChkSample) => {
-    chkSubsRef.current.forEach((fn) => fn(s))
+    for (const fn of chkSubsRef.current) fn(s)
   }
 
   const notifyWizard = (s: WizSample) => {
-    wizSubsRef.current.forEach((fn) => fn(s))
+    for (const fn of wizSubsRef.current) fn(s)
   }
 
   // log jack connect/disconnect transitions (from CV lines or state frames)
@@ -390,7 +391,8 @@ export const useTelemetry = () => {
           continue
         }
       }
-      const reader = port.readable!.getReader()
+      if (!port.readable) continue // opened but not readable: the top of the loop re-acquires
+      const reader = port.readable.getReader()
       readerRef.current = reader
       try {
         for (;;) {

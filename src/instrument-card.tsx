@@ -102,10 +102,12 @@ const InstrumentCard = () => {
         </table>
 
         <footer>
-          <button className="card-add" onClick={addPending}>
+          <button type="button" className="card-add" onClick={addPending}>
             Add to my library
           </button>
-          <button onClick={dismissPending}>Not now</button>
+          <button type="button" onClick={dismissPending}>
+            Not now
+          </button>
         </footer>
       </div>
     </div>

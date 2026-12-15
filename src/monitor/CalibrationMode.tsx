@@ -152,7 +152,9 @@ export const CalibrationMode = ({
   const restCheck =
     capture && pitchRestCheck(capture.sentAt, capture.raw, samplesRef.current)
   const restTimedOut =
-    restCheck?.kind === 'waiting' && now - capture!.sentAt > EFFECT_TIMEOUT_MS
+    restCheck?.kind === 'waiting' &&
+    capture !== null &&
+    now - capture.sentAt > EFFECT_TIMEOUT_MS
   const pre = evalCapturePrecheck(samplesRef.current, now)
   const yOct = reachedOctave(spanYRef.current)
   const zOct = reachedOctave(spanZRef.current)
@@ -328,7 +330,9 @@ export const CalibrationMode = ({
                 value={
                   restTimedOut
                     ? 'no keyframe since the capture: is the telemetry on?'
-                    : restCheckText(restCheck!)
+                    : restCheck
+                      ? restCheckText(restCheck)
+                      : '—'
                 }
               />
             )}

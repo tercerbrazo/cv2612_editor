@@ -69,7 +69,7 @@ execFileSync('cc', [
 ])
 const runNative = (steps) =>
   execFileSync(join(tmp, 'native'), {
-    input: steps.map((s) => s.join(' ')).join('\n') + '\n',
+    input: `${steps.map((s) => s.join(' ')).join('\n')}\n`,
     encoding: 'utf8',
     maxBuffer: 1 << 24,
   })

@@ -106,9 +106,9 @@ function fakeTarget({
               return
             }
             const base = addr * 2
-            data.forEach((v, i) => (chip.flash[base + i] = v))
+            chip.flash.set(data, base)
             if (base / 128 === corruptPage) chip.flash[base] ^= 0x01
-          } else data.forEach((v, i) => (chip.eeprom[addr * 2 + i] = v))
+          } else chip.eeprom.set(data, addr * 2)
           return reply()
         }
         case 0x74: {

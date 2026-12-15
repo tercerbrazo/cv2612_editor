@@ -2,13 +2,13 @@ import React, { useEffect, useState } from 'react'
 import { memToFrames } from '../utils/midiFlasher'
 import {
   guessInput,
-  LoopbackReport,
+  type LoopbackReport,
   loopbackProbes,
   loopbackText,
-  MidiInputLike,
+  type MidiInputLike,
   runLoopback,
 } from '../utils/midiLoopback'
-import { Image } from './firmwareCatalog'
+import type { Image } from './firmwareCatalog'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -109,7 +109,7 @@ export default function InterfaceTest({
           <div
             className={`field ${report?.verdict === 'ok' ? 'good' : 'warn'}`}
           >
-            {error ?? loopbackText(report!)}
+            {error ?? (report && loopbackText(report))}
           </div>
         </>
       )}

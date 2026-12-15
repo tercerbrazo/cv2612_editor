@@ -64,9 +64,8 @@ function assertInRange(inst: Instrument) {
   for (const k of CHANNEL) check('', k, inst[k])
   if (inst.operators?.length !== 4)
     throw new Error(`reader produced ${inst.operators?.length} operators`)
-  inst.operators.forEach((op, i) =>
-    OPERATOR.forEach((k) => check(`operator ${i + 1} `, k, op[k])),
-  )
+  for (const [i, op] of inst.operators.entries())
+    for (const k of OPERATOR) check(`operator ${i + 1} `, k, op[k])
 }
 
 // throws with the reason a file is refused; notes are what an accepted file lost on the way in

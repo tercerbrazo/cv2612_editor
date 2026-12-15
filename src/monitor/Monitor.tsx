@@ -59,7 +59,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
   } = useTelemetry()
   const logBoxRef = useRef<HTMLDivElement | null>(null)
 
-  // auto-scroll the event log
+  // biome-ignore lint/correctness/useExhaustiveDependencies: log is the trigger; scroll after each new line renders
   useEffect(() => {
     const el = logBoxRef.current
     if (el) el.scrollTop = el.scrollHeight
@@ -86,15 +86,13 @@ const Monitor = ({ visible }: { visible: boolean }) => {
             Disconnect
           </button>
         ) : (
-          <>
-            <button
-              type="button"
-              disabled={!serialSupported || conn === 'connecting'}
-              onClick={connect}
-            >
-              Connect serial
-            </button>
-          </>
+          <button
+            type="button"
+            disabled={!serialSupported || conn === 'connecting'}
+            onClick={connect}
+          >
+            Connect serial
+          </button>
         )}
         <button
           type="button"

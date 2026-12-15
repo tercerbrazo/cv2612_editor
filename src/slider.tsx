@@ -1,4 +1,4 @@
-import React, { ChangeEvent, MouseEventHandler } from 'react'
+import React, { type ChangeEvent, type MouseEventHandler } from 'react'
 import { useSnapshot } from 'valtio'
 import {
   state,
@@ -49,11 +49,13 @@ const Slider = ({ id, op = 0, inert = false, dataTitle }: SliderProps) => {
   }
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: mouse-only control; keyboard access is its own change
     <div
       className={className}
       onClick={onClick}
       data-title={dataTitle ?? `${title} - ${ccHint}`}
     >
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>
         {id}
         <i
@@ -61,8 +63,8 @@ const Slider = ({ id, op = 0, inert = false, dataTitle }: SliderProps) => {
             bindingBlocked ? 'blocked' : ''
           }`}
           title={
-            bindingBlocked
-              ? `${'XYZ'[boundTo!]} doesn't drive this in the current play mode`
+            bindingBlocked && boundTo !== undefined
+              ? `${'XYZ'[boundTo]} doesn't drive this in the current play mode`
               : undefined
           }
         />

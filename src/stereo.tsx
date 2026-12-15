@@ -1,4 +1,4 @@
-import React, { FC } from 'react'
+import React, { type FC } from 'react'
 import { useSnapshot } from 'valtio'
 import { state } from './context'
 
@@ -24,9 +24,11 @@ const Stereo: FC<StereoProps> = ({ cid }) => {
 
   return (
     <div className="stereo">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: mouse-only control; keyboard access is its own change */}
       <div onClick={toggle1} className={`out ${val & OUT1 ? 'on' : ''}`}>
         1
       </div>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: mouse-only control; keyboard access is its own change */}
       <div onClick={toggle2} className={`out ${val & OUT2 ? 'on' : ''}`}>
         2
       </div>

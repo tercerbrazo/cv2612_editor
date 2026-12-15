@@ -28,7 +28,7 @@ const pub = (f) => readFileSync(new URL(f, dir), 'utf8')
 const hexLine = (addr, bytes) => {
   const b = [bytes.length, (addr >> 8) & 0xff, addr & 0xff, 0, ...bytes]
   const cks = (0x100 - (b.reduce((a, c) => a + c, 0) & 0xff)) & 0xff
-  return ':' + [...b, cks].map((x) => x.toString(16).padStart(2, '0')).join('')
+  return `:${[...b, cks].map((x) => x.toString(16).padStart(2, '0')).join('')}`
 }
 
 const catalog = parseCatalog(JSON.parse(pub('manifest.json')))
@@ -78,7 +78,7 @@ const bootHex = pub(catalog.bootloader)
     /outside the boot section/,
   )
   assert.throws(
-    () => bootloaderFromHex(hexLine(0, [1]) + '\n:00000001FF'),
+    () => bootloaderFromHex(`${hexLine(0, [1])}\n:00000001FF`),
     /outside the boot section/,
   )
   assert.throws(

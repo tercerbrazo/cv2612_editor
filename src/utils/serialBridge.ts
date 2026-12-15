@@ -69,14 +69,14 @@ export const bridgeOwner = (): BridgeOwner | null => owner
 export function claimBridge(who: BridgeOwner): boolean {
   if (owner && owner !== who) return false
   owner = who
-  listeners.forEach((l) => l())
+  for (const l of listeners) l()
   return true
 }
 
 export function releaseBridge(who: BridgeOwner): void {
   if (owner !== who) return
   owner = null
-  listeners.forEach((l) => l())
+  for (const l of listeners) l()
 }
 
 export function onBridgeChange(listener: () => void): () => void {
