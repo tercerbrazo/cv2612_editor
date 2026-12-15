@@ -15,7 +15,7 @@
     "gen:theme": "node scripts/gen-theme.mjs",
     "typecheck": "tsc --noEmit -p .",
     "lint": "biome check --error-on-warnings src scripts",
-    "test": "biome check --error-on-warnings src scripts && tsc --noEmit -p . && node --experimental-transform-types scripts/test-import.mjs && node scripts/test-frames.mjs && node scripts/test-checklist.mjs && node scripts/test-calibration.mjs && node scripts/test-cal-wizard.mjs && node scripts/sim-uncalibrated-capture.mjs && node scripts/test-monitor-parser.mjs && node scripts/test-ispflasher.mjs && node scripts/test-midiflasher.mjs && node scripts/test-loopback.mjs && node scripts/test-catalog.mjs && node --experimental-transform-types scripts/test-share-link.mjs && node scripts/test-isp-fuses.mjs && node scripts/test-system.mjs && node scripts/test-licenses.mjs && node --experimental-transform-types scripts/test-names.mjs && node scripts/gen-manual-engine.mjs --check && node --experimental-transform-types scripts/test-opn2.mjs && node --experimental-transform-types scripts/test-ym2612.mjs && node --experimental-transform-types scripts/test-persist.mjs && node --experimental-transform-types scripts/test-bank.mjs && node scripts/gen-crc-vectors.mjs && node --experimental-transform-types scripts/gen-sync-stream.mjs && node scripts/test-app-update.mjs && node scripts/test-midi-access.mjs && node --experimental-transform-types scripts/test-storage.mjs && node scripts/test-error-handling.mjs && node scripts/test-manual-svg.mjs && node scripts/test-manual-assets.mjs && node scripts/test-colours.mjs && node scripts/test-internal-refs.mjs",
+    "test": "node scripts/run-tests.mjs",
     "test:browser": "node --experimental-transform-types scripts/test-browser.mjs"
   },
   "devDependencies": {
