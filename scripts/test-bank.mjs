@@ -11,6 +11,7 @@ import {
   withBank,
   withUserBank,
 } from '../src/flasher/bank.ts'
+import { imageFromHex } from '../src/flasher/firmwareCatalog.ts'
 import { decodePatchChannel } from '../src/monitor/frames.ts'
 import {
   BANK_HEADER_LEN,
@@ -20,6 +21,7 @@ import {
 import { CHANNEL_T_LEN, encodeChannel } from '../src/utils/channelBytes.ts'
 import { BANK_CAPACITY, DEFAULT_BANK } from '../src/utils/defaultBank.gen.ts'
 import { parseIntelHex } from '../src/utils/ispFlasher.ts'
+import { memToFrames } from '../src/utils/midiFlasher.ts'
 import {
   defaultBankIds,
   factoryLibrary,
@@ -320,6 +322,24 @@ function user(size, overrides = {}) {
     )
   ok(
     'state.bank persists size and overrides; unknown ids, non-slot keys and slots past the room are dropped and counted',
+  )
+}
+
+{
+  // golden from the firmware (bootloader/export_editor.py): its with_bank + fw2syx on a stale room
+  const base = imageFromHex(read('./fixtures/bank-vector.hex'))
+  const insts = JSON.parse(read('./fixtures/bank-vector.json'))
+  const golden = readFileSync(
+    new URL('./fixtures/bank-vector.syx', import.meta.url),
+  )
+  assert.ok(insts.length > 1 && golden.length > 0, 'bank vector is empty')
+  const ours = Buffer.from(memToFrames(withBank(base, insts).mem).flat())
+  assert.ok(
+    ours.equals(golden),
+    `the editor's bank stream differs from the firmware's (${ours.length} vs ${golden.length} B)`,
+  )
+  ok(
+    `a user bank of ${insts.length} reaches the wire byte for byte as the firmware's with_bank + fw2syx`,
   )
 }
 
