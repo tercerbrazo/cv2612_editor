@@ -6,11 +6,11 @@
  * the view + the MIDI it sends.
  */
 import React, { useEffect, useRef, useState } from 'react'
-import { EFFECT_TIMEOUT_MS, pitchRestCheck, rawAtCapture, restCheckText } from './monitor-calibration.ts'
+import MidiIO from './midi-io'
 import {
-  evalCapturePrecheck,
   emptyJackProbe,
   emptySpan,
+  evalCapturePrecheck,
   inTune,
   type JackProbe,
   jackProbeOk,
@@ -19,12 +19,22 @@ import {
   type Span,
   spanSemitones,
   trackSpan,
+  WIZARD_STEPS,
   type WizSample,
   type WizStepId,
-  WIZARD_STEPS,
 } from './monitor-cal-wizard.ts'
-import MidiIO from './midi-io'
-import { noteOff, noteOn, sendCaptureRests, sendCleanState } from './monitor-stimuli'
+import {
+  EFFECT_TIMEOUT_MS,
+  pitchRestCheck,
+  rawAtCapture,
+  restCheckText,
+} from './monitor-calibration.ts'
+import {
+  noteOff,
+  noteOn,
+  sendCaptureRests,
+  sendCleanState,
+} from './monitor-stimuli'
 import { settingCC } from './utils/settingsCC'
 
 const MODE_MONO = 0
@@ -32,7 +42,8 @@ const MODE_DUO = 1
 const MODE_TRIO = 2
 const A4_NOTE = 69
 
-const setPlayMode = (mode: number) => MidiIO.sendCC(...settingCC('PLAY_MODE', mode))
+const setPlayMode = (mode: number) =>
+  MidiIO.sendCC(...settingCC('PLAY_MODE', mode))
 
 type CaptureState = {
   sentAt: number
@@ -97,7 +108,8 @@ export const CalibrationMode = ({
         // keep ~3s at 20Hz
         if (buf.length > 80) buf.splice(0, buf.length - 80)
         const id = WIZARD_STEPS[idxRef.current].id
-        if (id === 'sweepY') spanYRef.current = trackSpan(spanYRef.current, s.modY)
+        if (id === 'sweepY')
+          spanYRef.current = trackSpan(spanYRef.current, s.modY)
         else if (id === 'sweepZ')
           spanZRef.current = trackSpan(spanZRef.current, s.modZ)
         else if (id === 'jacks') {
@@ -142,8 +154,10 @@ export const CalibrationMode = ({
 
   const now =
     typeof performance !== 'undefined' ? performance.now() : Date.now()
-  const restCheck = capture && pitchRestCheck(capture.sentAt, capture.raw, samplesRef.current)
-  const restTimedOut = restCheck?.kind === 'waiting' && now - capture!.sentAt > EFFECT_TIMEOUT_MS
+  const restCheck =
+    capture && pitchRestCheck(capture.sentAt, capture.raw, samplesRef.current)
+  const restTimedOut =
+    restCheck?.kind === 'waiting' && now - capture!.sentAt > EFFECT_TIMEOUT_MS
   const pre = evalCapturePrecheck(samplesRef.current, now)
   const yOct = reachedOctave(spanYRef.current)
   const zOct = reachedOctave(spanZRef.current)
@@ -157,7 +171,9 @@ export const CalibrationMode = ({
       case 'prepare':
         return true // setup step: its rows are guidance, never a gate
       case 'capture':
-        return restCheck?.kind === 'unverifiable' ? null : restCheck?.kind === 'match'
+        return restCheck?.kind === 'unverifiable'
+          ? null
+          : restCheck?.kind === 'match'
       case 'jacks':
         return (
           jackProbeOk(jacks.x) && jackProbeOk(jacks.y) && jackProbeOk(jacks.z)
@@ -180,9 +196,7 @@ export const CalibrationMode = ({
   // command to be sent and settle (or time out), never for a module condition.
   const canAdvance = (id: WizStepId): boolean => {
     if (id === 'capture')
-      return (
-        restCheck != null && (restCheck.kind !== 'waiting' || restTimedOut)
-      )
+      return restCheck != null && (restCheck.kind !== 'waiting' || restTimedOut)
     return true
   }
 
@@ -267,9 +281,9 @@ export const CalibrationMode = ({
         {step.id === 'prepare' && (
           <div className="cal-checks">
             <p className="cal-hint">
-              Unplug the 4 CVs and center the 3 trimmers. An uncalibrated module can
-              show jacks as "connected" with no cable: that is normal and does not
-              block — calibration fixes it.
+              Unplug the 4 CVs and center the 3 trimmers. An uncalibrated module
+              can show jacks as "connected" with no cable: that is normal and
+              does not block — calibration fixes it.
             </p>
             <CheckRow
               ok={pre.jacksOk}
@@ -316,7 +330,11 @@ export const CalibrationMode = ({
               <CheckRow
                 ok={restCheck?.kind === 'match'}
                 label="stored pitch rest = input"
-                value={restTimedOut ? 'no keyframe since the capture: is the telemetry on?' : restCheckText(restCheck!)}
+                value={
+                  restTimedOut
+                    ? 'no keyframe since the capture: is the telemetry on?'
+                    : restCheckText(restCheck!)
+                }
               />
             )}
           </div>
@@ -369,7 +387,9 @@ export const CalibrationMode = ({
             <CheckRow
               ok={inTune(cents)}
               label="A4 in tune (±15 cents)"
-              value={cents != null ? `${cents.toFixed(0)} cents` : '— (no voices)'}
+              value={
+                cents != null ? `${cents.toFixed(0)} cents` : '— (no voices)'
+              }
             />
           </div>
         )}

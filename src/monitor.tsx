@@ -15,16 +15,12 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { state as editorState } from './context'
+import { TRANSPOSE_CENTER, TUNING_CENTER } from './enums'
+import { versionKey } from './flasher/firmwareCatalog'
 import instrumentBank from './instruments.json'
 import MidiIO from './midi-io'
-import {
-  BRIDGE_BAUD,
-  claimBridge,
-  getSerial,
-  openBridgePort,
-  releaseBridge,
-  SerialPortLike,
-} from './utils/serialBridge'
+import { CalibrationMode } from './monitor-cal-mode'
+import type { WizSample } from './monitor-cal-wizard'
 import {
   describeQuiet,
   describeSweep,
@@ -43,10 +39,10 @@ import {
   type MonitorState,
   modeName,
   NUM_VOICES,
-  pitchDevCents,
-  QUANTIZE_NAMES,
   type ParsedFrame,
   type PatchFrame,
+  pitchDevCents,
+  QUANTIZE_NAMES,
   SLOT_NAMES,
   unpackInstrumentEvent,
   type VoicesFrame,
@@ -63,11 +59,15 @@ import {
   sendToggleDebug,
   TEST_NOTE_DEFAULT,
 } from './monitor-stimuli'
-import { CalibrationMode } from './monitor-cal-mode'
 import { FW_VERSION_LATEST, HW_REVISION } from './utils/firmwareVersion.gen'
-import { TRANSPOSE_CENTER, TUNING_CENTER } from './enums'
-import { versionKey } from './flasher/firmwareCatalog'
-import type { WizSample } from './monitor-cal-wizard'
+import {
+  BRIDGE_BAUD,
+  claimBridge,
+  getSerial,
+  openBridgePort,
+  releaseBridge,
+  SerialPortLike,
+} from './utils/serialBridge'
 import './monitor.sass'
 
 // ---------------------------------------------------------------------------
@@ -791,7 +791,8 @@ type StepDef = {
 const STEPS: StepDef[] = [
   {
     name: 'Rest',
-    instruction: 'Leave everything at rest (trimmers, knob and cables untouched)',
+    instruction:
+      'Leave everything at rest (trimmers, knob and cables untouched)',
     prepMs: 2000,
     durMs: 5000,
     kind: 'quiet',
@@ -1062,7 +1063,12 @@ const Checklist = ({
         </div>
       )}
       {reportReady && copyFailed && (
-        <textarea className="report-fallback" readOnly value={formatReport(results)} onFocus={(e) => e.target.select()} />
+        <textarea
+          className="report-fallback"
+          readOnly
+          value={formatReport(results)}
+          onFocus={(e) => e.target.select()}
+        />
       )}
     </div>
   )
@@ -1107,7 +1113,10 @@ const Monitor = ({ visible }: { visible: boolean }) => {
   const [telemetryEnabled, setTelemetryEnabled] = useState(false)
   const [calMode, setCalMode] = useState(false)
   // keep the "no MIDI output" state fresh when the user picks an output
-  useEffect(() => MidiIO.sub('midiStateChanged', () => setTick((v) => v + 1)), [])
+  useEffect(
+    () => MidiIO.sub('midiStateChanged', () => setTick((v) => v + 1)),
+    [],
+  )
 
   const samplesRef = useRef<Sample[]>([])
   const latestCvRef = useRef<CvLine | null>(null)
@@ -1468,15 +1477,24 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           if (!value || value.length === 0) continue
           lostStreak = 0
           rxBytesRef.current += value.length
-          if (!sawData) { console.log('[mon] first bytes in:', value.length, 'B'); sawData = true }
+          if (!sawData) {
+            console.log('[mon] first bytes in:', value.length, 'B')
+            sawData = true
+          }
           const { frames, textLines } = demux.feed(value)
-          if (!sawFrame && frames.length) { console.log('[mon] first parsed frame:', frames[0].type ?? '?'); sawFrame = true }
+          if (!sawFrame && frames.length) {
+            console.log('[mon] first parsed frame:', frames[0].type ?? '?')
+            sawFrame = true
+          }
           for (const f of frames) handleFrame(f)
           for (const l of textLines) handleLine(l)
         }
       } catch (err) {
         // device lost / transient read error — the outer loop re-acquires
-        console.log('[mon] read() threw:', err instanceof Error ? err.message : err)
+        console.log(
+          '[mon] read() threw:',
+          err instanceof Error ? err.message : err,
+        )
       } finally {
         try {
           reader.releaseLock()
@@ -1550,7 +1568,10 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     dropsTotalRef.current = 0
     lastDropRtRef.current = null
     setConn('connected')
-    console.log(`[mon] connected @${BRIDGE_BAUD}; midiOut =`, MidiIO.getMidiOutName())
+    console.log(
+      `[mon] connected @${BRIDGE_BAUD}; midiOut =`,
+      MidiIO.getMidiOutName(),
+    )
     pushLog(null, `--- serial connected (${BRIDGE_BAUD} baud) ---`)
     // prod ships OFF: enable on connect so the stream flows (needs a MIDI output)
     if (MidiIO.getMidiOutName() !== null) {
@@ -1567,7 +1588,8 @@ const Monitor = ({ visible }: { visible: boolean }) => {
 
   const disconnect = async () => {
     // leave the module in its shipped default (silent) before dropping the link
-    if (telemetryEnabled && MidiIO.getMidiOutName() !== null) sendToggleDebug(false)
+    if (telemetryEnabled && MidiIO.getMidiOutName() !== null)
+      sendToggleDebug(false)
     setTelemetryEnabled(false)
     keepReadingRef.current = false
     try {
@@ -1820,13 +1842,11 @@ const Monitor = ({ visible }: { visible: boolean }) => {
         </div>
         {st && (
           <div className="decomp">
-            <span className="lbl">
-              pitch breakdown (common to all voices):
-            </span>{' '}
+            <span className="lbl">pitch breakdown (common to all voices):</span>{' '}
             pitch {fmtCents(pitchDevCents(st.pitchRaw, st.pitchRest))} | tune{' '}
             {fmtCents((st.tu - TUNING_CENTER) * 12.5)} | transpose{' '}
-            {`${st.tr - TRANSPOSE_CENTER >= 0 ? '+' : ''}${st.tr - TRANSPOSE_CENTER}st`} | bend{' '}
-            {bendDisplay(st.bend)}
+            {`${st.tr - TRANSPOSE_CENTER >= 0 ? '+' : ''}${st.tr - TRANSPOSE_CENTER}st`}{' '}
+            | bend {bendDisplay(st.bend)}
           </div>
         )}
       </div>
@@ -1989,7 +2009,9 @@ const Monitor = ({ visible }: { visible: boolean }) => {
             // binary frames alone (DBG_STATE without DBG_CV) fill the STATE
             // block below, so only claim we are waiting when nothing arrives
             !st && (
-              <p className="hint">waiting for telemetry (DBG_STATE / DBG_CV)…</p>
+              <p className="hint">
+                waiting for telemetry (DBG_STATE / DBG_CV)…
+              </p>
             )
           )}
           {st && (
@@ -1999,7 +2021,9 @@ const Monitor = ({ visible }: { visible: boolean }) => {
                 k="note / mode"
                 act={hot('note', 'mode')}
                 v={`${noteName(st.note)} (${st.note}) [${modeName(st.mode)}]${
-                  st.quantize ? ` Q:${QUANTIZE_NAMES[st.quantize] ?? st.quantize}` : ''
+                  st.quantize
+                    ? ` Q:${QUANTIZE_NAMES[st.quantize] ?? st.quantize}`
+                    : ''
                 }`}
               />
               <Row
@@ -2087,7 +2111,8 @@ const Monitor = ({ visible }: { visible: boolean }) => {
                 v={
                   <span
                     className={`ram ${
-                      st.fwVersion === null || versionKey(st.fwVersion) < versionKey(FW_VERSION_LATEST)
+                      st.fwVersion === null ||
+                      versionKey(st.fwVersion) < versionKey(FW_VERSION_LATEST)
                         ? 'warn'
                         : 'ok'
                     }`}

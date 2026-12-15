@@ -2,13 +2,30 @@
 // the firmware's bank header. Run: node --experimental-transform-types scripts/test-bank.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { bankIds, bankSummary, BANK_LR, findBank, readBank, withBank, withUserBank } from '../src/flasher/bank.ts'
+import {
+  BANK_LR,
+  bankIds,
+  bankSummary,
+  findBank,
+  readBank,
+  withBank,
+  withUserBank,
+} from '../src/flasher/bank.ts'
 import { decodePatchChannel } from '../src/monitor-frames.ts'
-import { BANK_HEADER_LEN, BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
+import {
+  BANK_HEADER_LEN,
+  BANK_MAGIC,
+  BOOT_START,
+} from '../src/utils/bootProtocol.gen.ts'
 import { CHANNEL_T_LEN, encodeChannel } from '../src/utils/channelBytes.ts'
 import { BANK_CAPACITY, DEFAULT_BANK } from '../src/utils/defaultBank.gen.ts'
 import { parseIntelHex } from '../src/utils/ispFlasher.ts'
-import { defaultBankIds, factoryLibrary, INIT_INSTRUMENT_ID, restoreState } from '../src/utils/persist.ts'
+import {
+  defaultBankIds,
+  factoryLibrary,
+  INIT_INSTRUMENT_ID,
+  restoreState,
+} from '../src/utils/persist.ts'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 let groups = 0
@@ -27,9 +44,14 @@ const withHeader = manifest.firmwares.filter((f) => {
     return false
   }
 })
-assert.ok(withHeader.length >= 1, `no shipped firmware carries the bank header (${manifest.firmwares.map((f) => f.id)})`)
+assert.ok(
+  withHeader.length >= 1,
+  `no shipped firmware carries the bank header (${manifest.firmwares.map((f) => f.id)})`,
+)
 const image = () => {
-  const { mem } = parseIntelHex(read(`../public/firmware/${withHeader[0].file}`))
+  const { mem } = parseIntelHex(
+    read(`../public/firmware/${withHeader[0].file}`),
+  )
   return { mem, appBytes: 0, hasBootloader: false }
 }
 const bytesOf = (inst) => Uint8Array.from(encodeChannel(inst, BANK_LR))
@@ -40,28 +62,61 @@ function user(size, overrides = {}) {
 // the firmware's shipped dial, encoded by the editor, is byte for byte what the build put behind the header
 {
   assert.equal(DEFAULT_BANK.length, 42)
-  assert.equal(factory.length, 43, 'the library keeps every factory instrument, the one left off the dial included')
-  assert.ok(!DEFAULT_BANK.includes('Chimes C') && library.sys_chimes_c, 'Chimes C: in the library, off the dial')
+  assert.equal(
+    factory.length,
+    43,
+    'the library keeps every factory instrument, the one left off the dial included',
+  )
+  assert.ok(
+    !DEFAULT_BANK.includes('Chimes C') && library.sys_chimes_c,
+    'Chimes C: in the library, off the dial',
+  )
   const { capacity } = findBank(image().mem)
   assert.equal(capacity, BANK_CAPACITY)
   const bank = readBank(image().mem)
-  assert.equal(bank.length, DEFAULT_BANK.length, `firmware bank has ${bank.length} slots, DEFAULT_BANK ${DEFAULT_BANK.length}`)
-  shipped.forEach((inst, i) => assert.deepEqual(bank[i], bytesOf(inst), `slot ${i} (${DEFAULT_BANK[i]})`))
+  assert.equal(
+    bank.length,
+    DEFAULT_BANK.length,
+    `firmware bank has ${bank.length} slots, DEFAULT_BANK ${DEFAULT_BANK.length}`,
+  )
+  shipped.forEach((inst, i) =>
+    assert.deepEqual(bank[i], bytesOf(inst), `slot ${i} (${DEFAULT_BANK[i]})`),
+  )
   const { [ids[3]]: _, ...without } = library
-  assert.throws(() => defaultBankIds(without), new RegExp(`lacks: ${DEFAULT_BANK[3]}`), 'a name the library lacks is an error, not Init')
-  ok(`${withHeader[0].id}: the ${bank.length} shipped instruments (room for ${capacity}) match the editor's encoding byte for byte`)
+  assert.throws(
+    () => defaultBankIds(without),
+    new RegExp(`lacks: ${DEFAULT_BANK[3]}`),
+    'a name the library lacks is an error, not Init',
+  )
+  ok(
+    `${withHeader[0].id}: the ${bank.length} shipped instruments (room for ${capacity}) match the editor's encoding byte for byte`,
+  )
 }
 
 // encodeChannel is the exact inverse of the monitor's decoder
 {
   for (const inst of factory) {
     const d = decodePatchChannel(bytesOf(inst))
-    for (const k of ['al', 'fb', 'fms', 'ams']) assert.equal(d[k], inst[k], `${inst.name}.${k}`)
+    for (const k of ['al', 'fb', 'fms', 'ams'])
+      assert.equal(d[k], inst[k], `${inst.name}.${k}`)
     assert.equal(d.lr, BANK_LR)
-    d.ops.forEach((op, o) => Object.entries(op).forEach(([k, v]) => assert.equal(v, inst.operators[o][k], `${inst.name} op${o}.${k}`)))
+    d.ops.forEach((op, o) =>
+      Object.entries(op).forEach(([k, v]) =>
+        assert.equal(v, inst.operators[o][k], `${inst.name} op${o}.${k}`),
+      ),
+    )
   }
-  assert.throws(() => encodeChannel({ ...factory[0], operators: factory[0].operators.slice(0, 3) }, 3), /channel_t is 26/)
-  ok(`encodeChannel round-trips through decodePatchChannel for all ${factory.length} library instruments`)
+  assert.throws(
+    () =>
+      encodeChannel(
+        { ...factory[0], operators: factory[0].operators.slice(0, 3) },
+        3,
+      ),
+    /channel_t is 26/,
+  )
+  ok(
+    `encodeChannel round-trips through decodePatchChannel for all ${factory.length} library instruments`,
+  )
 }
 
 // an image is refused, never guessed at
@@ -76,15 +131,43 @@ function user(size, overrides = {}) {
   }
   const magic = [0, 8, 16, 24].map((s) => (BANK_MAGIC >>> s) & 0xff)
   const cases = {
-    'no header (older firmware)': [variant((m) => m.fill(0, head, head + 4)), /no editable bank/],
-    'header twice': [variant((m) => m.set([...magic, m[head + 4], m[head + 5], m[head + 6]], 0x100)), /appears 2 times/],
-    'another instrument size': [variant((m) => (m[head + 6] = 27)), /27-byte instruments/],
-    'more instruments than room': [variant((m) => (m[head + 4] = m[head + 5] + 1)), /says 43 instruments in room for 42/],
-    'bank running past the app area': [variant((m) => (m.fill(0, head, head + 4), m.set([...magic, 1, 42, CHANNEL_T_LEN], BOOT_START - 200))), /past the app area/],
+    'no header (older firmware)': [
+      variant((m) => m.fill(0, head, head + 4)),
+      /no editable bank/,
+    ],
+    'header twice': [
+      variant((m) =>
+        m.set([...magic, m[head + 4], m[head + 5], m[head + 6]], 0x100),
+      ),
+      /appears 2 times/,
+    ],
+    'another instrument size': [
+      variant((m) => (m[head + 6] = 27)),
+      /27-byte instruments/,
+    ],
+    'more instruments than room': [
+      variant((m) => (m[head + 4] = m[head + 5] + 1)),
+      /says 43 instruments in room for 42/,
+    ],
+    'bank running past the app area': [
+      variant(
+        (m) => (
+          m.fill(0, head, head + 4),
+          m.set([...magic, 1, 42, CHANNEL_T_LEN], BOOT_START - 200)
+        ),
+      ),
+      /past the app area/,
+    ],
   }
-  for (const [what, [mem, why]] of Object.entries(cases)) assert.throws(() => findBank(mem), why, what)
-  assert.throws(() => withBank(img, factory), /holds up to 42 instruments, your bank has 43/)
-  ok(`findBank refuses ${Object.keys(cases).length} malformed images; withBank refuses a bank larger than the room`)
+  for (const [what, [mem, why]] of Object.entries(cases))
+    assert.throws(() => findBank(mem), why, what)
+  assert.throws(
+    () => withBank(img, factory),
+    /holds up to 42 instruments, your bank has 43/,
+  )
+  ok(
+    `findBank refuses ${Object.keys(cases).length} malformed images; withBank refuses a bank larger than the room`,
+  )
 }
 
 // writing a bank touches only the count byte and the reserved room; a smaller bank leaves the rest zero
@@ -95,31 +178,106 @@ function user(size, overrides = {}) {
     const out = withBank(img, bank)
     assert.notEqual(out.mem, img.mem, 'the source image is not modified')
     for (let a = 0; a < img.mem.length; a++)
-      if (a !== data - BANK_HEADER_LEN + 4 && (a < data || a >= data + capacity * CHANNEL_T_LEN))
-        assert.equal(out.mem[a], img.mem[a], `byte 0x${a.toString(16)} outside the bank changed`)
+      if (
+        a !== data - BANK_HEADER_LEN + 4 &&
+        (a < data || a >= data + capacity * CHANNEL_T_LEN)
+      )
+        assert.equal(
+          out.mem[a],
+          img.mem[a],
+          `byte 0x${a.toString(16)} outside the bank changed`,
+        )
     const back = readBank(out.mem)
     assert.equal(back.length, bank.length)
     back.forEach((b, i) => assert.deepEqual(b, bytesOf(bank[i]), `slot ${i}`))
-    assert.ok(out.mem.slice(data + bank.length * CHANNEL_T_LEN, data + capacity * CHANNEL_T_LEN).every((b) => b === 0), `${bank.length}: unused room zeroed`)
+    assert.ok(
+      out.mem
+        .slice(
+          data + bank.length * CHANNEL_T_LEN,
+          data + capacity * CHANNEL_T_LEN,
+        )
+        .every((b) => b === 0),
+      `${bank.length}: unused room zeroed`,
+    )
   }
-  ok('withBank writes 42, 5 or 0 instruments: only the count and the room change, the rest of the room is zero')
+  ok(
+    'withBank writes 42, 5 or 0 instruments: only the count and the room change, the rest of the room is zero',
+  )
 }
 
 // the user's bank: size and overrides; shipped = the image untouched; a missing id plays the shipped one
 {
   const img = image()
-  assert.equal(withUserBank(img, user(42), ids, library, INIT_INSTRUMENT_ID), img, 'shipped bank: the very same image')
-  const lib = { ...library, mine: { id: 'mine', name: 'Mine', system: false, hash: 0, instrument: shipped[5] } }
-  const one = readBank(withUserBank(img, user(42, { 7: 'mine' }), ids, lib, INIT_INSTRUMENT_ID).mem)
-  one.forEach((b, i) => assert.deepEqual(b, bytesOf(i === 7 ? shipped[5] : shipped[i]), `slot ${i}`))
-  assert.deepEqual(bankIds(user(42, { 3: 'gone' }), ids, library, INIT_INSTRUMENT_ID)[3], ids[3], 'a missing id plays the shipped instrument')
-  const small = readBank(withUserBank(img, user(5, { 2: 'mine', 30: 'mine' }), ids, lib, INIT_INSTRUMENT_ID).mem)
+  assert.equal(
+    withUserBank(img, user(42), ids, library, INIT_INSTRUMENT_ID),
+    img,
+    'shipped bank: the very same image',
+  )
+  const lib = {
+    ...library,
+    mine: {
+      id: 'mine',
+      name: 'Mine',
+      system: false,
+      hash: 0,
+      instrument: shipped[5],
+    },
+  }
+  const one = readBank(
+    withUserBank(img, user(42, { 7: 'mine' }), ids, lib, INIT_INSTRUMENT_ID)
+      .mem,
+  )
+  one.forEach((b, i) =>
+    assert.deepEqual(
+      b,
+      bytesOf(i === 7 ? shipped[5] : shipped[i]),
+      `slot ${i}`,
+    ),
+  )
+  assert.deepEqual(
+    bankIds(user(42, { 3: 'gone' }), ids, library, INIT_INSTRUMENT_ID)[3],
+    ids[3],
+    'a missing id plays the shipped instrument',
+  )
+  const small = readBank(
+    withUserBank(
+      img,
+      user(5, { 2: 'mine', 30: 'mine' }),
+      ids,
+      lib,
+      INIT_INSTRUMENT_ID,
+    ).mem,
+  )
   assert.equal(small.length, 5)
-  small.forEach((b, i) => assert.deepEqual(b, bytesOf(i === 2 ? shipped[5] : shipped[i]), `slot ${i}`))
-  assert.equal(readBank(withUserBank(img, user(0), ids, library, INIT_INSTRUMENT_ID).mem).length, 0)
-  const summaries = [user(42), user(42, { 1: 'mine' }), user(5), user(5, { 2: 'mine', 30: 'mine' }), user(1)].map((b) => bankSummary(b, ids))
-  assert.deepEqual(summaries, ['factory bank', '42 positions, 1 changed', '5 positions', '5 positions, 1 changed', '1 position'])
-  ok('withUserBank: shipped sends the image as is; overrides, a smaller size and 0 positions go in; overrides past the size wait')
+  small.forEach((b, i) =>
+    assert.deepEqual(
+      b,
+      bytesOf(i === 2 ? shipped[5] : shipped[i]),
+      `slot ${i}`,
+    ),
+  )
+  assert.equal(
+    readBank(withUserBank(img, user(0), ids, library, INIT_INSTRUMENT_ID).mem)
+      .length,
+    0,
+  )
+  const summaries = [
+    user(42),
+    user(42, { 1: 'mine' }),
+    user(5),
+    user(5, { 2: 'mine', 30: 'mine' }),
+    user(1),
+  ].map((b) => bankSummary(b, ids))
+  assert.deepEqual(summaries, [
+    'factory bank',
+    '42 positions, 1 changed',
+    '5 positions',
+    '5 positions, 1 changed',
+    '1 position',
+  ])
+  ok(
+    'withUserBank: shipped sends the image as is; overrides, a smaller size and 0 positions go in; overrides past the size wait',
+  )
 }
 
 // a saved bank survives a reload; overrides whose instrument is gone, or past the room, are dropped and counted
@@ -128,15 +286,41 @@ function user(size, overrides = {}) {
   const settings = {}
   const fresh = restoreState(v15, library, { settings })
   assert.ok(fresh.ok)
-  assert.deepEqual(fresh.state.bank, user(42), 'an old save starts with the shipped bank')
-  const saved = { ...fresh.state, bank: user(7, { 2: ids[9], 4: 'gone', x: ids[1], 42: ids[1], 30: ids[2] }) }
-  const back = restoreState(JSON.parse(JSON.stringify(saved)), library, { settings })
+  assert.deepEqual(
+    fresh.state.bank,
+    user(42),
+    'an old save starts with the shipped bank',
+  )
+  const saved = {
+    ...fresh.state,
+    bank: user(7, { 2: ids[9], 4: 'gone', x: ids[1], 42: ids[1], 30: ids[2] }),
+  }
+  const back = restoreState(JSON.parse(JSON.stringify(saved)), library, {
+    settings,
+  })
   assert.ok(back.ok)
   assert.deepEqual(back.state.bank, user(7, { 2: ids[9], 30: ids[2] }))
-  assert.equal(back.dangling, fresh.dangling + 3, 'the dropped overrides are counted, not hidden')
-  for (const bank of [[], {}, user(43), user(-1), user(2.5), { size: 3, overrides: [] }])
-    assert.equal(restoreState({ ...saved, bank }, library, { settings }).ok, false, `unreadable: ${JSON.stringify(bank)}`)
-  ok('state.bank persists size and overrides; unknown ids, non-slot keys and slots past the room are dropped and counted')
+  assert.equal(
+    back.dangling,
+    fresh.dangling + 3,
+    'the dropped overrides are counted, not hidden',
+  )
+  for (const bank of [
+    [],
+    {},
+    user(43),
+    user(-1),
+    user(2.5),
+    { size: 3, overrides: [] },
+  ])
+    assert.equal(
+      restoreState({ ...saved, bank }, library, { settings }).ok,
+      false,
+      `unreadable: ${JSON.stringify(bank)}`,
+    )
+  ok(
+    'state.bank persists size and overrides; unknown ids, non-slot keys and slots past the room are dropped and counted',
+  )
 }
 
 console.log(`bank: ${groups} groups passed`)

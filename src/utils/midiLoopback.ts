@@ -1,6 +1,10 @@
 // Interface self-test: the MIDI OUT patched into its own IN echoes what an update would send.
 import { BOOT_SYX_MFR_BYTES } from './bootProtocol.gen.ts'
-import { enterBootloaderMsg, frameDelayMs, ENTER_WAIT_MS } from './midiFlasher.ts'
+import {
+  ENTER_WAIT_MS,
+  enterBootloaderMsg,
+  frameDelayMs,
+} from './midiFlasher.ts'
 
 export const PROBE_MFR = [0x00, 0x00, 0x00] // an id neither the firmware nor the bootloader matches
 export const PROBE_FRAMES = 20
@@ -22,7 +26,12 @@ export const loopbackProbes = (frames: number[][]): number[][] => [
   ...frames.slice(0, PROBE_FRAMES).map(probeOf),
 ]
 
-export type Verdict = 'ok' | 'no-link' | 'sysex-blocked' | 'truncated' | 'corrupt'
+export type Verdict =
+  | 'ok'
+  | 'no-link'
+  | 'sysex-blocked'
+  | 'truncated'
+  | 'corrupt'
 
 export interface LoopbackReport {
   verdict: Verdict
@@ -36,16 +45,30 @@ export interface LoopbackReport {
   noteBack: boolean
 }
 
-const same = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => v === b[i])
+const same = (a: number[], b: number[]) =>
+  a.length === b.length && a.every((v, i) => v === b[i])
 // probes differ from each other from the frame index on (byte 9)
-const resembles = (got: number[], sent: number[]) => got.length >= 10 && same(got.slice(0, 10), sent.slice(0, 10))
+const resembles = (got: number[], sent: number[]) =>
+  got.length >= 10 && same(got.slice(0, 10), sent.slice(0, 10))
 const isPrefix = (got: number[], sent: number[]) =>
-  got.length < sent.length && same(got.slice(0, got.length - 1), sent.slice(0, got.length - 1))
+  got.length < sent.length &&
+  same(got.slice(0, got.length - 1), sent.slice(0, got.length - 1))
 
-export function compareLoopback(sent: number[][], got: number[][], noteBack: boolean): LoopbackReport {
+export function compareLoopback(
+  sent: number[][],
+  got: number[][],
+  noteBack: boolean,
+): LoopbackReport {
   const r: LoopbackReport = {
-    verdict: 'ok', sent: sent.length, intact: 0, truncated: 0, altered: 0, missing: 0, cutAt: 0,
-    frameLen: sent[sent.length - 1]?.length ?? 0, noteBack,
+    verdict: 'ok',
+    sent: sent.length,
+    intact: 0,
+    truncated: 0,
+    altered: 0,
+    missing: 0,
+    cutAt: 0,
+    frameLen: sent[sent.length - 1]?.length ?? 0,
+    noteBack,
   }
   const echoes = got.filter((m) => m[0] === 0xf0)
   let j = 0
@@ -63,10 +86,15 @@ export function compareLoopback(sent: number[][], got: number[][], noteBack: boo
     } else r.missing++
   }
   r.verdict =
-    r.intact === r.sent ? 'ok'
-    : !echoes.length ? (noteBack ? 'sysex-blocked' : 'no-link')
-    : r.truncated ? 'truncated'
-    : 'corrupt'
+    r.intact === r.sent
+      ? 'ok'
+      : !echoes.length
+        ? noteBack
+          ? 'sysex-blocked'
+          : 'no-link'
+        : r.truncated
+          ? 'truncated'
+          : 'corrupt'
   return r
 }
 
@@ -128,6 +156,9 @@ export function loopbackText(r: LoopbackReport): string {
 }
 
 // Inputs with the output's name first: most USB-MIDI cables name both ports alike.
-export function guessInput<T extends { id: string; name: string | null }>(inputs: T[], outputName: string | null): T | undefined {
+export function guessInput<T extends { id: string; name: string | null }>(
+  inputs: T[],
+  outputName: string | null,
+): T | undefined {
   return inputs.find((i) => i.name === outputName) ?? inputs[0]
 }

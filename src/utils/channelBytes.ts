@@ -3,11 +3,17 @@
 export const CHANNEL_T_LEN = 26
 
 type ChannelFields = Record<'al' | 'fb' | 'fms' | 'ams', number> & {
-  operators: readonly Record<'mul' | 'det' | 'tl' | 'ar' | 'rs' | 'd1' | 'am' | 'd2' | 'rr' | 'sl', number>[]
+  operators: readonly Record<
+    'mul' | 'det' | 'tl' | 'ar' | 'rs' | 'd1' | 'am' | 'd2' | 'rr' | 'sl',
+    number
+  >[]
 }
 
 export function encodeChannel(ch: ChannelFields, lr: number): number[] {
-  const out = [(ch.al & 7) | ((ch.fb & 7) << 3), (ch.fms & 7) | ((ch.ams & 3) << 3) | ((lr & 3) << 6)]
+  const out = [
+    (ch.al & 7) | ((ch.fb & 7) << 3),
+    (ch.fms & 7) | ((ch.ams & 3) << 3) | ((lr & 3) << 6),
+  ]
   for (const op of ch.operators)
     out.push(
       (op.mul & 15) | ((op.det & 7) << 4),
@@ -17,6 +23,9 @@ export function encodeChannel(ch: ChannelFields, lr: number): number[] {
       op.d2 & 31,
       (op.rr & 15) | ((op.sl & 15) << 4),
     )
-  if (out.length !== CHANNEL_T_LEN) throw new Error(`channel encodes to ${out.length} B, channel_t is ${CHANNEL_T_LEN}`)
+  if (out.length !== CHANNEL_T_LEN)
+    throw new Error(
+      `channel encodes to ${out.length} B, channel_t is ${CHANNEL_T_LEN}`,
+    )
   return out
 }

@@ -1,13 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { reactLocalStorage } from 'reactjs-localstorage'
 import { useSnapshot } from 'valtio'
-import {
-  bindAll,
-  saveState,
-  sendCrc32,
-  state,
-  syncMidi,
-} from './context'
+import { bindAll, saveState, sendCrc32, state, syncMidi } from './context'
 import { MenuDropdown } from './menu-dropdown'
 import MidiIO, { SpeedPreset } from './midi-io'
 import { MOD_MODE_NAMES } from './utils/modModes'
@@ -21,7 +15,12 @@ const options = [
   { label: 'Bind All to Y', value: 2 },
   { label: 'Bind All to Z', value: 3 },
   // value 10 + 3 * axis + mode
-  ...[...'XYZ'].flatMap((axis, a) => MOD_MODE_NAMES.map((name, m) => ({ label: `${axis}: ${name}`, value: 10 + 3 * a + m }))),
+  ...[...'XYZ'].flatMap((axis, a) =>
+    MOD_MODE_NAMES.map((name, m) => ({
+      label: `${axis}: ${name}`,
+      value: 10 + 3 * a + m,
+    })),
+  ),
 ]
 
 // indexed by mode value: OVERRIDE 🎯, MORPH ⚡, PATCH+CV 🔗
@@ -86,7 +85,9 @@ const Midi = () => {
       },
     )
     // a selection made elsewhere (System, Programmer) must show here too
-    const unsubMidiOutSelected = MidiIO.sub('midiOutSelected', ({ id }) => setMidiOutId(id))
+    const unsubMidiOutSelected = MidiIO.sub('midiOutSelected', ({ id }) =>
+      setMidiOutId(id),
+    )
     const unsubMidiOutProgress = MidiIO.sub('midiOutProgress', ({ done }) => {
       setMidiOutActivity(true)
       if (done) setTimeout(() => setMidiOutActivity(false), activityDuration)

@@ -99,7 +99,8 @@ const init = async () => {
     refresh()
   } catch (e) {
     // an empty output list must say why: denied, unsupported browser, no MIDI service
-    state.accessError = e instanceof Error ? `${e.name}: ${e.message}` : String(e)
+    state.accessError =
+      e instanceof Error ? `${e.name}: ${e.message}` : String(e)
     pub('midiStateChanged', { outputs: [] })
   }
 }
@@ -165,7 +166,8 @@ const sendRaw = (msg: number[]) => {
 
 const getMidiOutId = (): string => state.midiOutId
 
-const getOutputs = (): MIDIOutput[] => (state.ma ? Array.from(state.ma.outputs.values()) : [])
+const getOutputs = (): MIDIOutput[] =>
+  state.ma ? Array.from(state.ma.outputs.values()) : []
 
 // name of the currently selected output, or null if none/unavailable
 const getMidiOutName = (): string | null => {

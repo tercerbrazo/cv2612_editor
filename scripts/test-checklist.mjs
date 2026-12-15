@@ -20,7 +20,10 @@ const check = (name, fn) => {
 }
 
 // synthetic sample builders --------------------------------------------------
-const quietSamples = (n, { ax = -2, ay = 0, az = 1, p = 62, jitter = 1 } = {}) =>
+const quietSamples = (
+  n,
+  { ax = -2, ay = 0, az = 1, p = 62, jitter = 1 } = {},
+) =>
   Array.from({ length: n }, (_, i) => ({
     ax: ax + (i % 3 === 0 ? jitter : 0),
     ay: ay + (i % 4 === 0 ? -jitter : 0),
@@ -64,12 +67,15 @@ check('quiet: FAIL when pitch rest is out of the sane window', () => {
   assert.ok(r.reasons.some((s) => s.includes('P rest')))
 })
 
-check('quiet: pitch criterion skipped when DBG_CV is off (pitchRaw null)', () => {
-  const samples = quietSamples(30).map((s) => ({ ...s, pitchRaw: null }))
-  const r = evalQuiet(samples)
-  assert.equal(r.pass, true)
-  assert.equal(r.rest.p, null)
-})
+check(
+  'quiet: pitch criterion skipped when DBG_CV is off (pitchRaw null)',
+  () => {
+    const samples = quietSamples(30).map((s) => ({ ...s, pitchRaw: null }))
+    const r = evalQuiet(samples)
+    assert.equal(r.pass, true)
+    assert.equal(r.rest.p, null)
+  },
+)
 
 check('quiet: FAIL on empty stream', () => {
   const r = evalQuiet([])
@@ -95,12 +101,15 @@ check('collapse: a drop as the very last sample is inconclusive', () => {
   assert.equal(detectRailCollapse(v), null)
 })
 
-check('collapse: drop more than 3 samples after the rail is NOT the signature', () => {
-  const v = [120, 118, 116, 114, 112, 110, 55, 50, 45]
-  // 120→..., the >30 drop lands 6 samples after the last ≥115 sample? no:
-  // 116 is ≥115 and 55 is 4 samples later — outside the 3-sample lookahead
-  assert.equal(detectRailCollapse(v), null)
-})
+check(
+  'collapse: drop more than 3 samples after the rail is NOT the signature',
+  () => {
+    const v = [120, 118, 116, 114, 112, 110, 55, 50, 45]
+    // 120→..., the >30 drop lands 6 samples after the last ≥115 sample? no:
+    // 116 is ≥115 and 55 is 4 samples later — outside the 3-sample lookahead
+    assert.equal(detectRailCollapse(v), null)
+  },
+)
 
 // --- evalSweep -----------------------------------------------------------------
 check('sweep: PASS on a full smooth sweep', () => {

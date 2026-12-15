@@ -38,15 +38,18 @@ export function imageFromHex(text: string): Image {
   if (len === 0) throw new Error('the .hex has no data')
   const appBytes = lastData(mem, 0, BOOT_START)
   const hasBootloader = lastData(mem, BOOT_START, mem.length) > 0
-  if (appBytes === 0) throw new Error('the .hex has no firmware (bootloader only)')
+  if (appBytes === 0)
+    throw new Error('the .hex has no firmware (bootloader only)')
   return { mem, appBytes, hasBootloader }
 }
 
 // bootloader.hex: boot section only, nothing below BOOT_START.
 export function bootloaderFromHex(text: string): Image {
   const { mem } = parseIntelHex(text)
-  if (lastData(mem, 0, BOOT_START) > 0) throw new Error('bootloader.hex has data outside the boot section')
-  if (lastData(mem, BOOT_START, mem.length) === 0) throw new Error('bootloader.hex is empty')
+  if (lastData(mem, 0, BOOT_START) > 0)
+    throw new Error('bootloader.hex has data outside the boot section')
+  if (lastData(mem, BOOT_START, mem.length) === 0)
+    throw new Error('bootloader.hex is empty')
   return { mem, appBytes: 0, hasBootloader: true }
 }
 
@@ -76,7 +79,12 @@ export function versionKey(v: string): number {
 
 export function parseCatalog(json: unknown): Catalog {
   const c = json as Catalog
-  if (!c || typeof c.bootloader !== 'string' || !Array.isArray(c.firmwares) || c.firmwares.length === 0)
+  if (
+    !c ||
+    typeof c.bootloader !== 'string' ||
+    !Array.isArray(c.firmwares) ||
+    c.firmwares.length === 0
+  )
     throw new Error('firmware catalog is invalid or empty')
   for (const f of c.firmwares)
     if (
@@ -99,7 +107,8 @@ async function fetchText(file: string): Promise<string> {
 export const loadCatalog = async (): Promise<Catalog> =>
   parseCatalog(JSON.parse(await fetchText('manifest.json')))
 
-export const loadImage = async (file: string): Promise<Image> => imageFromHex(await fetchText(file))
+export const loadImage = async (file: string): Promise<Image> =>
+  imageFromHex(await fetchText(file))
 
 export const loadBootloader = async (catalog: Catalog): Promise<Image> =>
   bootloaderFromHex(await fetchText(catalog.bootloader))

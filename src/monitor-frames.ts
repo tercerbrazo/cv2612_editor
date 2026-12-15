@@ -200,6 +200,7 @@ export type PatchFrame = {
  *   [2+6i+5] op_d1l_rr_t:     RR bits 0-3 | D1L bits 4-7
  */
 export { CHANNEL_T_LEN } from './utils/channelBytes.ts'
+
 import { CHANNEL_T_LEN } from './utils/channelBytes.ts'
 export const decodePatchChannel = (b: Uint8Array): PatchChannelState => ({
   al: b[0] & 7,
@@ -334,7 +335,11 @@ type Field = {
 }
 
 type NumKey = {
-  [K in keyof MonitorState]: number extends MonitorState[K] ? (MonitorState[K] extends number | null ? K : never) : never
+  [K in keyof MonitorState]: number extends MonitorState[K]
+    ? MonitorState[K] extends number | null
+      ? K
+      : never
+    : never
 }[keyof MonitorState]
 
 const F = (key: NumKey, size: 1 | 2 = 1, signed = false): Field => ({
@@ -432,10 +437,14 @@ const fieldsLen = (fs: Field[]): number => fs.reduce((n, f) => n + f.size, 0)
 
 // every keyframe layout the firmware has sent, keyed by its wire length
 const KEY_LAYOUTS = new Map<number, Field[]>(
-  [KEY_FIELDS, KEY_FIELDS_V2, KEY_FIELDS_V3, KEY_FIELDS_V4, KEY_FIELDS_V5, KEY_FIELDS_V6].map((fs) => [
-    fieldsLen(fs),
-    fs,
-  ]),
+  [
+    KEY_FIELDS,
+    KEY_FIELDS_V2,
+    KEY_FIELDS_V3,
+    KEY_FIELDS_V4,
+    KEY_FIELDS_V5,
+    KEY_FIELDS_V6,
+  ].map((fs) => [fieldsLen(fs), fs]),
 )
 
 export const KEYFRAME_LEN = KEY_FIELDS.reduce((n, f) => n + f.size, 0) // 27

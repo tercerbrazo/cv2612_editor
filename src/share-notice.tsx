@@ -1,10 +1,20 @@
 import React from 'react'
 import { proxy, useSnapshot } from 'valtio'
 import { addSharedInstrument, state } from './context'
-import { instrumentLinkFromUrl, instrumentLinkUrl, SHARE_PARAM, type SharedInstrument } from './utils/shareLink'
+import {
+  instrumentLinkFromUrl,
+  instrumentLinkUrl,
+  SHARE_PARAM,
+  type SharedInstrument,
+} from './utils/shareLink'
 
 // not part of `state`: nothing here is persisted or synced
-export const shareUi = proxy<{ text: string; error: boolean; highlight: string; pending: SharedInstrument | null }>({
+export const shareUi = proxy<{
+  text: string
+  error: boolean
+  highlight: string
+  pending: SharedInstrument | null
+}>({
   text: '',
   error: false,
   highlight: '',
@@ -40,10 +50,17 @@ export function addPending() {
   const shared = shareUi.pending
   if (!shared) return
   shareUi.pending = null
-  const { id, reused } = addSharedInstrument(shared.name, structuredClone(shared.instrument))
+  const { id, reused } = addSharedInstrument(
+    shared.name,
+    structuredClone(shared.instrument),
+  )
   const name = state.library[id].name
   shareUi.highlight = id
-  say(reused ? `Already in your library: ${name}` : `Added to your library: ${name}`)
+  say(
+    reused
+      ? `Already in your library: ${name}`
+      : `Added to your library: ${name}`,
+  )
   state.browserType = 'library'
   state.browserOn = true
 }
@@ -64,7 +81,13 @@ export async function copyShareLink(name: string, inst: Instrument) {
 
 // shown inside the library browser while it is open (the modal would cover it), above the app otherwise
 // one notice on screen: the browser's while it is showing, else the page's
-export const ShareNotice = ({ inBrowser = false, editorShown = true }: { inBrowser?: boolean; editorShown?: boolean }) => {
+export const ShareNotice = ({
+  inBrowser = false,
+  editorShown = true,
+}: {
+  inBrowser?: boolean
+  editorShown?: boolean
+}) => {
   const ui = useSnapshot(shareUi)
   const snap = useSnapshot(state)
   if (!ui.text || (snap.browserOn && editorShown) !== inBrowser) return null

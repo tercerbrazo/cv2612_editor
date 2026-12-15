@@ -11,7 +11,11 @@ export const previewUi = proxy<{ playing: string | null }>({ playing: null })
 
 const load = () =>
   (chip ??= fetch(wasmUrl)
-    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`opn2.wasm: HTTP ${r.status}`))))
+    .then((r) =>
+      r.ok
+        ? r.arrayBuffer()
+        : Promise.reject(new Error(`opn2.wasm: HTTP ${r.status}`)),
+    )
     .then((bytes) => WebAssembly.instantiate(bytes))
     .then(({ instance }) => instance.exports as unknown as Opn2)
     .catch((e) => {
@@ -29,7 +33,10 @@ export function stopPreview() {
   previewUi.playing = null
 }
 
-export async function previewInstrument(key: string, inst: Parameters<typeof renderNote>[1]) {
+export async function previewInstrument(
+  key: string,
+  inst: Parameters<typeof renderNote>[1],
+) {
   const mine = ++request
   previewUi.playing = key // from the click: loading and rendering take a moment
   let samples: Float32Array<ArrayBuffer>

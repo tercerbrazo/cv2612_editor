@@ -15,7 +15,10 @@ export class ImportReport {
   // a value wider than its field keeps its low bits
   field(where: string, raw: number, bits: number): number {
     const v = raw & ((1 << bits) - 1)
-    if (v !== raw) this.note(`${where} ${raw} is out of range (0..${(1 << bits) - 1}), read as ${v}`)
+    if (v !== raw)
+      this.note(
+        `${where} ${raw} is out of range (0..${(1 << bits) - 1}), read as ${v}`,
+      )
     return v
   }
 
@@ -26,12 +29,23 @@ export class ImportReport {
   }
 
   unsupported(where: string, what: string, raw: number) {
-    if (raw) this.note(`${where} ${what} ${raw} is not supported by the YM2612 module and was dropped`)
+    if (raw)
+      this.note(
+        `${where} ${what} ${raw} is not supported by the YM2612 module and was dropped`,
+      )
   }
 
   size(got: number, want: number) {
-    if (got > want) this.note(`${got - want} extra byte${got - want > 1 ? 's' : ''} after the instrument ignored`)
+    if (got > want)
+      this.note(
+        `${got - want} extra byte${got - want > 1 ? 's' : ''} after the instrument ignored`,
+      )
   }
 }
 
-export const OP_NAMES = ['operator 1', 'operator 3', 'operator 2', 'operator 4'] as const
+export const OP_NAMES = [
+  'operator 1',
+  'operator 3',
+  'operator 2',
+  'operator 4',
+] as const

@@ -17,14 +17,23 @@ const report = (added: string[], reused: string[], notes: string[] = []) =>
     notes.length > 0,
   )
 
-export async function importInstrumentFiles(files: Iterable<File>): Promise<string[]> {
+export async function importInstrumentFiles(
+  files: Iterable<File>,
+): Promise<string[]> {
   const ids: string[] = []
   const added: string[] = []
   const reused: string[] = []
   const notes: string[] = []
   for (const file of files) {
     try {
-      const { name, instrument, notes: lost } = readInstrumentFile(file.name, new Uint8Array(await file.arrayBuffer()))
+      const {
+        name,
+        instrument,
+        notes: lost,
+      } = readInstrumentFile(
+        file.name,
+        new Uint8Array(await file.arrayBuffer()),
+      )
       notes.push(...lost.map((n) => `${file.name}: ${n}`))
       const r = addSharedInstrument(name, instrument)
       ids.push(r.id)
@@ -40,8 +49,14 @@ export async function importInstrumentFiles(files: Iterable<File>): Promise<stri
 export function importInstrumentLink(text: string): string | null {
   try {
     const { name, instrument } = parseInstrumentLink(text)
-    const { id, reused } = addSharedInstrument(name, structuredClone(instrument))
-    report(reused ? [] : [state.library[id].name], reused ? [state.library[id].name] : [])
+    const { id, reused } = addSharedInstrument(
+      name,
+      structuredClone(instrument),
+    )
+    report(
+      reused ? [] : [state.library[id].name],
+      reused ? [state.library[id].name] : [],
+    )
     return id
   } catch (e) {
     say(`Not a valid instrument link: ${(e as Error).message}`, true)

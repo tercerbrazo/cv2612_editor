@@ -8,21 +8,49 @@
  * Run: node scripts/sim-uncalibrated-capture.mjs
  */
 import assert from 'node:assert/strict'
-import { FrameDemux } from '../src/monitor-frames.ts'
 import { evalCapturePrecheck } from '../src/monitor-cal-wizard.ts'
+import { FrameDemux } from '../src/monitor-frames.ts'
 
 // Encode a len-27 keyframe. Field order/sizes mirror KEY_FIELDS in
 // monitor-frames.ts; only the fields the sim varies are parameters.
 const u16 = (v) => [v & 0xff, (v >> 8) & 0xff]
 const i8 = (v) => [v & 0xff]
-const keyframe = ({ pitchRaw = 50, x = 128, y = 128, z = 128, jack = 0, ax = 0, ay = 0, az = 0, modY = 0, modZ = 0 }) => {
+const keyframe = ({
+  pitchRaw = 50,
+  x = 128,
+  y = 128,
+  z = 128,
+  jack = 0,
+  ax = 0,
+  ay = 0,
+  az = 0,
+  modY = 0,
+  modZ = 0,
+}) => {
   const payload = [
-    ...u16(pitchRaw), ...u16(300), ...u16(0), // pitchRaw, cv, bend
-    ...i8(0), ...i8(ax), ...i8(ay), ...i8(az), // k, ax, ay, az
-    x & 0xff, y & 0xff, z & 0xff, jack & 0xff, // x, y, z, jackFlags
-    ...i8(0), ...i8(0), ...i8(modY), ...i8(modZ), // modW, modX, modY, modZ
-    0, 0, 0, 0, 0, 0, // note, modeQuant, tu, tr, tl0, tl3
-    ...u16(1300), 0, // loopRate, dropCount
+    ...u16(pitchRaw),
+    ...u16(300),
+    ...u16(0), // pitchRaw, cv, bend
+    ...i8(0),
+    ...i8(ax),
+    ...i8(ay),
+    ...i8(az), // k, ax, ay, az
+    x & 0xff,
+    y & 0xff,
+    z & 0xff,
+    jack & 0xff, // x, y, z, jackFlags
+    ...i8(0),
+    ...i8(0),
+    ...i8(modY),
+    ...i8(modZ), // modW, modX, modY, modZ
+    0,
+    0,
+    0,
+    0,
+    0,
+    0, // note, modeQuant, tu, tr, tl0, tl3
+    ...u16(1300),
+    0, // loopRate, dropCount
   ]
   assert.equal(payload.length, 27, 'keyframe payload must be 27 bytes')
   const head = [0x4b, payload.length] // type 'K', len
@@ -42,9 +70,18 @@ const simulate = (frameFields) => {
     const s = demux.lastState
     samples.push({
       rt: t0 + i * 50, // 20Hz
-      pitchRaw: s.pitchRaw, x: s.x, y: s.y, z: s.z,
-      xConn: s.xConn, yConn: s.yConn, zConn: s.zConn,
-      ax: s.ax, ay: s.ay, az: s.az, modY: s.modY, modZ: s.modZ,
+      pitchRaw: s.pitchRaw,
+      x: s.x,
+      y: s.y,
+      z: s.z,
+      xConn: s.xConn,
+      yConn: s.yConn,
+      zConn: s.zConn,
+      ax: s.ax,
+      ay: s.ay,
+      az: s.az,
+      modY: s.modY,
+      modZ: s.modZ,
     })
   }
   const now = t0 + 11 * 50
@@ -78,11 +115,25 @@ console.log()
 
 // --- the invariants the fix guarantees ---
 assert.equal(uncal.jacksOk, false, 'phantom jacks must read as connected')
-assert.equal(uncal.quiet, true, 'an at-rest module is quiet despite phantom jacks')
-assert.equal(oldBlocked(uncal), true, 'OLD logic blocked the uncalibrated module (the bug)')
+assert.equal(
+  uncal.quiet,
+  true,
+  'an at-rest module is quiet despite phantom jacks',
+)
+assert.equal(
+  oldBlocked(uncal),
+  true,
+  'OLD logic blocked the uncalibrated module (the bug)',
+)
 assert.equal(newBlocked(uncal), false, 'NEW logic does NOT block it (the fix)')
 assert.ok(!('readyToCapture' in uncal), 'no module-derived capture gate exists')
-assert.equal(newBlocked(realCable), false, 'a real cable is advisory, never a block')
+assert.equal(
+  newBlocked(realCable),
+  false,
+  'a real cable is advisory, never a block',
+)
 
-console.log('✓ sin calibrar: ANTES bloqueaba, AHORA habilita — se puede calibrar')
+console.log(
+  '✓ sin calibrar: ANTES bloqueaba, AHORA habilita — se puede calibrar',
+)
 console.log('✓ el gate nuevo no depende de ninguna lectura del modulo\n')

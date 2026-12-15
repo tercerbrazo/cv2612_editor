@@ -2,8 +2,8 @@ import React, { ChangeEvent, MouseEventHandler } from 'react'
 import { useSnapshot } from 'valtio'
 import {
   state,
-  updateParam,
   toggleParamBinding,
+  updateParam,
   useBinding,
   useParam,
 } from './context'

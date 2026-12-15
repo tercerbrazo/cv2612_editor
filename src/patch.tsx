@@ -1,27 +1,29 @@
-import { PreviewButton } from './audio/PreviewButton'
-import { downloadBlob } from './utils/download'
-import { copyShareLink, shareUi, ShareNotice } from './share-notice'
-import React, { useEffect, useRef, useState } from 'react'
 import * as zip from '@zip.js/zip.js'
-
+import { BlobWriter, Uint8ArrayReader } from '@zip.js/zip.js'
+import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { deepClone } from 'valtio/utils'
+import { PreviewButton } from './audio/PreviewButton'
 import {
   addToLibrary,
-  assignFromLibrary,
   assignFromChannel,
+  assignFromLibrary,
   channelName,
   createPatch,
   isChannelDirty,
   loadBackup,
   state,
 } from './context'
-import { Stereo } from './stereo'
-import { deepClone } from 'valtio/utils'
-import { hashInstrument } from './utils/hashing'
-import { writeDmp } from './utils/writeDmp'
-import { INSTRUMENT_FILE_ACCEPT, INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { importInstrumentFiles } from './import-instruments'
-import { BlobWriter, Uint8ArrayReader } from '@zip.js/zip.js'
+import { copyShareLink, ShareNotice, shareUi } from './share-notice'
+import { Stereo } from './stereo'
+import { downloadBlob } from './utils/download'
+import { hashInstrument } from './utils/hashing'
+import {
+  INSTRUMENT_FILE_ACCEPT,
+  INSTRUMENT_FORMATS,
+} from './utils/readInstrumentFile'
+import { writeDmp } from './utils/writeDmp'
 
 const restoreBackup = () => {
   const fileInput = document.createElement('input')
@@ -53,7 +55,10 @@ const restoreBackup = () => {
 }
 
 const downloadBackup = () =>
-  downloadBlob(new Blob([JSON.stringify(state)], { type: 'application/json' }), `backup-${new Date().toISOString().slice(0, 10)}.json`)
+  downloadBlob(
+    new Blob([JSON.stringify(state)], { type: 'application/json' }),
+    `backup-${new Date().toISOString().slice(0, 10)}.json`,
+  )
 
 const exportInstruments = async () => {
   // create zip
@@ -92,7 +97,9 @@ const LibraryBrowser = () => {
 
   // a link-opened instrument lands in "Your instruments", below the fold: bring it into view
   useEffect(() => {
-    document.querySelector('#browser .instrument-entry.shared')?.scrollIntoView({ block: 'nearest' })
+    document
+      .querySelector('#browser .instrument-entry.shared')
+      ?.scrollIntoView({ block: 'nearest' })
   }, [ui.highlight])
 
   const entries = Object.values(snap.library)
@@ -136,7 +143,12 @@ const LibraryBrowser = () => {
         <PreviewButton id={inst.id} instrument={inst.instrument} />
         <button
           title="Copy share link"
-          onClick={() => copyShareLink(inst.name, snap.library[inst.id].instrument as Instrument)}
+          onClick={() =>
+            copyShareLink(
+              inst.name,
+              snap.library[inst.id].instrument as Instrument,
+            )
+          }
         >
           🔗
         </button>
@@ -465,7 +477,10 @@ const importInstruments = () => {
   fileInput.type = 'file'
   fileInput.accept = INSTRUMENT_FILE_ACCEPT
   fileInput.multiple = true
-  fileInput.addEventListener('change', () => fileInput.files && importInstrumentFiles(fileInput.files))
+  fileInput.addEventListener(
+    'change',
+    () => fileInput.files && importInstrumentFiles(fileInput.files),
+  )
   fileInput.click()
 }
 

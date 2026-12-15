@@ -6,19 +6,33 @@ import { ImportReport, OP_NAMES } from './importReport.ts'
  */
 const SIZE = 43
 
-const readVGI = (data: Uint8Array, r = new ImportReport()): Instrument | null => {
-  if (data.length < SIZE) return r.reject(data.length ? `cut short: ${data.length} of ${SIZE} bytes` : 'an empty file')
+const readVGI = (
+  data: Uint8Array,
+  r = new ImportReport(),
+): Instrument | null => {
+  if (data.length < SIZE)
+    return r.reject(
+      data.length
+        ? `cut short: ${data.length} of ${SIZE} bytes`
+        : 'an empty file',
+    )
   r.size(data.length, SIZE)
 
   const al = r.field('algorithm', data[0], 3)
   const fb = r.field('feedback', data[1], 3)
-  if (data[2] & 0xc8) r.note(`the FMS/AMS byte ${data[2]} has bits set outside %00AA0FFF; they were ignored`)
+  if (data[2] & 0xc8)
+    r.note(
+      `the FMS/AMS byte ${data[2]} has bits set outside %00AA0FFF; they were ignored`,
+    )
   const fms = data[2] & 0x07
   const ams = (data[2] >> 4) & 0x03
 
   const operators: Operator[] = OP_NAMES.map((name, i) => {
     const p = 3 + i * 10
-    if (data[p + 5] & 0x60) r.note(`${name} decay byte ${data[p + 5]} has bits 5-6 set; they were ignored`)
+    if (data[p + 5] & 0x60)
+      r.note(
+        `${name} decay byte ${data[p + 5]} has bits 5-6 set; they were ignored`,
+      )
     r.unsupported(name, 'SSG-EG', data[p + 9])
     return {
       mul: r.field(`${name} multiplier`, data[p + 0], 4),

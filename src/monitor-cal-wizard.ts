@@ -19,7 +19,6 @@ import {
   type RestSample,
 } from './monitor-calibration.ts'
 
-
 // An attenuverter within this many counts of 0 counts as "centered". Capturing
 // the rests also stores the trimmer centers, so an off-center trimmer bakes a
 // wrong center into calibration — hence a gate the rest panel does not have.
