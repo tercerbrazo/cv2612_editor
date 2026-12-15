@@ -396,14 +396,17 @@ p
     margin-bottom: 18px
     .col
       width: auto
-    // al: the eight diagrams in a row under lfo…fb; the active one in operator colours
+    // lfo…fb over OP1; al over OP2-OP4: label, then the eight diagrams in two rows of four
     .algo-strip
-      grid-column: 1 / 5
-      margin-top: 12px
+      grid-column: 2 / 5
       display: grid
-      grid-template-columns: 34px repeat(8, minmax(0, 1fr))
-      align-items: center
+      grid-template-columns: 34px repeat(4, minmax(0, 1fr))
+      grid-template-rows: repeat(2, 1fr)
+      align-self: stretch
       gap: 6px
+      > label
+        grid-row: 1 / 3
+        align-self: center
       &.learn button
         outline: 1px dashed $primary
       > label
@@ -413,7 +416,7 @@ p
           @extend %axis-mark
       button
         position: relative
-        height: 72px
+        min-height: 60px
         display: flex
         align-items: center
         justify-content: center
