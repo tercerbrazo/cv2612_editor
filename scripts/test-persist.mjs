@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { hashInstrument } from '../src/utils/hashing.ts'
+import { getParamMeta } from '../src/utils/paramsHelpers.ts'
 import {
   bootFrom,
   CURRENT_VERSION,
@@ -12,6 +13,13 @@ import {
   OLDEST_READABLE,
   restoreState,
 } from '../src/utils/persist.ts'
+import {
+  SEQ_STEPS_MAX,
+  TRANSPOSE_MAX,
+  TRANSPOSE_MIN,
+  TUNING_MAX,
+  TUNING_MIN,
+} from '../src/utils/settingsLimits.gen.ts'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const bank = JSON.parse(read('../src/instruments.json'))
@@ -231,6 +239,41 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
   assert.notEqual(good.state, FRESH, 'a readable save is not replaced')
   ok(
     `${Object.keys(cases).length + 1} unreadable saves boot fresh and are kept byte for byte`,
+  )
+}
+
+// a save from before the module's limits loads inside them, or VERIFY could never match
+{
+  const saved = clone(v15)
+  saved.settings = {
+    ...saved.settings,
+    tr: 0,
+    tu: 127,
+    stp: 40,
+    pbu: 99,
+    lb: 127,
+  }
+  const r = restoreState(saved, factory, defaults)
+  assert.ok(r.ok)
+  const { tr, tu, stp, pbu, lb } = r.state.settings
+  assert.deepEqual(
+    { tr, tu, stp, pbu, lb },
+    { tr: TRANSPOSE_MIN, tu: TUNING_MAX, stp: SEQ_STEPS_MAX, pbu: 24, lb: 127 },
+  )
+  for (const [id, lo, hi] of [
+    ['tr', TRANSPOSE_MIN, TRANSPOSE_MAX],
+    ['tu', TUNING_MIN, TUNING_MAX],
+    ['stp', 0, SEQ_STEPS_MAX],
+  ]) {
+    const { min, max } = getParamMeta(id)
+    assert.deepEqual(
+      [min, max],
+      [lo, hi],
+      `${id}: the control's range is the module's`,
+    )
+  }
+  ok(
+    `out-of-range settings load clamped to the firmware's limits (tr ${TRANSPOSE_MIN}..${TRANSPOSE_MAX}, tu ${TUNING_MIN}..${TUNING_MAX}, stp ..${SEQ_STEPS_MAX})`,
   )
 }
 

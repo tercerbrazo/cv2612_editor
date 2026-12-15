@@ -2,6 +2,7 @@
 // Pure: no DOM, so scripts/test-persist.mjs runs exactly this code.
 import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
 import { hashInstrument } from './hashing.ts'
+import { clampParam, isSettingParam } from './paramsHelpers.ts'
 
 export const INIT_INSTRUMENT_ID = 'sys_init'
 
@@ -184,10 +185,21 @@ export function restoreState(
       ...fixed,
       library,
       bank,
-      settings: { ...defaults.settings, ...s.settings },
+      settings: clampSettings({ ...defaults.settings, ...s.settings }),
     } as State,
   }
 }
+
+// a saved state or backup from before a limit existed must not hold a value the module refuses
+const clampSettings = (settings: Settings): Settings =>
+  Object.fromEntries(
+    Object.entries(settings).map(([k, v]) => [
+      k,
+      typeof v === 'number' && isSettingParam(k as Param)
+        ? clampParam(k as Param, v)
+        : v,
+    ]),
+  ) as Settings
 
 type Boot = {
   state: State

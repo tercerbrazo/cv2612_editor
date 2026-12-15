@@ -352,15 +352,16 @@ const sendMidiParam = (
   op: OperatorId,
   val: number,
 ) => {
-  const { bits } = getParamMeta(id)
+  const { bits, min, max } = getParamMeta(id)
   const { ch, cc } = getParamMidiCc(id, sid, cid, op)
   // clamp to the param's declared range: MidiIO.sendCC masks the data byte with
   // & 0x7f, so an out-of-range val (e.g. from a lax instrument import) would wrap
   // to a wrong CC silently. Catch the whole class here rather than per-parser.
-  const max = (1 << bits) - 1
-  const clamped = val < 0 ? 0 : val > max ? max : val
+  const clamped = val < min ? min : val > max ? max : val
   if (clamped !== val) {
-    console.warn(`param ${id}: value ${val} out of range [0,${max}], clamped`)
+    console.warn(
+      `param ${id}: value ${val} out of range [${min},${max}], clamped`,
+    )
   }
   // sync midi cc
   const ccVal = clamped << (7 - bits)
