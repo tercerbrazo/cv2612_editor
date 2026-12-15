@@ -1,7 +1,7 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
 import Algorithm from './algorithm'
-import { state } from './context'
+import { resetChannel, state } from './context'
 import Operator from './operator'
 import Slider from './slider'
 import { CARRIER_OPS, OPERATOR_DISPLAY_ORDER } from './utils/carriers'
@@ -36,11 +36,9 @@ const Channel = () => {
       className={muted ? 'channel muted' : 'channel'}
       title={muted ? 'Muted channel (both stereo outs off)' : undefined}
     >
-      <div className="four-cols">
+      <div className="channel-strip">
         <div className="col">
           <Slider id="lfo" />
-        </div>
-        <div className="col">
           <Slider id="ams" inert={amsInert} />
           <Slider id="fms" inert={lfoOff} />
         </div>
@@ -48,8 +46,16 @@ const Channel = () => {
           <Slider id="al" />
           <Slider id="fb" />
         </div>
-        <div className="col">
+        <div className="col algo-col">
           <Algorithm />
+          <button
+            type="button"
+            className="text-button"
+            title="Reset this instrument to Init"
+            onClick={resetChannel}
+          >
+            init
+          </button>
         </div>
       </div>
       <div className="four-cols">

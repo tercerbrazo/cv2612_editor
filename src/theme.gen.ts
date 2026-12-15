@@ -14,6 +14,7 @@ export const THEME = {
   teal: '#4dd0e1',
   vermilion: '#e5533d',
   salmon: '#ff8a80',
+  lavender: '#c39bff',
   wine: '#6d3a36',
   rust: '#7a3500',
   mint: '#2f9e68',

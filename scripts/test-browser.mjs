@@ -333,6 +333,79 @@ ok(
 }
 
 // saved state: a real version 15 save loads with the user's instrument
+// the instrument area: pictures never reset; each init button resets its own scope and nothing else
+{
+  await open(null)
+  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  await click(
+    `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
+  )
+  const cellName = () =>
+    js(
+      `document.querySelector('.instruments-matrix td.cell.active').textContent`,
+    )
+  await until(
+    'DX Piano 01 in the active cell',
+    async () => (await cellName()) === 'DX Piano 01' || null,
+  )
+  const ops = () =>
+    js(
+      `[...document.querySelectorAll('.channel .operator')].map((o) => [...o.querySelectorAll('.slider span')].map((s) => s.textContent).join(' '))`,
+    )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('.op-badge')].map((b) => b.textContent)`,
+    ),
+    ['1', '2', '3', '4'],
+    'columns are numbered as the diagram boxes',
+  )
+  for (const d of [1, 2, 3, 4])
+    assert.ok(
+      await js(`!!document.querySelector('.channel pre.algorithm .op${d}')`),
+      `diagram box ${d} carries its operator colour`,
+    )
+  // shape only: every attack peaks at the top; with TL a tl-60 modulator peaks at -45 dB, near the floor
+  const peaks = await js(
+    `[...document.querySelectorAll('.channel .operator .envelope polyline')].map((p) => Math.min(...p.getAttribute('points').trim().split(' ').map((xy) => +xy.split(',')[1])))`,
+  )
+  assert.equal(peaks.length, 4)
+  for (const [i, y] of peaks.entries())
+    assert.ok(y < 2, `operator ${i + 1} envelope peaks at the top, at y=${y}`)
+  const before = await ops()
+  assert.match(before[0], /^×9 \+3 60 /, `OP1 loaded: ${before[0]}`)
+  for (let i = 0; i < 4; i++)
+    await click(
+      `document.querySelectorAll('.channel .operator .envelope svg')[${i}]`,
+    )
+  await click(`document.querySelector('.channel pre.algorithm')`)
+  await sleep(200)
+  assert.deepEqual(await ops(), before, 'clicking the pictures changes nothing')
+  assert.equal(await cellName(), 'DX Piano 01')
+  await click(
+    `document.querySelector('button[title="Reset operator 2 to Init"]')`,
+  )
+  await sleep(200)
+  const after = await ops()
+  assert.match(after[1], /^×2 0 0 /, `OP2 back to Init: ${after[1]}`)
+  assert.deepEqual(
+    [after[0], after[2], after[3]],
+    [before[0], before[2], before[3]],
+    'the other operators keep their values',
+  )
+  await click(
+    `document.querySelector('button[title="Reset this instrument to Init"]')`,
+  )
+  await until(
+    'Init in the active cell',
+    async () => (await cellName()) === 'Init' || null,
+  )
+  for (const o of await ops())
+    assert.match(o, /^×2 0 0 /, `every operator Init: ${o}`)
+  ok(
+    'operator columns: numbered, shape-only envelopes, pictures inert, init per scope',
+  )
+}
+
 await open(fixtureV15)
 await click(`document.querySelector('button[title="Browse Instruments"]')`)
 const rows = await js(

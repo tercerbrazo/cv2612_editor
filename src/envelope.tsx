@@ -48,8 +48,9 @@ export const EnvelopeView = ({
   )
 }
 
-type EnvelopeProps = { op: OperatorId }
-const Envelope = ({ op }: EnvelopeProps) => {
+// shapeOnly: TL left out, so a quiet modulator still shows its shape (the tl slider shows the level)
+type EnvelopeProps = { op: OperatorId; shapeOnly?: boolean }
+const Envelope = ({ op, shapeOnly = false }: EnvelopeProps) => {
   const ar = useParam('ar', op)
   const d1 = useParam('d1', op)
   const sl = useParam('sl', op)
@@ -64,7 +65,7 @@ const Envelope = ({ op }: EnvelopeProps) => {
     sl: sl.value,
     d2: d2.value,
     rr: rr.value,
-    tl: tl.value,
+    tl: shapeOnly ? 0 : tl.value,
     rs: rs.value,
   }
 
@@ -74,7 +75,7 @@ const Envelope = ({ op }: EnvelopeProps) => {
     sl.mixed ||
     d2.mixed ||
     rr.mixed ||
-    tl.mixed ||
+    (!shapeOnly && tl.mixed) ||
     rs.mixed
 
   return <EnvelopeView values={values} mixed={mixed} />

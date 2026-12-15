@@ -267,6 +267,70 @@ p
     background: $grey-33 !important
     opacity: 0.5
 
+  // instrument area: channel strip above four operator columns
+  .channel-strip
+    display: flex
+    gap: 12px
+    margin-bottom: 18px
+    .col
+      width: 25%
+    .algo-col
+      width: 50%
+      pre.algorithm
+        font-size: 1.4em
+  .algo-col
+    display: flex
+    flex-direction: column
+    align-items: center
+    justify-content: center
+    gap: 8px
+  .op-head
+    display: flex
+    align-items: center
+    gap: 8px
+    height: 30px
+    border-bottom: 1px solid $grey-33
+    margin-bottom: 6px
+    .op-role
+      display: inline
+      font-size: 0.7em
+    .op-fb
+      font-size: 0.7em
+    .text-button
+      margin-left: auto
+  .op-badge
+    color: $black
+    font-weight: bold
+    padding: 0 5px
+  .op1
+    --op: #{$amber}
+  .op2
+    --op: #{$cyan}
+  .op3
+    --op: #{$lavender}
+  .op4
+    --op: #{$orange}
+  .op-badge
+    background: var(--op)
+  pre.algorithm.by-op
+    span
+      color: var(--op)
+  // groups by spacing, not labels: pitch+level | envelope | rate scaling+AM
+  .operator .envelope
+    margin: 6px 0
+  .op-minor
+    margin-top: 10px
+  .text-button
+    background: none
+    border: 1px solid $grey-40
+    color: $grey-73
+    font-size: 0.65em
+    padding: 2px 8px
+    cursor: pointer
+    &:hover
+      border-color: $white
+      color: $white
+
   .two-cols
     display: flex
     gap: 12px
