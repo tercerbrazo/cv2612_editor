@@ -439,6 +439,12 @@ ok(
     1,
     'a learn-mode click binds, it does not pick',
   )
+  const bindX = () => js(`document.querySelector('.axis.x a.bind').textContent`)
+  assert.equal(await bindX(), 'done · 1', 'the X button counts what X drives')
+  assert.ok(
+    await js(`!!document.querySelector('.learn-hint')`),
+    'binding shows how to finish',
+  )
   await click(
     `document.querySelector('.algo-picker button[aria-label="algorithm 6"]')`,
   )
@@ -446,6 +452,8 @@ ok(
     js(`!document.querySelector('.algo-row label i.x') || null`),
   )
   await click(`document.querySelector('a[title="Bind parameters to X"]')`)
+  assert.equal(await bindX(), 'bind · 0')
+  assert.ok(await js(`!document.querySelector('.learn-hint')`))
   const before = await ops()
   assert.match(before[0], /^×9 \+3 60 /, `OP1 loaded: ${before[0]}`)
   for (let i = 0; i < 4; i++)

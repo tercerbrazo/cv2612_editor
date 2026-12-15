@@ -8,6 +8,7 @@ import {
   SETTINGS_CHANNEL,
   SettingParamEnum,
 } from '../enums.ts'
+import { MOD_MODE_NAMES } from './modModes.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
 
 const PARAM_INDEXES = [
@@ -165,6 +166,13 @@ const getParamOptions = (id: Param, current = -1): ParamOption[] => {
       return receiveChannelOptions(current)
     case 'qz':
       return quantizeOptions.map((label, value) => ({ label, value }))
+    case 'mmx':
+    case 'mmy':
+    case 'mmz':
+      return MOD_MODE_NAMES.map((label, value) => ({
+        label: label.toLowerCase(),
+        value,
+      }))
     default:
       return []
   }

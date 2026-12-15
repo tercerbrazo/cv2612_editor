@@ -390,6 +390,34 @@ p
     margin: 6px 0
   .op-minor
     margin-top: 10px
+  // X/Y/Z under the module settings: the axis letter in its colour, bind button below the mode
+  .modulation
+    margin-top: 6px
+    .axis
+      @each $axis, $c in (x: red, y: green, z: blue)
+        &.#{$axis}
+          label
+            color: $c
+            font-weight: bold
+          a.bind
+            &:hover, &.active
+              background: $c
+              color: $pure-white
+      a.bind
+        display: block
+        margin-left: 34px
+        width: 190px
+        text-align: center
+        font-size: 0.75em
+        line-height: 22px
+        color: $grey-73
+        border: 1px solid $grey-40
+        text-decoration: none
+    .learn-hint
+      margin: 6px 0 0
+      font-size: 0.75em
+      color: $grey-73
+
   .two-cols
     display: flex
     gap: 12px

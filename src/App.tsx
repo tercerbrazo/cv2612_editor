@@ -8,6 +8,7 @@ import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
 import logo from './logo.png'
 import Midi from './midi'
+import Modulation from './modulation'
 import Patch from './patch'
 import { RescueNotice } from './rescue-notice'
 import Sequencer from './sequencer'
@@ -185,6 +186,7 @@ const App = () => {
           <span>Module</span>
         </nav>
         <Settings />
+        <Modulation />
         {snap.settings.pm === PlayModeEnum.SEQ && <Sequencer />}
         <Patch />
         <InstrumentBar />
