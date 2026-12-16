@@ -209,13 +209,31 @@ const click = async (selector, modifiers = 0) => {
   await mouse('mousePressed', at, modifiers)
   await mouse('mouseReleased', at, modifiers)
 }
-// a view tab, and the render that shows its view: clicking into it before then hits a hidden page
+// a view tab, and the render that shows its view. A click the browser drops (it does while the
+// tutorial frame loads) reaches no listener and is sent again; one that arrived must switch the view
 const toView = async (name) => {
   const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
-  await click(tab)
-  await until(`the ${name} view`, () =>
-    js(`${tab}.classList.contains('active') || null`),
-  )
+  for (let attempt = 1; ; attempt++) {
+    await js(
+      `window.__tabDown = false; document.addEventListener('pointerdown', () => { window.__tabDown = true }, { capture: true, once: true })`,
+    )
+    await click(tab)
+    const switched = await until(
+      `the ${name} view`,
+      () => js(`${tab}.classList.contains('active') || null`),
+      2000,
+    ).catch(() => false)
+    if (switched) break
+    assert.equal(
+      await js('window.__tabDown'),
+      false,
+      `the ${name} tab got the click and did not switch`,
+    )
+    assert.ok(attempt < 5, `the browser dropped ${attempt} clicks on ${name}`)
+    console.log(
+      `browser: dropped click on the ${name} tab, sent again (${attempt})`,
+    )
+  }
   await js('new Promise(requestAnimationFrame)')
 }
 const open = async (localState) => {
