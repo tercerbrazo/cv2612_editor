@@ -16,7 +16,7 @@ const SceneCard = () => {
   const plural = count === 1 ? 'instrument' : 'instruments'
 
   return (
-    <div className="modal">
+    <div className="modal card">
       <div
         className="modal-content instrument-card patch-card scene-card"
         role="dialog"
