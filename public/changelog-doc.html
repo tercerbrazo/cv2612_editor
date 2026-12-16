@@ -13,6 +13,7 @@
   <a class="brand" href="/">CV2612</a>
   <div class="part">Firmware</div>
   <ol>
+    <li><a href="#v2.5">v2.5 beta</a></li>
     <li><a href="#v2.4">v2.4 beta</a></li>
     <li><a href="#v2.3">v2.3</a></li>
     <li><a href="#v2.2">v2.2</a></li>
@@ -28,6 +29,26 @@
     <h1>CV<span>2612</span></h1>
     <p class="tag">Qué cambia en cada versión del firmware del módulo y en el editor, de la más nueva a la más vieja. El firmware se actualiza desde la pestaña <b>System</b> del editor, por el jack MIDI IN.</p>
   </div>
+</section>
+
+<section id="v2.5">
+  <h2>v2.5 <span class="silk">739e40b · 16/12/2026 · beta</span></h2>
+  <h3>Módulo</h3>
+  <ul class="prose">
+    <li><b>Escenas por cuartos</b>: con SHIFT, la perilla PATCH elige la escena por cuartos exactos de su recorrido, uno por escena. Antes A tenía un poco menos de recorrido y D un poco más.</li>
+    <li><b>La perilla vuelve sola</b>: al apagar Live en el editor, W vuelve a la perilla sin que haya que moverla, deslizándose hasta donde marca, sin saltos.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>Live</b> en la barra Patch: al elegir una casilla, el módulo pasa a la escena de esa casilla (manda CC1, el eje W), así oís la escena que estás editando; un clic en la letra de una escena la toca. Mover la perilla W le devuelve el control, y apagar Live también: el módulo vuelve a lo que marca su perilla. Arranca apagado y necesita una salida MIDI.</li>
+    <li><b>🔗 en las barras</b>: la barra Instrument copia el link del sonido que editás, con los cambios sin guardar; la barra Patch copia el patch entero (4 escenas × 6 instrumentos). Abrir un link de patch lo agrega como patch nuevo, sin pisar nada.</li>
+    <li><b>Escape cierra cualquier ventana</b> sin aplicar nada, como cancelar: el buscador de instrumentos, <b>Copy from Patch</b> (vuelve a la biblioteca), la tarjeta de un link compartido y el <b>+</b> del banco. Con una abierta, Escape la cierra a ella antes de cortar la nota o soltar casillas.</li>
+  </ul>
+  <h3>Al actualizar</h3>
+  <ul class="prose">
+    <li>v2.5 es una beta, como v2.4: sólo aparece en el selector de firmware de <b>System</b> en modo admin, hasta probarla en el módulo. La versión estable sigue siendo v2.3.</li>
+    <li>Con un firmware anterior a v2.5, apagar Live deja W en la última escena hasta que muevas la perilla.</li>
+  </ul>
 </section>
 
 <section id="v2.4">
@@ -49,8 +70,6 @@
     <li>Restaurar un backup lleva al rango del módulo los ajustes que estén afuera (una opción inválida vuelve a su valor por defecto, un número se acota) y lista cada ajuste que cambió.</li>
     <li>Links de instrumento: el nombre se limita por caracteres, así un corte nunca parte un emoji.</li>
     <li>Detune 7 y 3 cuentan como el mismo sonido: reimportar un .dmp propio usa su entrada existente y la casilla no se marca como editada por eso.</li>
-    <li><b>🔗 en las barras</b>: la barra Instrument copia el link del sonido que editás, con los cambios sin guardar; la barra Patch copia el patch entero (4 escenas × 6 instrumentos). Abrir un link de patch lo agrega como patch nuevo, sin pisar nada.</li>
-    <li><b>Escape cierra cualquier ventana</b> sin aplicar nada, como cancelar: el buscador de instrumentos, <b>Copy from Patch</b> (vuelve a la biblioteca), la tarjeta de un link compartido y el <b>+</b> del banco. Con una abierta, Escape la cierra a ella antes de cortar la nota o soltar casillas.</li>
   </ul>
   <h3>Al actualizar</h3>
   <ul class="prose">
@@ -80,7 +99,6 @@
     <li>El chequeo de sync y la vista previa usan el mismo orden de operadores y la misma posición del AMS que el chip.</li>
     <li><b>Probar mientras editás</b>: el ▶ de la barra Instrument deja sonando una nota y el ⟳ un arpegio en loop; cada cambio se oye al instante. Se cortan con el mismo botón, con Escape o al cambiar de casilla.</li>
     <li>Escape con varias casillas elegidas deja sólo la última que tocaste.</li>
-    <li><b>Live</b> en la barra Patch: al elegir una casilla, el módulo pasa a la escena de esa casilla (manda CC1, el eje W), así oís la escena que estás editando; un clic en la letra de una escena la toca. Mover la perilla W le devuelve el control, y apagar Live también: el módulo vuelve a lo que marca su perilla. Arranca apagado y necesita una salida MIDI.</li>
     <li>Las secciones de <b>System</b> arrancan cerradas; las que abras quedan abiertas.</li>
     <li>Esta página, enlazada desde el selector de firmware en <b>System</b>.</li>
   </ul>

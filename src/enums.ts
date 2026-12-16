@@ -1,3 +1,4 @@
+import { MidiCommands } from './utils/midiCommands.gen.ts'
 import {
   SETTINGS_CHANNEL,
   TRANSPOSE_CENTER,
@@ -44,21 +45,6 @@ enum OperatorParamEnum {
   DET = 'det',
   RS = 'rs',
   AM = 'am',
-}
-
-enum MidiCommands {
-  BIND_X = 101,
-  BIND_Y = 102,
-  BIND_Z = 103,
-  SET_SEQ_STEP_ON = 108,
-  SET_SEQ_STEP_OFF = 109,
-  SAVE_STATE = 110,
-  CLEAR_SEQ = 111,
-  CLEAR_BINDINGS = 112,
-  SET_CALIBRATION_STEP = 113,
-  TOGGLE_DEBUG = 114,
-  SEND_CRC32_CHUNK = 115,
-  RELEASE_W = 116,
 }
 
 enum PlayModeEnum {
