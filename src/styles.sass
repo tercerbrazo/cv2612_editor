@@ -1,5 +1,6 @@
 @use "sass:color"
 @use "theme" as *
+@use "controls" as *
 
 $axes: (x: $red, y: $green, z: $blue)
 
@@ -173,14 +174,14 @@ p
       padding: 0
       .actions
         display: flex
-        height: 25px
+        height: $control-h
         gap: 4px
         a
           display: flex
           align-items: center
           justify-content: center
           flex: 1 1 auto
-          height: 25px
+          height: $control-h
           padding: 0 6px
           line-height: 1
           white-space: nowrap
@@ -201,7 +202,7 @@ p
           width: 100%
           max-width: none
           margin: 0
-          height: 25px
+          height: $control-h
           font-size: 0.8em
       .caption
         height: auto
@@ -223,7 +224,7 @@ p
             animation: blinkLed 0.1s infinite
       a
         padding: 0
-        line-height: 25px
+        line-height: $control-h
         font-size: 0.85em
       &.connected
         select.out
@@ -321,7 +322,7 @@ p
     align-items: center
     // the patch picker reads like every other dropdown in the editor
     > select
-      height: 25px
+      height: $control-h
       min-width: 190px
       font-size: 16px
       text-align: center
@@ -352,30 +353,12 @@ p
       display: flex
       gap: 6px
     .slot
-      width: 25px
+      width: $control-h
       padding: 0
       margin: 0
       flex: none
-    // same box as the pickers: 25px, thin frame, no fill until hover
     button
-      filter: grayscale(1)
-      width: 25px
-      height: 25px
-      border: 1px solid $grey-40
-      border-radius: 4px
-      background: none
-      color: $grey-73
-      font-size: 17px
-      padding: 0
-      display: inline-flex
-      align-items: center
-      justify-content: center
-      &:hover:not(:disabled)
-        background: $grey-27
-        color: $pure-white
-      &:disabled
-        opacity: 0.35
-        cursor: default
+      @extend %icon-button
       &.text
         width: auto
         padding: 0 10px
@@ -522,8 +505,8 @@ p
       // bind · N | all | ×: one bordered control per axis
       .bind-row
         display: flex
-        margin-left: 34px
-        width: 190px
+        margin-left: $label-w
+        width: $control-w
         box-sizing: border-box
         border: 1px solid $grey-40
         font-size: 0.75em
@@ -548,17 +531,13 @@ p
       font-size: 0.75em
       color: $grey-73
 
-  .two-cols
+  // equal columns; the gaps come out of their width, never on top of it
+  .two-cols, .four-cols
     display: flex
     gap: 12px
-    .col
-      width: 50%
-
-  .four-cols
-    display: flex
-    gap: 12px
-    .col
-      width: 25%
+    > .col
+      flex: 1 1 0
+      min-width: 0
   // faint divider in the gap between operator columns; drawn, so the grid stays aligned
   .channel .four-cols > .col + .col
     position: relative
@@ -573,30 +552,30 @@ p
     .tcol
       width: 75%
 
-  .slider, .dropdown, .midi-mapping
+  // padding, not a border: the label starts on the section's edge like every title above it
+  .slider, .dropdown
     position: relative
-    padding: 0
-    border: 2px solid transparent
+    display: flex
+    align-items: center
+    padding: 2px 0
     width: 230px
-    select, input, .cell
+    select, input
+      flex: none
       text-align: center
-      width: 190px
-      height: 25px
+      width: $control-w
+      height: $control-h
       outline: none
       margin: 0
       padding: 0
       border: 0
 
     label
+      flex: none
       line-height: 10px
-      width: 32px
-      display: inline-block
-      vertical-align: super
+      width: $label-w
       position: relative
 
   .dropdown
-    // nasty whitespace removal trick
-    font-size: 0
     // one row per control, whatever it is: columns of sliders and dropdowns line up
     height: 26px
     margin-bottom: 4px
@@ -615,20 +594,23 @@ p
       background: color.adjust($black, $lightness: 10%)
       &:hover
         cursor: pointer
-        border: 2px dashed $primary
+        outline: 2px dashed $primary
     label
       i
         @extend %axis-mark
         &.x, &.y, &.z
           box-shadow: 1px 1px 1px $white
+    // the value, laid over its track and centred on it like a picker's text
     span
-      position: absolute
-      top: 0
-      left: 50%
+      position: relative
       z-index: 10
+      flex: none
+      width: $control-w
+      margin-left: -$control-w
+      text-align: center
       color: $grey-20
-      height: 25px
-      line-height: 25px
+      height: $control-h
+      line-height: $control-h
       pointer-events: none
     input
       -webkit-appearance: none
@@ -637,16 +619,16 @@ p
         appearance: none
         border: 0
         border-radius: 0
-        width: 25px
-        height: 25px
+        width: $control-h
+        height: $control-h
         background: $primary
         cursor: pointer
       &::-moz-range-thumb
         border: 0
         border-radius: 0
         appearance: none
-        width: 25px
-        height: 25px
+        width: $control-h
+        height: $control-h
         background: $primary
         cursor: pointer
     &.mixed
@@ -656,13 +638,6 @@ p
           background: $grey-40
         &::-moz-range-thumb
           background: $grey-40
-
-  .midi-mapping
-    label
-      vertical-align: middle
-    .cell
-      display: inline-block
-      color: $black
 
   // 6 voices × 16 steps across the panel; the voice number sits in the label column
   .seq
@@ -807,10 +782,17 @@ svg.icon
 
 #browser
   width: 1000px
+  // the picker box, centred in a bar that is taller than it
+  > nav select
+    height: $control-h
+    align-self: center
+    margin: 0 5px
+    font-size: 16px
 
   .instruments-list
     height: 50vh
     overflow-y: scroll
+    scrollbar-color: $grey-40 $black
     scrollbar-gutter: stable
   nav.instrument-entry
     border: 0
@@ -823,10 +805,12 @@ svg.icon
       text-overflow: ellipsis
       text-align: center
       padding: 0 0.4em
+    // one group of actions: the group spacing, not the gap between groups
     .toolbar
       flex: none
       display: flex
       flex-wrap: nowrap
+      gap: 6px
       button
         // hidden, not removed: the row keeps its width when they appear
         &:not(.preview)

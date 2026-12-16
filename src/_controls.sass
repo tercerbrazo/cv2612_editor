@@ -1,0 +1,27 @@
+@use "theme" as *
+
+// one box for every picker, slider and icon button, in the Editor and on the System page
+$control-h: 25px
+$label-w: 32px
+$control-w: 190px
+
+// a toolbar action: square, thin frame, no fill until hover
+%icon-button
+  filter: grayscale(1)
+  width: $control-h
+  height: $control-h
+  border: 1px solid $grey-40
+  border-radius: 4px
+  background: none
+  color: $grey-73
+  font-size: 17px
+  padding: 0
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  &:hover:not(:disabled)
+    background: $grey-27
+    color: $pure-white
+  &:disabled
+    opacity: 0.35
+    cursor: default

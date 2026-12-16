@@ -11,7 +11,7 @@ export default function EditorDataPanel() {
         one replaces everything in this editor.
       </p>
       <div className="actions">
-        <button type="button" onClick={downloadBackup}>
+        <button type="button" className="plain" onClick={downloadBackup}>
           Back up
         </button>
         <button type="button" className="secondary" onClick={restoreBackup}>
