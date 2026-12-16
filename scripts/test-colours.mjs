@@ -4,8 +4,15 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { CHANGELOG_FILE } from '../src/flasher/firmwareCatalog.ts'
 import { manualSources } from './manual-sources.mjs'
-import { readTheme, THEME_TS, themeTs } from './theme.mjs'
+import {
+  readTheme,
+  THEME_TOKENS_RE,
+  THEME_TS,
+  themeTokens,
+  themeTs,
+} from './theme.mjs'
 
 const root = new URL('..', import.meta.url).pathname
 const theme = readTheme()
@@ -18,16 +25,16 @@ assert.equal(
   themeTs(theme),
   'src/theme.gen.ts is stale: run node scripts/gen-theme.mjs',
 )
-const tokens = readFileSync(join(root, 'public/manual-doc.html'), 'utf8').match(
-  /<style id="theme-tokens">:root \{ (.*?)\}<\/style>/,
-)?.[1]
-assert.equal(
-  tokens,
-  Object.entries(theme)
-    .map(([n, v]) => `--${n}: ${v}; `)
-    .join(''),
-  "the tutorial's #theme-tokens differ from _theme.sass: run the firmware's gen_manual_data.py --inject",
-)
+const PAGES = {
+  'public/manual-doc.html': "run the firmware's gen_manual_data.py --inject",
+  [`public${CHANGELOG_FILE}`]: 'run node scripts/gen-theme.mjs',
+}
+for (const [page, fix] of Object.entries(PAGES))
+  assert.deepEqual(
+    readFileSync(join(root, page), 'utf8').match(THEME_TOKENS_RE),
+    [themeTokens(theme)],
+    `${page}: #theme-tokens differ from _theme.sass: ${fix}`,
+  )
 
 const BINARY = /\.(png|jpe?g|gif|ico|wasm|hex|syx|woff2?|zip)$/i
 // the palette and what is generated from it (checked above), third-party code, and this file's allow-list
@@ -64,6 +71,7 @@ const files = execFileSync(
   .split('\0')
   .filter((f) => f && !BINARY.test(f) && !SKIP.has(f) && !THIRD_PARTY.test(f))
 const must = [
+  `public${CHANGELOG_FILE}`,
   'src/styles.sass',
   'src/monitor/monitor.sass',
   'src/monitor/charts.ts',
@@ -104,5 +112,5 @@ assert.deepEqual(
   `colour literals outside src/_theme.sass:\n  ${bad.join('\n  ')}`,
 )
 console.log(
-  `ok - colours: ${files.length} files carry no literal; ${Object.keys(theme).length} tokens in _theme.sass, theme.gen.ts and #theme-tokens in step`,
+  `ok - colours: ${files.length} files carry no literal; ${Object.keys(theme).length} tokens in _theme.sass, theme.gen.ts and the #theme-tokens of ${Object.keys(PAGES).length} pages in step`,
 )
