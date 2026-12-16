@@ -24,6 +24,8 @@ export const TITLE = {
   revert: 'Discard the edits: back to the library instrument',
   dragSound:
     'Drag this sound, unsaved edits included, onto a cell, a scene letter or the Instrument bar',
-  scene: (letter: string) =>
-    `Scene ${letter}: click to select its six voices; drop a sound here to put it in all six`,
+  voice: (n: number) =>
+    `Voice ${n}: double-click to select it in the four scenes, ctrl to add`,
+  scene: (letter: string, out: boolean) =>
+    `Scene ${letter}: ${out ? 'click to play it on the module (the selection stays)' : 'pick a MIDI Out to play it on the module'}; double-click to select its six voices, ctrl to add; drop a sound here to put it in all six`,
 } as const

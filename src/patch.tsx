@@ -12,6 +12,7 @@ import {
   sceneCells,
   sceneLetter,
   state,
+  voiceCells,
 } from './context'
 import { useHasMidiOutput } from './flasher/MidiOutputSelect'
 import { carriesCell, dragFrom, Grip } from './grip'
@@ -28,6 +29,11 @@ import { followUi, lastCell, lastSelected } from './utils/lastCell'
 import { copyName } from './utils/shareLink'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 
+const playScene = (sid: number, rc: number) => {
+  MidiIO.sendCC(...followMessage(sid, rc))
+  followUi.sounding = sid
+}
+
 // sends once per scene change, not per click: the module keeps W until its knob moves
 const FollowButton = () => {
   const snap = useSnapshot(state)
@@ -37,9 +43,11 @@ const FollowButton = () => {
   const sid = lastSelected(snap.selection).sid
   const rc = snap.settings.rc
   useEffect(() => {
-    if (on && out) MidiIO.sendCC(...followMessage(sid, rc))
-    followUi.sounding = on && out ? sid : null
+    if (on && out) playScene(sid, rc)
   }, [on, out, sid, rc])
+  useEffect(() => {
+    if (!out) followUi.sounding = null
+  }, [out])
   return (
     <Action
       icon="follow"
@@ -175,12 +183,11 @@ function getRange(a: ChannelRef, b: ChannelRef) {
 const Patch = () => {
   const snap = useSnapshot(state)
   const { sounding } = useSnapshot(followUi)
+  const out = useHasMidiOutput()
 
   const [anchor, setAnchor] = useState<ChannelRef | null>(null)
   const [dropAt, setDropAt] = useState<string | null>(null)
   const didMoveRef = useRef(false)
-  // shift+click spans from the last plain or ctrl click, as in a spreadsheet
-  const lastClickRef = useRef<ChannelRef | null>(null)
 
   useEffect(() => {
     const handleUp = () => setAnchor(null)
@@ -218,11 +225,13 @@ const Patch = () => {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
-  const selectScene = (sid: number, add: boolean) => {
-    const row = sceneCells(sid)
-    const keep = add ? state.selection.filter((s) => s.sid !== sid) : []
-    state.selection = [...keep, ...row]
-    lastClickRef.current = row[0]
+  // a scene row or a voice column; ctrl adds it to the selection
+  const selectCells = (cells: ChannelRef[], add: boolean) => {
+    const has = (s: ChannelRef) =>
+      cells.some((c) => c.sid === s.sid && c.cid === s.cid)
+    const keep = add ? state.selection.filter((s) => !has(s)) : []
+    state.selection = [...keep, ...cells]
+    lastCell.ref = cells[0]
   }
 
   return (
@@ -241,7 +250,16 @@ const Patch = () => {
                   snap.selection.some((s) => s.cid === cid) ? 'current' : ''
                 }
               >
-                <span>{cid + 1}</span>
+                <button
+                  type="button"
+                  className="voice"
+                  title={TITLE.voice(cid + 1)}
+                  onDoubleClick={(ev) =>
+                    selectCells(voiceCells(cid), ev.ctrlKey || ev.metaKey)
+                  }
+                >
+                  {cid + 1}
+                </button>
                 <Stereo cid={cid as ChannelId} />
               </th>
             ))}
@@ -258,7 +276,6 @@ const Patch = () => {
             >
               <td
                 className={`scene ${dropAt === `${sid}` ? 'drop' : ''}`}
-                title={TITLE.scene(sceneLetter(sid))}
                 onDragOver={(ev) => {
                   if (!carriesCell(ev)) return
                   ev.preventDefault()
@@ -276,7 +293,15 @@ const Patch = () => {
               >
                 <button
                   type="button"
-                  onClick={(ev) => selectScene(sid, ev.ctrlKey || ev.metaKey)}
+                  className={sounding === sid ? 'sounding' : ''}
+                  aria-pressed={sounding === sid}
+                  title={TITLE.scene(sceneLetter(sid), out)}
+                  onClick={() => {
+                    if (out) playScene(sid, snap.settings.rc)
+                  }}
+                  onDoubleClick={(ev) =>
+                    selectCells(sceneCells(sid), ev.ctrlKey || ev.metaKey)
+                  }
                 >
                   {sceneLetter(sid)}
                 </button>
@@ -340,12 +365,12 @@ const Patch = () => {
 
                       const isClick = !didMoveRef.current
                       // a drag's start is where the next shift+click spans from
-                      if (!isClick) lastClickRef.current = lastCell.ref = anchor
+                      if (!isClick) lastCell.ref = anchor
                       const here = { sid, cid } as ChannelRef
 
                       if (isClick && ev.shiftKey) {
                         // no click yet: span from the cell being edited
-                        const from = lastClickRef.current ?? snap.selection[0]
+                        const from = lastCell.ref ?? snap.selection[0]
                         const next: Map<string, ChannelRef> = isExtend
                           ? new Map(
                               snap.selection.map((s) => [
@@ -358,7 +383,7 @@ const Patch = () => {
                           next.set(`${s.sid}:${s.cid}`, s)
                         state.selection = Array.from(next.values())
                       } else if (isClick) {
-                        lastClickRef.current = lastCell.ref = here
+                        lastCell.ref = here
                         if (active && !isExtend) {
                           state.browserOn = true
                         } else if (active && snap.selection.length > 1) {

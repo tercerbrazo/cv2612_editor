@@ -573,6 +573,9 @@ const sceneCells = (sid: number): ChannelRef[] =>
     (_, cid) => ({ sid, cid }) as ChannelRef,
   )
 
+const voiceCells = (cid: number): ChannelRef[] =>
+  state.patches[state.pid].scenes.map((_, sid) => ({ sid, cid }) as ChannelRef)
+
 const assignFromLibrary = (id: string): boolean =>
   fillCells(state.selection, {
     ...deepClone(state.library[id].instrument),
@@ -725,4 +728,5 @@ export {
   updateParam,
   useBinding,
   useParam,
+  voiceCells,
 }

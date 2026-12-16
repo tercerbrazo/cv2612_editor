@@ -3132,25 +3132,30 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     },
     'scene A and voice 5 are lit for the cell A5',
   )
-  // a scene letter selects its six cells; Ctrl+click adds the row to the selection
+  // double-clicking a scene letter selects its six cells, a voice number its four; Ctrl adds
   const letter = (sid) =>
-    `document.querySelector('.instruments-matrix td.scene[title=${JSON.stringify(TITLE.scene('ABCD'[sid]))}]')`
-  const clickLetter = async (sid, modifiers) => {
+    `document.querySelectorAll('.instruments-matrix td.scene')[${sid}]`
+  const voiceNumber = (cid) =>
+    `document.querySelectorAll('.instruments-matrix thead button.voice')[${cid}]`
+  const doubleClick = async (el, modifiers) => {
     const { x, y } = await js(
-      `(() => { const r = ${letter(sid)}.querySelector('button').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
+      `(() => { const r = ${el}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
     )
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
-    for (const type of ['mousePressed', 'mouseReleased'])
-      await cdp('Input.dispatchMouseEvent', {
-        type,
-        x,
-        y,
-        button: 'left',
-        clickCount: 1,
-        modifiers,
-      })
+    for (const clickCount of [1, 2])
+      for (const type of ['mousePressed', 'mouseReleased'])
+        await cdp('Input.dispatchMouseEvent', {
+          type,
+          x,
+          y,
+          button: 'left',
+          clickCount,
+          modifiers,
+        })
     await sleep(100)
   }
+  const clickLetter = (sid, modifiers) =>
+    doubleClick(`${letter(sid)}.querySelector('button')`, modifiers)
   const row = (sid) => [0, 1, 2, 3, 4, 5].map((cid) => ({ sid, cid }))
   const bySlot = (sel) =>
     [...sel].sort((a, b) => a.sid - b.sid || a.cid - b.cid)
@@ -3160,14 +3165,29 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   assert.deepEqual(
     bySlot((await saved()).selection),
     row(1),
-    'clicking scene B selects its six cells and nothing else',
+    'double-clicking scene B selects its six cells and nothing else',
   )
   await clickLetter(3, 2)
   assert.deepEqual(
     bySlot((await saved()).selection),
     [...row(1), ...row(3)],
-    'Ctrl+click on scene D adds its six cells to B',
+    'Ctrl+double-click on scene D adds its six cells to B',
   )
+  const column = (cid) => [0, 1, 2, 3].map((sid) => ({ sid, cid }))
+  await doubleClick(voiceNumber(2), 0)
+  assert.deepEqual(
+    bySlot((await saved()).selection),
+    column(2),
+    'double-clicking voice 3 selects its four cells and nothing else',
+  )
+  await doubleClick(voiceNumber(4), 2)
+  assert.deepEqual(
+    bySlot((await saved()).selection),
+    bySlot([...column(2), ...column(4)]),
+    'Ctrl+double-click on voice 5 adds its four cells to voice 3',
+  )
+  await clickLetter(1, 0)
+  await clickLetter(3, 2)
   const beforePick = await saved()
   const pickName = await js(
     `[...${picker}.options].map((o) => o.textContent).find((n) => n !== '—' && !n.includes('DX Piano 01'))`,
@@ -3408,10 +3428,14 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `scene ${'ABCD'[sid]}: exactly one CC1 ${SCENE_W_CC[sid]}`,
     )
   }
-  // the sounding scene's letter is filled; with cells of several scenes, the last one clicked sounds
+  // the sounding scene's letter carries the ▶; with cells of several scenes, the last one clicked sounds
   const sounding = () =>
     js(
-      `[...document.querySelectorAll('.instruments-matrix td.scene')].map((td) => td.classList.contains('sounding'))`,
+      `[...document.querySelectorAll('.instruments-matrix td.scene button')].map((b) => b.classList.contains('sounding'))`,
+    )
+  const selected = () =>
+    js(
+      `JSON.stringify([...document.querySelectorAll('.instruments-matrix td.cell')].map((c) => c.classList.contains('active')))`,
     )
   assert.deepEqual(
     await sounding(),
@@ -3438,6 +3462,24 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ],
     'then a cell of scene B: B sounds',
   )
+  // a click on a letter plays that scene and leaves the selection alone
+  const cellsBefore = await selected()
+  const letterButton = (sid) =>
+    `document.querySelectorAll('.instruments-matrix td.scene button')[${sid}]`
+  for (const sid of [3, 0, 2]) {
+    const before = (await sent()).length
+    await click(letterButton(sid))
+    await settle()
+    assert.deepEqual(
+      [(await sent()).slice(before), await sounding(), await selected()],
+      [
+        [[0xb0, MOD_W_CC, SCENE_W_CC[sid]]],
+        [0, 1, 2, 3].map((s) => s === sid),
+        cellsBefore,
+      ],
+      `click on letter ${'ABCD'[sid]}: one CC1 ${SCENE_W_CC[sid]}, its ▶ lit, the cells selected as before`,
+    )
+  }
   // a selected cell clicked again opens the library: back to one cell of A through an unselected one
   await pick(0, 2)
   await settle()
