@@ -1,5 +1,6 @@
 import wasmUrl from './opn2.wasm?url'
 import type { renderPreview } from './opn2Core'
+import { allocateVoice } from './voiceAlloc'
 import {
   channelWrites,
   keyWrite,
@@ -25,7 +26,6 @@ let wasm: Promise<WebAssembly.Module> | null = null
 let ctx: AudioContext | null = null
 let node: Promise<AudioWorkletNode> | null = null
 const held = new Map<number, number>() // MIDI note -> chip channel
-let nextVoice = 0
 let gain = 1
 let levelled = ''
 
@@ -96,23 +96,9 @@ async function levelFor(inst: Inst) {
   return gain
 }
 
-// a free channel first; with all six held, the oldest-allocated one is stolen
-function allocate(note: number) {
-  const old = held.get(note)
-  if (old !== undefined) return old
-  const busy = new Set(held.values())
-  let ch = [...Array(VOICES).keys()].find((c) => !busy.has(c))
-  if (ch === undefined) {
-    ch = nextVoice
-    nextVoice = (nextVoice + 1) % VOICES
-  }
-  for (const [k, c] of held) if (c === ch) held.delete(k)
-  return ch
-}
-
 // the channel is taken before any await, so a note-off that lands meanwhile finds it
 export async function noteOn(note: number, inst: Inst) {
-  const ch = allocate(note)
+  const ch = allocateVoice(held, note, VOICES)
   held.set(note, ch)
   wake()
   const n = await voice()
