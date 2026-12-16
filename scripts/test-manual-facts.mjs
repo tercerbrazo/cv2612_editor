@@ -191,11 +191,13 @@ checks++
 
 // the editor sections name buttons by their on-screen text: each one is still in the editor's code
 {
-  const src = readdirSync(new URL('../src/', import.meta.url))
+  const src = readdirSync(new URL('../src/', import.meta.url), {
+    recursive: true,
+  })
     .filter((f) => /\.tsx?$/.test(f))
     .map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'))
     .join('\n')
-  const named = ['live', 'compartir'].flatMap((id) => {
+  const named = ['live', 'compartir', 'banco'].flatMap((id) => {
     const sec = html.match(
       new RegExp(`<h3 id="${id}">[\\s\\S]*?(?=<h3 |</section>)`),
     )
@@ -213,6 +215,25 @@ checks++
     gone,
     [],
     `the manual names buttons the editor no longer has: ${gone}`,
+  )
+  checks++
+}
+
+// the dial counts come from the firmware's bank; the editor ships the same list as its default bank
+{
+  const gen = readFileSync(
+    new URL('../src/utils/defaultBank.gen.ts', import.meta.url),
+    'utf8',
+  )
+  const shipped = JSON.parse(
+    gen.match(
+      /export const DEFAULT_BANK: readonly string\[\] = (\[[^\]]*\])/,
+    )[1],
+  )
+  assert.deepEqual(
+    fw.instruments.map((i) => i.name),
+    shipped,
+    "the tutorial's dial bank differs from the editor's DEFAULT_BANK",
   )
   checks++
 }
