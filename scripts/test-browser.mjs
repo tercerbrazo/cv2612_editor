@@ -43,6 +43,9 @@ import {
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import {
+  encodeInstrumentLink,
+  encodePatchLink,
+  encodeSceneLink,
   instrumentLinkFromUrl,
   instrumentLinkUrl,
   patchLinkFromUrl,
@@ -65,6 +68,14 @@ import {
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 import { syxToFlash } from './syx-decode.mjs'
+import {
+  ALLOW,
+  auditPage,
+  CONTROL_H,
+  FONT_SCALE,
+  OVERLAYS,
+  recountPage,
+} from './ui-audit.mjs'
 
 // BROWSER_TEST_PORT: run beside another checkout's test
 const PORT = Number(process.env.BROWSER_TEST_PORT) || 4612
@@ -603,7 +614,7 @@ ok(
     url: instrumentLinkUrl(`${ORIGIN}/`, 'Escaped Harp', lib[5]),
   })
   await until('the shared card', () =>
-    js(`!!document.querySelector('.card-add') || null`),
+    js(`!!document.querySelector('.card-actions .primary') || null`),
   )
   await esc()
   assert.equal(
@@ -2127,7 +2138,19 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
       const cells = [...document.querySelectorAll('.mtable .mt-row')].flatMap((row) => { const c = [...row.children].filter((e) => box(e).width); const parts = (e) => [e, ...e.querySelectorAll('*')].filter((x) => box(x).width); return c.flatMap((e) => c.filter((f) => f !== e && parts(e).some((x) => overlap(box(x), box(f)))).map((f) => row.querySelector('.mt-name').textContent.trim() + ': ' + e.className + ' over ' + f.className)) })
       const rows = document.querySelectorAll('.mtable .mt-row').length
-      return { vw, rows, cells, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
+      // a box wider than its scroller says so below it; lab text reads es-AR (decimal comma)
+      const scrollers = [...document.querySelectorAll('main .tbl, main .diagram')].filter((e) => box(e).width && getComputedStyle(e).overflowX === 'auto')
+      const unhinted = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1 && !e.nextElementSibling?.classList.contains('scroll-hint')).map(name)
+      const wide = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1).length
+      const points = [...document.querySelectorAll('.lab')].flatMap((l) => (l.innerText.match(/.{0,12}\\d\\.\\d.{0,8}/g) ?? []).map((m) => l.id + ': ' + m))
+      const tocOpen = document.querySelector('nav.toc .toc-fold').open
+      // boxes made to fit a phone never scroll sideways, pins stay on screen, the morph table writes multipliers as ratios
+      const fitBoxes = [...document.querySelectorAll('.fits-phone')].filter((e) => box(e).width)
+      const fitOver = fitBoxes.filter((e) => e.scrollWidth > e.clientWidth + 1 || box(e).right > vw + 1).map(name)
+      const pinsOut = pins.filter((p) => box(p).right > vw + 1 || box(p).left < -1).map((p) => 'pin ' + p.textContent)
+      const mulCols = [...document.querySelectorAll('#morph-tbl thead th')].flatMap((th, i) => (/mul/.test(th.textContent) ? [i] : []))
+      const mulRaw = [...document.querySelectorAll('#morph-tbl tbody tr')].flatMap((tr) => mulCols.map((i) => tr.children[i]?.textContent ?? '')).filter((t) => !/^×\\d+(,5)?$/.test(t))
+      return { vw, rows, cells, unhinted, wide, scrollers: scrollers.length, points, tocOpen, fits: fitBoxes.length, fitOver, pinsOut, mulCols: mulCols.length, mulRaw, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
     })()`)
   const seen = {}
   for (const width of [1400, 390]) {
@@ -2169,6 +2192,43 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `at ${width}px these badges straddle an edge or each other`,
     )
     assert.ok(r.rows === 7, `play-mode table has ${r.rows} rows`)
+    assert.ok(
+      r.scrollers >= 10,
+      `only ${r.scrollers} tables and diagrams found`,
+    )
+    assert.deepEqual(
+      r.unhinted,
+      [],
+      `at ${width}px these scroll sideways with no hint below`,
+    )
+    assert.deepEqual(
+      r.points,
+      [],
+      `at ${width}px lab text with a decimal point`,
+    )
+    assert.equal(
+      r.tocOpen,
+      width > 860,
+      `at ${width}px the index is ${r.tocOpen ? 'open' : 'folded'}`,
+    )
+    seen[`wide${width}`] = r.wide
+    assert.ok(r.fits >= 4, `only ${r.fits} .fits-phone boxes laid out`)
+    assert.deepEqual(
+      r.fitOver,
+      [],
+      `at ${width}px these boxes made to fit scroll or run off-screen`,
+    )
+    assert.deepEqual(
+      r.pinsOut,
+      [],
+      `at ${width}px these screenshot pins are off-screen`,
+    )
+    assert.equal(r.mulCols, 4, `the morph table shows ${r.mulCols} mul columns`)
+    assert.deepEqual(
+      r.mulRaw,
+      [],
+      `at ${width}px morph-table multipliers not written as ×N`,
+    )
     assert.deepEqual(
       r.cells,
       [],
@@ -2197,9 +2257,140 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [],
     `after using the labs, these SVG labels render under ${MIN_TEXT_PX}px`,
   )
+  assert.deepEqual(
+    after.points,
+    [],
+    'after using the labs, lab text with a decimal point',
+  )
+  assert.deepEqual(
+    after.unhinted,
+    [],
+    'after using the labs, these scroll with no hint',
+  )
+  assert.ok(
+    seen.wide390 > 0,
+    'nothing scrolls sideways at 390 px: the hint check ran on nothing',
+  )
+  // paper cannot click: printing opens every <details>, and the screen gets its folds back afterwards
+  const folds = () =>
+    js(`[...document.querySelectorAll('details')].map((d) => d.open)`)
+  const before = await folds()
+  assert.ok(
+    before.length >= 3 && before.includes(false),
+    `the print check needs a closed <details>: ${before}`,
+  )
+  await cdp('Emulation.setEmulatedMedia', { media: 'print' })
+  await sleep(200)
+  assert.ok(
+    (await folds()).every(Boolean),
+    `printing leaves a <details> closed: ${await folds()}`,
+  )
+  await cdp('Emulation.setEmulatedMedia', { media: '' })
+  await sleep(200)
+  assert.deepEqual(
+    await folds(),
+    before,
+    'after printing the <details> do not return to how they were',
+  )
   await cdp('Emulation.clearDeviceMetricsOverride')
   ok(
-    `tutorial: at 390 and 1400 px nothing runs off-screen, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+    `tutorial: at 390 and 1400 px nothing runs off-screen, boxes made to fit fit, pins on screen, multipliers as ×N, print opens every <details>, ${seen.wide390} wide boxes at 390 px each hinted, lab numbers with a decimal comma, index folded on the phone, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+  )
+}
+
+// the X/Y/Z lab holds still while its LFO runs: the readout row and the plot never change height or
+// position, and above 1 Hz the readout's text is fixed too (a cycling note flickered ~10 times a second)
+{
+  const sample = (withText) =>
+    js(`(() => { const top = document.getElementById('modlab').getBoundingClientRect().top
+      const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top - top), Math.round(b.height)] }
+      const plot = document.getElementById('mod-plot'), read = document.getElementById('mod-read')
+      return [...r(read), ...r(plot), ...r(plot.nextElementSibling ?? plot.parentElement.nextElementSibling)].join(',') + (${withText} ? ' ' + read.textContent + ' | ' + document.getElementById('mod-state').textContent : '') })()`)
+  const seen = {}
+  // 2,6 Hz: the boxes show the sweep, text and all; 0,9 Hz: they follow the instant value, so only the boxes
+  const CASES = [
+    [1040, 2.6, 'MORPH', 'bright'],
+    [1536, 2.6, 'MORPH', 'bright'],
+    [1040, 2.6, 'PATCH_CV', 'bright'],
+    [1040, 2.6, 'MORPH', 'all'],
+    [1536, 2.6, 'PATCH_CV', 'all'],
+    [1040, 0.9, 'MORPH', 'bright'],
+    [1536, 0.9, 'MORPH', 'bright'],
+  ]
+  for (const [width, hz, mode, bind] of CASES) {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+    await until('the X/Y/Z lab', () =>
+      js(`!!document.querySelector('#mod-read .c')`),
+    )
+    await js(`(async () => {
+      document.getElementById('modlab').scrollIntoView({ block: 'start', behavior: 'instant' })
+      document.querySelector('#mod-tabs [data-m="${mode}"]').click()
+      document.querySelector('#mod-bind [data-b="${bind}"]').click()
+      const rate = document.getElementById('mod-rate'); rate.value = ${hz}; rate.dispatchEvent(new Event('input', { bubbles: true }))
+      document.querySelector('#mod-att svg').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+      await new Promise((r) => setTimeout(r, 300))
+    })()`)
+    // a box whose content is wider than it, or a label broken over two lines
+    const spill = await js(`(() => {
+      const cells = [...document.querySelectorAll('#mod-read .c')]
+      const tall = Math.min(...cells.map((c) => c.querySelector('small').getBoundingClientRect().height))
+      return [
+        ...cells.filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => 'wide: ' + c.textContent),
+        ...cells.filter((c) => c.querySelector('small').getBoundingClientRect().height > tall + 1).map((c) => 'label wraps: ' + c.querySelector('small').textContent),
+      ] })()`)
+    assert.deepEqual(
+      spill,
+      [],
+      `at ${width}px, ${mode} with ${bind}, the readout boxes don't hold their text`,
+    )
+    const samples = new Set()
+    for (let i = 0; i < 40; i++) {
+      samples.add(await sample(hz > 1))
+      await sleep(50)
+    }
+    assert.equal(
+      samples.size,
+      1,
+      `at ${width}px, LFO ${hz} Hz, ${mode} with ${bind}, the X/Y/Z readout or plot changes while the LFO runs: ${[...samples].join(' || ')}`,
+    )
+    seen[`${width}@${hz} ${mode}/${bind}`] = [...samples][0].split(' ')[0]
+  }
+  // picking a mode never changes the lab's height
+  for (const width of [1040, 1536, 390]) {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: width < 500,
+    })
+    await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+    await until('the X/Y/Z lab', () =>
+      js(`!!document.querySelector('#mod-read .c')`),
+    )
+    const heights = await js(`(async () => {
+      const out = {}
+      for (const m of ['PATCH_CV', 'MORPH', 'OVERRIDE']) {
+        document.querySelector('#mod-tabs [data-m="' + m + '"]').click()
+        await new Promise((r) => setTimeout(r, 150))
+        out[m] = Math.round(document.getElementById('modlab').getBoundingClientRect().height)
+      }
+      return out
+    })()`)
+    assert.equal(
+      new Set(Object.values(heights)).size,
+      1,
+      `at ${width}px the X/Y/Z lab changes height with the mode: ${JSON.stringify(heights)}`,
+    )
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  ok(
+    `X/Y/Z lab: readout and plot hold still (text too above 1 Hz) in ${CASES.length} cases, and its height holds across modes at 1040, 1536 and 390 px`,
   )
 }
 
@@ -2752,9 +2943,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     url: instrumentLinkUrl(`${ORIGIN}/`, 'Linked Harp', harp),
   })
   await until('the shared card', () =>
-    js(`!!document.querySelector('.card-add') || null`),
+    js(`!!document.querySelector('.card-actions .primary') || null`),
   )
-  await click(`document.querySelector('.card-add')`)
+  await click(`document.querySelector('.card-actions .primary')`)
   await until(
     'the instrument in the library',
     async () =>
@@ -2872,10 +3063,12 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const addFromLink = async () => {
     await cdp('Page.navigate', { url: patchLink })
     await until('the patch card', () =>
-      js(`!!document.querySelector('.patch-card .card-add') || null`),
+      js(
+        `!!document.querySelector('.patch-card .card-actions .primary') || null`,
+      ),
     )
     const label = await js(
-      `document.querySelector('.patch-card .card-add').textContent`,
+      `document.querySelector('.patch-card .card-actions .primary').textContent`,
     )
     assert.match(label, /^Add patch .+ with its \d+ instruments?$/)
     assert.equal(
@@ -2886,7 +3079,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     const before = await js(
       `document.querySelector('section.patch nav.section-bar > select').options.length`,
     )
-    await click(`document.querySelector('.patch-card .card-add')`)
+    await click(`document.querySelector('.patch-card .card-actions .primary')`)
     await until('the card closed', () =>
       js(`!document.querySelector('.patch-card') || null`),
     )
@@ -3061,7 +3254,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('.scene-card footer button')].map((b) => b.textContent)`,
+      `[...document.querySelectorAll('.scene-card .card-actions button')].map((b) => b.textContent)`,
     ),
     ['A', 'B', 'C', 'D', 'Not now'],
   )
@@ -3085,7 +3278,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.match(await noticeText(), /^Pasted into scene C of /)
   assert.ok(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     'the notice offers Undo',
   )
 
@@ -3111,10 +3304,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   // the notice's Undo button does the same
   await openCard()
   await pasteInto(2)
-  await click(`document.querySelector('.share-notice .notice-undo')`)
+  await click(`document.querySelector('.share-notice .card-action')`)
   await backToBase('Undo restores scene C')
   assert.equal(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     false,
     'Undo is gone once used',
   )
@@ -3168,7 +3361,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       : null
   })
   assert.equal(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     false,
     'an edit to C takes the Undo away',
   )
@@ -3197,7 +3390,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.deepEqual(scenesOf(await saved()), scenesOf(editedC), 'nothing pasted')
   await click(
-    `[...document.querySelectorAll('.scene-card footer button')].at(-1)`,
+    `[...document.querySelectorAll('.scene-card .card-actions button')].at(-1)`,
   )
   ok(
     'Patch 🔗 copies scene B (unsaved edits included) when B alone is selected, else the patch; the scene card pastes it over C leaving A/B/D and routing alone; Undo and Ctrl+Z restore C, not after an edit to C, not from a text field',
@@ -4306,6 +4499,27 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ],
     'back on the first Out: the other is released and the first parked on C again',
   )
+  // Live switched off while its device is unplugged: that device hears the release once it is back
+  const allBack = await js('window.__all.length')
+  await js('window.__plug(false)')
+  await until('Live disabled', async () => (await look()).disabled || null)
+  await pickOut('fother')
+  await until(
+    'Live on the other Out',
+    async () => !(await look()).disabled || null,
+  )
+  await js(`${live}.click()`)
+  await settle()
+  await js('window.__plug(true)')
+  await settle()
+  assert.deepEqual(
+    (await js('window.__all')).slice(allBack),
+    [RELEASE_W],
+    'Live went off while its device was unplugged: back, it gets one RELEASE_W, or its W stays parked on C',
+  )
+  await pickOut('fout')
+  await js(`${live}.click()`)
+  await settle()
   // a drag plays its start from the first move: no scene that nobody picked
   await pick(3, 1)
   await settle()
@@ -4882,6 +5096,303 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   })
   ok(
     `factory links: opening and «Not now» (patch, scene, instrument) leave the saved state byte for byte; «Paste into scene» C changes only that scene, reuses every sound; «Add patch» keeps all ${Object.keys(lib0).length} entries and every patch byte for byte, edits only in the new patch, factory sounds reused, the one with other bits added as "${organ.name} (2)"; an edited factory instrument link adds "${piano.name} (2)"`,
+  )
+}
+
+// UI invariants on every view, card, popup and notice the editor opens, at 1400 and 390 px:
+// button rows, clipped text, the font scale, contrast, overlaps, dialogs' way out, action rows
+{
+  const lib = Object.fromEntries(
+    JSON.parse(
+      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+    ).map(({ name, ...instrument }, i) => [
+      `f${i}`,
+      { id: `f${i}`, name, system: true, instrument },
+    ]),
+  )
+  const auditPatch = {
+    name: 'Audit',
+    routing: [3, 3, 3, 3, 3, 3],
+    scenes: [0, 1, 2, 3].map((sid) => ({
+      lfo: sid,
+      channels: [0, 1, 2, 3, 4, 5].map((cid) => ({
+        ...lib[`f${sid * 6 + cid}`].instrument,
+        origin: `f${sid * 6 + cid}`,
+      })),
+    })),
+  }
+  const link = (q) => `${ORIGIN}/?${q}`
+  const fresh = async (path = '/') => {
+    await cdp('Page.navigate', { url: `${ORIGIN}${path}` })
+    await until('the editor', () =>
+      js(`!!document.querySelector('nav.view-tabs') || null`),
+    )
+    await js('localStorage.clear()')
+    await reloaded(
+      () => cdp('Page.reload'),
+      'the editor on a fresh profile',
+      `!!document.querySelector('nav.view-tabs')`,
+    )
+  }
+  const card = async (q, sel) => {
+    await open(null)
+    await cdp('Page.navigate', { url: link(q) })
+    await until(sel, () => js(`!!document.querySelector('${sel}') || null`))
+  }
+  const unfoldAll = async () => {
+    await until('the sections', () =>
+      js(
+        `document.querySelectorAll('main details, #app details').length || null`,
+      ),
+    )
+    // a section can render closed sections of its own once open: click until none is left
+    await until('every section open', () =>
+      js(
+        `(() => { const shut = document.querySelectorAll('details:not([open])'); shut.forEach((d) => { d.open = true }); return shut.length === 0 || null })()`,
+      ),
+    )
+  }
+
+  // name, how to reach it, and for a dialog the selector Escape must remove
+  const STATES = [
+    ['Editor', () => fresh()],
+    [
+      'library browser',
+      async () => {
+        await fresh()
+        await js(
+          `document.querySelector('button[title="${TITLE.browse}"]').click()`,
+        )
+        await until('the browser', () =>
+          js(`!!document.querySelector('#browser') || null`),
+        )
+      },
+      '#browser',
+    ],
+    [
+      'Copy from Patch',
+      async () => {
+        await fresh()
+        await js(
+          `document.querySelector('button[title="${TITLE.browse}"]').click()`,
+        )
+        await until('the browser', () =>
+          js(
+            `!!document.querySelector('button[title="Patch Browser"]') || null`,
+          ),
+        )
+        await js(
+          `document.querySelector('button[title="Patch Browser"]').click()`,
+        )
+        await until('Copy from Patch', () =>
+          js(
+            `!!document.querySelector('[aria-label="Copy from Patch"]') || null`,
+          ),
+        )
+      },
+      '[aria-label="Copy from Patch"]',
+    ],
+    [
+      'System, every section open',
+      async () => {
+        await fresh('/#admin')
+        await toView('System')
+        await unfoldAll()
+      },
+    ],
+    [
+      'bank «+»',
+      async () => {
+        await fresh('/#admin')
+        await toView('System')
+        await unfoldAll()
+        await js(
+          `document.querySelectorAll('.bank-slot button.add')[2].click()`,
+        )
+        await until('the bank popup', () =>
+          js(`!!document.querySelector('.bank-add') || null`),
+        )
+      },
+      '.bank-add',
+    ],
+    [
+      'Monitor, every section open',
+      async () => {
+        await fresh('/#admin')
+        await toView('Monitor')
+        await unfoldAll()
+      },
+    ],
+    [
+      'Tutorial',
+      async () => {
+        await fresh()
+        await toView('Tutorial')
+        await until('the tutorial', () =>
+          js(
+            `document.querySelector('iframe')?.contentDocument?.querySelectorAll('section').length || null`,
+          ),
+        )
+      },
+    ],
+    [
+      'instrument card',
+      () =>
+        card(
+          `i=${encodeInstrumentLink(lib.f5.name, lib.f5.instrument)}`,
+          '.instrument-card',
+        ),
+      '.instrument-card',
+    ],
+    [
+      'patch card',
+      () => card(`p=${encodePatchLink(auditPatch, lib)}`, '.patch-card'),
+      '.patch-card',
+    ],
+    [
+      'scene card',
+      () => card(`s=${encodeSceneLink(auditPatch, 1, lib)}`, '.scene-card'),
+      '.scene-card',
+    ],
+    [
+      'Undo notice',
+      async () => {
+        await card(`s=${encodeSceneLink(auditPatch, 1, lib)}`, '.scene-card')
+        await js(
+          `document.querySelector('.scene-card button[aria-label="Paste into scene C"]').click()`,
+        )
+        await until('the Undo notice', () =>
+          js(`!!document.querySelector('.share-notice .card-action') || null`),
+        )
+      },
+    ],
+    [
+      'error notice',
+      async () => {
+        await open(null)
+        await cdp('Page.navigate', { url: link('p=1.AAAA') })
+        await until('the error notice', () =>
+          js(`!!document.querySelector('.share-notice.error') || null`),
+        )
+      },
+    ],
+  ]
+  const opts = JSON.stringify({
+    allow: ALLOW,
+    fontScale: FONT_SCALE,
+    controlH: CONTROL_H,
+    overlays: OVERLAYS,
+  })
+  const pressEscape = async () => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+      })
+  }
+  const inPage = (frame, fn) => js(`${frame}eval(${JSON.stringify(fn)})`)
+  const totals = {
+    states: 0,
+    buttons: 0,
+    rows: 0,
+    texts: 0,
+    controls: 0,
+    dialogs: 0,
+    actionRows: 0,
+  }
+  const allowedSeen = new Map()
+  const bad = []
+  for (const width of [1400, 390]) {
+    for (const [name, reach, dialog] of STATES) {
+      const size = (height) =>
+        cdp('Emulation.setDeviceMetricsOverride', {
+          width,
+          height,
+          deviceScaleFactor: 1,
+          mobile: width < 500,
+        })
+      await size(900)
+      await reach()
+      await sleep(300)
+      const tutorial = name === 'Tutorial'
+      if (tutorial)
+        await js(
+          `(() => { const f = document.querySelector('iframe'); f.style.height = f.contentDocument.documentElement.scrollHeight + 'px' })()`,
+        )
+      // every point on screen, so contrast reads what is really painted under each text
+      await size(
+        Math.min(await js('document.documentElement.scrollHeight'), 16000),
+      )
+      await js(
+        'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))',
+      )
+      const frame = tutorial
+        ? "document.querySelector('iframe').contentWindow."
+        : ''
+      const r = await inPage(frame, `(${auditPage})(${opts})`)
+      const re = await inPage(frame, `(${recountPage})()`)
+      const where = `${name} at ${width} px`
+      assert.deepEqual(
+        {
+          buttons: r.counts.buttons + r.counts.buttonsCovered,
+          texts: r.counts.texts + r.counts.textsCovered,
+          dialogs: r.counts.dialogs,
+          actionRows: r.counts.actionRows + r.counts.actionRowsCovered,
+        },
+        re,
+        `${where}: the audit read other elements than a plain recount`,
+      )
+      assert.equal(
+        r.counts.buttons,
+        r.counts.buttonsInRows,
+        `${where}: a button fell out of the rows`,
+      )
+      assert.ok(r.counts.texts > 0, `${where}: no text examined`)
+      assert.equal(
+        r.counts.pageOverflow <= 0,
+        true,
+        `${where}: the page scrolls sideways by ${r.counts.pageOverflow} px`,
+      )
+      assert.equal(
+        r.counts.unhit,
+        0,
+        `${where}: ${r.counts.unhit} texts off screen, contrast unmeasured`,
+      )
+      if (dialog)
+        assert.ok(r.counts.dialogs >= 1, `${where}: the dialog is not open`)
+      for (const f of r.findings)
+        bad.push(`${where}: check ${f.check} ${f.el}: ${f.what}`)
+      for (const a of r.allowedHits)
+        allowedSeen.set(`check ${a.check} ${a.el.replace(/ «.*»/, '')}`, a.why)
+      totals.states++
+      for (const k of [
+        'buttons',
+        'rows',
+        'texts',
+        'controls',
+        'dialogs',
+        'actionRows',
+      ])
+        totals[k] += r.counts[k]
+      if (dialog) {
+        await size(900)
+        await pressEscape()
+        await until(`${where}: Escape closes it`, () =>
+          js(`!document.querySelector('${dialog}') || null`),
+        )
+      }
+    }
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  console.log(
+    `browser: UI audit allowlisted, with reasons:\n${[...allowedSeen].map(([k, why]) => `  ${k} — ${why}`).join('\n')}`,
+  )
+  assert.deepEqual(bad, [], `UI invariants broken:\n${bad.join('\n')}`)
+  assert.equal(totals.states, 2 * STATES.length)
+  ok(
+    `UI invariants on ${STATES.length} views, cards, popups and notices at 1400 and 390 px: ${totals.buttons} buttons in ${totals.rows} rows, ${totals.texts} texts (clipping, ${FONT_SCALE.length}-size scale, WCAG contrast), ${totals.controls} controls without overlap, ${totals.dialogs} dialogs closing on Escape, ${totals.actionRows} action rows aligned; ${allowedSeen.size} allowlisted`,
   )
 }
 

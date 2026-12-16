@@ -33,6 +33,7 @@ const SUITES = [
   ['one-x', 'node', 'scripts/test-one-x.mjs'],
   ['one-escape', 'node', 'scripts/test-one-escape.mjs'],
   ['midi-io-replay', 'node', TS, 'scripts/test-midi-io-replay.mjs'],
+  ['midi-queue', 'node', TS, 'scripts/test-midi-queue.mjs'],
   ['isp-fuses', 'node', 'scripts/test-isp-fuses.mjs'],
   ['system', 'node', 'scripts/test-system.mjs'],
   ['licenses', 'node', 'scripts/test-licenses.mjs'],
@@ -56,6 +57,9 @@ const SUITES = [
   ['manual-svg', 'node', 'scripts/test-manual-svg.mjs'],
   ['manual-assets', 'node', 'scripts/test-manual-assets.mjs'],
   ['manual-panel', 'node', 'scripts/test-manual-panel.mjs'],
+  ['manual-facts', 'node', 'scripts/test-manual-facts.mjs'],
+  ['manual-coverage', 'node', TS, 'scripts/test-manual-coverage.mjs'],
+  ['manual-questions', 'node', 'scripts/test-manual-questions.mjs'],
   ['colours', 'node', 'scripts/test-colours.mjs'],
   ['internal-refs', 'node', 'scripts/test-internal-refs.mjs'],
 ]

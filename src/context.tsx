@@ -435,11 +435,7 @@ const resetOperator = (op: OperatorId) => {
 }
 
 // after the queue drains: a CRC taken while an edit waits would differ from what the module holds
-// (the queue reschedules a replaced CC behind anything queued since, the chunks included)
-const sendCrc32 = async () => {
-  await MidiIO.whenIdle()
-  for (const [ch, cc, val] of crcMessages(state)) MidiIO.sendCC(ch, cc, val)
-}
+const sendCrc32 = () => MidiIO.sendWhenIdle(() => crcMessages(state))
 
 const saveState = () => {
   state.bindingId = undefined

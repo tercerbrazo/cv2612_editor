@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { sceneLetter, state } from '../context'
 import MidiOutputSelect, { useMidiOutId } from '../flasher/MidiOutputSelect'
+import Panel from '../flasher/Panel'
 import MidiIO from '../midi-io'
 import { sendCaptureRests } from '../monitor/stimuli'
 import { TUNING_CENTER } from '../utils/settingsLimits.gen'
@@ -139,125 +140,127 @@ export default function TuningCheck() {
 
   const verdict = module?.verdict
   return (
-    <div className="diagnostic tuning-check">
-      <p className="info">
-        Plays C2 to C6 and A4 on the module and measures each note against A4 =
-        440 Hz. Takes about 25 s: most of it is sending the test sound and
-        putting yours back.
-      </p>
-      <div className="grid">
-        <span className="label">Audio input</span>
-        <div className="field">
-          <select
-            aria-label="Audio input"
-            value={inputId}
-            disabled={run.running}
-            onChange={(e) => setInputId(e.target.value)}
-          >
-            <option value="">Default input</option>
-            {inputs
-              .filter((d) => d.deviceId && d.deviceId !== 'default')
-              .map((d, k) => (
-                <option key={d.deviceId} value={d.deviceId}>
-                  {d.label || `Input ${k + 1}`}
-                </option>
-              ))}
-          </select>
-          <span className="info">
-            OUT 1 into input 1 (OUT 2 into input 2 compares both)
-          </span>
-        </div>
-        <span className="label">MIDI output</span>
-        <div className="field">
-          <MidiOutputSelect disabled={run.running} />
-        </div>
-        <span className="label">Before</span>
-        <div className="field warn">
-          Unplug V/OCT: anything patched there moves every note.
-        </div>
-      </div>
-      <div className="actions">
-        <button
-          type="button"
-          className="primary"
-          disabled={!out || run.running}
-          onClick={checkModule}
-        >
-          {module ? 'Measure again' : 'Check tuning'}
-        </button>
-        {!out && <span className="info">pick a MIDI output</span>}
-      </div>
-      <RunStatus run={run} />
-      {module && verdict && (
-        <>
-          <TuningChart
-            results={module.results}
-            band={BUDGET.resonatorWorstCents}
-          />
-          {change && (
-            <p className="change" role="status">
-              {change}
-            </p>
-          )}
-          <VerdictCard
-            verdict={verdict}
-            budget={errorBudget(module.clockDev)}
-            budgetNote={`Not in it, because subtracted exactly: the firmware's fnum rounding (under 0.9 c) and its table trim (${fmtC(BUDGET.tableTrimCents)})`}
-          >
-            {verdict.remedies.includes('recalibrate') && (
-              <div className="remedy">
-                <label className="choice">
-                  <input
-                    type="checkbox"
-                    checked={restsReady}
-                    onChange={(e) => setRestsReady(e.target.checked)}
-                  />
-                  All CV cables are unplugged and the three trimmers are
-                  centered
-                </label>
-                <button
-                  type="button"
-                  className="plain"
-                  disabled={!restsReady || run.running}
-                  onClick={() => remedy('recalibrate')}
-                >
-                  Recalibrate rests and measure again
-                </button>
-              </div>
-            )}
-            {verdict.remedies.includes('centre-tuning') && (
-              <div className="remedy">
-                <button
-                  type="button"
-                  className="plain"
-                  disabled={run.running}
-                  onClick={() => remedy('centre-tuning')}
-                >
-                  Centre fine tuning and measure again
-                </button>
-              </div>
-            )}
-          </VerdictCard>
-          <div className="actions">
-            <button
-              type="button"
-              className="plain"
-              disabled={!out || run.running || !sel}
-              onClick={checkSound}
+    <Panel id="tuning-check" title="Tuning check">
+      <div className="diagnostic tuning-check">
+        <p className="info">
+          Plays C2 to C6 and A4 on the module and measures each note against A4
+          = 440 Hz. Takes about 25 s: most of it is sending the test sound and
+          putting yours back.
+        </p>
+        <div className="grid">
+          <span className="label">Audio input</span>
+          <div className="field">
+            <select
+              aria-label="Audio input"
+              value={inputId}
+              disabled={run.running}
+              onChange={(e) => setInputId(e.target.value)}
             >
-              Also measure my current sound
-            </button>
+              <option value="">Default input</option>
+              {inputs
+                .filter((d) => d.deviceId && d.deviceId !== 'default')
+                .map((d, k) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label || `Input ${k + 1}`}
+                  </option>
+                ))}
+            </select>
             <span className="info">
-              the selected cell (
-              {sel
-                ? `scene ${sceneLetter(sel.sid)}, voice ${sel.cid + 1}`
-                : 'none'}
-              ), against the test tone
+              OUT 1 into input 1 (OUT 2 into input 2 compares both)
             </span>
           </div>
-          {sound && <VerdictCard verdict={sound.verdict} />}
-        </>
-      )}
-    </div>
+          <span className="label">MIDI output</span>
+          <div className="field">
+            <MidiOutputSelect disabled={run.running} />
+          </div>
+          <span className="label">Before</span>
+          <div className="field warn">
+            Unplug V/OCT: anything patched there moves every note.
+          </div>
+        </div>
+        <div className="actions">
+          <button
+            type="button"
+            className="primary"
+            disabled={!out || run.running}
+            onClick={checkModule}
+          >
+            {module ? 'Measure again' : 'Check tuning'}
+          </button>
+          {!out && <span className="info">pick a MIDI output</span>}
+        </div>
+        <RunStatus run={run} />
+        {module && verdict && (
+          <>
+            <TuningChart
+              results={module.results}
+              band={BUDGET.resonatorWorstCents}
+            />
+            {change && (
+              <p className="change" role="status">
+                {change}
+              </p>
+            )}
+            <VerdictCard
+              verdict={verdict}
+              budget={errorBudget(module.clockDev)}
+              budgetNote={`Not in it, because subtracted exactly: the firmware's fnum rounding (under 0.9 c) and its table trim (${fmtC(BUDGET.tableTrimCents)})`}
+            >
+              {verdict.remedies.includes('recalibrate') && (
+                <div className="remedy">
+                  <label className="choice">
+                    <input
+                      type="checkbox"
+                      checked={restsReady}
+                      onChange={(e) => setRestsReady(e.target.checked)}
+                    />
+                    All CV cables are unplugged and the three trimmers are
+                    centered
+                  </label>
+                  <button
+                    type="button"
+                    className="plain"
+                    disabled={!restsReady || run.running}
+                    onClick={() => remedy('recalibrate')}
+                  >
+                    Recalibrate rests and measure again
+                  </button>
+                </div>
+              )}
+              {verdict.remedies.includes('centre-tuning') && (
+                <div className="remedy">
+                  <button
+                    type="button"
+                    className="plain"
+                    disabled={run.running}
+                    onClick={() => remedy('centre-tuning')}
+                  >
+                    Centre fine tuning and measure again
+                  </button>
+                </div>
+              )}
+            </VerdictCard>
+            <div className="actions">
+              <button
+                type="button"
+                className="plain"
+                disabled={!out || run.running || !sel}
+                onClick={checkSound}
+              >
+                Also measure my current sound
+              </button>
+              <span className="info">
+                the selected cell (
+                {sel
+                  ? `scene ${sceneLetter(sel.sid)}, voice ${sel.cid + 1}`
+                  : 'none'}
+                ), against the test tone
+              </span>
+            </div>
+            {sound && <VerdictCard verdict={sound.verdict} />}
+          </>
+        )}
+      </div>
+    </Panel>
   )
 }

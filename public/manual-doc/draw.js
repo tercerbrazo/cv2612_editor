@@ -19,6 +19,8 @@ window.addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve(
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
 }))
 let redrawTimer = 0
+// printing swaps the colour tokens: canvases repaint in the print palette and back
+matchMedia('print').addEventListener('change', () => REDRAW.forEach((f) => f()))
 window.addEventListener('resize', () => { clearTimeout(redrawTimer); redrawTimer = setTimeout(() => REDRAW.forEach((f) => f()), 120) })
 // a text that changes with the controls keeps the height of its longest version, so the
 // lab frame never jumps (measured in the page, re-measured on resize)
