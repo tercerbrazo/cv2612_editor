@@ -266,7 +266,13 @@ for (let r = 0; r < ROUNDS; r++) {
         assert.ok(c.origin in s.library, `backup round ${r}: dangling origin`)
 }
 
-// --- names: a placed sound never takes a taken name, and is reused only when identical
+// --- names: a placed sound never takes a taken name, and is reused only when its name and sound match
+// a link cuts names to 60 code points; an entry placed on a clash carries " (n)"
+const cut60 = (n) => [...n.trim()].slice(0, 60).join('')
+const nameMatches = (entry, name) => {
+  const [e, n] = [cut60(entry), cut60(name)]
+  return e === n || (e.startsWith(n) && /^ \(\d+\)$/.test(e.slice(n.length)))
+}
 for (let r = 0; r < ROUNDS; r++) {
   const entries = Array.from({ length: 1 + int(6) }, (_, i) => ({
     id: `e${i}`,
@@ -290,13 +296,15 @@ for (let r = 0; r < ROUNDS; r++) {
       sameInstrument(
         entries.find((e) => e.id === placed.reuse).instrument,
         inst,
-      ),
-      `names round ${r}: reused a different sound`,
+      ) && nameMatches(entries.find((e) => e.id === placed.reuse).name, name),
+      `names round ${r}: reused a different sound or name`,
     )
   else {
     assert.ok(
-      !entries.some((e) => sameInstrument(e.instrument, inst)),
-      `names round ${r}: added a duplicate sound`,
+      !entries.some(
+        (e) => sameInstrument(e.instrument, inst) && nameMatches(e.name, name),
+      ),
+      `names round ${r}: added a duplicate of an entry with its name and sound`,
     )
     assert.ok(
       !entries.some((e) => e.name === placed.name),
