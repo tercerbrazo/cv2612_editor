@@ -83,6 +83,11 @@ const Settings = () => {
           label="pb"
           dataTitle="Pitch Bend range, up and down (semitones)"
         />
+        <Slider
+          id="portamento"
+          label="gl"
+          dataTitle="Glide: each note slides from the last at a constant rate; the value is the time per octave (0 = off)"
+        />
       </div>
       <div className="col">
         <Slider id="vs" />

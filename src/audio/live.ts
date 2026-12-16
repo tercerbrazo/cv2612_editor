@@ -1,3 +1,4 @@
+import { GLIDE_TICK_MS, GlideVoices } from './glide.ts'
 import wasmUrl from './opn2.wasm?url'
 import type { renderPreview } from './opn2Core'
 import { allocateVoice } from './voiceAlloc'
@@ -28,6 +29,8 @@ let node: Promise<AudioWorkletNode> | null = null
 const held = new Map<number, number>() // MIDI note -> chip channel
 let gain = 1
 let levelled = ''
+const glides = new GlideVoices()
+let glideTimer: ReturnType<typeof setInterval> | undefined
 
 const module = () =>
   (wasm ??= fetch(wasmUrl)
@@ -96,24 +99,41 @@ async function levelFor(inst: Inst) {
   return gain
 }
 
+const pitchAt = (ch: number, note: number) => {
+  const { fnum, block } = ymPitch(midiToHz(note))
+  return pitchWrites(ch, fnum, block)
+}
+
+// the voices still sliding, rewritten every tick until they land (released ones too, as on the module)
+function tickGlides(n: AudioWorkletNode) {
+  const now = performance.now()
+  const live = glides
+    .gliding()
+    .flatMap((ch) => pitchAt(ch, glides.at(ch, now) as number))
+  if (live.length) n.port.postMessage({ live, gain })
+  if (!glides.gliding().length) {
+    clearInterval(glideTimer)
+    glideTimer = undefined
+  }
+}
+
 // the channel is taken before any await, so a note-off that lands meanwhile finds it
-export async function noteOn(note: number, inst: Inst) {
+// glide: the module's portamento setting (0 = off)
+export async function noteOn(note: number, inst: Inst, glide = 0) {
   const ch = allocateVoice(held, note, VOICES)
   held.set(note, ch)
   wake()
   const n = await voice()
   const g = await levelFor(inst)
   if (held.get(note) !== ch) return // released or stolen while loading
-  const { fnum, block } = ymPitch(midiToHz(note))
+  const from = glides.strike(ch, note, glide, performance.now())
   n.port.postMessage({
     scene: scene(inst),
-    live: [
-      keyWrite(ch, false),
-      ...pitchWrites(ch, fnum, block),
-      keyWrite(ch, true),
-    ],
+    live: [keyWrite(ch, false), ...pitchAt(ch, from), keyWrite(ch, true)],
     gain: g,
   })
+  if (glides.gliding().length && !glideTimer)
+    glideTimer = setInterval(() => tickGlides(n), GLIDE_TICK_MS)
 }
 
 export async function noteOff(note: number) {

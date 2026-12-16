@@ -51,8 +51,11 @@ export function HoldButton({ hold }: { hold: Hold }) {
       onClick={() =>
         on
           ? stopHold()
-          : startHold(hold, edited, (e) =>
-              say(`Playing failed: ${e.message}`, true),
+          : startHold(
+              hold,
+              edited,
+              (e) => say(`Playing failed: ${e.message}`, true),
+              () => state.settings.portamento,
             )
       }
     >

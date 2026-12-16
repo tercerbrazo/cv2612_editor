@@ -1,5 +1,6 @@
 // Instrument preview on Nuked OPN2 (vendor/nuked-opn2, LGPL-2.1) built to WebAssembly.
 // Pure: takes the wasm exports, so Node tests run the same code the browser does.
+import { GLIDE_TICK_MS, GlideVoices } from './glide.ts'
 import {
   channelWrites,
   keyWrite,
@@ -73,33 +74,58 @@ export function renderNote(
   return out as Float32Array<ArrayBuffer>
 }
 
+type Timed = [number, ReturnType<typeof channelWrites>]
+
+// The pitch writes of channel 0 while it slides, every GLIDE_TICK_MS from fromS until it lands or untilS.
+function slide(glides: GlideVoices, fromS: number, untilS: number): Timed[] {
+  const out: Timed[] = []
+  for (
+    let ms = fromS * 1000 + GLIDE_TICK_MS;
+    glides.gliding().length && ms < untilS * 1000;
+    ms += GLIDE_TICK_MS
+  )
+    out.push([ms / 1000, notePitch(glides.at(0, ms) as number)])
+  return out
+}
+
+const notePitch = (note: number) => {
+  const { fnum, block } = ymPitch(midiToHz(note))
+  return pitchWrites(0, fnum, block)
+}
+
 // The ▶ phrase, levelled to TARGET_LUFS so every instrument previews at the same loudness.
+// glide: the module's portamento setting; each note slides from the last as on the module.
 export function renderPreview(
   opn2: Opn2,
   inst: PreviewInstrument,
   holdS = PREVIEW_HOLD_S,
   tailS = PREVIEW_TAIL_S,
+  glide = 0,
 ): Float32Array<ArrayBuffer> {
-  const pitch = (note: number) => {
-    const { fnum, block } = ymPitch(midiToHz(note))
-    return pitchWrites(0, fnum, block)
-  }
   const [first, ...rest] = PREVIEW_NOTES
-  const at: [number, ReturnType<typeof channelWrites>][] = rest.flatMap(
-    (note, k) => {
-      const t = (k + 1) * PREVIEW_STEP_S
-      return [
-        [t - REKEY_GAP_S, [keyWrite(0, false)]],
-        [t, [...pitch(note), keyWrite(0, true)]],
-      ]
-    },
-  )
   const offS = rest.length * PREVIEW_STEP_S + holdS
+  const glides = new GlideVoices()
+  glides.strike(0, first, glide, 0)
+  const at: Timed[] = rest.flatMap((note, k) => {
+    const t = (k + 1) * PREVIEW_STEP_S
+    const from = glides.strike(0, note, glide, t * 1000)
+    const next =
+      k + 1 < rest.length ? t + PREVIEW_STEP_S - REKEY_GAP_S : offS + tailS
+    return [
+      [t - REKEY_GAP_S, [keyWrite(0, false)]],
+      [t, [...notePitch(from), keyWrite(0, true)]],
+      ...slide(glides, t, next),
+    ] as Timed[]
+  })
   at.push([offS, [keyWrite(0, false)]])
   const out = renderSound(
     makeChip(opn2),
     {
-      writes: [...channelWrites(inst, 0), ...pitch(first), keyWrite(0, true)],
+      writes: [
+        ...channelWrites(inst, 0),
+        ...notePitch(first),
+        keyWrite(0, true),
+      ],
       at,
     },
     offS + tailS,

@@ -1,5 +1,6 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
+import { state } from '../context'
 import { Icon } from '../icons'
 import { say } from '../share-notice'
 import { previewInstrument, previewUi, stopPreview } from './preview'
@@ -28,8 +29,8 @@ export function PreviewButton({
       onClick={() =>
         on
           ? stopPreview()
-          : previewInstrument(id, instrument).catch((e) =>
-              say(`Preview failed: ${e.message}`, true),
+          : previewInstrument(id, instrument, state.settings.portamento).catch(
+              (e) => say(`Preview failed: ${e.message}`, true),
             )
       }
     >

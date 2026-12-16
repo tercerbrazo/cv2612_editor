@@ -23,6 +23,7 @@ const SUITES = [
   ['share-link', 'node', TS, 'scripts/test-share-link.mjs'],
   ['algorithm-drawing', 'node', TS, 'scripts/test-algorithm-drawing.mjs'],
   ['voice-alloc', 'node', TS, 'scripts/test-voice-alloc.mjs'],
+  ['glide', 'node', TS, 'scripts/test-glide.mjs'],
   ['settings-options', 'node', TS, 'scripts/test-settings-options.mjs'],
   ['param-display', 'node', TS, 'scripts/test-param-display.mjs'],
   ['copy-name', 'node', TS, 'scripts/test-copy-name.mjs'],

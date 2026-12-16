@@ -7,6 +7,7 @@
  *           ... gen-midi-chart.mjs --json   the same tables as data (the web manual reads it)
  */
 import { writeFileSync } from 'node:fs'
+import { glideMs } from '../src/audio/glide.ts'
 import {
   ChannelParamEnum,
   COMMANDS_CHANNEL,
@@ -74,6 +75,9 @@ const PERFORMANCE = [
 const L = []
 const p = (s = '') => L.push(s)
 
+const secs = (ms) =>
+  ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
+const GLIDE_RANGE = `${secs(glideMs(0, 12, 1))} – ${secs(glideMs(0, 12, 127))}`
 const NAMES = {
   pm: 'Play mode (0-6: MONO/DUO/TRIO/CHORD/SEQ/RAND/POLY)',
   lb: 'LED brightness',
@@ -81,7 +85,7 @@ const NAMES = {
   tu: 'Tuning (64 = center)',
   rc: 'MIDI receive channel (0-15 = ch 1-16, 16 = OMNI)',
   stp: 'Sequencer steps',
-  portamento: 'Reserved (no effect yet)',
+  portamento: `Glide (0 off; 1-127 = ${GLIDE_RANGE} per octave, constant rate)`,
   vs: 'Velocity sensitivity',
   pbu: 'Pitch bend range up (semitones)',
   pbd: 'Pitch bend range down (semitones)',
@@ -114,7 +118,7 @@ const NAMES_ES = {
   tu: 'Afinación fina (64 = centro)',
   rc: 'Canal de recepción (0-15 = canal 1-16, 16 = OMNI)',
   stp: 'Pasos del secuenciador',
-  portamento: 'Reservado (sin efecto todavía)',
+  portamento: `Glide (0 apagado; 1-127 = ${GLIDE_RANGE} por octava, velocidad constante)`,
   vs: 'Sensibilidad a la velocity',
   pbu: 'Pitch bend hacia arriba (semitonos)',
   pbd: 'Pitch bend hacia abajo (semitonos)',

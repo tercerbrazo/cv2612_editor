@@ -23,6 +23,7 @@ export function startHold(
   hold: Hold,
   get: () => Inst,
   onError: (e: Error) => void,
+  glide: () => number = () => 0,
 ) {
   stopHold()
   holdUi.playing = hold
@@ -33,7 +34,7 @@ export function startHold(
     const note = notes[step % notes.length]
     step++
     sounding = note
-    noteOn(note, get()).catch((e) => {
+    noteOn(note, get(), glide()).catch((e) => {
       stopHold()
       onError(e)
     })

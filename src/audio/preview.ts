@@ -36,6 +36,7 @@ export function stopPreview() {
 export async function previewInstrument(
   key: string,
   inst: Parameters<typeof renderPreview>[1],
+  glide = 0,
 ) {
   const mine = ++request
   previewUi.playing = key // from the click: loading and rendering take a moment
@@ -44,7 +45,7 @@ export async function previewInstrument(
     const opn2 = await load()
     ctx ??= new AudioContext()
     if (ctx.state === 'suspended') await ctx.resume()
-    samples = renderPreview(opn2, inst)
+    samples = renderPreview(opn2, inst, undefined, undefined, glide)
   } catch (e) {
     if (mine === request) previewUi.playing = null
     throw e

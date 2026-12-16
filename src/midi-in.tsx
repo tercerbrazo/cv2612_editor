@@ -29,9 +29,10 @@ export const MidiIn = () => {
       setActivity(true)
       clearTimeout(blink)
       blink = setTimeout(() => setActivity(false), 100)
-      ;(on ? noteOn(note, edited()) : noteOff(note)).catch((e) =>
-        say(`Playing failed: ${e.message}`, true),
-      )
+      ;(on
+        ? noteOn(note, edited(), state.settings.portamento)
+        : noteOff(note)
+      ).catch((e) => say(`Playing failed: ${e.message}`, true))
     })
     const offEdit = subscribe(state, () => {
       liveInstrument(edited())

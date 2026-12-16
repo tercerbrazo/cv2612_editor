@@ -80,7 +80,7 @@ const paramTitle: Record<Param, string> = {
   rc: 'MIDI Receive Channel',
   stp: 'SEQ Steps',
   vs: 'Velocity Sensitivity',
-  portamento: 'Portamento',
+  portamento: 'Glide',
   pbu: 'Pitch Bend Up',
   pbd: 'Pitch Bend Down',
   mmx: 'X Axis Mode',
