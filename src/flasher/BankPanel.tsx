@@ -9,6 +9,7 @@ import {
   shippedAt,
   state,
 } from '../context'
+import { useEscape } from '../escape'
 import {
   importInstrumentFiles,
   importInstrumentLink,
@@ -38,14 +39,10 @@ function AddToSlot({ slot, onDone }: { slot: number; onDone: () => void }) {
       const t = ev.target as HTMLElement
       if (!box.current?.contains(t) && !t.closest('button.add.open')) onDone()
     }
-    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && onDone()
     document.addEventListener('mousedown', out)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('mousedown', out)
-      document.removeEventListener('keydown', esc)
-    }
+    return () => document.removeEventListener('mousedown', out)
   }, [onDone])
+  useEscape(onDone)
   const put = (id: string | null | undefined) => {
     if (!id) return
     setBankSlot(slot, id)
