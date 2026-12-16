@@ -12,7 +12,7 @@ type ChannelFields = Record<'al' | 'fb' | 'fms' | 'ams', number> & {
 export function encodeChannel(ch: ChannelFields, lr: number): number[] {
   const out = [
     (ch.al & 7) | ((ch.fb & 7) << 3),
-    (ch.fms & 7) | ((ch.ams & 3) << 3) | ((lr & 3) << 6),
+    (ch.fms & 7) | ((ch.ams & 3) << 4) | ((lr & 3) << 6),
   ]
   for (const op of ch.operators)
     out.push(

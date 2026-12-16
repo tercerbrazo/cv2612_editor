@@ -210,21 +210,28 @@ const AUDIBLE_SLACK_DB = 0.6
 }
 
 // --- register layout shared with the editor ---
-assert.deepEqual(
-  CARRIER_OPS,
-  {
-    0: [3],
-    1: [3],
-    2: [3],
-    3: [3],
-    4: [2, 3],
-    5: [1, 2, 3],
-    6: [1, 2, 3],
-    7: [0, 1, 2, 3],
-  },
-  'carriers per algorithm, editor op indices (YM2608 manual p.22-23)',
-)
 assert.deepEqual(OP_TO_DIGIT, { 0: '1', 1: '3', 2: '2', 3: '4' })
+{
+  // the chip's own answer: Nuked's fm_algorithm "Out" rows, one per slot in register order
+  const src = readFileSync(
+    new URL('../vendor/nuked-opn2/ym3438.c', import.meta.url),
+    'utf8',
+  )
+  const out = [...src.matchAll(/\{([ 0-9,]+)\}\s*\/\* Out/g)].map((m) =>
+    m[1].split(',').map(Number),
+  )
+  assert.equal(
+    out.length,
+    4,
+    `Nuked's fm_algorithm should have 4 Out rows, found ${out.length}`,
+  )
+  for (let al = 0; al < 8; al++)
+    assert.deepEqual(
+      CARRIER_OPS[al],
+      [0, 1, 2, 3].filter((op) => out[op][al]),
+      `algorithm ${al}: the editor's carriers differ from what Nuked sends to the output`,
+    )
+}
 
 // --- resampler: flat passband, the chip's content above the page's Nyquist filtered out ---
 {
