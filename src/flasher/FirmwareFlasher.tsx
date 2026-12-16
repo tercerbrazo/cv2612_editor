@@ -38,6 +38,7 @@ import {
 import {
   appOnly,
   type Catalog,
+  changelogUrl,
   type FirmwareEntry,
   type Image,
   imageFromHex,
@@ -394,6 +395,18 @@ export default function FirmwareFlasher({
               </option>
             ))}
           </select>
+          {entry && (
+            <span className="info">
+              <a
+                className="changelog"
+                href={changelogUrl(entry.version)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Changelog
+              </a>
+            </span>
+          )}
           {admin && (
             <label className={`file${busy ? ' disabled' : ''}`}>
               Load .hex…

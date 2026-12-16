@@ -17,6 +17,11 @@ import { join, relative } from 'node:path'
 import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
+import {
+  CHANGELOG_FILE,
+  changelogUrl,
+  parseCatalog,
+} from '../src/flasher/firmwareCatalog.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
@@ -382,6 +387,68 @@ assert.ok(
 ok(
   `${sweepEditor.n} editor, ${sweepBrowser.n} instrument-browser and ${sweepSystem.n} System controls readable under the pointer (>= ${MIN_CONTRAST}:1)`,
 )
+
+// System > Flash firmware: beside the release select, a link to that release's changelog section
+{
+  const releases = parseCatalog(
+    JSON.parse(
+      readFileSync(
+        new URL('../public/firmware/manifest.json', import.meta.url),
+        'utf8',
+      ),
+    ),
+  ).firmwares.filter((f) => !f.dev && f.autoEnter)
+  const select = `document.querySelector('.flasher.firmware select')`
+  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await until('the release select', () =>
+    js(`(${select}?.options.length ?? 0) > 0 || null`),
+  )
+  const offered = await js(`[...${select}.options].map((o) => o.value)`)
+  assert.deepEqual(
+    offered,
+    releases.map((f) => f.id),
+    'the public select offers every released firmware',
+  )
+  const link = `${select}.nextElementSibling?.querySelector('a.changelog')`
+  for (const f of [...releases].reverse()) {
+    await js(
+      `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(f.id)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+    const want = changelogUrl(f.version)
+    const got = await until(`the changelog link for ${f.id}`, () =>
+      js(`${link}?.getAttribute('href') === ${JSON.stringify(want)} || null`),
+    ).catch(() => null)
+    assert.ok(
+      got,
+      `the link beside the select reads ${await js(`JSON.stringify([${link}?.getAttribute('href'), ${link}?.target])`)} for ${f.id}, want ${want} in a new tab`,
+    )
+    assert.equal(await js(`${link}.target`), '_blank')
+  }
+  const res = await fetch(`${ORIGIN}${CHANGELOG_FILE}`)
+  assert.equal(res.status, 200, `GET ${CHANGELOG_FILE}`)
+  const page = await res.text()
+  for (const f of releases)
+    assert.ok(
+      page.includes(`<section id="${f.version}">`),
+      `the served page has no section ${f.version}`,
+    )
+  await cdp('Page.navigate', {
+    url: `${ORIGIN}${changelogUrl(releases[0].version)}`,
+  })
+  const styled = await until('the changelog page', () =>
+    js(
+      `(document.getElementById(${JSON.stringify(releases[0].version)}) && getComputedStyle(document.body).fontFamily.includes('Inconsolata')) || null`,
+    ),
+  ).catch(() => null)
+  assert.ok(
+    styled,
+    'the changelog page loads with its section and the manual stylesheet',
+  )
+  await open()
+  ok(
+    `Changelog link beside the release select follows ${releases.length} releases to ${CHANGELOG_FILE}#<version>; the page serves 200 with their sections`,
+  )
+}
 
 // System > Instrument bank ▶: the buffer it plays is the C3 D3 E3 phrase, levelled like every other
 {
