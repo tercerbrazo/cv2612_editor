@@ -1,6 +1,6 @@
 /*
- * Follow stream generator: drives the built editor in headless Chrome with a fake MIDI
- * output and a patch whose 24 cells all differ, through a session of selections with Follow
+ * Live stream generator: drives the built editor in headless Chrome with a fake MIDI
+ * output and a patch whose 24 cells all differ, through a session of selections with Live
  * on. Every MIDI byte and, per step, the scene the editor marks sounding become the fixture
  * for the firmware's test_editor_follow.cpp: the chip must hold that scene at each step.
  *
@@ -109,13 +109,13 @@ Object.values(state.patches).forEach((patch, pi) => {
     })
   })
 })
-const FOLLOW = `document.querySelector('nav.section-bar button[aria-label="follow"]')`
+const FOLLOW = `document.querySelector('nav.section-bar button[aria-label="live"]')`
 const ready = async () => {
   for (let i = 0; i < 100; i++) {
     if (await js(`!!${FOLLOW}`)) return
     await sleep(200)
   }
-  throw new Error('the editor never showed Follow')
+  throw new Error('the editor never showed Live')
 }
 await cdp('Page.navigate', { url })
 await ready()
@@ -190,7 +190,7 @@ const drain = async (quiet = 300) => {
 }
 const sounding = () =>
   js(
-    `(() => { const on = [...document.querySelectorAll('.instruments-matrix td.scene')].map((td) => td.classList.contains('sounding')); if (on.filter(Boolean).length > 1) throw new Error('two letters filled'); return on.indexOf(true) })()`,
+    `(() => { const on = [...document.querySelectorAll('.instruments-matrix td.scene button')].map((b) => b.classList.contains('sounding')); if (on.filter(Boolean).length > 1) throw new Error('two letters filled'); return on.indexOf(true) })()`,
   )
 
 const lines = []
@@ -209,6 +209,8 @@ const step = async (label, action) => {
     )
   fed = bytes.length
   const s = await sounding()
+  if (s < 0 && (await js(`${FOLLOW}.getAttribute('aria-pressed') === 'true' && !${FOLLOW}.disabled`)))
+    throw new Error(`${label}: Live is on with a MIDI Out and no letter is lit`)
   lines.push(`C ${s < 0 ? '-' : 'ABCD'[s]} ${label}`)
 }
 const reload = async () => {
@@ -217,13 +219,13 @@ const reload = async () => {
 }
 
 const steps = async () => {
-  await step('MIDI Out, turbo, SYNC with Follow off', async () => {
+  await step('MIDI Out, turbo, SYNC with Live off', async () => {
     await select(q('nav.midi select.out'), 'mod')
     await select(q('nav.midi select.speed'), 'turbo')
     await sleep(200)
     await press(SYNC)
   })
-  await step('Follow on', () => press(FOLLOW))
+  await step('Live on', () => press(FOLLOW))
   await step('VERIFY', () => press(VERIFY))
   for (const [sid, cid] of [
     [2, 0],
@@ -270,12 +272,12 @@ const steps = async () => {
   await step('MIDI Out unplugged', () => js('window.__plug(false)'))
   await step('click A5 unplugged', () => pick(0, 4))
   await step('MIDI Out back', () => js('window.__plug(true)'))
-  await step('Follow toggled 9 times', async () => {
+  await step('Live toggled 9 times', async () => {
     for (let i = 0; i < 9; i++) await press(FOLLOW)
   })
-  await step('Follow on again', () => press(FOLLOW))
+  await step('Live on again', () => press(FOLLOW))
   await step('click D6', () => pick(3, 5))
-  await step('SYNC with Follow on', () => press(SYNC))
+  await step('SYNC with Live on', () => press(SYNC))
   await step('VERIFY', () => press(VERIFY))
   await step(
     'normal speed: SYNC, cells of A, C, B clicked during it',
@@ -308,8 +310,8 @@ const steps = async () => {
   await step('reload', reload)
   await step('click D4 after the reload', () => pick(3, 3))
   await step('VERIFY', () => press(VERIFY))
-  await step('Follow off', () => press(FOLLOW))
-  await step('click A1 with Follow off', () => pick(0, 0))
+  await step('Live off', () => press(FOLLOW))
+  await step('click A1 with Live off', () => pick(0, 0))
 }
 
 try {
@@ -326,7 +328,7 @@ if (!nBytes)
 if (!errors.length)
   writeFileSync(
     join(outdir, FIXTURE),
-    `# Follow on through a session of selections\n# ${nBytes} bytes, ${nChecks} checkpoints\n# regenerate: node --experimental-transform-types scripts/gen-follow-stream.mjs (cv2612_editor repo)\n${lines.join('\n')}\n`,
+    `# Live on through a session of selections\n# ${nBytes} bytes, ${nChecks} checkpoints\n# regenerate: node --experimental-transform-types scripts/gen-follow-stream.mjs (cv2612_editor repo)\n${lines.join('\n')}\n`,
   )
 ws.close()
 try {

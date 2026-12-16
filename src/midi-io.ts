@@ -213,10 +213,12 @@ const sendCC = async (channel: number, number: number, value: number) => {
  * bypassing the CC throttle queue — stimuli timing must not be affected
  * by pending CC traffic. Uses the same selected output as sendCC.
  */
-const sendRaw = (msg: number[]) => {
-  if (!state.ma) return
-  const midiOut = state.ma.outputs.get(state.midiOutId)
-  if (!midiOut) return
+const sendRaw = (msg: number[]) => sendRawTo(state.midiOutId, msg)
+
+// a device other than the selected one: the module that was on it before a switch
+const sendRawTo = (id: string, msg: number[]) => {
+  const midiOut = state.ma?.outputs.get(id)
+  if (!midiOut || midiOut.state !== 'connected') return
   // same 7-bit cap as sendCC, status byte untouched
   midiOut.send(msg.map((b, i) => (i === 0 ? b : b & 0x7f)))
 }
@@ -244,6 +246,7 @@ export default {
   setSpeedPreset,
   sendCC,
   sendRaw,
+  sendRawTo,
   whenIdle,
   getMidiOutName,
   getMidiOutId,

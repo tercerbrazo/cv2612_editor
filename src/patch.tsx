@@ -24,41 +24,54 @@ import { TITLE } from './section-actions'
 import { say } from './share-notice'
 import { Stereo } from './stereo'
 import { askName } from './utils/askName'
-import { followMessage } from './utils/follow'
+import { followMessage, releaseMessage } from './utils/follow'
 import { followUi, lastCell, lastSelected } from './utils/lastCell'
 import { copyName } from './utils/shareLink'
-import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
+import { STORAGE_KEY, writeItem } from './utils/storage'
 
 const playScene = (sid: number, rc: number) => {
   MidiIO.sendCC(...followMessage(sid, rc))
   followUi.sounding = sid
 }
 
+// the device holding W where Live put it: released when Live goes off or another Out is picked
+const releaseHeld = (held: string, selected: string | null) => {
+  const [ch, cc, val] = releaseMessage()
+  // the selected device's queue may still hold a CC1: the release goes behind it
+  if (held === selected) MidiIO.sendCC(ch, cc, val)
+  else MidiIO.sendRawTo(held, [0xb0 | ch, cc, val])
+}
+
 // sends once per scene change, not per click: the module keeps W until its knob moves
-const FollowButton = () => {
+const LiveButton = () => {
   const snap = useSnapshot(state)
-  const [on, setOn] = useState(() => readItem(STORAGE_KEY.follow) === '1')
+  const { live } = useSnapshot(followUi)
   const outId = useMidiOutId()
-  const out = outId !== null
   useSnapshot(lastCell)
   const sid = lastSelected(snap.selection).sid
   const rc = snap.settings.rc
-  // a newly picked device has heard no scene yet: the letter goes dark unless Follow plays one there
-  const heardBy = useRef(outId)
+  const held = useRef<string | null>(null)
   useEffect(() => {
-    if (heardBy.current !== outId) followUi.sounding = null
-    heardBy.current = outId
-    if (on && outId !== null) playScene(sid, rc)
-  }, [on, outId, sid, rc])
+    if (held.current !== null && (!live || held.current !== outId)) {
+      releaseHeld(held.current, outId)
+      held.current = null
+    }
+    if (!live || outId === null) {
+      followUi.sounding = null
+      return
+    }
+    playScene(sid, rc)
+    held.current = outId
+  }, [live, outId, sid, rc])
   return (
     <Action
-      icon="follow"
-      title={out ? TITLE.follow : TITLE.followNoOut}
-      disabled={!out}
-      pressed={on}
+      icon="live"
+      title={outId !== null ? TITLE.live : TITLE.liveNoOut}
+      disabled={outId === null}
+      pressed={live}
       onClick={() => {
-        writeItem(STORAGE_KEY.follow, on ? '0' : '1')
-        setOn(!on)
+        writeItem(STORAGE_KEY.live, live ? '0' : '1')
+        followUi.live = !live
       }}
     />
   )
@@ -149,7 +162,7 @@ const NavBar = () => {
         </div>
         {/* in the Instrument bar's library column, so both rows line up */}
         <div className="group">
-          <FollowButton />
+          <LiveButton />
         </div>
       </div>
     </nav>
@@ -184,7 +197,7 @@ function getRange(a: ChannelRef, b: ChannelRef) {
 
 const Patch = () => {
   const snap = useSnapshot(state)
-  const { sounding } = useSnapshot(followUi)
+  const { live, sounding } = useSnapshot(followUi)
   const out = useMidiOutId() !== null
 
   const [anchor, setAnchor] = useState<ChannelRef | null>(null)
@@ -297,9 +310,9 @@ const Patch = () => {
                   type="button"
                   className={sounding === sid ? 'sounding' : ''}
                   aria-pressed={sounding === sid}
-                  title={TITLE.scene(sceneLetter(sid), out)}
+                  title={TITLE.scene(sceneLetter(sid), out, live)}
                   onClick={() => {
-                    if (out) playScene(sid, snap.settings.rc)
+                    if (out && live) playScene(sid, snap.settings.rc)
                   }}
                   onDoubleClick={(ev) =>
                     selectCells(sceneCells(sid), ev.ctrlKey || ev.metaKey)
@@ -338,7 +351,7 @@ const Patch = () => {
                       if (!anchor) return
                       const isExtend = ev.ctrlKey || ev.metaKey
 
-                      // from the first move the drag's start is the cell Follow plays and shift spans from
+                      // from the first move the drag's start is the cell Live plays and shift spans from
                       if (!didMoveRef.current) lastCell.ref = anchor
                       didMoveRef.current = true
 

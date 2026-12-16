@@ -14,7 +14,7 @@ const PATH = {
   import: 'M7 8.5V2M4.5 4.5 7 2l2.5 2.5M2.5 9.5v2h9v-2',
   browse: 'M2.5 3.5h9M2.5 7h9M2.5 10.5h9',
   hold: 'M3 9.5a4 4 0 0 1 0-5h6.5M8 2.5l1.5 2-1.5 2M11 4.5a4 4 0 0 1 0 5H4.5M6 11.5l-1.5-2 1.5-2',
-  follow: 'M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 1 1 0-9M7 7 4.9 4.9',
+  live: 'M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 1 1 0-9M7 7 4.9 4.9',
 } as const
 
 export type IconName = keyof typeof PATH

@@ -3334,25 +3334,25 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
-// Follow: off by default; on, each change of the selected scene sends CC1 once, with that scene's W
+// Live: off by default; on, each change of the selected scene sends CC1 once, with that scene's W
 {
   const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `(() => {
       window.__cc1 = []
       window.__all = []
-      const out = { id: 'fout', name: 'Follow Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__all.push(Array.from(d)); if ((d[0] & 0xf0) === 0xb0 && d[1] === ${MOD_W_CC}) window.__cc1.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const out = { id: 'fout', name: 'Live Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__all.push(Array.from(d)); if ((d[0] & 0xf0) === 0xb0 && d[1] === ${MOD_W_CC}) window.__cc1.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
       window.__other = []
-      const other = { ...out, id: 'fother', name: 'Other Out', send(d) { if ((d[0] & 0xf0) === 0xb0 && d[1] === ${MOD_W_CC}) window.__other.push(Array.from(d)) } }
+      const other = { ...out, id: 'fother', name: 'Other Out', send(d) { window.__other.push(Array.from(d)) } }
       const ma = { inputs: new Map(), outputs: new Map([['fout', out], ['fother', other]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
       window.__plug = (on) => { out.state = on ? 'connected' : 'disconnected'; on ? ma.outputs.set('fout', out) : ma.outputs.delete('fout'); ma.onstatechange?.({ port: out }) }
       navigator.requestMIDIAccess = async () => ma
     })()`,
   })
   await open(null)
-  const follow = `document.querySelector('nav.section-bar button[aria-label="follow"]')`
+  const live = `document.querySelector('nav.section-bar button[aria-label="live"]')`
   const look = () =>
     js(
-      `(() => { const b = ${follow}; return { disabled: b.disabled, pressed: b.getAttribute('aria-pressed'), title: b.title } })()`,
+      `(() => { const b = ${live}; return { disabled: b.disabled, pressed: b.getAttribute('aria-pressed'), title: b.title } })()`,
     )
   const sent = () => js('window.__cc1')
   // past MidiIO's send throttle, so a CC1 that would go out has gone
@@ -3378,20 +3378,20 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   }
   assert.deepEqual(
     await look(),
-    { disabled: true, pressed: 'false', title: TITLE.followNoOut },
-    'no MIDI Out: Follow is there, off and disabled, and says why',
+    { disabled: true, pressed: 'false', title: TITLE.liveNoOut },
+    'no MIDI Out: Live is there, off and disabled, and says why',
   )
   await js(
     `(() => { const s = document.querySelector('nav.midi select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'fout'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
   )
   await until(
-    'Follow enabled by the MIDI Out',
+    'Live enabled by the MIDI Out',
     async () => (await look()).disabled === false || null,
   )
   assert.deepEqual(
     await look(),
-    { disabled: false, pressed: 'false', title: TITLE.follow },
-    'a fresh profile starts with Follow off',
+    { disabled: false, pressed: 'false', title: TITLE.live },
+    'a fresh profile starts with Live off',
   )
   for (const [sid, cid] of [
     [1, 1],
@@ -3400,17 +3400,14 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   ])
     await pick(sid, cid)
   await settle()
-  assert.deepEqual(await sent(), [], 'Follow off: cell clicks send no CC1')
-  await click(follow)
-  await until(
-    'Follow on',
-    async () => (await look()).pressed === 'true' || null,
-  )
+  assert.deepEqual(await sent(), [], 'Live off: cell clicks send no CC1')
+  await click(live)
+  await until('Live on', async () => (await look()).pressed === 'true' || null)
   await settle()
   assert.deepEqual(
     await sent(),
     [[0xb0, MOD_W_CC, SCENE_W_CC[3]]],
-    'switching Follow on parks W on the selected scene (D), once',
+    'switching Live on parks W on the selected scene (D), once',
   )
   await pick(3, 4)
   await settle()
@@ -3547,7 +3544,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   // no MIDI Out: nothing sent and no letter; back, one CC1 for the scene selected meanwhile
   const before = (await sent()).length
   await js('window.__plug(false)')
-  await until('Follow disabled', async () => (await look()).disabled || null)
+  await until('Live disabled', async () => (await look()).disabled || null)
   await pick(2, 4)
   await settle()
   assert.deepEqual(
@@ -3556,32 +3553,51 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'unplugged: a click of scene C sends nothing, no letter filled',
   )
   await js('window.__plug(true)')
-  await until('Follow enabled', async () => !(await look()).disabled || null)
+  await until('Live enabled', async () => !(await look()).disabled || null)
   await settle()
   assert.deepEqual(
     [(await sent()).slice(before), await sounding()],
     [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
     'plugged back: one CC1 parks W on C, and C sounds',
   )
-  // another Out picked: Follow parks that device too, and again the first one when it comes back
+  // another Out picked: Live parks that device too, and again the first one when it comes back
   const pickOut = (id) =>
     js(
       `(() => { const s = document.querySelector('nav.midi select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${id}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
     )
+  // the firmware's RELEASE_W: CC116 on its commands channel, 16
+  const RELEASE_W = [0xbf, 0x74, 0x00]
   const onFout = (await sent()).length
+  const allFout = await js('window.__all.length')
   await pickOut('fother')
   await settle()
   assert.deepEqual(
-    [await js('window.__other'), await sounding()],
-    [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
-    'Out switched to another device: it gets one CC1 for C, and C sounds',
+    [
+      (await js('window.__all')).slice(allFout),
+      await js('window.__other'),
+      await sounding(),
+    ],
+    [
+      [RELEASE_W],
+      [[0xb0, MOD_W_CC, SCENE_W_CC[2]]],
+      [false, false, true, false],
+    ],
+    'Out switched to another device: the first is released to its knob, the new one gets one CC1 for C, and C sounds',
   )
   await pickOut('fout')
   await settle()
   assert.deepEqual(
-    [(await sent()).slice(onFout), await sounding()],
-    [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
-    'back on the first Out: it is parked on C again',
+    [
+      (await sent()).slice(onFout),
+      (await js('window.__other')).slice(1),
+      await sounding(),
+    ],
+    [
+      [[0xb0, MOD_W_CC, SCENE_W_CC[2]]],
+      [RELEASE_W],
+      [false, false, true, false],
+    ],
+    'back on the first Out: the other is released and the first parked on C again',
   )
   // a drag plays its start from the first move: no scene that nobody picked
   await pick(3, 1)
@@ -3630,7 +3646,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await reloaded(
     () => cdp('Page.reload'),
     'the editor after reload',
-    `!!${follow} && !${follow}.disabled`,
+    `!!${live} && !${live}.disabled`,
   )
   await settle()
   assert.deepEqual(
@@ -3642,15 +3658,15 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await pick(0, 2)
   await settle()
   assert.equal(
-    await js(`localStorage.getItem(${JSON.stringify(STORAGE_KEY.follow)})`),
+    await js(`localStorage.getItem(${JSON.stringify(STORAGE_KEY.live)})`),
     '1',
   )
   await reloaded(
     () => cdp('Page.reload'),
     'the editor after reload',
-    `!!${follow} && !${follow}.disabled`,
+    `!!${live} && !${live}.disabled`,
   )
-  assert.equal((await look()).pressed, 'true', 'Follow on survives a reload')
+  assert.equal((await look()).pressed, 'true', 'Live on survives a reload')
   await settle()
   assert.deepEqual(
     await sent(),
@@ -3659,30 +3675,49 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   // in the Instrument bar's library column, like the button above it
   const [fx, bx] = await js(
-    `[${follow}.getBoundingClientRect().left, document.querySelector('button[title="${TITLE.browse}"]').getBoundingClientRect().left]`,
+    `[${live}.getBoundingClientRect().left, document.querySelector('button[title="${TITLE.browse}"]').getBoundingClientRect().left]`,
   )
-  assert.ok(Math.abs(fx - bx) <= 1, `Follow at x=${fx}, browse at x=${bx}`)
-  await click(follow)
+  assert.ok(Math.abs(fx - bx) <= 1, `Live at x=${fx}, browse at x=${bx}`)
+  const allOn = await js('window.__all.length')
+  await click(live)
   await until(
-    'Follow off',
+    'Live off',
     async () => (await look()).pressed === 'false' || null,
+  )
+  await settle()
+  assert.deepEqual(
+    [(await js('window.__all')).slice(allOn), await sounding()],
+    [[RELEASE_W], [false, false, false, false]],
+    'Live off: one RELEASE_W hands W back to the knob, and no ▶ anywhere',
+  )
+  // with Live off a letter plays nothing and says how to hear it; a double-click still selects
+  await click(letterButton(1))
+  await settle()
+  assert.deepEqual(
+    [
+      (await js('window.__all')).slice(allOn + 1),
+      await sounding(),
+      await js(`${letterButton(1)}.title`),
+    ],
+    [[], [false, false, false, false], TITLE.scene('B', true, false)],
+    'Live off: a click on letter B sends nothing, lights nothing, and its title says to switch Live on',
   )
   await pick(2, 1)
   await settle()
-  assert.equal((await sent()).length, 1, 'Follow switched off sends nothing')
+  assert.equal((await sent()).length, 1, 'Live switched off sends nothing')
   await reloaded(
     () => cdp('Page.reload'),
     'the editor after reload',
-    `!!${follow} && !${follow}.disabled`,
+    `!!${live} && !${live}.disabled`,
   )
-  assert.equal((await look()).pressed, 'false', 'Follow off survives a reload')
+  assert.equal((await look()).pressed, 'false', 'Live off survives a reload')
   await settle()
-  assert.deepEqual(await sent(), [], 'Follow off: a reload sends no CC1')
+  assert.deepEqual(await sent(), [], 'Live off: a reload sends no CC1')
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
     identifier: fake.identifier,
   })
   ok(
-    `Follow: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene, nor for Escape, shift ranges, VERIFY or SAVE STATE; a letter plays its scene; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; another Out is parked too; a drag plays its start; a reload keeps the cell last clicked; the choice survives a reload`,
+    `Live: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene, nor for Escape, shift ranges, VERIFY or SAVE STATE; a letter plays its scene, only with Live on; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; another Out is parked and the old one released; switched off, one RELEASE_W and no ▶; a drag plays its start; a reload keeps the cell last clicked; the choice survives a reload`,
   )
 }
 

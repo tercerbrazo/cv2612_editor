@@ -1,11 +1,11 @@
 import { proxy } from 'valtio'
 
-// the cell last clicked in the patch grid: Escape keeps it, Follow plays its scene
+// the cell last clicked in the patch grid: Escape keeps it, Live plays its scene
 // shift+click spans from it, as in a spreadsheet
 export const lastCell = proxy({ ref: null as ChannelRef | null })
 
-// the scene last sent to the module (▶ or Follow); null until one is sent or with no MIDI Out
-export const followUi = proxy({ sounding: null as number | null })
+// live: the Live toggle; sounding: the scene last sent to the module, null with Live off or no MIDI Out
+export const followUi = proxy({ live: false, sounding: null as number | null })
 
 // a saved cell counts only if it is one of the selected cells; anything else is ignored
 export const restoreLastCell = (

@@ -1,7 +1,7 @@
 // Follow's CC1 puts the module's W exactly on the selected scene, on a channel the module hears.
 import assert from 'node:assert/strict'
 import { MidiChannelEnum } from '../src/enums.ts'
-import { followMessage } from '../src/utils/follow.ts'
+import { followMessage, releaseMessage } from '../src/utils/follow.ts'
 import { restoreLastCell } from '../src/utils/lastCell.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 
@@ -66,6 +66,12 @@ for (const rc of [
     rc,
     `a module listening on channel ${rc + 1} gets CC1 there`,
   )
+// Live off: RELEASE_W, CC116 on the firmware's commands channel 16, whatever the receive channel
+assert.deepEqual(
+  releaseMessage(),
+  [15, 116, 0],
+  'RELEASE_W goes out as BF 74 00',
+)
 // a saved last cell counts only while it is selected; junk and stale cells are ignored
 const sel = [
   { sid: 1, cid: 0 },
