@@ -1,3 +1,4 @@
+import { num } from './num.js'
 import { play, register, snapshot, update } from './audio.js'
 import { cssColor, drawWave, fitCanvas, REDRAW, reserveText } from './draw.js'
 import { DRAW_PITCH, inst, MUTED, noteScene, op, PERIOD, tlForIndex } from './opn2.js'
@@ -32,7 +33,7 @@ import { ENV_VIEW, envelopeCurve, kcodeOf } from './ym2612.js'
     const peak = db.findIndex((v) => v < 1), i = db.findIndex((v, k) => k > peak && v >= 20)
     return i < 0 ? Infinity : i / perS
   }
-  const secs = (t) => (t === Infinity ? 'más de 10 s' : t.toFixed(2).replace('.', ',') + ' s')
+  const secs = (t) => (t === Infinity ? 'más de 10 s' : num(t, 2) + ' s')
   function draw() {
     const o = ops(), sc = scene()
     $('env-md-o').textContent = hold ? 'se mantiene' : secs(fall20(o.mod))

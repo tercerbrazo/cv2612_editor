@@ -42,6 +42,22 @@ jobs:
       - name: headless Chrome against a production build
         run: CHROME=$(command -v google-chrome) yarn test:browser
 
+  # seeded UI fuzz, time-boxed; locally: yarn test:fuzz --runs 20 --steps 600 --seconds 3600 --fw <cv2612_fw>
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+      YARN_NODE_LINKER: node-modules
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable && yarn install --immutable
+      - name: seeded UI fuzz in headless Chrome against a production build
+        run: CHROME=$(command -v google-chrome) yarn test:fuzz --seed 1 --steps 400 --seconds 120
+
   netlify-build:
     runs-on: ubuntu-24.04
     steps:

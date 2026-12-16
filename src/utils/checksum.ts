@@ -184,7 +184,8 @@ const crc32_push = (crc: number, data: ArrayLike<number>) => {
   return crc >>> 0
 }
 
-const calculate_crc32 = (state: State) => {
+// the bytes the module hashes, in its memory order: what a synced module holds
+const moduleStateBytes = (state: State): number[] => {
   // scenes + bindings + settings
   const data: number[] = []
 
@@ -253,11 +254,9 @@ const calculate_crc32 = (state: State) => {
   // both sides dropped that exclusion in the scales release, so a module on
   // older firmware hashes 25 bytes and will mismatch until reflashed.
   data.push(settings.qz) // quantize_cv
-
-  // calculate CRC 32 of the data
-  let crc32 = 0
-  crc32 = crc32_push(crc32, data)
-  return crc32
+  return data
 }
 
-export { calculate_crc32, crc32_push }
+const calculate_crc32 = (state: State) => crc32_push(0, moduleStateBytes(state))
+
+export { calculate_crc32, crc32_push, moduleStateBytes }

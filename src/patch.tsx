@@ -15,15 +15,23 @@ import {
   state,
   voiceCells,
 } from './context'
-import { useMidiOutId } from './flasher/MidiOutputSelect'
+import { hasMidiOutput, useMidiOutId } from './flasher/MidiOutputSelect'
 import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
 import { Browser } from './instrument-browser'
 import MidiIO from './midi-io'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
-import { copyPatchOrSceneLink, say, undoPastedScene } from './share-notice'
+import {
+  cellLinkUrl,
+  copyPatchOrSceneLink,
+  pasteEventLink,
+  say,
+  shareUi,
+  undoPastedScene,
+} from './share-notice'
 import { Stereo } from './stereo'
+import { ownsEditor } from './tab-owner'
 import { askName } from './utils/askName'
 import { followMessage, releaseMessage } from './utils/follow'
 import { followUi, lastCell, lastSelected } from './utils/lastCell'
@@ -35,46 +43,77 @@ const playScene = (sid: number, rc: number) => {
   followUi.sounding = sid
 }
 
-// the device holding W where Live put it: released when Live goes off or another Out is picked
-const releaseHeld = (held: string, selected: string | null) => {
-  const [ch, cc, val] = releaseMessage()
-  // the selected device's queue may still hold a CC1: the release goes behind it
-  if (held === selected) MidiIO.sendCC(ch, cc, val)
-  else MidiIO.sendRawTo(held, [0xb0 | ch, cc, val])
+// every pick re-sends: the PATCH knob may have taken W since, and the editor can't see it
+const retake = () => {
+  if (followUi.live && hasMidiOutput())
+    playScene(lastSelected(state.selection).sid, state.settings.rc)
 }
 
-// sends once per scene change, not per click: the module keeps W until its knob moves
+// sends when Live, the Out or the receive channel change; the grid re-takes W on each pick
 const LiveButton = () => {
   const snap = useSnapshot(state)
   const { live } = useSnapshot(followUi)
   const outId = useMidiOutId()
-  useSnapshot(lastCell)
-  const sid = lastSelected(snap.selection).sid
   const rc = snap.settings.rc
-  const held = useRef<string | null>(null)
+  // devices Live parked W on; one unplugged keeps W until it is back and hears the release
+  const held = useRef(new Set<string>())
+  const ports = MidiIO.getOutputs()
+    .map((o) => o.id)
+    .join()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ports is the trigger: an unplugged device that held W is back
   useEffect(() => {
-    if (held.current !== null && (!live || held.current !== outId)) {
-      releaseHeld(held.current, outId)
-      held.current = null
-    }
+    for (const id of held.current)
+      if ((!live || id !== outId) && MidiIO.sendCCTo(id, ...releaseMessage()))
+        held.current.delete(id)
     if (!live || outId === null) {
       followUi.sounding = null
       return
     }
-    playScene(sid, rc)
-    held.current = outId
-  }, [live, outId, sid, rc])
+    playScene(lastSelected(state.selection).sid, rc)
+    held.current.add(outId)
+  }, [live, outId, rc, ports])
   return (
     <Action
       icon="live"
+      label={LIVE_LABEL}
       title={outId !== null ? TITLE.live : TITLE.liveNoOut}
       disabled={outId === null}
       pressed={live}
       onClick={() => {
         writeItem(STORAGE_KEY.live, live ? '0' : '1')
         followUi.live = !live
+        if (!live) say(TITLE.liveOn)
+        else if (shareUi.text === TITLE.liveOn) say('')
       }}
     />
+  )
+}
+
+const LIVE_LABEL = 'live'
+
+// on every tab while Live holds W; it leads to the Live button, which switches it off
+export const LiveBadge = ({ toEditor }: { toEditor: () => void }) => {
+  const { live } = useSnapshot(followUi)
+  const outId = useMidiOutId()
+  if (!live || outId === null) return null
+  return (
+    <button
+      type="button"
+      className="live-badge"
+      title={TITLE.liveBadge}
+      onClick={() => {
+        toEditor()
+        requestAnimationFrame(() => {
+          const b = document.querySelector<HTMLElement>(
+            `nav.section-bar button[aria-label="${LIVE_LABEL}"]`,
+          )
+          b?.scrollIntoView({ block: 'center' })
+          b?.focus()
+        })
+      }}
+    >
+      LIVE
+    </button>
   )
 }
 
@@ -233,6 +272,7 @@ const Patch = () => {
       if (e.key === 'Escape' && state.selection.length > 1) {
         // back to one cell: the last one clicked, if it is still selected
         state.selection = [lastSelected(state.selection)]
+        retake()
         e.preventDefault()
         return
       }
@@ -240,18 +280,53 @@ const Patch = () => {
       const key = e.key.toLowerCase()
       if (key === 'c') {
         if (window.getSelection()?.toString()) return
-        const name = copySelected()
-        if (name) say(`Copied ${name}`)
+        const copy = copySelected()
+        if (!copy) return
+        say(`Copied ${copy.name}`)
+        try {
+          cellLink = cellLinkUrl(`${window.location.origin}/`, copy.sound)
+        } catch {
+          cellLink = null // no link for it: the copy still pastes inside the editor
+        }
+        linkDue = cellLink !== null
+        return // its copy event puts the link on the clipboard
       } else if (key === 'v') {
-        const n = pasteSelected()
-        if (n) say(`Pasted into ${n === 1 ? 'the cell' : `${n} cells`}`)
+        // left to the browser: its paste event, next, carries the clipboard
+        linkPasted = false
+        setTimeout(() => {
+          if (linkPasted || !ownsEditor()) return
+          const n = pasteSelected()
+          if (n) say(`Pasted into ${n === 1 ? 'the cell' : `${n} cells`}`)
+        })
+        return
       } else if (key === 'z') {
         if (!undoPastedScene()) return
       } else return
       e.preventDefault()
     }
+    // a link on the clipboard opens its card, unless it is the one this tab's Ctrl+C wrote
+    let linkPasted = false
+    let cellLink: string | null = null
+    let linkDue = false
+    const onCopy = (e: ClipboardEvent) => {
+      if (!linkDue || cellLink === null || !e.clipboardData) return
+      linkDue = false
+      e.clipboardData.setData('text/plain', cellLink)
+      e.preventDefault()
+    }
+    const onPaste = (e: ClipboardEvent) => {
+      if (typesText(e.target) || !pasteEventLink(e, cellLink)) return
+      linkPasted = true
+      e.preventDefault()
+    }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    document.addEventListener('paste', onPaste)
+    document.addEventListener('copy', onCopy)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('paste', onPaste)
+      document.removeEventListener('copy', onCopy)
+    }
   }, [])
 
   // a scene row or a voice column; ctrl adds it to the selection
@@ -283,9 +358,10 @@ const Patch = () => {
                   type="button"
                   className="voice"
                   title={TITLE.voice(cid + 1)}
-                  onDoubleClick={(ev) =>
+                  onDoubleClick={(ev) => {
                     selectCells(voiceCells(cid), ev.ctrlKey || ev.metaKey)
-                  }
+                    retake()
+                  }}
                 >
                   {cid + 1}
                 </button>
@@ -317,7 +393,9 @@ const Patch = () => {
                   const from = dragFrom(ev)
                   if (!from) return
                   ev.preventDefault()
-                  if (fillScene(from, sid)) state.selection = sceneCells(sid)
+                  if (!fillScene(from, sid)) return
+                  state.selection = sceneCells(sid)
+                  retake()
                 }}
               >
                 <button
@@ -359,14 +437,17 @@ const Patch = () => {
                       ev.preventDefault()
                       const to = { sid, cid } as ChannelRef
                       // the dropped-on cell becomes the one being edited
-                      if (copyCell(from, to)) state.selection = [to]
+                      if (!copyCell(from, to)) return
+                      state.selection = [to]
+                      retake()
                     }}
                     onMouseEnter={(ev) => {
                       if (!anchor) return
                       const isExtend = ev.ctrlKey || ev.metaKey
 
-                      // from the first move the drag's start is the cell Live plays and shift spans from
-                      if (!didMoveRef.current) lastCell.ref = anchor
+                      // the drag start is the cell Live plays and shift spans from: sent once, at the first move
+                      const first = !didMoveRef.current
+                      if (first) lastCell.ref = anchor
                       didMoveRef.current = true
 
                       const range = getRange(anchor, {
@@ -385,6 +466,7 @@ const Patch = () => {
                       }
 
                       state.selection = Array.from(next.values())
+                      if (first) retake()
                     }}
                     onMouseDown={(_ev) => {
                       setAnchor({ sid, cid } as ChannelRef)
@@ -437,6 +519,7 @@ const Patch = () => {
                           state.selection = Array.from(next.values())
                         }
                       }
+                      if (isClick) retake()
 
                       setAnchor(null)
                     }}

@@ -1,5 +1,6 @@
 // Flashing the firmware over MIDI through the CV2612 SysEx bootloader. Mirrors
 // cv2612_fw bootloader/fw2syx.py; scripts/fixtures/boot-vector.* pin the bytes.
+import { NOT_OWNER, ownsEditor } from '../tab-owner.ts'
 import {
   BOOT_CMD_COMMIT,
   BOOT_CMD_ENTER,
@@ -176,6 +177,7 @@ export function expectedLed(done: number, total: number): number {
 // SysEx needs its own permission; the editor's normal access is CC-only.
 export async function openSysexOutput(outputId: string): Promise<MidiSink> {
   if (!outputId) throw new Error('pick a MIDI output first')
+  if (!ownsEditor()) throw new Error(NOT_OWNER)
   const ma = await navigator.requestMIDIAccess({ sysex: true })
   const out = ma.outputs.get(outputId)
   if (!out || out.state !== 'connected')

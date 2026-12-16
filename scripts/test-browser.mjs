@@ -18,29 +18,61 @@ import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
 import { MidiChannelEnum } from '../src/enums.ts'
+import { BANK_LR, readBank, withUserBank } from '../src/flasher/bank.ts'
 import {
   CHANGELOG_FILE,
   changelogUrl,
+  imageFromHex,
   parseCatalog,
 } from '../src/flasher/firmwareCatalog.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
-import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
+import { USE_THIS_TAB } from '../src/tab-owner.ts'
+import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
+import { encodeChannel } from '../src/utils/channelBytes.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
-import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
+import {
+  CURRENT_VERSION as CURRENT,
+  defaultBankIds,
+  factoryLibrary,
+  INIT_INSTRUMENT_ID,
+} from '../src/utils/persist.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import {
+  encodeInstrumentLink,
+  encodePatchLink,
+  encodeSceneLink,
   instrumentLinkFromUrl,
   instrumentLinkUrl,
   patchLinkFromUrl,
+  patchLinkUrl,
   sceneLinkFromUrl,
+  sceneLinkUrl,
 } from '../src/utils/shareLink.ts'
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
+import {
+  randomFurnace,
+  rng,
+  writeDmpFile,
+  writeFuiNew,
+  writeFuiOld,
+  writeTfi,
+  writeVgi,
+} from './furnace-oracle.mjs'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
+import { syxToFlash } from './syx-decode.mjs'
+import {
+  ALLOW,
+  auditPage,
+  CONTROL_H,
+  FONT_SCALE,
+  OVERLAYS,
+  recountPage,
+} from './ui-audit.mjs'
 
 // BROWSER_TEST_PORT: run beside another checkout's test
 const PORT = Number(process.env.BROWSER_TEST_PORT) || 4612
@@ -579,7 +611,7 @@ ok(
     url: instrumentLinkUrl(`${ORIGIN}/`, 'Escaped Harp', lib[5]),
   })
   await until('the shared card', () =>
-    js(`!!document.querySelector('.card-add') || null`),
+    js(`!!document.querySelector('.card-actions .primary') || null`),
   )
   await esc()
   assert.equal(
@@ -2107,7 +2139,19 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
       const cells = [...document.querySelectorAll('.mtable .mt-row')].flatMap((row) => { const c = [...row.children].filter((e) => box(e).width); const parts = (e) => [e, ...e.querySelectorAll('*')].filter((x) => box(x).width); return c.flatMap((e) => c.filter((f) => f !== e && parts(e).some((x) => overlap(box(x), box(f)))).map((f) => row.querySelector('.mt-name').textContent.trim() + ': ' + e.className + ' over ' + f.className)) })
       const rows = document.querySelectorAll('.mtable .mt-row').length
-      return { vw, rows, cells, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
+      // a box wider than its scroller says so below it; lab text reads es-AR (decimal comma)
+      const scrollers = [...document.querySelectorAll('main .tbl, main .diagram')].filter((e) => box(e).width && getComputedStyle(e).overflowX === 'auto')
+      const unhinted = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1 && !e.nextElementSibling?.classList.contains('scroll-hint')).map(name)
+      const wide = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1).length
+      const points = [...document.querySelectorAll('.lab')].flatMap((l) => (l.innerText.match(/.{0,12}\\d\\.\\d.{0,8}/g) ?? []).map((m) => l.id + ': ' + m))
+      const tocOpen = document.querySelector('nav.toc .toc-fold').open
+      // boxes made to fit a phone never scroll sideways, pins stay on screen, the morph table writes multipliers as ratios
+      const fitBoxes = [...document.querySelectorAll('.fits-phone')].filter((e) => box(e).width)
+      const fitOver = fitBoxes.filter((e) => e.scrollWidth > e.clientWidth + 1 || box(e).right > vw + 1).map(name)
+      const pinsOut = pins.filter((p) => box(p).right > vw + 1 || box(p).left < -1).map((p) => 'pin ' + p.textContent)
+      const mulCols = [...document.querySelectorAll('#morph-tbl thead th')].flatMap((th, i) => (/mul/.test(th.textContent) ? [i] : []))
+      const mulRaw = [...document.querySelectorAll('#morph-tbl tbody tr')].flatMap((tr) => mulCols.map((i) => tr.children[i]?.textContent ?? '')).filter((t) => !/^×\\d+(,5)?$/.test(t))
+      return { vw, rows, cells, unhinted, wide, scrollers: scrollers.length, points, tocOpen, fits: fitBoxes.length, fitOver, pinsOut, mulCols: mulCols.length, mulRaw, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
     })()`)
   const seen = {}
   for (const width of [1400, 390]) {
@@ -2149,6 +2193,43 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `at ${width}px these badges straddle an edge or each other`,
     )
     assert.ok(r.rows === 7, `play-mode table has ${r.rows} rows`)
+    assert.ok(
+      r.scrollers >= 10,
+      `only ${r.scrollers} tables and diagrams found`,
+    )
+    assert.deepEqual(
+      r.unhinted,
+      [],
+      `at ${width}px these scroll sideways with no hint below`,
+    )
+    assert.deepEqual(
+      r.points,
+      [],
+      `at ${width}px lab text with a decimal point`,
+    )
+    assert.equal(
+      r.tocOpen,
+      width > 860,
+      `at ${width}px the index is ${r.tocOpen ? 'open' : 'folded'}`,
+    )
+    seen[`wide${width}`] = r.wide
+    assert.ok(r.fits >= 4, `only ${r.fits} .fits-phone boxes laid out`)
+    assert.deepEqual(
+      r.fitOver,
+      [],
+      `at ${width}px these boxes made to fit scroll or run off-screen`,
+    )
+    assert.deepEqual(
+      r.pinsOut,
+      [],
+      `at ${width}px these screenshot pins are off-screen`,
+    )
+    assert.equal(r.mulCols, 4, `the morph table shows ${r.mulCols} mul columns`)
+    assert.deepEqual(
+      r.mulRaw,
+      [],
+      `at ${width}px morph-table multipliers not written as ×N`,
+    )
     assert.deepEqual(
       r.cells,
       [],
@@ -2177,9 +2258,140 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [],
     `after using the labs, these SVG labels render under ${MIN_TEXT_PX}px`,
   )
+  assert.deepEqual(
+    after.points,
+    [],
+    'after using the labs, lab text with a decimal point',
+  )
+  assert.deepEqual(
+    after.unhinted,
+    [],
+    'after using the labs, these scroll with no hint',
+  )
+  assert.ok(
+    seen.wide390 > 0,
+    'nothing scrolls sideways at 390 px: the hint check ran on nothing',
+  )
+  // paper cannot click: printing opens every <details>, and the screen gets its folds back afterwards
+  const folds = () =>
+    js(`[...document.querySelectorAll('details')].map((d) => d.open)`)
+  const before = await folds()
+  assert.ok(
+    before.length >= 3 && before.includes(false),
+    `the print check needs a closed <details>: ${before}`,
+  )
+  await cdp('Emulation.setEmulatedMedia', { media: 'print' })
+  await sleep(200)
+  assert.ok(
+    (await folds()).every(Boolean),
+    `printing leaves a <details> closed: ${await folds()}`,
+  )
+  await cdp('Emulation.setEmulatedMedia', { media: '' })
+  await sleep(200)
+  assert.deepEqual(
+    await folds(),
+    before,
+    'after printing the <details> do not return to how they were',
+  )
   await cdp('Emulation.clearDeviceMetricsOverride')
   ok(
-    `tutorial: at 390 and 1400 px nothing runs off-screen, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+    `tutorial: at 390 and 1400 px nothing runs off-screen, boxes made to fit fit, pins on screen, multipliers as ×N, print opens every <details>, ${seen.wide390} wide boxes at 390 px each hinted, lab numbers with a decimal comma, index folded on the phone, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+  )
+}
+
+// the X/Y/Z lab holds still while its LFO runs: the readout row and the plot never change height or
+// position, and above 1 Hz the readout's text is fixed too (a cycling note flickered ~10 times a second)
+{
+  const sample = (withText) =>
+    js(`(() => { const top = document.getElementById('modlab').getBoundingClientRect().top
+      const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top - top), Math.round(b.height)] }
+      const plot = document.getElementById('mod-plot'), read = document.getElementById('mod-read')
+      return [...r(read), ...r(plot), ...r(plot.nextElementSibling ?? plot.parentElement.nextElementSibling)].join(',') + (${withText} ? ' ' + read.textContent + ' | ' + document.getElementById('mod-state').textContent : '') })()`)
+  const seen = {}
+  // 2,6 Hz: the boxes show the sweep, text and all; 0,9 Hz: they follow the instant value, so only the boxes
+  const CASES = [
+    [1040, 2.6, 'MORPH', 'bright'],
+    [1536, 2.6, 'MORPH', 'bright'],
+    [1040, 2.6, 'PATCH_CV', 'bright'],
+    [1040, 2.6, 'MORPH', 'all'],
+    [1536, 2.6, 'PATCH_CV', 'all'],
+    [1040, 0.9, 'MORPH', 'bright'],
+    [1536, 0.9, 'MORPH', 'bright'],
+  ]
+  for (const [width, hz, mode, bind] of CASES) {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+    await until('the X/Y/Z lab', () =>
+      js(`!!document.querySelector('#mod-read .c')`),
+    )
+    await js(`(async () => {
+      document.getElementById('modlab').scrollIntoView({ block: 'start', behavior: 'instant' })
+      document.querySelector('#mod-tabs [data-m="${mode}"]').click()
+      document.querySelector('#mod-bind [data-b="${bind}"]').click()
+      const rate = document.getElementById('mod-rate'); rate.value = ${hz}; rate.dispatchEvent(new Event('input', { bubbles: true }))
+      document.querySelector('#mod-att svg').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+      await new Promise((r) => setTimeout(r, 300))
+    })()`)
+    // a box whose content is wider than it, or a label broken over two lines
+    const spill = await js(`(() => {
+      const cells = [...document.querySelectorAll('#mod-read .c')]
+      const tall = Math.min(...cells.map((c) => c.querySelector('small').getBoundingClientRect().height))
+      return [
+        ...cells.filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => 'wide: ' + c.textContent),
+        ...cells.filter((c) => c.querySelector('small').getBoundingClientRect().height > tall + 1).map((c) => 'label wraps: ' + c.querySelector('small').textContent),
+      ] })()`)
+    assert.deepEqual(
+      spill,
+      [],
+      `at ${width}px, ${mode} with ${bind}, the readout boxes don't hold their text`,
+    )
+    const samples = new Set()
+    for (let i = 0; i < 40; i++) {
+      samples.add(await sample(hz > 1))
+      await sleep(50)
+    }
+    assert.equal(
+      samples.size,
+      1,
+      `at ${width}px, LFO ${hz} Hz, ${mode} with ${bind}, the X/Y/Z readout or plot changes while the LFO runs: ${[...samples].join(' || ')}`,
+    )
+    seen[`${width}@${hz} ${mode}/${bind}`] = [...samples][0].split(' ')[0]
+  }
+  // picking a mode never changes the lab's height
+  for (const width of [1040, 1536, 390]) {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: width < 500,
+    })
+    await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+    await until('the X/Y/Z lab', () =>
+      js(`!!document.querySelector('#mod-read .c')`),
+    )
+    const heights = await js(`(async () => {
+      const out = {}
+      for (const m of ['PATCH_CV', 'MORPH', 'OVERRIDE']) {
+        document.querySelector('#mod-tabs [data-m="' + m + '"]').click()
+        await new Promise((r) => setTimeout(r, 150))
+        out[m] = Math.round(document.getElementById('modlab').getBoundingClientRect().height)
+      }
+      return out
+    })()`)
+    assert.equal(
+      new Set(Object.values(heights)).size,
+      1,
+      `at ${width}px the X/Y/Z lab changes height with the mode: ${JSON.stringify(heights)}`,
+    )
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  ok(
+    `X/Y/Z lab: readout and plot hold still (text too above 1 Hz) in ${CASES.length} cases, and its height holds across modes at 1040, 1536 and 390 px`,
   )
 }
 
@@ -2732,9 +2944,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     url: instrumentLinkUrl(`${ORIGIN}/`, 'Linked Harp', harp),
   })
   await until('the shared card', () =>
-    js(`!!document.querySelector('.card-add') || null`),
+    js(`!!document.querySelector('.card-actions .primary') || null`),
   )
-  await click(`document.querySelector('.card-add')`)
+  await click(`document.querySelector('.card-actions .primary')`)
   await until(
     'the instrument in the library',
     async () =>
@@ -2852,10 +3064,12 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const addFromLink = async () => {
     await cdp('Page.navigate', { url: patchLink })
     await until('the patch card', () =>
-      js(`!!document.querySelector('.patch-card .card-add') || null`),
+      js(
+        `!!document.querySelector('.patch-card .card-actions .primary') || null`,
+      ),
     )
     const label = await js(
-      `document.querySelector('.patch-card .card-add').textContent`,
+      `document.querySelector('.patch-card .card-actions .primary').textContent`,
     )
     assert.match(label, /^Add patch .+ with its \d+ instruments?$/)
     assert.equal(
@@ -2866,7 +3080,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     const before = await js(
       `document.querySelector('section.patch nav.section-bar > select').options.length`,
     )
-    await click(`document.querySelector('.patch-card .card-add')`)
+    await click(`document.querySelector('.patch-card .card-actions .primary')`)
     await until('the card closed', () =>
       js(`!document.querySelector('.patch-card') || null`),
     )
@@ -3041,7 +3255,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('.scene-card footer button')].map((b) => b.textContent)`,
+      `[...document.querySelectorAll('.scene-card .card-actions button')].map((b) => b.textContent)`,
     ),
     ['A', 'B', 'C', 'D', 'Not now'],
   )
@@ -3065,7 +3279,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.match(await noticeText(), /^Pasted into scene C of /)
   assert.ok(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     'the notice offers Undo',
   )
 
@@ -3091,10 +3305,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   // the notice's Undo button does the same
   await openCard()
   await pasteInto(2)
-  await click(`document.querySelector('.share-notice .notice-undo')`)
+  await click(`document.querySelector('.share-notice .card-action')`)
   await backToBase('Undo restores scene C')
   assert.equal(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     false,
     'Undo is gone once used',
   )
@@ -3148,7 +3362,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       : null
   })
   assert.equal(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     false,
     'an edit to C takes the Undo away',
   )
@@ -3177,7 +3391,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.deepEqual(scenesOf(await saved()), scenesOf(editedC), 'nothing pasted')
   await click(
-    `[...document.querySelectorAll('.scene-card footer button')].at(-1)`,
+    `[...document.querySelectorAll('.scene-card .card-actions button')].at(-1)`,
   )
   ok(
     'Patch 🔗 copies scene B (unsaved edits included) when B alone is selected, else the patch; the scene card pastes it over C leaving A/B/D and routing alone; Undo and Ctrl+Z restore C, not after an edit to C, not from a text field',
@@ -3939,7 +4153,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
-// Live: off by default; on, each change of the selected scene sends CC1 once, with that scene's W
+// Live: off by default; on, every pick of a cell sends CC1 once, with its scene's W
 {
   const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `(() => {
@@ -3960,6 +4174,15 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `(() => { const b = ${live}; return { disabled: b.disabled, pressed: b.getAttribute('aria-pressed'), title: b.title } })()`,
     )
   const sent = () => js('window.__cc1')
+  const key = async (k) => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: k,
+        code: k,
+        windowsVirtualKeyCode: 27,
+      })
+  }
   // past MidiIO's send throttle, so a CC1 that would go out has gone
   const settle = () => sleep(400)
   const pick = async (sid, cid, modifiers = 0) => {
@@ -4014,12 +4237,65 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [[0xb0, MOD_W_CC, SCENE_W_CC[3]]],
     'switching Live on parks W on the selected scene (D), once',
   )
-  await pick(3, 4)
-  await settle()
+  // switching on says what Live does, once; a LIVE badge stays on every tab while it holds W
+  const notices = () =>
+    js(
+      `[...document.querySelectorAll('.share-notice span')].map((s) => s.textContent)`,
+    )
+  const badge = () =>
+    js(
+      `(() => { const b = document.querySelector('.live-badge'); if (!b) return null; const r = b.getBoundingClientRect(); return { text: b.textContent, title: b.title, inView: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth } })()`,
+    )
+  const toTab = async (name) => {
+    await js(
+      `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+    )
+    await settle()
+  }
+  const LIVE_BADGE = { text: 'LIVE', title: TITLE.liveBadge, inView: true }
+  assert.deepEqual(
+    await notices(),
+    [TITLE.liveOn],
+    'Live switched on: the notice says what it does',
+  )
+  for (const name of ['System', 'Tutorial', 'Editor']) {
+    await toTab(name)
+    await js('window.scrollTo(0, document.documentElement.scrollHeight)')
+    await settle()
+    assert.deepEqual(
+      await badge(),
+      LIVE_BADGE,
+      `${name} tab, scrolled to the bottom: the LIVE badge is in view`,
+    )
+  }
+  await toTab('System')
+  await click(`document.querySelector('.live-badge')`)
+  await until('the Live button focused from the badge', () =>
+    js(`document.activeElement === ${live} || null`),
+  )
   assert.equal(
     (await sent()).length,
     1,
-    'another cell of scene D sends nothing',
+    'a click on the badge sends nothing: it leads to the Live button',
+  )
+  await key('Escape')
+  await until('the Live notice closed by Escape', async () =>
+    (await notices()).length === 0 ? true : null,
+  )
+  assert.equal(
+    await js(
+      `document.querySelectorAll('.instruments-matrix td.cell.active').length`,
+    ),
+    1,
+    'the Escape that closed the notice left the selection alone',
+  )
+  // the PATCH knob may have taken W meanwhile: every pick takes it back, same scene or not
+  await pick(3, 4)
+  await settle()
+  assert.deepEqual(
+    (await sent()).slice(1),
+    [[0xb0, MOD_W_CC, SCENE_W_CC[3]]],
+    'another cell of scene D re-sends D, exactly once',
   )
   for (const [sid, cid] of [
     [0, 1],
@@ -4036,6 +4312,34 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `scene ${'ABCD'[sid]}: exactly one CC1 ${SCENE_W_CC[sid]}`,
     )
   }
+  const once = async (what, sid, act) => {
+    const before = (await sent()).length
+    await act()
+    await settle()
+    assert.deepEqual(
+      (await sent()).slice(before),
+      [[0xb0, MOD_W_CC, SCENE_W_CC[sid]]],
+      `${what}: exactly one CC1 ${SCENE_W_CC[sid]} (scene ${'ABCD'[sid]})`,
+    )
+  }
+  await once('a cell of scene B', 1, () => pick(1, 2))
+  await once('another cell of scene B', 1, () => pick(1, 4))
+  await once('the same cell B5 clicked again', 1, () => pick(1, 4))
+  await until('the library opened by the second click', () =>
+    js(`!!document.querySelector('#browser') || null`),
+  )
+  for (const type of ['keyDown', 'keyUp'])
+    await cdp('Input.dispatchKeyEvent', {
+      type,
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+  await until('the library closed by Escape', () =>
+    js(`!document.querySelector('#browser') || null`),
+  )
+  await once('back to A2', 0, () => pick(0, 1))
+  await once('A4', 0, () => pick(0, 3))
   // the sounding scene's letter carries the ▶; with cells of several scenes, the last one clicked sounds
   const sounding = () =>
     js(
@@ -4088,7 +4392,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `click on letter ${'ABCD'[sid]}: one CC1 ${SCENE_W_CC[sid]}, its ▶ lit, the cells selected as before`,
     )
   }
-  // Escape and shift ranges keep the followed cell, B2: no CC1
+  // Escape and shift ranges re-send the followed cell's scene, B2; VERIFY and SAVE STATE send nothing
   const quiet = async (what, act) => {
     const before = (await sent()).length
     const lit = await sounding()
@@ -4100,16 +4404,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `${what}: no CC1, the same letter lit`,
     )
   }
-  const key = async (k) => {
-    for (const type of ['keyDown', 'keyUp'])
-      await cdp('Input.dispatchKeyEvent', {
-        type,
-        key: k,
-        code: k,
-        windowsVirtualKeyCode: 27,
-      })
-  }
-  await quiet('Escape back to the last cell clicked', () => key('Escape'))
+  await once('Escape back to the last cell clicked', 1, () => key('Escape'))
   assert.equal(
     await js(
       `document.querySelectorAll('.instruments-matrix td.cell.active').length`,
@@ -4117,8 +4412,8 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     1,
     'Escape left one cell',
   )
-  await quiet('shift+click D5: a range from B2', () => pick(3, 4, 8))
-  await quiet('Escape', () => key('Escape'))
+  await once('shift+click D5: a range from B2', 1, () => pick(3, 4, 8))
+  await once('Escape', 1, () => key('Escape'))
   for (const title of ['Verify State Checksum', 'Save state to EEPROM'])
     await quiet(title, () =>
       click(`document.querySelector('a[title="${title}"]')`),
@@ -4157,6 +4452,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [[], [false, false, false, false]],
     'unplugged: a click of scene C sends nothing, no letter filled',
   )
+  assert.equal(await badge(), null, 'unplugged: no LIVE badge')
   await js('window.__plug(true)')
   await until('Live enabled', async () => !(await look()).disabled || null)
   await settle()
@@ -4204,6 +4500,27 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ],
     'back on the first Out: the other is released and the first parked on C again',
   )
+  // Live switched off while its device is unplugged: that device hears the release once it is back
+  const allBack = await js('window.__all.length')
+  await js('window.__plug(false)')
+  await until('Live disabled', async () => (await look()).disabled || null)
+  await pickOut('fother')
+  await until(
+    'Live on the other Out',
+    async () => !(await look()).disabled || null,
+  )
+  await js(`${live}.click()`)
+  await settle()
+  await js('window.__plug(true)')
+  await settle()
+  assert.deepEqual(
+    (await js('window.__all')).slice(allBack),
+    [RELEASE_W],
+    'Live went off while its device was unplugged: back, it gets one RELEASE_W, or its W stays parked on C',
+  )
+  await pickOut('fout')
+  await js(`${live}.click()`)
+  await settle()
   // a drag plays its start from the first move: no scene that nobody picked
   await pick(3, 1)
   await settle()
@@ -4243,6 +4560,56 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     (await sent()).length,
     beforeDrag + 1,
     'releasing the drag sends nothing more',
+  )
+  // a drag across cells of the scene already sounding: one CC1, at its start
+  await pick(1, 0)
+  await settle()
+  const beforeB = (await sent()).length
+  const path = [
+    await cellAt(1, 1),
+    await cellAt(1, 2),
+    await cellAt(1, 3),
+    await cellAt(1, 5),
+  ]
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x: path[0][0],
+    y: path[0][1],
+    button: 'none',
+  })
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: path[0][0],
+    y: path[0][1],
+    button: 'left',
+    clickCount: 1,
+  })
+  for (const [x, y] of path.slice(1)) {
+    await cdp('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x,
+      y,
+      button: 'left',
+    })
+    await settle()
+  }
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: path[3][0],
+    y: path[3][1],
+    button: 'left',
+    clickCount: 1,
+  })
+  await settle()
+  assert.deepEqual(
+    [
+      (await sent()).slice(beforeB),
+      await js(
+        `document.querySelectorAll('.instruments-matrix tbody tr')[1].querySelectorAll('td.cell.active').length`,
+      ),
+    ],
+    [[[0xb0, MOD_W_CC, SCENE_W_CC[1]]], 5],
+    'drag B2 to B6 over four cells, B already sounding: exactly one CC1 for B, five cells selected',
   )
   // a reload keeps the cell last clicked: B1 and D3 selected, D3 clicked last, D plays after it
   await pick(1, 0)
@@ -4310,6 +4677,41 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await pick(2, 1)
   await settle()
   assert.equal((await sent()).length, 1, 'Live switched off sends nothing')
+  for (const name of ['System', 'Tutorial', 'Editor']) {
+    await toTab(name)
+    assert.equal(await badge(), null, `Live off: no LIVE badge on ${name}`)
+  }
+  // each switch-on says it again; × closes it, and switching off drops it
+  await click(live)
+  await until(
+    'Live on again',
+    async () => (await look()).pressed === 'true' || null,
+  )
+  assert.deepEqual(
+    await notices(),
+    [TITLE.liveOn],
+    'Live on again: the notice again',
+  )
+  await click(`document.querySelector('.share-notice button')`)
+  await until('the notice closed by ×', async () =>
+    (await notices()).length === 0 ? true : null,
+  )
+  await click(live)
+  await until(
+    'Live off again',
+    async () => (await look()).pressed === 'false' || null,
+  )
+  await click(live)
+  await until(
+    'Live on a third time',
+    async () => (await look()).pressed === 'true' || null,
+  )
+  await click(live)
+  await until(
+    'Live off a third time',
+    async () => (await look()).pressed === 'false' || null,
+  )
+  assert.deepEqual(await notices(), [], 'switching Live off drops its notice')
   await reloaded(
     () => cdp('Page.reload'),
     'the editor after reload',
@@ -4322,7 +4724,1229 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     identifier: fake.identifier,
   })
   ok(
-    `Live: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene, nor for Escape, shift ranges, VERIFY or SAVE STATE; a letter plays its scene, only with Live on; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; another Out is parked and the old one released; switched off, one RELEASE_W and no ▶; a drag plays its start; a reload keeps the cell last clicked; the choice survives a reload`,
+    `Live: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per pick, also within a scene, for the same cell, Escape and shift ranges, never for VERIFY or SAVE STATE; a drag once, at its start; switched on, a notice (Escape or × closes it) and a LIVE badge in view on every tab that leads to the button; a letter plays its scene, only with Live on; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; another Out is parked and the old one released; switched off, one RELEASE_W and no ▶; a drag plays its start; a reload keeps the cell last clicked; the choice survives a reload`,
+  )
+}
+
+// one file of each format and a link onto bank positions, then the MIDI update as the module
+// receives it: the decoded flash is the image withUserBank makes from the same instruments
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__syx = []
+      const out = { id: 'bout', name: 'Bank Out', state: 'connected', connection: 'open', type: 'output', send(d) { if (d[0] === 0xf0) window.__syx.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const ma = { inputs: new Map(), outputs: new Map([['bout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      navigator.requestMIDIAccess = async () => ma
+    })()`,
+  })
+  await open(null)
+  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await until('the bank panel', () =>
+    js(`document.querySelectorAll('.bank-slot').length || null`),
+  )
+  await unfold()
+  const SLOT = (i) => `document.querySelectorAll('.bank-slot')[${i}]`
+  const POP = `document.querySelector('.bank-add')`
+  const saved = () => js(`JSON.parse(localStorage.getItem(${SK.lastState}))`)
+  const openAdd = async (i) => {
+    await click(`${SLOT(i)}.querySelector('button.add')`)
+    await until(`the popup on position ${i + 1}`, () =>
+      js(`${POP}?.textContent.includes('position ${i + 1}') || null`),
+    )
+  }
+  const rnd = rng(12)
+  const files = [
+    ['Bank In.tfi', writeTfi(randomFurnace(rnd))],
+    ['Bank In.vgi', writeVgi(randomFurnace(rnd))],
+    ['Bank In.dmp', writeDmpFile(randomFurnace(rnd))],
+    ['Bank In Furnace.fui', writeFuiNew(randomFurnace(rnd, { extras: true }))],
+    ['Bank In Old.fui', writeFuiOld(randomFurnace(rnd))],
+  ]
+  const placed = {}
+  for (const [k, [name, bytes]] of files.entries()) {
+    const path = join(work, name)
+    writeFileSync(path, bytes)
+    const want = readInstrumentFile(name, bytes)
+    const pos = 3 + k * 7
+    await openAdd(pos)
+    const { root } = await cdp('DOM.getDocument')
+    const { nodeId } = await cdp('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: '.bank-add input[type=file]',
+    })
+    await cdp('DOM.setFileInputFiles', { nodeId, files: [path] })
+    const id = await until(`${name} on position ${pos + 1}`, async () => {
+      const st = await saved()
+      const e = Object.values(st.library).find(
+        (x) => JSON.stringify(x.instrument) === JSON.stringify(want.instrument),
+      )
+      return e && st.bank.overrides[pos] === e.id ? e.id : null
+    })
+    placed[pos] = want.instrument
+    assert.equal((await saved()).library[id].name.startsWith('Bank In'), true)
+  }
+  const linked = { ...randomFurnace(rnd), name: 'x' }
+  const viaLink = readInstrumentFile('l.tfi', writeTfi(linked)).instrument
+  await openAdd(40)
+  await js(
+    `(() => { const i = ${POP}.querySelector('input[type=text]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(instrumentLinkUrl(`${ORIGIN}/`, 'Bank Link ✓', viaLink))}); i.dispatchEvent(new Event('input', { bubbles: true })); ${POP}.querySelector('form').requestSubmit(); return true })()`,
+  )
+  await until('the link on position 41', async () => {
+    const st = await saved()
+    return st.bank.overrides[40] &&
+      st.library[st.bank.overrides[40]].name === 'Bank Link ✓'
+      ? true
+      : null
+  })
+  placed[40] = viaLink
+
+  // the MIDI update, as a user sends it
+  await js(
+    `(() => { const s = [...document.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === 'bout')); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'bout'); s.dispatchEvent(new Event('change', { bubbles: true })); return true })()`,
+  )
+  const fw = await js(
+    `[...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Firmware').nextElementSibling.querySelector('select').value`,
+  )
+  const flashBtn = `[...document.querySelectorAll('.flasher .actions button.primary')].find((b) => b.textContent === 'Flash firmware')`
+  await until('Flash firmware enabled', () =>
+    js(`${flashBtn} && !${flashBtn}.disabled || null`),
+  )
+  await click(flashBtn)
+  const sendBtn = `[...document.querySelectorAll('.flasher button.primary')].find((b) => /send/i.test(b.textContent))`
+  await until('the blue-LED question', () => js(`!!${sendBtn} || null`))
+  const entered = (await js('window.__syx')).length
+  assert.equal(entered, 1, 'one entry message before the pages')
+  await click(sendBtn)
+  await until(
+    'the pages sent',
+    () =>
+      js(
+        `/Firmware sent over MIDI/.test(document.querySelector('.flasher .status')?.textContent ?? '') || null`,
+      ),
+    120000,
+  )
+  const frames = (await js('window.__syx')).slice(entered)
+
+  const manifest = JSON.parse(
+    readFileSync(
+      new URL('../public/firmware/manifest.json', import.meta.url),
+      'utf8',
+    ),
+  )
+  const entry = manifest.firmwares.find((f) => f.id === fw)
+  assert.ok(entry, `the flasher picked ${fw}, not in the manifest`)
+  const base = imageFromHex(
+    readFileSync(
+      new URL(`../public/firmware/${entry.file}`, import.meta.url),
+      'utf8',
+    ),
+  )
+  const st = await saved()
+  const lib = factoryLibrary(
+    JSON.parse(
+      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+    ),
+  )
+  const ids = defaultBankIds(lib)
+  const want = withUserBank(base, st.bank, ids, st.library, INIT_INSTRUMENT_ID)
+  const flash = syxToFlash(frames)
+  assert.equal(
+    Buffer.from(flash.slice(0, BOOT_START)).toString('hex'),
+    Buffer.from(want.mem.slice(0, BOOT_START)).toString('hex'),
+    'the module would hold another image than withUserBank makes',
+  )
+  const bank = readBank(flash)
+  for (const [pos, inst] of Object.entries(placed))
+    assert.deepEqual(
+      [...bank[pos]],
+      encodeChannel(inst, BANK_LR),
+      `position ${Number(pos) + 1}`,
+    )
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    `bank: .tfi, .vgi, .dmp, 2 .fui and a link onto 6 positions; the MIDI update (${frames.length} frames, ${fw}) decodes to withUserBank's image, each position its instrument`,
+  )
+}
+
+// factory instruments with edits in links: opening or «Not now» writes nothing; adding or
+// pasting never touches an existing entry. One sound has other bits than the local factory copy
+{
+  const lastState = () => js(`localStorage.getItem(${SK.lastState})`)
+  const canon = (o) =>
+    JSON.stringify(o, (_, v) =>
+      v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort())
+        : v,
+    )
+  // a fresh profile saves nothing until a change; a link opened there must not either
+  const mineSound = {
+    ...JSON.parse(
+      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+    )[5],
+    al: 1,
+    fb: 6,
+  }
+  delete mineSound.name
+  await open(null)
+  await cdp('Page.navigate', {
+    url: instrumentLinkUrl(`${ORIGIN}/`, 'Mine', mineSound),
+  })
+  const instCard = `document.querySelector('[aria-label^="Shared instrument"]')?.closest('.modal')`
+  await until('the instrument card', () => js(`!!${instCard} || null`))
+  await sleep(400)
+  assert.equal(
+    await lastState(),
+    null,
+    'opening a link on a fresh profile saved a state',
+  )
+  // a user entry of its own, so the state is saved in the app's shape and has one to protect
+  await click(
+    `[...${instCard}.querySelectorAll('footer button')].find((b) => b.textContent.startsWith('Add'))`,
+  )
+  await until('the saved state', () => lastState())
+  await sleep(400)
+  const s0 = await lastState()
+  const lib0 = JSON.parse(s0).library
+  assert.equal(
+    JSON.parse(s0).browserOn,
+    true,
+    'Add left the library open: each card below must open over it',
+  )
+  const sys = Object.values(lib0).filter((e) => e.system)
+  assert.ok(sys.length > 40, `${sys.length} factory entries`)
+  const [piano, bass, organ] = [sys[1], sys[2], sys[3]]
+  const edited = { ...piano.instrument, fb: (piano.instrument.fb + 1) % 8 }
+  // the same name with other bits, as a bank from another release would carry it
+  const older = { ...organ.instrument, al: (organ.instrument.al + 2) % 8 }
+  const linkLib = {
+    ...lib0,
+    'old-organ': {
+      id: 'old-organ',
+      name: organ.name,
+      system: true,
+      instrument: older,
+    },
+  }
+  const cells = [
+    { ...edited, origin: piano.id },
+    { ...bass.instrument, origin: bass.id },
+    { ...older, origin: 'old-organ' },
+    { ...organ.instrument, origin: organ.id },
+  ]
+  const patch = {
+    id: 'x',
+    name: 'Linked factory',
+    routing: [3, 3, 3, 3, 3, 3],
+    scenes: [0, 1, 2, 3].map((sid) => ({
+      lfo: 0,
+      channels: [0, 1, 2, 3, 4, 5].map((cid) =>
+        structuredClone(cells[(sid + cid) % cells.length]),
+      ),
+    })),
+  }
+  const links = {
+    patch: patchLinkUrl(`${ORIGIN}/`, patch, linkLib),
+    instrument: instrumentLinkUrl(`${ORIGIN}/`, piano.name, edited),
+    scene: sceneLinkUrl(`${ORIGIN}/`, patch, 1, linkLib),
+  }
+  const card = (kind) =>
+    `document.querySelector('[aria-label^="Shared ${kind}"]')?.closest('.modal')`
+  const button = (kind, text) =>
+    `[...${card(kind)}.querySelectorAll('footer button')].find((b) => b.textContent.startsWith(${JSON.stringify(text)}))`
+  const visit = async (kind) => {
+    await cdp('Page.navigate', { url: links[kind] })
+    await until(`the ${kind} card`, () => js(`!!${card(kind)} || null`))
+  }
+  const settle = () => sleep(400)
+
+  // (a) open, look, «Not now»: storage byte for byte as before
+  for (const kind of ['patch', 'scene', 'instrument']) {
+    await visit(kind)
+    await settle()
+    assert.equal(
+      await lastState(),
+      s0,
+      `opening a ${kind} link changed the saved state`,
+    )
+    await click(button(kind, 'Not now'))
+    await until(`the ${kind} card to close`, () =>
+      js(`${card(kind)} ? null : true`),
+    )
+    await settle()
+    assert.equal(
+      await lastState(),
+      s0,
+      `«Not now» on a ${kind} link changed the saved state`,
+    )
+  }
+
+  // (b) «Add patch»: every existing entry byte for byte; the edit only in the new patch's cells
+  await visit('patch')
+  await click(button('patch', 'Add patch'))
+  await until('the patch added', async () => {
+    const st = JSON.parse(await lastState())
+    return Object.values(st.patches).some((p) => p.name === patch.name) || null
+  })
+  await settle()
+  const s1 = JSON.parse(await lastState())
+  for (const [id, e] of Object.entries(lib0))
+    assert.equal(
+      JSON.stringify(s1.library[id]),
+      JSON.stringify(e),
+      `library entry ${e.name} changed`,
+    )
+  const fresh = Object.values(s1.library).filter((e) => !(e.id in lib0))
+  assert.deepEqual(
+    fresh.map((e) => [e.name, e.system, canon(e.instrument) === canon(older)]),
+    [[`${organ.name} (2)`, false, true]],
+    'only the sound whose bits differ from the factory copy is new, under a numbered name',
+  )
+  const before = JSON.parse(s0)
+  for (const [id, p] of Object.entries(before.patches))
+    assert.equal(
+      JSON.stringify(s1.patches[id]),
+      JSON.stringify(p),
+      `patch ${p.name} changed`,
+    )
+  const added = Object.values(s1.patches).find((p) => p.name === patch.name)
+  const originOf = {
+    [piano.id]: piano.id,
+    [bass.id]: bass.id,
+    [organ.id]: organ.id,
+    'old-organ': fresh[0].id,
+  }
+  added.scenes.forEach((s, sid) => {
+    s.channels.forEach((c, cid) => {
+      const { origin, ...want } = patch.scenes[sid].channels[cid]
+      const { origin: got, ...sound } = c
+      assert.deepEqual(
+        sound,
+        want,
+        `${'ABCD'[sid]}${cid + 1}: the cell's sound`,
+      )
+      assert.equal(
+        got,
+        originOf[origin],
+        `${'ABCD'[sid]}${cid + 1}: its origin`,
+      )
+    })
+  })
+
+  // the instrument link: «Add» makes a new entry for the edited sound; the factory one stays
+  await visit('instrument')
+  await click(button('instrument', 'Add'))
+  await until(
+    'the instrument added',
+    async () =>
+      Object.keys(JSON.parse(await lastState()).library).length >
+        Object.keys(s1.library).length || null,
+  )
+  const s2 = JSON.parse(await lastState())
+  for (const [id, e] of Object.entries(s1.library))
+    assert.equal(
+      JSON.stringify(s2.library[id]),
+      JSON.stringify(e),
+      `library entry ${e.name} changed`,
+    )
+  const mineNew = Object.values(s2.library).filter((e) => !(e.id in s1.library))
+  assert.deepEqual(
+    mineNew.map((e) => [e.name, e.system]),
+    [[`${piano.name} (2)`, false]],
+  )
+  // «Paste into scene» C of the new patch: entries and every other scene and patch byte for byte
+  await visit('scene')
+  await js(`window.confirm = () => true`)
+  await click(
+    `${card('scene')}.querySelector('[aria-label="Paste into scene C"]')`,
+  )
+  await until('the scene pasted', () => js(`${card('scene')} ? null : true`))
+  await sleep(400)
+  const s3 = JSON.parse(await lastState())
+  for (const [id, e] of Object.entries(s2.library))
+    assert.equal(
+      JSON.stringify(s3.library[id]),
+      JSON.stringify(e),
+      `scene paste: library entry ${e.name} changed`,
+    )
+  assert.deepEqual(
+    Object.keys(s3.library).filter((id) => !(id in s2.library)),
+    [],
+    'scene paste: every sound reused, the older organ included',
+  )
+  for (const [id, p] of Object.entries(s2.patches))
+    if (id !== added.id)
+      assert.equal(
+        JSON.stringify(s3.patches[id]),
+        JSON.stringify(p),
+        `scene paste: patch ${p.name} changed`,
+      )
+  const into = s3.patches[added.id]
+  for (const sid of [0, 1, 3])
+    assert.equal(
+      JSON.stringify(into.scenes[sid]),
+      JSON.stringify(s2.patches[added.id].scenes[sid]),
+      `scene paste: scene ${'ABCD'[sid]} changed`,
+    )
+  into.scenes[2].channels.forEach((c, cid) => {
+    const { origin, ...want } = patch.scenes[1].channels[cid]
+    const { origin: got, ...sound } = c
+    assert.deepEqual(sound, want, `C${cid + 1}: the pasted sound`)
+    assert.equal(got, originOf[origin], `C${cid + 1}: its origin`)
+  })
+  ok(
+    `factory links: opening and «Not now» (patch, scene, instrument) leave the saved state byte for byte; «Paste into scene» C changes only that scene, reuses every sound; «Add patch» keeps all ${Object.keys(lib0).length} entries and every patch byte for byte, edits only in the new patch, factory sounds reused, the one with other bits added as "${organ.name} (2)"; an edited factory instrument link adds "${piano.name} (2)"`,
+  )
+}
+
+// UI invariants on every view, card, popup and notice the editor opens, at 1400 and 390 px:
+// button rows, clipped text, the font scale, contrast, overlaps, dialogs' way out, action rows
+{
+  const lib = Object.fromEntries(
+    JSON.parse(
+      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+    ).map(({ name, ...instrument }, i) => [
+      `f${i}`,
+      { id: `f${i}`, name, system: true, instrument },
+    ]),
+  )
+  const auditPatch = {
+    name: 'Audit',
+    routing: [3, 3, 3, 3, 3, 3],
+    scenes: [0, 1, 2, 3].map((sid) => ({
+      lfo: sid,
+      channels: [0, 1, 2, 3, 4, 5].map((cid) => ({
+        ...lib[`f${sid * 6 + cid}`].instrument,
+        origin: `f${sid * 6 + cid}`,
+      })),
+    })),
+  }
+  const link = (q) => `${ORIGIN}/?${q}`
+  const fresh = async (path = '/') => {
+    await cdp('Page.navigate', { url: `${ORIGIN}${path}` })
+    await until('the editor', () =>
+      js(`!!document.querySelector('nav.view-tabs') || null`),
+    )
+    await js('localStorage.clear()')
+    await reloaded(
+      () => cdp('Page.reload'),
+      'the editor on a fresh profile',
+      `!!document.querySelector('nav.view-tabs')`,
+    )
+  }
+  const card = async (q, sel) => {
+    await open(null)
+    await cdp('Page.navigate', { url: link(q) })
+    await until(sel, () => js(`!!document.querySelector('${sel}') || null`))
+  }
+  const unfoldAll = async () => {
+    await until('the sections', () =>
+      js(
+        `document.querySelectorAll('main details, #app details').length || null`,
+      ),
+    )
+    // a section can render closed sections of its own once open: click until none is left
+    await until('every section open', () =>
+      js(
+        `(() => { const shut = document.querySelectorAll('details:not([open])'); shut.forEach((d) => { d.open = true }); return shut.length === 0 || null })()`,
+      ),
+    )
+  }
+
+  // name, how to reach it, and for a dialog the selector Escape must remove
+  const STATES = [
+    ['Editor', () => fresh()],
+    [
+      'library browser',
+      async () => {
+        await fresh()
+        await js(
+          `document.querySelector('button[title="${TITLE.browse}"]').click()`,
+        )
+        await until('the browser', () =>
+          js(`!!document.querySelector('#browser') || null`),
+        )
+      },
+      '#browser',
+    ],
+    [
+      'Copy from Patch',
+      async () => {
+        await fresh()
+        await js(
+          `document.querySelector('button[title="${TITLE.browse}"]').click()`,
+        )
+        await until('the browser', () =>
+          js(
+            `!!document.querySelector('button[title="Patch Browser"]') || null`,
+          ),
+        )
+        await js(
+          `document.querySelector('button[title="Patch Browser"]').click()`,
+        )
+        await until('Copy from Patch', () =>
+          js(
+            `!!document.querySelector('[aria-label="Copy from Patch"]') || null`,
+          ),
+        )
+      },
+      '[aria-label="Copy from Patch"]',
+    ],
+    [
+      'System, every section open',
+      async () => {
+        await fresh('/#admin')
+        await toView('System')
+        await unfoldAll()
+      },
+    ],
+    [
+      'bank «+»',
+      async () => {
+        await fresh('/#admin')
+        await toView('System')
+        await unfoldAll()
+        await js(
+          `document.querySelectorAll('.bank-slot button.add')[2].click()`,
+        )
+        await until('the bank popup', () =>
+          js(`!!document.querySelector('.bank-add') || null`),
+        )
+      },
+      '.bank-add',
+    ],
+    [
+      'Monitor, every section open',
+      async () => {
+        await fresh('/#admin')
+        await toView('Monitor')
+        await unfoldAll()
+      },
+    ],
+    [
+      'Tutorial',
+      async () => {
+        await fresh()
+        await toView('Tutorial')
+        await until('the tutorial', () =>
+          js(
+            `document.querySelector('iframe')?.contentDocument?.querySelectorAll('section').length || null`,
+          ),
+        )
+      },
+    ],
+    [
+      'instrument card',
+      () =>
+        card(
+          `i=${encodeInstrumentLink(lib.f5.name, lib.f5.instrument)}`,
+          '.instrument-card',
+        ),
+      '.instrument-card',
+    ],
+    [
+      'patch card',
+      () => card(`p=${encodePatchLink(auditPatch, lib)}`, '.patch-card'),
+      '.patch-card',
+    ],
+    [
+      'scene card',
+      () => card(`s=${encodeSceneLink(auditPatch, 1, lib)}`, '.scene-card'),
+      '.scene-card',
+    ],
+    [
+      'Undo notice',
+      async () => {
+        await card(`s=${encodeSceneLink(auditPatch, 1, lib)}`, '.scene-card')
+        await js(
+          `document.querySelector('.scene-card button[aria-label="Paste into scene C"]').click()`,
+        )
+        await until('the Undo notice', () =>
+          js(`!!document.querySelector('.share-notice .card-action') || null`),
+        )
+      },
+    ],
+    [
+      'error notice',
+      async () => {
+        await open(null)
+        await cdp('Page.navigate', { url: link('p=1.AAAA') })
+        await until('the error notice', () =>
+          js(`!!document.querySelector('.share-notice.error') || null`),
+        )
+      },
+    ],
+  ]
+  const opts = JSON.stringify({
+    allow: ALLOW,
+    fontScale: FONT_SCALE,
+    controlH: CONTROL_H,
+    overlays: OVERLAYS,
+  })
+  const pressEscape = async () => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+      })
+  }
+  const inPage = (frame, fn) => js(`${frame}eval(${JSON.stringify(fn)})`)
+  const totals = {
+    states: 0,
+    buttons: 0,
+    rows: 0,
+    texts: 0,
+    controls: 0,
+    dialogs: 0,
+    actionRows: 0,
+  }
+  const allowedSeen = new Map()
+  const bad = []
+  for (const width of [1400, 390]) {
+    for (const [name, reach, dialog] of STATES) {
+      const size = (height) =>
+        cdp('Emulation.setDeviceMetricsOverride', {
+          width,
+          height,
+          deviceScaleFactor: 1,
+          mobile: width < 500,
+        })
+      await size(900)
+      await reach()
+      await sleep(300)
+      const tutorial = name === 'Tutorial'
+      if (tutorial)
+        await js(
+          `(() => { const f = document.querySelector('iframe'); f.style.height = f.contentDocument.documentElement.scrollHeight + 'px' })()`,
+        )
+      // every point on screen, so contrast reads what is really painted under each text
+      await size(
+        Math.min(await js('document.documentElement.scrollHeight'), 16000),
+      )
+      await js(
+        'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))',
+      )
+      const frame = tutorial
+        ? "document.querySelector('iframe').contentWindow."
+        : ''
+      const r = await inPage(frame, `(${auditPage})(${opts})`)
+      const re = await inPage(frame, `(${recountPage})()`)
+      const where = `${name} at ${width} px`
+      assert.deepEqual(
+        {
+          buttons: r.counts.buttons + r.counts.buttonsCovered,
+          texts: r.counts.texts + r.counts.textsCovered,
+          dialogs: r.counts.dialogs,
+          actionRows: r.counts.actionRows + r.counts.actionRowsCovered,
+        },
+        re,
+        `${where}: the audit read other elements than a plain recount`,
+      )
+      assert.equal(
+        r.counts.buttons,
+        r.counts.buttonsInRows,
+        `${where}: a button fell out of the rows`,
+      )
+      assert.ok(r.counts.texts > 0, `${where}: no text examined`)
+      assert.equal(
+        r.counts.pageOverflow <= 0,
+        true,
+        `${where}: the page scrolls sideways by ${r.counts.pageOverflow} px`,
+      )
+      assert.equal(
+        r.counts.unhit,
+        0,
+        `${where}: ${r.counts.unhit} texts off screen, contrast unmeasured`,
+      )
+      if (dialog)
+        assert.ok(r.counts.dialogs >= 1, `${where}: the dialog is not open`)
+      for (const f of r.findings)
+        bad.push(`${where}: check ${f.check} ${f.el}: ${f.what}`)
+      for (const a of r.allowedHits)
+        allowedSeen.set(`check ${a.check} ${a.el.replace(/ «.*»/, '')}`, a.why)
+      totals.states++
+      for (const k of [
+        'buttons',
+        'rows',
+        'texts',
+        'controls',
+        'dialogs',
+        'actionRows',
+      ])
+        totals[k] += r.counts[k]
+      if (dialog) {
+        await size(900)
+        await pressEscape()
+        await until(`${where}: Escape closes it`, () =>
+          js(`!document.querySelector('${dialog}') || null`),
+        )
+      }
+    }
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  console.log(
+    `browser: UI audit allowlisted, with reasons:\n${[...allowedSeen].map(([k, why]) => `  ${k} — ${why}`).join('\n')}`,
+  )
+  assert.deepEqual(bad, [], `UI invariants broken:\n${bad.join('\n')}`)
+  assert.equal(totals.states, 2 * STATES.length)
+  ok(
+    `UI invariants on ${STATES.length} views, cards, popups and notices at 1400 and 390 px: ${totals.buttons} buttons in ${totals.rows} rows, ${totals.texts} texts (clipping, ${FONT_SCALE.length}-size scale, WCAG contrast), ${totals.controls} controls without overlap, ${totals.dialogs} dialogs closing on Escape, ${totals.actionRows} action rows aligned; ${allowedSeen.size} allowlisted`,
+  )
+}
+
+// A second page of the same origin, on its own DevTools socket; a dialog there fails the run too
+const openPage = async () => {
+  const t = await fetch(`http://127.0.0.1:${devPort}/json/new?about:blank`, {
+    method: 'PUT',
+  }).then((r) => r.json())
+  const sock = new WebSocket(t.webSocketDebuggerUrl)
+  await new Promise((r, j) => {
+    sock.onopen = r
+    sock.onerror = j
+  })
+  let id = 1
+  const waiting = new Map()
+  sock.onmessage = (m) => {
+    const msg = JSON.parse(m.data)
+    if (msg.id && waiting.has(msg.id)) {
+      const { resolve, reject } = waiting.get(msg.id)
+      waiting.delete(msg.id)
+      msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result)
+    } else if (msg.method === 'Page.javascriptDialogOpening') {
+      console.error(
+        `test-browser: page ${t.id} opened a ${msg.params.type} dialog: ${msg.params.message}`,
+      )
+      process.exit(1)
+    } else if (msg.method === 'Runtime.exceptionThrown')
+      errors.push(
+        msg.params.exceptionDetails.exception?.description ??
+          msg.params.exceptionDetails.text,
+      )
+  }
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const n = id++
+      waiting.set(n, { resolve, reject })
+      sock.send(JSON.stringify({ id: n, method, params }))
+    })
+  const run = async (expression) => {
+    const r = await send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    })
+    if (r.exceptionDetails)
+      throw new Error(
+        `page ${t.id} threw: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`,
+      )
+    return r.result.value
+  }
+  await send('Page.enable')
+  await send('Runtime.enable')
+  return {
+    cdp: send,
+    js: run,
+    // resolves once the page is gone, its lock with it
+    close: async () => {
+      sock.close()
+      await fetch(`http://127.0.0.1:${devPort}/json/close/${t.id}`)
+      await until(`page ${t.id} closed`, () =>
+        fetch(`http://127.0.0.1:${devPort}/json/list`)
+          .then((r) => r.json())
+          .then((l) => !l.some((x) => x.id === t.id) || null),
+      )
+    },
+  }
+}
+
+// Two tabs, one editor: only the tab holding the lock saves the state and talks to the module
+{
+  const FAKE_OUT = `(() => {
+    window.__sent = []
+    const out = { id: 'tout', name: 'Tab Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+    const ma = { inputs: new Map(), outputs: new Map([['tout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+    navigator.requestMIDIAccess = async () => ma
+  })()`
+  const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
+  const SLIDER = `document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]`
+  // each tab is a { js, cdp } pair; tab 1 is the suite's own page
+  const tab1 = { js, cdp }
+  const view = (t) =>
+    t.js(
+      `({ banner: document.querySelector('.tab-notice')?.textContent ?? null, inert: !!document.querySelector('.midi-panel').closest('[inert]'), value: ${SLIDER}.value })`,
+    )
+  // synthetic input reaches a slider under inert: a read-only tab must refuse it below the UI
+  const setValue = (t, v) =>
+    t.js(
+      `(() => { const r = ${SLIDER}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+  const saved = () => js(`localStorage.getItem(${SK.lastState})`)
+  // past MidiIO's throttle and valtio's batch: what would be saved or sent has been
+  const settle = () => sleep(500)
+  const takeOverIn = (t) =>
+    t.js(
+      `[...document.querySelectorAll('.tab-notice button, .card-actions button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
+    )
+  const owner = async (t, what) =>
+    until(what, async () => {
+      const v = await view(t)
+      return v.banner === null && !v.inert ? v : null
+    })
+  const readOnly = async (t, what) =>
+    until(what, async () => {
+      const v = await view(t)
+      return v.banner !== null && v.inert ? v : null
+    })
+  const load = async (t, url = `${ORIGIN}/`) => {
+    await t.cdp('Page.navigate', { url })
+    await until('the editor', () => t.js(EDITOR))
+  }
+
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: FAKE_OUT,
+  })
+  await open(null)
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'tout')`,
+  )
+  await reloaded(() => cdp('Page.reload'), 'the editor after reload', EDITOR)
+  await owner(tab1, 'tab 1 to own the editor')
+
+  const tab2 = await openPage()
+  await tab2.cdp('Page.addScriptToEvaluateOnNewDocument', { source: FAKE_OUT })
+  await load(tab2)
+  const ro = await readOnly(tab2, 'tab 2 read-only')
+  assert.match(
+    ro.banner,
+    new RegExp(`^The editor is open in another tab\\..*${USE_THIS_TAB}$`),
+    'tab 2 says why and offers the take-over',
+  )
+
+  // the MIDI Out light shows queue activity: it must not flash for messages that never leave
+  const WATCH_LED = `window.__ledLit = false; new MutationObserver(() => { if (document.querySelector('.midi-panel i.active')) window.__ledLit = true }).observe(document.querySelector('.midi-panel'), { subtree: true, attributes: true, childList: true })`
+  await js(WATCH_LED)
+  await setValue(tab1, 60)
+  await settle()
+  const after1 = await saved()
+  await until('the edit in the owning tab to reach the fake MIDI Out', () =>
+    js('window.__sent.length > 0 || null'),
+  )
+  assert.equal(
+    await js('window.__ledLit'),
+    true,
+    'fixture: the MIDI Out light flashes for what the owner sends',
+  )
+  await setValue(tab2, 20)
+  await settle()
+  assert.equal(
+    await saved(),
+    after1,
+    'an edit in the read-only tab saves nothing',
+  )
+  assert.deepEqual(
+    await tab2.js('window.__sent'),
+    [],
+    'the read-only tab sends the module nothing',
+  )
+  // every other way out, clicked past the inert view: VERIFY (CRC after the queue), Live on and
+  // off (W, then the release), and the Monitor's test note (a raw message)
+  await tab2.js(WATCH_LED)
+  await tab2.js(
+    `document.querySelector('a[title="Verify State Checksum"]').click()`,
+  )
+  const LIVE = `document.querySelector('nav.section-bar button[aria-label="live"]')`
+  await tab2.js(`${LIVE}.click()`)
+  await sleep(200)
+  await tab2.js(`${LIVE}.click()`)
+  await tab2.js(`location.hash = '#admin'`)
+  await until('the Monitor tab in tab 2', () =>
+    tab2.js(
+      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+    ),
+  )
+  await tab2.js(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Monitor').click()`,
+  )
+  const NOTE = `[...document.querySelectorAll('.stimuli button')].find((b) => /Test note|Note off/.test(b.textContent))`
+  await until('the test note button', () =>
+    tab2.js(`(${NOTE} && !${NOTE}.disabled) || null`),
+  )
+  await tab2.js(`${NOTE}.click()`)
+  await settle()
+  assert.deepEqual(
+    await tab2.js('window.__sent'),
+    [],
+    'nor through VERIFY, Live or the test note',
+  )
+  assert.equal(
+    await tab2.js('window.__ledLit'),
+    false,
+    'and its MIDI Out light never shows traffic: nothing was queued',
+  )
+  await tab2.js(`${NOTE}.click()`)
+  await tab2.js(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor').click(); location.hash = ''`,
+  )
+
+  await sleep(2000) // past tab 2's boot-time retries: the reload is what is tested
+  await reloaded(() => cdp('Page.reload'), 'tab 1 reloaded', EDITOR)
+  assert.equal(
+    (await owner(tab1, 'tab 1 still the owner after its reload')).value,
+    '60',
+    'tab 1 reloads with its edit',
+  )
+  await readOnly(tab2, 'tab 2 still read-only: a reload hands nothing over')
+
+  // a SYNC in flight when tab 2 takes over: tab 1 stops at the take-over, what it queued stays queued
+  await js('window.__sent = []')
+  await js(`document.querySelector('a[title="Sync MIDI"]').click()`)
+  await until('the sync under way', () =>
+    js('window.__sent.length > 3 || null'),
+  )
+  await takeOverIn(tab2)
+  assert.equal(
+    (await owner(tab2, 'tab 2 to own the editor')).value,
+    '60',
+    "tab 2 takes over with tab 1's state, not the 20 it showed",
+  )
+  await readOnly(tab1, 'tab 1 read-only after the take-over')
+  await setValue(tab2, 33)
+  await settle()
+  const after2 = await saved()
+  assert.notEqual(after2, after1, 'tab 2 now saves')
+  assert.ok(
+    (await tab2.js('window.__sent.length')) > 0,
+    'tab 2 now talks to the module',
+  )
+  const atHandover = await js('window.__sent.length')
+  await setValue(tab1, 99)
+  await settle()
+  assert.equal(await saved(), after2, 'tab 1 saves nothing once taken over')
+  assert.equal(
+    await js('window.__sent.length'),
+    atHandover,
+    'nor sends anything, its SYNC included',
+  )
+  assert.ok(
+    atHandover < 200,
+    `the SYNC stopped at the take-over (${atHandover} CCs out)`,
+  )
+
+  await tab2.close()
+  const tab3 = await openPage()
+  await tab3.cdp('Page.bringToFront')
+  await load(tab3)
+  assert.equal(
+    (await owner(tab3, 'a new tab to own the editor once tab 2 closed')).value,
+    '33',
+  )
+  await tab3.close()
+  // nobody owns it now: tab 1 takes it back the moment it is focused
+  await cdp('Page.bringToFront')
+  // the closed tab lets go a moment later: each focus tries again, as a user clicking back in would
+  assert.equal(
+    (
+      await until('tab 1 to claim the free editor on focus', async () => {
+        await js(`window.dispatchEvent(new Event('focus'))`)
+        await sleep(100)
+        const v = await view(tab1)
+        return v.banner === null && !v.inert ? v : null
+      }).catch(async (e) => {
+        throw new Error(
+          `${e.message}; locks ${await js('navigator.locks.query().then((q) => JSON.stringify(q))')}, ${JSON.stringify(await view(tab1))}, visibility ${await js('document.visibilityState')}`,
+        )
+      })
+    ).value,
+    '33',
+    'with the last saved state',
+  )
+
+  // the loss this guards against: edit in A, add from a link in B, edit in A again
+  const lib = JSON.parse(
+    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+  )
+  await setValue(tab1, 70)
+  await settle()
+  const tabB = await openPage()
+  // one TL away from the factory sound, which the library would reuse
+  const bell = {
+    ...lib[7],
+    operators: lib[7].operators.map((o, i) =>
+      i ? o : { ...o, tl: (o.tl + 1) % 128 },
+    ),
+  }
+  await load(tabB, instrumentLinkUrl(`${ORIGIN}/`, 'Two Tab Bell', bell))
+  await until('the card in tab B', () =>
+    tabB.js(`!!document.querySelector('.instrument-card') || null`),
+  )
+  assert.deepEqual(
+    await tabB.js(
+      `[...document.querySelectorAll('.instrument-card footer button')].map((b) => b.textContent)`,
+    ),
+    [USE_THIS_TAB, 'Not now'],
+    'a read-only tab offers the take-over before Add',
+  )
+  await takeOverIn(tabB)
+  await until('Add in tab B', () =>
+    tabB.js(
+      `[...document.querySelectorAll('.instrument-card .card-actions button')].some((b) => b.textContent === 'Add to my library') || null`,
+    ),
+  )
+  assert.equal((await view(tabB)).value, '70', "tab B took over with A's edit")
+  await tabB.js(
+    `[...document.querySelectorAll('.instrument-card .card-actions button')].find((b) => b.textContent === 'Add to my library').click()`,
+  )
+  await settle()
+  const names = async () =>
+    Object.values(JSON.parse(await saved()).library).map((e) => e.name)
+  assert.ok((await names()).includes('Two Tab Bell'), 'B added the instrument')
+  await setValue(tab1, 5)
+  await settle()
+  assert.ok(
+    (await names()).includes('Two Tab Bell'),
+    "A's later edit, made read-only, did not erase B's instrument",
+  )
+  await takeOverIn(tab1)
+  await owner(tab1, 'A takes the editor back')
+  await setValue(tab1, 71)
+  await settle()
+  assert.ok(
+    (await names()).includes('Two Tab Bell'),
+    "A's edit after taking over keeps B's instrument",
+  )
+  assert.equal(
+    (await view(tab1)).value,
+    '71',
+    'and A edits on from what B saved',
+  )
+  await tabB.close()
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    'two tabs: the second opens read-only with the banner, saves and sends nothing; a reload keeps the owner; Use this tab takes over with the saved state and turns the other read-only; a closed owner frees it; edit in A + add from a link in B + edit in A loses nothing',
+  )
+}
+
+// Paste link in the library browser opens the card the address bar would; Ctrl+V does too
+{
+  await open(null)
+  const lib = JSON.parse(
+    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+  )
+  // unselected: a click on the selected cell opens the library
+  await click(`document.querySelectorAll('.instruments-matrix td.cell')[4]`)
+  await until('a saved state', () =>
+    js(`localStorage.getItem(${SK.lastState})`),
+  )
+  const st = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  const patchUrl = patchLinkUrl(`${ORIGIN}/`, st.patches[st.pid], st.library)
+  const sceneUrl = sceneLinkUrl(`${ORIGIN}/`, st.patches[st.pid], 1, st.library)
+  const instUrl = instrumentLinkUrl(`${ORIGIN}/`, 'Pasted Pluck', lib[3])
+  const FIELD = `document.querySelector('#browser .paste-link input')`
+  // each open card by its own class: a scene card is also a patch card and an instrument card
+  const CARDS = `[...document.querySelectorAll('.modal-content.instrument-card')].map((c) => '.' + [...c.classList].at(-1))`
+  const notice = () =>
+    js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+  const BROWSE = `document.querySelector('button[title="${TITLE.browse}"]')`
+  const pasteIn = async (text) => {
+    await click(BROWSE)
+    await until('the paste field', () => js(`!!${FIELD} || null`))
+    await js(
+      `(() => { const i = ${FIELD}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+    await click(`document.querySelector('#browser .paste-link button')`)
+  }
+  const notNow = async () => {
+    await js(
+      `[...document.querySelectorAll('.modal footer button')].find((b) => b.textContent === 'Not now').click()`,
+    )
+    await until('the card closed', async () =>
+      (await js(CARDS)).length === 0 ? true : null,
+    )
+  }
+  const query = (url) => new URL(url).search
+  for (const [text, card] of [
+    [instUrl, '.instrument-card'],
+    [patchUrl, '.patch-card'],
+    [sceneUrl, '.scene-card'],
+    [query(instUrl), '.instrument-card'],
+    [query(patchUrl).slice(1), '.patch-card'],
+    [` ${query(sceneUrl)}\n`, '.scene-card'],
+  ]) {
+    await pasteIn(text)
+    assert.deepEqual(
+      await until(`${card} from ${text.slice(0, 40)}`, async () => {
+        const c = await js(CARDS)
+        return c.length ? c : null
+      }),
+      [card],
+      `${text.slice(0, 40)}… opens ${card} and no other`,
+    )
+    assert.equal(
+      await js(`!!document.querySelector('#browser')`),
+      false,
+      'the browser closes so the card is on top',
+    )
+    await notNow()
+  }
+  const pid = st.pid
+  await pasteIn(sceneUrl)
+  await until('the scene card', () =>
+    js(`!!document.querySelector('.scene-card') || null`),
+  )
+  await click(
+    `document.querySelector('.scene-card button[aria-label="Paste into scene C"]')`,
+  )
+  await until('the paste notice with Undo', () =>
+    js(`!!document.querySelector('.share-notice .card-action') || null`),
+  )
+  await click(`document.querySelector('.share-notice .card-action')`)
+  await until(
+    'the scene back',
+    async () => /back as it was/.test(await notice()) || null,
+  )
+  assert.equal(
+    JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)).pid,
+    pid,
+  )
+
+  const libSize = async () =>
+    Object.keys(
+      JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)).library,
+    ).length
+  const n0 = await libSize()
+  for (const [text, reason] of [
+    ['hello there', /^Not an editor link/],
+    ['https://example.com/?q=1', /^Not an editor link/],
+    [`${ORIGIN}/?i=2.garbage`, /^This link is not a valid instrument/],
+    ['?p=1.AAAA', /^This link is not a valid patch/],
+    ['s=9.zz', /^This link is not a valid scene/],
+  ]) {
+    await pasteIn(text)
+    assert.match(
+      await until(`the rejection of ${text}`, async () => {
+        const t = await notice()
+        return reason.test(t) ? t : null
+      }),
+      reason,
+    )
+    assert.deepEqual(await js(CARDS), [], `${text} opens no card`)
+    await click(
+      `document.querySelector('#browser button[title="Close"]')`,
+    ).catch(() => undefined)
+  }
+  assert.equal(await libSize(), n0, 'a rejected link adds nothing')
+
+  // Ctrl+V with no text field focused: the clipboard's link opens its card
+  const clip = (text) =>
+    cdp('Runtime.evaluate', {
+      userGesture: true,
+      awaitPromise: true,
+      expression: `(() => { const t = document.createElement('textarea'); t.value = ${JSON.stringify(text)}; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); document.activeElement?.blur(); return ok })()`,
+    })
+  await clip(patchUrl)
+  await ctrl('v')
+  assert.deepEqual(
+    await until('the patch card from Ctrl+V', async () => {
+      const c = await js(CARDS)
+      return c.length ? c : null
+    }),
+    ['.patch-card'],
+  )
+  await notNow()
+  await clip('just words')
+  await ctrl('v')
+  await sleep(300)
+  assert.deepEqual(await js(CARDS), [], 'Ctrl+V of plain text opens nothing')
+  // Ctrl+C on a cell writes its share link, the Instrument 🔗's, over the link copied before
+  await clip(instUrl)
+  await click(`document.querySelectorAll('.instruments-matrix td.cell')[5]`)
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '44'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await until('the edit saved', async () => {
+    const s = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+    const c = s.patches[s.pid].scenes[0].channels[5]
+    return c.operators.some((o) => Object.values(o).includes(44)) ? s : null
+  })
+  await js('document.activeElement?.blur()')
+  await ctrl('c')
+  await until(
+    'the copy notice',
+    async () => /^Copied .+ \(\*\)/.test(await notice()) || null,
+  )
+  // what the system clipboard holds, read the way a user would: pasted into a text field
+  const clipboardText = async () => {
+    await js(
+      `(() => { const t = document.createElement('textarea'); t.id = 'clip-probe'; document.body.append(t); t.focus() })()`,
+    )
+    await ctrl('v')
+    const v = await until('the clipboard pasted into the probe', () =>
+      js(`document.querySelector('#clip-probe').value || null`),
+    )
+    await js(`document.querySelector('#clip-probe').remove()`)
+    return v
+  }
+  const copiedLink = await clipboardText()
+  const s1 = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  const { origin, ...sound } = s1.patches[s1.pid].scenes[0].channels[5]
+  assert.deepEqual(
+    instrumentLinkFromUrl(copiedLink),
+    { name: s1.library[origin].name, instrument: sound },
+    'the clipboard holds the link of the copied cell, unsaved edit included, bit-exact, named after its instrument',
+  )
+  await js(
+    `window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t) } } })`,
+  )
+  await click(
+    `document.querySelector('section.instrument nav.section-bar button[aria-label="share link"]')`,
+  )
+  assert.equal(
+    await until('the 🔗 link', () => js('window.__copied[0] ?? null')),
+    copiedLink,
+    'the same link the Instrument 🔗 copies for that cell',
+  )
+  // its own link pastes as a cell; any other link opens its card
+  await click(`document.querySelectorAll('.instruments-matrix td.cell')[1]`)
+  await js('document.activeElement?.blur()')
+  await ctrl('v')
+  await until(
+    'the cell paste',
+    async () => /^Pasted into the cell/.test(await notice()) || null,
+  )
+  assert.deepEqual(await js(CARDS), [], 'its own link opens no card')
+  const s2 = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  assert.deepEqual(
+    s2.patches[s2.pid].scenes[0].channels[1],
+    s1.patches[s1.pid].scenes[0].channels[5],
+    'the cell took the copy, origin and edit included',
+  )
+  await clip(
+    `${copiedLink.slice(0, -1)}${copiedLink.endsWith('A') ? 'B' : 'A'}`,
+  )
+  await ctrl('v')
+  await until(
+    'the rejection of a damaged copy of the link',
+    async () =>
+      /^This link is not a valid instrument/.test(await notice()) || null,
+  )
+  await clip(instUrl)
+  await ctrl('v')
+  assert.deepEqual(
+    await until('the card of a foreign link', async () => {
+      const c = await js(CARDS)
+      return c.length ? c : null
+    }),
+    ['.instrument-card'],
+    'another link opens its card even right after a cell copy',
+  )
+  await notNow()
+  ok(
+    "Paste link: the whole link or its query opens the instrument, patch or scene card the address bar would, the scene paste keeps its Undo; text that is no link and broken links are rejected with the address bar's words; Ctrl+V of a link opens its card; Ctrl+C on a cell puts its 🔗 link on the clipboard (bit-exact, edits included), and Ctrl+V of that same link pastes the cell",
   )
 }
 

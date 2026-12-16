@@ -1,5 +1,6 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
+import { CardActions } from './card-actions'
 import { sceneLetter, state } from './context'
 import { dismissPendingScene, pastePendingScene, shareUi } from './share-notice'
 import { sameInstrument } from './utils/sameInstrument'
@@ -16,7 +17,7 @@ const SceneCard = () => {
   const plural = count === 1 ? 'instrument' : 'instruments'
 
   return (
-    <div className="modal">
+    <div className="modal card">
       <div
         className="modal-content instrument-card patch-card scene-card"
         role="dialog"
@@ -64,23 +65,15 @@ const SceneCard = () => {
             : 'Its instruments join your library; one you already have, same name and sound, is reused.'}
         </p>
 
-        <footer>
-          <span className="card-paste">Paste into scene</span>
-          {SCENE_IDS.map((sid) => (
-            <button
-              key={sid}
-              type="button"
-              className="card-add"
-              aria-label={`Paste into scene ${sceneLetter(sid)}`}
-              onClick={() => pastePendingScene(sid)}
-            >
-              {sceneLetter(sid)}
-            </button>
-          ))}
-          <button type="button" onClick={dismissPendingScene}>
-            Not now
-          </button>
-        </footer>
+        <CardActions
+          lead="Paste into scene"
+          actions={SCENE_IDS.map((sid) => ({
+            label: sceneLetter(sid),
+            ariaLabel: `Paste into scene ${sceneLetter(sid)}`,
+            onClick: () => pastePendingScene(sid),
+          }))}
+          onDismiss={dismissPendingScene}
+        />
       </div>
     </div>
   )

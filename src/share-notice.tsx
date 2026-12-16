@@ -12,6 +12,9 @@ import {
   state,
   undoScenePaste,
 } from './context'
+import { useEscape } from './escape'
+import { TITLE } from './section-actions'
+import { ownsEditor } from './tab-owner'
 import type { PatchFile } from './utils/patchFile'
 import {
   copyName,
@@ -57,18 +60,23 @@ export const say = (text: string, error = false) => {
 
 let handled = false
 
+const LINK_PARAMS = [SHARE_PARAM, PATCH_PARAM, SCENE_PARAM]
+
 // Reads ?i=, ?p= and ?s= once per page load (React dev runs effects twice) and drops them from the
-// address bar first, so a reload never shows them again. A valid link opens its card; nothing
-// joins the library or the patches until the user asks.
+// address bar first, so a reload never shows them again.
 export function openSharedLinkOnce() {
   if (handled) return
   handled = true
   const href = window.location.href
   const url = new URL(href)
-  const params = [SHARE_PARAM, PATCH_PARAM, SCENE_PARAM]
-  if (!params.some((p) => url.searchParams.has(p))) return
-  for (const p of params) url.searchParams.delete(p)
+  if (!LINK_PARAMS.some((p) => url.searchParams.has(p))) return
+  for (const p of LINK_PARAMS) url.searchParams.delete(p)
   history.replaceState(null, '', url.pathname + url.search + url.hash)
+  openLinkUrl(href)
+}
+
+// A valid link opens its card; nothing joins the library or the patches until the user asks.
+function openLinkUrl(href: string) {
   try {
     shareUi.pending = instrumentLinkFromUrl(href)
   } catch (e) {
@@ -86,7 +94,50 @@ export function openSharedLinkOnce() {
   }
 }
 
+// a whole link, or its query (?i=…, p=…); null for text that is neither
+const pastedLinkUrl = (text: string): string | null => {
+  const t = text.trim()
+  if (/^https?:\/\//i.test(t)) return t
+  const query = t.replace(/^\?/, '')
+  return /^[a-z]=/i.test(query) ? `${window.location.origin}/?${query}` : null
+}
+
+const linkParamsIn = (url: string): boolean => {
+  try {
+    const params = new URL(url).searchParams
+    return LINK_PARAMS.some((p) => params.has(p))
+  } catch {
+    return false
+  }
+}
+
+export const PASTE_LINK_HELP = `Paste an instrument, patch or scene link: the whole address or just its ?${SHARE_PARAM}=, ?${PATCH_PARAM}= or ?${SCENE_PARAM}= part`
+
+// what the address bar does with a link, from pasted text; false when it is no editor link
+export function openPastedLink(text: string): boolean {
+  const url = pastedLinkUrl(text)
+  if (url === null || !linkParamsIn(url)) {
+    say(
+      `Not an editor link: it needs ?${SHARE_PARAM}=, ?${PATCH_PARAM}= or ?${SCENE_PARAM}=`,
+      true,
+    )
+    return false
+  }
+  state.browserOn = false // the browser would cover the card
+  openLinkUrl(url)
+  return true
+}
+
+// Ctrl+V outside a text field: a link on the clipboard opens its card; other text is left alone
+export function pasteEventLink(e: ClipboardEvent, own: string | null): boolean {
+  const text = e.clipboardData?.getData('text/plain') ?? ''
+  if (text === own) return false // the cell this tab copied: pasted as a cell, no card
+  const url = pastedLinkUrl(text)
+  return url !== null && linkParamsIn(url) && openPastedLink(text)
+}
+
 export function addPending() {
+  if (!ownsEditor()) return
   const shared = shareUi.pending
   if (!shared) return
   const { id, reused } = addSharedInstrument(
@@ -127,6 +178,7 @@ const linkedPatchName = (taken: string[], name: string) =>
   taken.includes(name) ? copyName(taken, name) : name
 
 export function addPendingPatch() {
+  if (!ownsEditor()) return
   const file = shareUi.pendingPatch
   if (!file) return
   shareUi.pendingPatch = null
@@ -138,6 +190,7 @@ export const dismissPendingPatch = () => {
 }
 
 export function pastePendingScene(sid: SceneId) {
+  if (!ownsEditor()) return
   const shared = shareUi.pendingScene
   if (!shared) return
   const done = pasteSharedScene(shared, sid)
@@ -161,7 +214,7 @@ export const dismissPendingScene = () => {
 
 export function undoPastedScene() {
   const at = sceneUndo.pending
-  if (!at || !undoScenePaste()) return false
+  if (!at || !ownsEditor() || !undoScenePaste()) return false
   say(`Scene ${sceneLetter(at.sid)} is back as it was before the paste`)
   return true
 }
@@ -184,6 +237,13 @@ async function copyLink(name: string, make: (base: string) => string) {
 
 export const copyShareLink = (name: string, inst: Instrument) =>
   copyLink(name, (base) => instrumentLinkUrl(base, name, inst))
+
+// a cell's sound, unsaved edits included, named after its library instrument: the Instrument 🔗 and Ctrl+C
+export const cellLinkUrl = (base: string, cell: Channel): string =>
+  instrumentLinkUrl(base, state.library[cell.origin].name, cell)
+
+export const copyCellLink = (cell: Channel) =>
+  copyLink(state.library[cell.origin].name, (base) => cellLinkUrl(base, cell))
 
 // the selected scene when the selection is one whole scene, else the whole patch
 export function copyPatchOrSceneLink() {
@@ -211,12 +271,18 @@ export const ShareNotice = ({
   const ui = useSnapshot(shareUi)
   const undo = useSnapshot(sceneUndo)
   const snap = useSnapshot(state)
+  // only the Live notice takes Escape: the others leave it to the grid
+  useEscape(() => say(''), !inBrowser && ui.text === TITLE.liveOn)
   if (!ui.text || (snap.browserOn && editorShown) !== inBrowser) return null
   return (
     <div className={`share-notice${ui.error ? ' error' : ''}`} role="status">
       <span>{ui.text}</span>
       {ui.offersUndo && undo.pending && (
-        <button type="button" className="notice-undo" onClick={undoPastedScene}>
+        <button
+          type="button"
+          className="card-action primary"
+          onClick={undoPastedScene}
+        >
           Undo
         </button>
       )}

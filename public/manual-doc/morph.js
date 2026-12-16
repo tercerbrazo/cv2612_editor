@@ -1,10 +1,12 @@
 import { register, snapshot, toggleSound, update } from './audio.js'
 import { drawSpectrum, drawWave, REDRAW } from './draw.js'
-import { fwData } from './fw.js'
+import { fwData, nearestScene, scenePositions } from './fw.js'
+import { PANEL_SWEEP } from './knob.js'
+import { mulRatio } from './num.js'
 import { carriersOf, inst, noteScene, op, PERIOD, SLOT_OF_OP } from './opn2.js'
 
 // the X/Y/Z lab and the recipes play the same four scenes; unset while #morphlab is absent
-let morphParams
+let morphParams, BRIGHT_OPS
 // a morphing sound is heard as repeated notes; levelled on its first 0.8 s, where a note peaks
 const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
 
@@ -17,17 +19,21 @@ const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
   const $ = (id) => document.getElementById(id)
   const knob = $('morph-knob'), key = (k) => fw.keys.indexOf(k)
   let pos = 0 // knob position 0..255, as the firmware sees it (w = pos - 128)
-  // the panel: A at 7 o'clock, D at 5 o'clock, B and C a third of the travel each
-  const SWEEP = 150, angleOf = (v) => -SWEEP + (v / 255) * 2 * SWEEP
-  const SCENE_POS = [0, 85, 170, 255]
+  // A and D where the panel drawing marks them; B and C a third of the travel each
+  const SWEEP = PANEL_SWEEP, angleOf = (v) => -SWEEP + (v / 255) * 2 * SWEEP
+  const SCENE_POS = scenePositions(fw.segment)
   const row = () => fw.table[pos]
   const OP_KEYS = ['ar', 'd1', 'sl', 'd2', 'rr', 'tl', 'mul', 'det', 'rs', 'am']
-  // the instrument at knob position p; brightAt: where the modulators' levels (the brightness) come from, when an axis moves only those
+  // "the brightness" binds a fixed set of operator levels, as the module stores bindings: scene B's modulators
+  const B_CARRIERS = new Set(carriersOf(fw.table[SCENE_POS[1]][key('al')]))
+  BRIGHT_OPS = [0, 1, 2, 3].filter((i) => !B_CARRIERS.has(SLOT_OF_OP[i]))
+  if (!BRIGHT_OPS.length) throw new Error(`morph lab: scene B (${fw.scenes[1]}) has no modulators to call the brightness`)
+  // the instrument at knob position p; brightAt: where those levels come from, when an axis moves only them
   function paramsAt(p, brightAt = p) {
-    const r = fw.table[p], alg = r[key('al')], car = new Set(carriersOf(alg))
+    const r = fw.table[p], alg = r[key('al')]
     const ops = [0, 1, 2, 3].map((i) => {
       const o = op(Object.fromEntries(OP_KEYS.map((k) => [k, r[key(k + '.' + i)]])))
-      if (!car.has(SLOT_OF_OP[i])) o.tl = fw.table[brightAt][key('tl.' + i)]
+      if (BRIGHT_OPS.includes(i)) o.tl = fw.table[brightAt][key('tl.' + i)]
       return o
     })
     return { ...inst(alg, r[key('fb')], ops), ams: r[key('ams')], fms: r[key('fms')] }
@@ -36,6 +42,7 @@ const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
   morphParams = paramsAt
   const SHOW = [['al', 'algoritmo'], ['fb', 'feedback'], ...[0, 2, 1, 3].flatMap((op) => [['tl.' + op, `op ${SLOT_OF_OP[op]}<br>tl`], ['mul.' + op, `op ${SLOT_OF_OP[op]}<br>mul`]])]
   const JUMPS = new Set(['al'])
+  const cell = (k, v) => (k.startsWith('mul.') ? mulRatio(v) : v)
   const COL = fw.colors // A-D as the LED shows them (config-mode slot colours)
   // share of the second scene of the pair, the way lerp() weighs it
   const share = (t) => (t <= -127 ? 0 : t >= 127 ? 1 : (t + 128) / 256)
@@ -60,7 +67,7 @@ const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
     g += `<g transform="rotate(${a})"><circle r="${R}" fill="var(--knob-hw)"/><circle r="${R * 0.75}" fill="var(--knob-hw-2)"/><line x1="0" y1="-12" x2="0" y2="${-R * 0.72}" stroke="var(--white)" stroke-width="9" stroke-linecap="round"/></g>`
     knob.innerHTML = g
     knob.setAttribute('aria-valuenow', pos)
-    knob.setAttribute('aria-valuetext', 'ABCD'[Math.min(3, Math.round(pos / 85))] + ' · ' + pos)
+    knob.setAttribute('aria-valuetext', 'más cerca de ' + 'ABCD'[nearestScene(pos, SCENE_POS)] + ' · ' + pos)
   }
   function setPos(v) { pos = Math.max(0, Math.min(255, Math.round(v))); drawKnob(); draw() }
   knob.addEventListener('pointerdown', (e) => {
@@ -98,8 +105,8 @@ const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
     const on = (i, k) => (JUMPS.has(k) ? i === zone : i === seg || i === seg + 1)
     let h = '<thead><tr><th></th>' + SHOW.map(([k, label]) => `<th>${label}${JUMPS.has(k) ? '<br><span class="jump">salta</span>' : ''}</th>`).join('') + '</tr></thead><tbody>'
     for (let i = 0; i < 4; i++)
-      h += `<tr><td><i class="dot" style="--c:${COL[i]}"></i> ${'ABCD'[i]}</td>` + SHOW.map(([k]) => `<td class="${on(i, k) ? 'on' : ''}" style="--c:${COL[i]}">${scene(i, k)}</td>`).join('') + '</tr>'
-    h += '<tr class="now"><td>ahora</td>' + SHOW.map(([k]) => `<td>${r[key(k)]}</td>`).join('') + '</tr>'
+      h += `<tr><td><i class="dot" style="--c:${COL[i]}"></i> ${'ABCD'[i]}</td>` + SHOW.map(([k]) => `<td class="${on(i, k) ? 'on' : ''}" style="--c:${COL[i]}">${cell(k, scene(i, k))}</td>`).join('') + '</tr>'
+    h += '<tr class="now"><td>ahora</td>' + SHOW.map(([k]) => `<td>${cell(k, r[key(k)])}</td>`).join('') + '</tr>'
     $('morph-tbl').innerHTML = h + '</tbody>'
     const wv = snapshot(lab.scene(), 0.3, 4 * PERIOD); drawWave($('morph-wave'), wv); drawSpectrum($('morph-spec'), wv, 4)
     update(lab)
@@ -110,4 +117,4 @@ const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
   draw()
 })()
 
-export { MORPH_NOTE, morphParams }
+export { BRIGHT_OPS, MORPH_NOTE, morphParams }

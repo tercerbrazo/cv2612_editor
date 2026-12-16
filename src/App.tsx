@@ -9,13 +9,14 @@ import InstrumentCard from './instrument-card'
 import logo from './logo.png'
 import Midi from './midi'
 import Modulation from './modulation'
-import Patch from './patch'
+import Patch, { LiveBadge } from './patch'
 import PatchCard from './patch-card'
 import { RescueNotice } from './rescue-notice'
 import SceneCard from './scene-card'
 import Sequencer from './sequencer'
 import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
+import { inertIf, TabNotice, useReadOnly } from './tab-notice'
 import { TooltipLayer } from './tooltip'
 import {
   ADMIN_HASH,
@@ -113,6 +114,7 @@ const App = () => {
       (isSystemPage() ? 'system' : isManualPage() ? 'manual' : 'editor'),
   )
   const admin = useAdmin(setTab)
+  const readOnly = useReadOnly()
   useEffect(openSharedLinkOnce, [])
   // fixed at load: a src that followed the URL would reload the manual on every section change
   const manualFrame = useRef<HTMLIFrameElement>(null)
@@ -177,7 +179,9 @@ const App = () => {
   return (
     <>
       <Header admin={admin} />
+      <LiveBadge toEditor={() => open('editor')} />
       <RescueNotice />
+      <TabNotice />
       <ShareNotice editorShown={activeView === 'editor'} />
       <TooltipLayer />
       <InstrumentCard />
@@ -198,7 +202,10 @@ const App = () => {
           </a>
         ))}
       </nav>
-      <div style={{ display: activeView === 'editor' ? undefined : 'none' }}>
+      <div
+        style={{ display: activeView === 'editor' ? undefined : 'none' }}
+        {...inertIf(readOnly)}
+      >
         <section className="panel midi-panel">
           <Midi />
         </section>
@@ -242,7 +249,10 @@ const App = () => {
         />
       )}
       {systemSeen && (
-        <div style={{ display: activeView === 'system' ? undefined : 'none' }}>
+        <div
+          style={{ display: activeView === 'system' ? undefined : 'none' }}
+          {...inertIf(readOnly)}
+        >
           <Suspense fallback={null}>
             <SystemPage admin={admin} />
           </Suspense>

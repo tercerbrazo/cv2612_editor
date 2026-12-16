@@ -26,7 +26,7 @@ $frame-pad: 10px
     select
       min-width: 200px
     .info
-      color: $grey-53
+      color: $grey-60
   .flasher.calibration, .flasher.factory-reset
     p
       margin: 0 0 10px
@@ -99,14 +99,15 @@ $frame-pad: 10px
           flex-basis: 100%
         .title
           flex-basis: 100%
+          display: flex
+          justify-content: space-between
+          align-items: center
           color: $primary
         input[type=text]
           flex: 1
           min-width: 0
         .info a
           margin-right: 0.6em
-    .actions
-      margin-left: 0
   details.flasher
     border: $frame-border solid $grey-20
     border-radius: 4px
@@ -136,7 +137,7 @@ $frame-pad: 10px
       align-items: center
       gap: 6px 16px
     .info
-      color: $grey-53
+      color: $grey-60
     .warn
       color: $amber
     .good
@@ -229,7 +230,6 @@ $frame-pad: 10px
         border: 1px solid $primary
         font-weight: bold
       button.secondary
-        margin-left: auto
         background: transparent
         color: $salmon
         border: 1px solid $wine

@@ -1,0 +1,61 @@
+[
+  {
+    "q": "Lo que carga el dial con SHIFT, ¿es un instrumento o un patch?",
+    "anchor": "instrumento-escena-patch",
+    "must": ["carga un instrumento del banco en las 6 voces de una escena"]
+  },
+  {
+    "q": "¿Puedo poner un instrumento mío en el dial?",
+    "anchor": "banco-dial",
+    "must": [
+      "Instrument bank",
+      "de fábrica o tuyo",
+      "regrabá el firmware desde System"
+    ]
+  },
+  {
+    "q": "¿El dial carga una escena entera con instrumentos distintos?",
+    "anchor": "instrumento-escena-patch",
+    "must": [
+      "no carga escenas enteras",
+      "6 veces más memoria",
+      "armá el patch en el editor"
+    ]
+  },
+  {
+    "q": "Si cargo del dial, ¿SEQ y RAND sirven?",
+    "anchor": "voces-iguales",
+    "must": [
+      "las colas se superponen igual",
+      "el cambio de timbre de un paso al otro"
+    ]
+  },
+  {
+    "q": "¿Cómo comparto un instrumento o un patch?",
+    "anchor": "compartir-links",
+    "must": ["el instrumento tal como está guardado", "el patch entero"]
+  },
+  {
+    "q": "¿Puedo compartir una escena sola?",
+    "anchor": "link-escena",
+    "must": ["copia sólo esa escena", "elige en qué escena", "Ctrl+Z"]
+  },
+  {
+    "q": "¿Los ajustes que mando desde el editor con el botón apretado se aplican?",
+    "anchor": "shift-ignora-ajustes",
+    "must": [
+      "ignora los ajustes que le mande el editor",
+      "no los aplica al soltar"
+    ]
+  },
+  {
+    "q": "¿Qué escena elige SHIFT?",
+    "anchor": "shift-escena",
+    "must": ["cuatro cuartos iguales", "elige la escena"]
+  },
+  {
+    "q": "¿Cómo sé si mi módulo se actualiza por MIDI o por ISP?",
+    "anchor": "bootloader-midi",
+    "must": ["azul → cian → verde", "hay que actualizarlo por ISP"]
+  }
+]

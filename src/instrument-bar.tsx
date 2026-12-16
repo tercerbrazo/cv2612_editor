@@ -16,7 +16,7 @@ import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
 import { exportInstrument, importInstruments } from './instrument-files'
 import { TITLE } from './section-actions'
-import { copyShareLink } from './share-notice'
+import { copyCellLink } from './share-notice'
 import { askName } from './utils/askName'
 import { lastSelected } from './utils/lastCell'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
@@ -101,7 +101,7 @@ const InstrumentBar = () => {
   const shareAction = () => {
     const { sid, cid } = lastSelected(state.selection)
     const cell = state.patches[state.pid].scenes[sid].channels[cid]
-    copyShareLink(state.library[cell.origin].name, cell)
+    copyCellLink(cell)
   }
 
   const browseAction = () => {

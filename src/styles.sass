@@ -344,7 +344,7 @@ p
       outline: 2px dashed $primary
       outline-offset: -2px
     .cell-ref
-      color: $grey-60
+      color: $grey-73
       white-space: nowrap
       font-size: 14px
       padding-left: 12px
@@ -449,7 +449,7 @@ p
           padding: 4px 6px 0
           color: $grey-73
           .algo-mod
-            color: $grey-53
+            color: $grey-60
   .op-head
     display: flex
     align-items: center
@@ -808,6 +808,9 @@ svg.icon
   justify-content: center
   z-index: 9999
   display: flex
+  // a shared-link card opens over the library, which a save can bring back open
+  &.card
+    z-index: 10000
   .modal-content
     background: $black
     padding: 10px
@@ -820,6 +823,17 @@ svg.icon
     align-self: center
     margin: 0 5px
     font-size: 16px
+  .paste-link
+    display: flex
+    align-self: center
+    align-items: center
+    gap: 5px
+    margin: 0 5px
+    input
+      box-sizing: border-box
+      width: 14em
+      height: $control-h
+      font-size: 16px
 
   .instruments-list
     height: 50vh
@@ -876,6 +890,9 @@ svg.icon
 #app
   nav.view-tabs
     margin: 12px auto
+  // a tab that does not own the editor: shown, dimmed, not operable
+  > [inert]
+    opacity: 0.6
 
 @keyframes blinkLed
   from
@@ -894,6 +911,26 @@ svg.icon
   font-size: 0.6em
   vertical-align: middle
 
+// hangs from the top edge at the 1000px column's right, above the title
+.live-badge
+  position: fixed
+  top: 0
+  right: max(8px, calc(50vw - 500px))
+  z-index: 9000
+  padding: 2px 8px
+  border: 1px solid $primary
+  border-top: 0
+  border-radius: 0 0 3px 3px
+  background: $black
+  color: $primary
+  font: inherit
+  font-size: 13px
+  font-weight: bold
+  letter-spacing: 1px
+  cursor: pointer
+  &:hover
+    background: $grey-27
+
 .midi-access-error
   color: $amber
 
@@ -910,16 +947,32 @@ svg.icon
   white-space: pre-line
   &.error
     border-color: $vermilion
+  // its buttons in the control box, the size of a card action
   button
     flex: none
-  .notice-undo
+    height: $control-h
+    font-size: 16px
+  .card-action
     margin-left: auto
+
+// a card's or a notice's action: one box everywhere, primary filled, secondary framed
+#app .card-action
+  height: $control-h
+  min-width: 2.5em
+  box-sizing: border-box
+  padding: 0 1em
+  font-size: 16px
+  font-weight: bold
+  background: transparent
+  color: $white
+  border: 1px solid $grey-40
+  cursor: pointer
+  &:hover
+    border-color: $white
+  &.primary
     background: $primary
     color: $black
-    border: 0
-    padding: 0.3em 1em
-    font-weight: bold
-    cursor: pointer
+    border-color: $primary
 
 @keyframes sharedPulse
   50%
@@ -953,13 +1006,6 @@ svg.icon
       text-transform: uppercase
       letter-spacing: 0.12em
       opacity: 0.7
-    .card-play, .card-add
-      background: $primary
-      color: $black
-      border: 0
-      padding: 0.5em 1.2em
-      font-weight: bold
-      cursor: pointer
     .card-top
       display: flex
       gap: 24px
@@ -1001,16 +1047,14 @@ svg.icon
           width: 150px
           height: 40px
           stroke-width: 6px
-    footer
+    .card-actions
       display: flex
+      flex-wrap: wrap
       gap: 12px
       justify-content: flex-end
-      button
-        cursor: pointer
       align-items: center
-      .card-paste
+      .card-actions-lead
         opacity: 0.7
-        font-size: 0.85em
 
 // the manual tab: the manual page, full width under the tab bar
 .manual-frame
