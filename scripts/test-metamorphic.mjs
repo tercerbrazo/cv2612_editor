@@ -15,6 +15,7 @@ import { heardDetune } from '../src/utils/detune.ts'
 import {
   getParamBindingIndex,
   getParamMeta,
+  getParamOptions,
 } from '../src/utils/paramsHelpers.ts'
 import {
   encodePatchFile,
@@ -355,7 +356,26 @@ const PROTOCOL = {
     32: 'mmz',
     34: 'qz',
   },
+  // the settings table: [min, max], and whether a value outside is clamped or refused
+  settingRange: {
+    pm: [0, 6, 'refused'],
+    lb: [0, 127, 'clamped'],
+    tr: [16, 112, 'clamped'],
+    tu: [32, 96, 'clamped'],
+    rc: [0, 16, 'refused'],
+    stp: [0, 15, 'clamped'],
+    portamento: [0, 127, 'clamped'],
+    vs: [0, 127, 'clamped'],
+    pbu: [0, 127, 'clamped'],
+    pbd: [0, 127, 'clamped'],
+    mmx: [0, 2, 'refused'],
+    mmy: [0, 2, 'refused'],
+    mmz: [0, 2, 'refused'],
+    qz: [0, 7, 'clamped'],
+  },
 }
+// the editor offers bend up to two octaves on purpose; the module takes more
+const EDITOR_NARROWER = { pbu: 24, pbd: 24 }
 function decodeSync(msgs) {
   const m = {
     routing: [],
@@ -477,6 +497,67 @@ function decodeSync(msgs) {
   }
   ok(
     `sync: ${ROUNDS} random states decoded per PROTOCOL.md give back all ${fields} fields and the CRC`,
+  )
+}
+
+// --- settings: the editor's range is the module's; a saved value outside lands where the module puts it ---
+{
+  assert.deepEqual(
+    Object.keys(PROTOCOL.settingRange).sort(),
+    [...SETTINGS].sort(),
+    'PROTOCOL.md table vs editor settings',
+  )
+  for (const k of SETTINGS) {
+    const [min, max] = PROTOCOL.settingRange[k]
+    const meta = getParamMeta(k)
+    assert.deepEqual(
+      [meta.min, meta.max],
+      [min, EDITOR_NARROWER[k] ?? max],
+      `${k}: editor offers ${meta.min}..${meta.max}, the module takes ${min}..${max}`,
+    )
+    const options = getParamOptions(k)
+      .map((o) => o.value)
+      .sort((x, y) => x - y)
+    if (options.length && k !== 'rc')
+      assert.deepEqual(
+        options,
+        Array.from({ length: max - min + 1 }, (_, i) => min + i),
+        `${k}: the menu is not ${min}..${max}`,
+      )
+  }
+  const defaults = {
+    ...Object.fromEntries(
+      SETTINGS.map((k) => [k, PROTOCOL.settingRange[k][0]]),
+    ),
+    sequence: Array.from({ length: 6 }, () => Array(16).fill(0)),
+  }
+  let restored = 0
+  for (let n = 0; n < 300; n++) {
+    const st = randomState()
+    const saved = structuredClone(st)
+    for (const k of SETTINGS) if (rnd() < 0.5) saved.settings[k] = int(256)
+    const r = restoreState(saved, factory, { settings: defaults })
+    assert.ok(r.ok, r.reason)
+    for (const k of SETTINGS) {
+      const [min, max, how] = PROTOCOL.settingRange[k]
+      const v = saved.settings[k]
+      const inside = v >= min && v <= max
+      const module = inside
+        ? v
+        : how === 'refused'
+          ? defaults[k]
+          : Math.min(max, Math.max(min, v))
+      const want = Math.min(module, EDITOR_NARROWER[k] ?? module)
+      assert.equal(
+        r.state.settings[k],
+        want,
+        `${k} saved as ${v}: restored ${r.state.settings[k]}, the module holds ${module}`,
+      )
+      if (!inside) restored++
+    }
+  }
+  ok(
+    `settings: every range matches PROTOCOL.md, menus list exactly the values the module takes, ${restored} out-of-range saved values land where the module puts them`,
   )
 }
 

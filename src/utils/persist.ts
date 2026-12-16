@@ -6,6 +6,7 @@ import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
 import {
   BINDING_INDEX_COUNT,
   clampParam,
+  ENUM_SETTINGS,
   isParamValue,
   isSettingParam,
   isSoundParam,
@@ -255,20 +256,24 @@ export function restoreState(
       ...fixed,
       library,
       bank,
-      settings: clampSettings({ ...defaults.settings, ...s.settings }),
+      settings: clampSettings(
+        { ...defaults.settings, ...s.settings },
+        defaults.settings,
+      ),
     } as State,
   }
 }
 
-// a saved state or backup from before a limit existed must not hold a value the module refuses
-const clampSettings = (settings: Settings): Settings =>
+// a saved state or backup from before a limit existed holds what the module would: clamped, or the default
+const clampSettings = (settings: Settings, defaults: Settings): Settings =>
   Object.fromEntries(
-    Object.entries(settings).map(([k, v]) => [
-      k,
-      typeof v === 'number' && isSettingParam(k as Param)
-        ? clampParam(k as Param, v)
-        : v,
-    ]),
+    Object.entries(settings).map(([k, v]) => {
+      const id = k as SettingParam
+      if (typeof v !== 'number' || !isSettingParam(id)) return [k, v]
+      if (ENUM_SETTINGS.includes(id))
+        return [k, isParamValue(id, v) ? v : defaults[id]]
+      return [k, clampParam(id, v)]
+    }),
   ) as Settings
 
 type Boot = {
