@@ -1975,7 +1975,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     const box = (what, els, w, h) => { for (const e of els.filter(shown)) { count('boxes'); const r = R(e); if ((w !== undefined && Math.abs(r.width - w) > 0.5) || Math.abs(r.height - h) > 0.5) bad.push(what + ': ' + name(e) + ' is ' + r.width.toFixed(1) + 'x' + r.height.toFixed(1) + ', not ' + (w ?? '*') + 'x' + h) } }
     const q = (s, root = document) => [...root.querySelectorAll(s)]
     // Editor
-    for (const n of q('nav.section-bar')) row('section bar', q(':scope > span, :scope > select, .toolbar button', n))
+    for (const n of q('nav.section-bar')) row('section bar', q(':scope > span, :scope > span .grip svg, :scope > select, .toolbar button', n))
     for (const c of q('.slider, .dropdown')) { const l = c.querySelector(':scope > label'), k = c.querySelector('select, input'); row('control ' + l.textContent.trim(), [l, k]) }
     for (const s of q('.slider')) { count('values'); const i = R(s.querySelector('input')), v = ink(s.querySelector('span')); const d = v.left + v.width / 2 - (i.left + i.width / 2); if (Math.abs(d) > TOL) bad.push('slider ' + s.querySelector('label').textContent.trim() + ': value text ' + d.toFixed(1) + 'px off its track centre') }
     column('section titles, subheads and first-column labels', [...q('section.panel nav.section-bar > span:first-child'), ...q('section.panel h4.subhead'), ...q('section.panel .four-cols > .col:first-child > .slider > label, section.panel .four-cols > .col:first-child > .dropdown > label, .channel-strip > .col > .slider > label')])
