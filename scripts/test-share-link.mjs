@@ -132,6 +132,30 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
 }
 
 {
+  const { inst } = split(factory[0])
+  const saved = {
+    ...inst,
+    origin: 'sys_harp',
+    operators: inst.operators.map((op) => ({ ...op, extra: 1 })),
+  }
+  const back = decodeInstrumentLink(encodeInstrumentLink('Saved', saved))
+  assert.deepEqual(
+    back.instrument,
+    decodeInstrumentLink(encodeInstrumentLink('Saved', inst)).instrument,
+    'a saved library entry (with origin) links like its sound',
+  )
+  const long = 'L'.repeat(80)
+  assert.equal(
+    decodeInstrumentLink(encodeInstrumentLink(long, inst)).name,
+    long.slice(0, 60),
+    'a long name is cut to the link limit',
+  )
+  ok(
+    'encode links a library entry as saved: extra fields dropped, long name cut to 60',
+  )
+}
+
+{
   const lib = factory
     .slice(0, 3)
     .map((e, i) => ({ id: `id${i}`, ...split(e), instrument: split(e).inst }))

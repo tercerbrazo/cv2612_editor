@@ -209,6 +209,12 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
     /older than this editor can read/,
     'a too-old save says so',
   )
+  const userEntry = (x) => Object.values(x.library).find((e) => !e.system)
+  const broken = (edit) => {
+    const x = clone(v15)
+    edit(x)
+    return x
+  }
   const cases = {
     'too old': { ...clone(v15), version: OLDEST_READABLE - 1 },
     'from a newer editor': { ...clone(v15), version: CURRENT_VERSION + 1 },
@@ -216,6 +222,34 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
     'pid missing': { ...clone(v15), pid: 'nope' },
     'truncated patch': { ...clone(v15), patches: { [v15.pid]: { name: 'x' } } },
     'not an object': [1, 2],
+    // each of these passed the old top-level check and then rendered a blank page
+    'selection out of range': broken((x) => {
+      x.selection = [{ sid: 7, cid: 0 }]
+    }),
+    'a library entry with no name': broken((x) => {
+      delete userEntry(x).name
+    }),
+    'a patch with no routing': broken((x) => {
+      delete x.patches[x.pid].routing
+    }),
+    'a channel missing a parameter': broken((x) => {
+      delete x.patches[x.pid].scenes[1].channels[4].fb
+    }),
+    'an operator missing': broken((x) => {
+      x.patches[x.pid].scenes[0].channels[0].operators.pop()
+    }),
+    'five voices': broken((x) => {
+      x.patches[x.pid].scenes[2].channels.pop()
+    }),
+    'a text parameter': broken((x) => {
+      x.patches[x.pid].scenes[3].channels[2].operators[1].tl = '9'
+    }),
+    'a binding past the parameters': broken((x) => {
+      x.bindings[1] = [999]
+    }),
+    'a setting of the wrong type': broken((x) => {
+      x.settings.pm = 'POLY'
+    }),
   }
   for (const [label, saved] of Object.entries(cases)) {
     const r = restoreState(saved, factory, defaults)

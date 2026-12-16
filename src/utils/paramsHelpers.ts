@@ -42,6 +42,8 @@ const PARAM_INDEXES = [
 ] as const
 
 const OP_PARAM_COUNT = 10
+// getParamBindingIndex stays below this: operator 3 of the last index
+export const BINDING_INDEX_COUNT = PARAM_INDEXES.length + OP_PARAM_COUNT * 3
 
 const PARAM_CC_OFFSET = 9
 

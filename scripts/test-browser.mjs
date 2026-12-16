@@ -186,9 +186,10 @@ const js = async (expression) => {
   return r.result.value
 }
 // the scroll event lands a frame later and closes any tooltip, so let it pass before pointing
+// null unless the element is laid out and on top at its centre: a hidden one would get a click at 0,0
 const center = (selector) =>
   js(
-    `(async () => { const e = ${selector}; if (!e) return null; e.scrollIntoView({ block: 'center' }); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`,
+    `(async () => { const e = ${selector}; if (!e) return null; e.scrollIntoView({ block: 'center' }); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); const r = e.getBoundingClientRect(); if (!r.width || !r.height) return null; const x = r.x + r.width / 2, y = r.y + r.height / 2; const top = document.elementFromPoint(x, y); return top && (e.contains(top) || top.contains(e)) ? [x, y] : null })()`,
   )
 // modifiers: CDP bit mask, 2 = ctrl, 8 = shift
 const mouse = async (type, [x, y], modifiers = 0) =>
@@ -537,7 +538,7 @@ ok(
   }
   const thumbAt = () =>
     js(
-      `(() => { const i = ${mul1}.querySelector('input'); i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
+      `(() => { const i = ${mul1}.querySelector('input'); i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); if (!r.width || !r.height) throw new Error('the mul slider is not laid out'); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
     )
   const right = await thumbAt()
   await cdp('Input.dispatchMouseEvent', {
@@ -598,6 +599,47 @@ ok(
     'DX Piano 01 (*)',
     'cancelling keeps the edited instrument',
   )
+  // the library window and Copy from Patch ask the same, and stay open on a no
+  await click(cell(0, 0))
+  await until('the library window', () =>
+    js(`!!document.querySelector('#browser') || null`),
+  )
+  await js(
+    `(() => { window.confirm = () => false; [...document.querySelectorAll('#browser .instruments-list nav a')].find((a) => a.textContent === 'Harp').click() })()`,
+  )
+  await sleep(200)
+  assert.equal(
+    await cellName(),
+    'DX Piano 01 (*)',
+    'cancelling a library pick keeps the edits',
+  )
+  assert.ok(
+    await js(`!!document.querySelector('#browser')`),
+    'and leaves the library open',
+  )
+  await click(
+    `document.querySelector('#browser button[title="Patch Browser"]')`,
+  )
+  await until('the patch cells', () =>
+    js(`document.querySelectorAll('#browser td.cell').length || null`),
+  )
+  await js(
+    `(() => { window.confirm = () => false; document.querySelectorAll('#browser td.cell')[5].click() })()`,
+  )
+  await sleep(200)
+  assert.equal(
+    await cellName(),
+    'DX Piano 01 (*)',
+    'cancelling a copy from the patch keeps the edits',
+  )
+  await click(
+    `document.querySelector('#browser button[title="Library Browser"]')`,
+  )
+  await click(`document.querySelector('#browser [title="Close"]')`)
+  await until('the library closed', () =>
+    js(`document.querySelector('#browser') ? null : true`),
+  )
+  await js(`window.confirm = () => true`)
   await tl4(tl4Was)
   await until(
     'A1 clean again',
@@ -701,8 +743,10 @@ ok(
   await click(
     `document.querySelector('button[title="Reset operator 2 to Init"]')`,
   )
-  await sleep(200)
-  const after = await ops()
+  const after = await until('OP2 reset', async () => {
+    const o = await ops()
+    return /^×2 0 0 /.test(o[1]) ? o : null
+  }).catch(async () => ops())
   assert.match(after[1], /^×2 0 0 /, `OP2 back to Init: ${after[1]}`)
   assert.deepEqual(
     [after[0], after[2], after[3]],
@@ -1890,6 +1934,63 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await js(`localStorage.removeItem('__t404')`)
   ok(
     'MIDI flash: runs on across a tab switch as one ordered stream, records the bank it sent; an image that will not load disables Flash and sends nothing',
+  )
+}
+
+// a link card adds its instrument; 🔗 links a saved library entry, whatever its name length
+{
+  await open(null)
+  const lib = JSON.parse(
+    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+  )
+  const { name: _n, ...harp } = { ...lib[5], fb: (lib[5].fb + 3) % 8 }
+  const library = () =>
+    js(`JSON.parse(localStorage.getItem(${SK.lastState})).library`)
+  await cdp('Page.navigate', {
+    url: instrumentLinkUrl(`${ORIGIN}/`, 'Linked Harp', harp),
+  })
+  await until('the shared card', () =>
+    js(`!!document.querySelector('.card-add') || null`),
+  )
+  await click(`document.querySelector('.card-add')`)
+  await until(
+    'the instrument in the library',
+    async () =>
+      Object.values(await library()).some((e) => e.name === 'Linked Harp') ||
+      null,
+  )
+  assert.equal(
+    Object.values(await library()).filter((e) => e.name === 'Linked Harp')
+      .length,
+    1,
+    'one entry added',
+  )
+
+  const long = `Long ${'x'.repeat(70)}`
+  await js(
+    `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState})); const e = Object.values(s.library).find((e) => e.name === 'Linked Harp'); e.name = ${JSON.stringify(long)}; e.instrument.origin = e.id; localStorage.setItem(${SK.lastState}, JSON.stringify(s)) })()`,
+  )
+  await cdp('Page.reload')
+  await until('the editor after reload', () =>
+    js(`!!document.querySelector('button[title="Browse Instruments"]')`),
+  )
+  if (!(await js(`!!document.querySelector('#browser')`)))
+    await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  const row = `[...document.querySelectorAll('.instruments-list nav')].find((n) => n.textContent.includes(${JSON.stringify(long)}))`
+  await until('the saved entry listed', () => js(`!!${row} || null`))
+  await click(`${row}.querySelector('button[title="Copy share link"]')`)
+  const text = await until('the link notice', () =>
+    js(
+      `[...document.querySelectorAll('.share-notice')].map((e) => e.textContent).join(' ') || null`,
+    ),
+  )
+  assert.match(
+    text,
+    /Link copied|Copy this link/,
+    `🔗 on a saved, long-named entry makes a link: ${text}`,
+  )
+  ok(
+    'a shared link card adds its instrument; 🔗 links a saved entry with a long name',
   )
 }
 
