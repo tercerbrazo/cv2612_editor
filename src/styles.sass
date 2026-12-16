@@ -80,13 +80,23 @@ p
   .vert
     transform: rotate(270deg)
 
-  pre.algorithm
-    margin: 0
-    padding: 0 0 0 10px
-    font-family: 'Courier New'
-    line-height: 0.65em
-    font-size: 1em
+  svg.algorithm
+    display: block
+    width: 132px
     color: $primary
+    overflow: visible
+    path, rect
+      fill: none
+      stroke: currentColor
+      stroke-width: 1
+      stroke-linecap: square
+    text
+      fill: currentColor
+      stroke: none
+      font-size: 9px
+      font-weight: bold
+      text-anchor: middle
+      dominant-baseline: central
     &.mixed
       color: $grey-40
     .algo-mod
@@ -323,6 +333,12 @@ p
       width: 120px
       flex: none
       text-align: left
+      white-space: nowrap
+    .grip
+      margin-left: 2px
+    &.drop
+      outline: 2px dashed $primary
+      outline-offset: -2px
     .cell-ref
       color: $grey-60
       font-size: 14px
@@ -330,7 +346,10 @@ p
   .toolbar
     margin: auto 10px auto auto
     display: flex
-    gap: 6px
+    gap: 14px
+    .group
+      display: flex
+      gap: 6px
     .slot
       width: 25px
       padding: 0
@@ -346,6 +365,10 @@ p
       background: none
       color: $grey-73
       font-size: 17px
+      padding: 0
+      display: inline-flex
+      align-items: center
+      justify-content: center
       &:hover:not(:disabled)
         background: $grey-27
         color: $pure-white
@@ -438,11 +461,10 @@ p
           color: $grey-60
         &.active .n
           color: $primary
-        // drawn at full size and zoomed: the box glyphs only meet at their own size
-        pre.algorithm
-          zoom: 0.62
-          padding: 0
-          text-align: left
+        svg.algorithm
+          width: 100%
+          height: 50px
+          padding: 4px 6px 0
           color: $grey-73
           .algo-mod
             color: $grey-53
@@ -474,8 +496,8 @@ p
     --op: #{$orange}
   .op-badge
     background: var(--op)
-  pre.algorithm.by-op
-    span
+  svg.algorithm.by-op
+    [class^='op']
       color: var(--op)
   // groups by spacing, not labels: pitch+level | envelope | rate scaling+AM
   .operator .envelope
@@ -698,6 +720,57 @@ p
       &.active
         background: $white
         color: $black
+      &.drop
+        outline: 2px dashed $primary
+        outline-offset: -2px
+    td.cell
+      position: relative
+      .grip
+        position: absolute
+        right: 0
+        top: 50%
+        transform: translateY(-50%)
+        // opacity, not visibility: a press that leaves the cell must still start the drag
+        opacity: 0
+      &:hover .grip, .grip:focus-visible
+        opacity: 0.55
+      .grip:hover
+        opacity: 1
+
+svg.icon
+  display: inline-block
+  vertical-align: -2px
+  flex: none
+  fill: none
+  stroke: currentColor
+  stroke-width: 1.6
+  stroke-linecap: round
+  stroke-linejoin: round
+
+// #app * disables dragging and nav span disables the pointer; the grip needs both back
+#app .grip
+  -webkit-user-drag: element
+  pointer-events: auto
+  cursor: grab
+  // the text colour of whatever it sits on: a fixed colour vanished on the selected cell
+  color: inherit
+  opacity: 0.55
+  background: none
+  border: 0
+  font: inherit
+  padding: 4px
+  margin: 0
+  height: auto
+  line-height: 1
+  vertical-align: middle
+  display: inline-block
+  &:hover
+    opacity: 1
+  // the press must land on the button: #app * would make the svg undraggable
+  svg
+    display: block
+    fill: currentColor
+    pointer-events: none
 
 .stereo
   font-size: 0.75em
@@ -863,7 +936,7 @@ p
       gap: 24px
       align-items: center
       flex-wrap: wrap
-      pre.algorithm
+      svg.algorithm
         margin: 0
     .card-channel
       display: grid

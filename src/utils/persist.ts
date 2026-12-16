@@ -3,11 +3,12 @@
 
 import { NUM_VOICES } from '../monitor/frames.ts'
 import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
-import { hashInstrument } from './hashing.ts'
 import {
   BINDING_INDEX_COUNT,
   clampParam,
+  isParamValue,
   isSettingParam,
+  isSoundParam,
 } from './paramsHelpers.ts'
 
 export const INIT_INSTRUMENT_ID = 'sys_init'
@@ -83,7 +84,6 @@ export function factoryLibrary(
           name,
           instrument,
           system: true,
-          hash: hashInstrument(instrument),
         } as LibraryEntry,
       ]
     }),
@@ -112,20 +112,35 @@ function remapOrigins(s: Raw, to: (id: string) => string): Raw {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v)
 
-// every field of ref, of the same type, arrays of ref's length; extra fields pass
-const sameShape = (v: unknown, ref: unknown): boolean => {
+// a patch's routing holds each voice's lr; every other sound parameter is stored under its own name
+const paramAt = (key: string): Param | undefined =>
+  key === 'routing' ? 'lr' : isSoundParam(key) ? key : undefined
+
+// every field of ref, of the same type, arrays of ref's length; extra fields pass.
+// A field named for a sound parameter also holds a value that parameter can take.
+const sameShape = (v: unknown, ref: unknown, param?: Param): boolean => {
   if (Array.isArray(ref))
     return (
       Array.isArray(v) &&
       v.length === ref.length &&
-      v.every((x, i) => sameShape(x, ref[i]))
+      v.every((x, i) => sameShape(x, ref[i], param))
     )
   if (isRecord(ref))
-    return isRecord(v) && Object.keys(ref).every((k) => sameShape(v[k], ref[k]))
+    return (
+      isRecord(v) &&
+      Object.keys(ref).every((k) => sameShape(v[k], ref[k], paramAt(k)))
+    )
+  if (param) return isParamValue(param, v)
   return (
     typeof v === typeof ref && (typeof v !== 'number' || Number.isFinite(v))
   )
 }
+
+// one patch, and one library sound without its id: the parts a patch file carries
+export const isPatchShape = (p: unknown, init: Instrument): boolean =>
+  sameShape(p, blankPatch(init, '', ''))
+export const isSourceShape = (s: unknown, init: Instrument): boolean =>
+  sameShape(s, { name: '', instrument: init })
 
 const inRange = (v: unknown, n: number) =>
   Number.isInteger(v) && (v as number) >= 0 && (v as number) < n

@@ -5,8 +5,12 @@ import {
   assignFromChannel,
   assignFromLibrary,
   channelName,
+  renameInstrument,
   state,
 } from './context'
+import { Action } from './icons'
+import { exportLibrary } from './instrument-files'
+import { TITLE } from './section-actions'
 import { copyShareLink, ShareNotice, shareUi } from './share-notice'
 import { XButton } from './x-button'
 
@@ -43,24 +47,11 @@ const LibraryBrowser = () => {
         {inst.name}
       </a>
       <div className="toolbar">
-        {!inst.system && (
-          <button
-            type="button"
-            title="Rename"
-            onClick={() => {
-              const name = prompt(
-                'Instrument name:',
-                snap.library[inst.id].name,
-              )
-              if (!name) {
-                return
-              }
-              state.library[inst.id].name = name
-            }}
-          >
-            ✎
-          </button>
-        )}
+        <Action
+          icon="rename"
+          title={inst.system ? TITLE.renameFactory : TITLE.renameInstrument}
+          onClick={() => renameInstrument(inst.id)}
+        />
         <PreviewButton id={inst.id} instrument={inst.instrument} />
         <button
           type="button"
@@ -225,6 +216,14 @@ export const Browser = () => {
             )}
 
             <div className="toolbar">
+              {snap.browserType === 'library' && (
+                <Action
+                  icon="export"
+                  label="export library"
+                  title={TITLE.exportLibrary}
+                  onClick={exportLibrary}
+                />
+              )}
               <XButton title="Close" onClick={closeAction} />
             </div>
           </nav>

@@ -1,5 +1,6 @@
+import { CHANNEL_PARAMS, OPERATOR_PARAMS } from '../enums.ts'
 import { ImportReport } from './importReport.ts'
-import { getParamMeta } from './paramsHelpers.ts'
+import { isParamValue } from './paramsHelpers.ts'
 import { readDmp } from './readDmp.ts'
 import { readFui } from './readFui.ts'
 import { readTfi } from './readTfi.ts'
@@ -33,39 +34,17 @@ export const INSTRUMENT_FILE_ACCEPT = INSTRUMENT_FORMATS.map(
 // past this many losses a file is noise, not an instrument with a few odd values
 const MAX_NOTES = 8
 
-const CHANNEL = ['al', 'fb', 'fms', 'ams'] as const
-const OPERATOR = [
-  'mul',
-  'tl',
-  'ar',
-  'd1',
-  'd2',
-  'sl',
-  'rr',
-  'am',
-  'rs',
-  'det',
-] as const
-
 // every reader's output meets the editor's ranges, so a reader bug fails here instead of reaching the module
 function assertInRange(inst: Instrument) {
-  const check = (
-    where: string,
-    k: (typeof CHANNEL)[number] | (typeof OPERATOR)[number],
-    v: unknown,
-  ) => {
-    if (
-      !Number.isInteger(v) ||
-      (v as number) < 0 ||
-      (v as number) > getParamMeta(k).max
-    )
+  const check = (where: string, k: Param, v: unknown) => {
+    if (!isParamValue(k, v))
       throw new Error(`reader produced ${where}${k} = ${v}`)
   }
-  for (const k of CHANNEL) check('', k, inst[k])
+  for (const k of CHANNEL_PARAMS) check('', k, inst[k])
   if (inst.operators?.length !== 4)
     throw new Error(`reader produced ${inst.operators?.length} operators`)
   for (const [i, op] of inst.operators.entries())
-    for (const k of OPERATOR) check(`operator ${i + 1} `, k, op[k])
+    for (const k of OPERATOR_PARAMS) check(`operator ${i + 1} `, k, op[k])
 }
 
 // throws with the reason a file is refused; notes are what an accepted file lost on the way in
