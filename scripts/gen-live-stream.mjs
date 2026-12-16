@@ -238,7 +238,12 @@ const steps = async () => {
   if (counts !== 'bind · 1 / bind · 2 / bind · 0')
     throw new Error(`bindings not as scripted: ${counts}`)
   await mark('edited')
-  await click(q('a[title="Verify State Checksum"]'))
+  // VERIFY with an edit still queued: a second SYNC fills the queue, then OP2 tl, VERIFY,
+  // and OP2 tl again before the first value has left (the queue replaces it behind the CRC)
+  await js(`${sync}.click()`)
+  await setValue(opRange(1, 2), 30)
+  await js(`${q('a[title="Verify State Checksum"]')}.click()`)
+  await setValue(opRange(1, 2), 50)
   await mark('verified')
 
   await click(sync)
