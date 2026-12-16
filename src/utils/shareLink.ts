@@ -269,13 +269,22 @@ export function freeName(taken: Iterable<string>, name: string): string {
 export const copyName = (taken: Iterable<string>, name: string): string =>
   freeName(taken, name.replace(/ \(\d+\)$/, ''))
 
-// where a shared instrument lands: an identical entry is reused, a taken name gets " (2)", " (3)"...
+// an entry named `name`, or the " (2)", " (3)"... placeInLibrary gave it on a clash
+const sameName = (entry: string, name: string) => {
+  const [e, n] = [cutName(entry), cutName(name)]
+  return e === n || (e.startsWith(n) && /^ \(\d+\)$/.test(e.slice(n.length)))
+}
+
+// where a shared instrument lands: an entry with its name and sound is reused, else it is added
+// under its name, " (2)", " (3)"... when taken; a link cuts names, so they compare cut
 export function placeInLibrary(
   entries: { id: string; name: string; instrument: Instrument }[],
   name: string,
   inst: Instrument,
 ): { reuse: string } | { name: string } {
-  const same = entries.find((e) => sameInstrument(e.instrument, inst))
+  const same = entries.find(
+    (e) => sameName(e.name, name) && sameInstrument(e.instrument, inst),
+  )
   if (same) return { reuse: same.id }
   return {
     name: freeName(
