@@ -9,6 +9,7 @@ import {
   channelName,
   isChannelDirty,
   renameInstrument,
+  sceneLetter,
   state,
 } from './context'
 import { carriesCell, dragFrom, Grip } from './grip'
@@ -101,7 +102,7 @@ const InstrumentBar = () => {
 
   const where = multiEdit
     ? `${snap.selection.length} cells`
-    : `scene ${'ABCD'[sid]} · voice ${cid + 1}`
+    : `scene ${sceneLetter(sid)} · voice ${cid + 1}`
 
   return (
     <nav
