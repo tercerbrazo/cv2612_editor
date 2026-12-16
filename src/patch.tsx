@@ -154,8 +154,19 @@ const Patch = () => {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       if (typesText(e.target)) return
+      if (e.key === 'Escape' && state.selection.length > 1) {
+        // back to one cell: the last one clicked, if it is still selected
+        const last = lastClickRef.current
+        const keep =
+          state.selection.find(
+            (s) => last && s.sid === last.sid && s.cid === last.cid,
+          ) ?? state.selection[0]
+        state.selection = [keep]
+        e.preventDefault()
+        return
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       const key = e.key.toLowerCase()
       if (key === 'c') {
         if (window.getSelection()?.toString()) return

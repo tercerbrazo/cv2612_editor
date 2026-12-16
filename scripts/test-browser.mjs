@@ -248,6 +248,20 @@ const click = async (selector, modifiers = 0) => {
 }
 // a view tab, and the render that shows its view. A click the browser drops (it does while the
 // tutorial frame loads) reaches no listener and is sent again; one that arrived must switch the view
+// System sections start folded; a test that uses one opens it, as a user would
+const unfold = async () => {
+  await until('the System sections', () =>
+    js(`document.querySelectorAll('details.flasher').length || null`),
+  )
+  await js(
+    `document.querySelectorAll('details.flasher:not([open]) > summary').forEach((s) => s.click())`,
+  )
+  await until('every System section open', () =>
+    js(
+      `document.querySelectorAll('details.flasher:not([open])').length === 0 || null`,
+    ),
+  )
+}
 const toView = async (name) => {
   const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
   for (let attempt = 1; ; attempt++) {
@@ -330,6 +344,15 @@ const sweepBrowser = await contrastSweep(
 )
 await click(`document.querySelector('#browser button[title="Close"]')`)
 await toView('System')
+await until('the System sections', () =>
+  js(`document.querySelectorAll('details.flasher').length || null`),
+)
+assert.equal(
+  await js(`document.querySelectorAll('details.flasher[open]').length`),
+  0,
+  'on a fresh profile every System section starts folded',
+)
+await unfold()
 await until('the System page', () =>
   js(
     `document.querySelectorAll('.system-page button, .system-page a, .system-page select').length > 0`,
@@ -359,6 +382,7 @@ ok(
     `(() => { window.__played = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { const u = new Uint8Array(this.buffer.getChannelData(0).slice().buffer); let b = ''; for (let i = 0; i < u.length; i += 8192) b += String.fromCharCode(...u.subarray(i, i + 8192)); window.__played.push({ rate: this.buffer.sampleRate, b64: btoa(b) }); return start.apply(this, a) } })()`,
   )
   await toView('System')
+  await unfold()
   await until('the bank positions', () =>
     js(`document.querySelectorAll('.bank-slot').length > 0`),
   )
@@ -1323,6 +1347,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await until('the bank panel', () =>
     js(`document.querySelectorAll('.bank-slot').length || null`),
   )
+  await unfold()
   const slots = await js(
     `[...document.querySelectorAll('.bank-slot .pos')].map((s) => s.textContent)`,
   )
@@ -1667,7 +1692,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     js(
       `[...document.querySelectorAll('details.flasher')].map((d) => d.className + ':' + (d.querySelector('summary').nextElementSibling.checkVisibility()))`,
     )
-  assert.deepEqual(await shown(), folded(null), 'all sections open by default')
+  assert.deepEqual(await shown(), folded(null), 'all sections open once opened')
   await click(`document.querySelector('details.bank > summary')`)
   await until('the bank to fold', async () =>
     (await shown())[0] === 'flasher bank:false' ? true : null,
@@ -2103,6 +2128,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
     ),
   )
+  await unfold()
   await setSel('.system-midi select', 'out1')
   await setSel('select[aria-label="Bank position 1"]', 'sys_slap_bass')
   await until('Flash enabled', () =>
@@ -2170,6 +2196,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
     ),
   )
+  await unfold()
   await setSel('.system-midi select', 'out1')
   await until('the load failure shown', () =>
     js(
@@ -2480,6 +2507,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await click(
       `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'System')`,
     )
+    await unfold()
     await until('the Editor backup panel', () =>
       js(`!!document.querySelector('.editor-data button') || null`),
     )
@@ -2784,6 +2812,31 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       ) || null
     )
   })
+  // Escape goes back to one cell, the last one clicked
+  const press = async (k) => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: k,
+        code: k,
+        windowsVirtualKeyCode: 27,
+      })
+  }
+  await pickCell(1, 1, 0)
+  await pickCell(2, 2, 2)
+  await pickCell(0, 4, 2)
+  await until('three cells selected', async () =>
+    (await saved()).selection.length === 3 ? true : null,
+  )
+  await press('Escape')
+  assert.deepEqual(
+    await until('one cell after Escape', async () => {
+      const sel = (await saved()).selection
+      return sel.length === 1 ? sel : null
+    }),
+    [{ sid: 0, cid: 4 }],
+    'Escape keeps the last cell clicked',
+  )
   // in a field that takes text, Ctrl+V is the field's
   await pickCell(0, 0, 0)
   const a1Before = JSON.stringify(cell(await saved(), 0, 0))
@@ -2813,7 +2866,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     `hovered grip ${dots} on the selected cell's ${cellBg}: they must differ`,
   )
   ok(
-    'files round trip: 4 import formats, one .dmp, a patch, the library zip, backup and restore; Ctrl+C/Ctrl+V between cells',
+    'files round trip: 4 import formats, one .dmp, a patch, the library zip, backup and restore; Ctrl+C/Ctrl+V between cells, Escape back to one cell',
   )
 }
 
