@@ -1879,7 +1879,13 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
       const cells = [...document.querySelectorAll('.mtable .mt-row')].flatMap((row) => { const c = [...row.children].filter((e) => box(e).width); const parts = (e) => [e, ...e.querySelectorAll('*')].filter((x) => box(x).width); return c.flatMap((e) => c.filter((f) => f !== e && parts(e).some((x) => overlap(box(x), box(f)))).map((f) => row.querySelector('.mt-name').textContent.trim() + ': ' + e.className + ' over ' + f.className)) })
       const rows = document.querySelectorAll('.mtable .mt-row').length
-      return { vw, rows, cells, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
+      // a box wider than its scroller says so below it; lab text reads es-AR (decimal comma)
+      const scrollers = [...document.querySelectorAll('main .tbl, main .diagram')].filter((e) => box(e).width && getComputedStyle(e).overflowX === 'auto')
+      const unhinted = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1 && !e.nextElementSibling?.classList.contains('scroll-hint')).map(name)
+      const wide = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1).length
+      const points = [...document.querySelectorAll('.lab')].flatMap((l) => (l.innerText.match(/.{0,12}\\d\\.\\d.{0,8}/g) ?? []).map((m) => l.id + ': ' + m))
+      const tocOpen = document.querySelector('nav.toc .toc-fold').open
+      return { vw, rows, cells, unhinted, wide, scrollers: scrollers.length, points, tocOpen, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
     })()`)
   const seen = {}
   for (const width of [1400, 390]) {
@@ -1921,6 +1927,26 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `at ${width}px these badges straddle an edge or each other`,
     )
     assert.ok(r.rows === 7, `play-mode table has ${r.rows} rows`)
+    assert.ok(
+      r.scrollers >= 10,
+      `only ${r.scrollers} tables and diagrams found`,
+    )
+    assert.deepEqual(
+      r.unhinted,
+      [],
+      `at ${width}px these scroll sideways with no hint below`,
+    )
+    assert.deepEqual(
+      r.points,
+      [],
+      `at ${width}px lab text with a decimal point`,
+    )
+    assert.equal(
+      r.tocOpen,
+      width > 860,
+      `at ${width}px the index is ${r.tocOpen ? 'open' : 'folded'}`,
+    )
+    seen[`wide${width}`] = r.wide
     assert.deepEqual(
       r.cells,
       [],
@@ -1949,9 +1975,23 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [],
     `after using the labs, these SVG labels render under ${MIN_TEXT_PX}px`,
   )
+  assert.deepEqual(
+    after.points,
+    [],
+    'after using the labs, lab text with a decimal point',
+  )
+  assert.deepEqual(
+    after.unhinted,
+    [],
+    'after using the labs, these scroll with no hint',
+  )
+  assert.ok(
+    seen.wide390 > 0,
+    'nothing scrolls sideways at 390 px: the hint check ran on nothing',
+  )
   await cdp('Emulation.clearDeviceMetricsOverride')
   ok(
-    `tutorial: at 390 and 1400 px nothing runs off-screen, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+    `tutorial: at 390 and 1400 px nothing runs off-screen, ${seen.wide390} wide boxes at 390 px each hinted, lab numbers with a decimal comma, index folded on the phone, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
   )
 }
 

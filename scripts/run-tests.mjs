@@ -50,6 +50,7 @@ const SUITES = [
   ['manual-svg', 'node', 'scripts/test-manual-svg.mjs'],
   ['manual-assets', 'node', 'scripts/test-manual-assets.mjs'],
   ['manual-panel', 'node', 'scripts/test-manual-panel.mjs'],
+  ['manual-facts', 'node', 'scripts/test-manual-facts.mjs'],
   ['colours', 'node', 'scripts/test-colours.mjs'],
   ['internal-refs', 'node', 'scripts/test-internal-refs.mjs'],
 ]
