@@ -14,14 +14,14 @@ import {
   state,
   voiceCells,
 } from './context'
-import { useMidiOutId } from './flasher/MidiOutputSelect'
+import { hasMidiOutput, useMidiOutId } from './flasher/MidiOutputSelect'
 import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
 import { Browser } from './instrument-browser'
 import MidiIO from './midi-io'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
-import { copyPatchLink, say } from './share-notice'
+import { copyPatchLink, say, shareUi } from './share-notice'
 import { Stereo } from './stereo'
 import { askName } from './utils/askName'
 import { followMessage, releaseMessage } from './utils/follow'
@@ -34,6 +34,12 @@ const playScene = (sid: number, rc: number) => {
   followUi.sounding = sid
 }
 
+// every pick re-sends: the PATCH knob may have taken W since, and the editor can't see it
+const retake = () => {
+  if (followUi.live && hasMidiOutput())
+    playScene(lastSelected(state.selection).sid, state.settings.rc)
+}
+
 // the device holding W where Live put it: released when Live goes off or another Out is picked
 const releaseHeld = (held: string, selected: string | null) => {
   const [ch, cc, val] = releaseMessage()
@@ -42,13 +48,11 @@ const releaseHeld = (held: string, selected: string | null) => {
   else MidiIO.sendRawTo(held, [0xb0 | ch, cc, val])
 }
 
-// sends once per scene change, not per click: the module keeps W until its knob moves
+// sends when Live, the Out or the receive channel change; the grid re-takes W on each pick
 const LiveButton = () => {
   const snap = useSnapshot(state)
   const { live } = useSnapshot(followUi)
   const outId = useMidiOutId()
-  useSnapshot(lastCell)
-  const sid = lastSelected(snap.selection).sid
   const rc = snap.settings.rc
   const held = useRef<string | null>(null)
   useEffect(() => {
@@ -60,20 +64,51 @@ const LiveButton = () => {
       followUi.sounding = null
       return
     }
-    playScene(sid, rc)
+    playScene(lastSelected(state.selection).sid, rc)
     held.current = outId
-  }, [live, outId, sid, rc])
+  }, [live, outId, rc])
   return (
     <Action
       icon="live"
+      label={LIVE_LABEL}
       title={outId !== null ? TITLE.live : TITLE.liveNoOut}
       disabled={outId === null}
       pressed={live}
       onClick={() => {
         writeItem(STORAGE_KEY.live, live ? '0' : '1')
         followUi.live = !live
+        if (!live) say(TITLE.liveOn)
+        else if (shareUi.text === TITLE.liveOn) say('')
       }}
     />
+  )
+}
+
+const LIVE_LABEL = 'live'
+
+// on every tab while Live holds W; it leads to the Live button, which switches it off
+export const LiveBadge = ({ toEditor }: { toEditor: () => void }) => {
+  const { live } = useSnapshot(followUi)
+  const outId = useMidiOutId()
+  if (!live || outId === null) return null
+  return (
+    <button
+      type="button"
+      className="live-badge"
+      title={TITLE.liveBadge}
+      onClick={() => {
+        toEditor()
+        requestAnimationFrame(() => {
+          const b = document.querySelector<HTMLElement>(
+            `nav.section-bar button[aria-label="${LIVE_LABEL}"]`,
+          )
+          b?.scrollIntoView({ block: 'center' })
+          b?.focus()
+        })
+      }}
+    >
+      LIVE
+    </button>
   )
 }
 
@@ -229,6 +264,7 @@ const Patch = () => {
       if (e.key === 'Escape' && state.selection.length > 1) {
         // back to one cell: the last one clicked, if it is still selected
         state.selection = [lastSelected(state.selection)]
+        retake()
         e.preventDefault()
         return
       }
@@ -277,9 +313,10 @@ const Patch = () => {
                   type="button"
                   className="voice"
                   title={TITLE.voice(cid + 1)}
-                  onDoubleClick={(ev) =>
+                  onDoubleClick={(ev) => {
                     selectCells(voiceCells(cid), ev.ctrlKey || ev.metaKey)
-                  }
+                    retake()
+                  }}
                 >
                   {cid + 1}
                 </button>
@@ -311,7 +348,9 @@ const Patch = () => {
                   const from = dragFrom(ev)
                   if (!from) return
                   ev.preventDefault()
-                  if (fillScene(from, sid)) state.selection = sceneCells(sid)
+                  if (!fillScene(from, sid)) return
+                  state.selection = sceneCells(sid)
+                  retake()
                 }}
               >
                 <button
@@ -353,14 +392,17 @@ const Patch = () => {
                       ev.preventDefault()
                       const to = { sid, cid } as ChannelRef
                       // the dropped-on cell becomes the one being edited
-                      if (copyCell(from, to)) state.selection = [to]
+                      if (!copyCell(from, to)) return
+                      state.selection = [to]
+                      retake()
                     }}
                     onMouseEnter={(ev) => {
                       if (!anchor) return
                       const isExtend = ev.ctrlKey || ev.metaKey
 
-                      // from the first move the drag's start is the cell Live plays and shift spans from
-                      if (!didMoveRef.current) lastCell.ref = anchor
+                      // the drag start is the cell Live plays and shift spans from: sent once, at the first move
+                      const first = !didMoveRef.current
+                      if (first) lastCell.ref = anchor
                       didMoveRef.current = true
 
                       const range = getRange(anchor, {
@@ -379,6 +421,7 @@ const Patch = () => {
                       }
 
                       state.selection = Array.from(next.values())
+                      if (first) retake()
                     }}
                     onMouseDown={(_ev) => {
                       setAnchor({ sid, cid } as ChannelRef)
@@ -431,6 +474,7 @@ const Patch = () => {
                           state.selection = Array.from(next.values())
                         }
                       }
+                      if (isClick) retake()
 
                       setAnchor(null)
                     }}

@@ -1,6 +1,9 @@
 // what a dragged cell carries: its {sid, cid}
 export const CELL_DRAG = 'application/x-cv2612-cell'
 
+const LIVE_SENTENCE =
+  'The editor picks the scene. Turning the PATCH knob hands it back to the module.'
+
 // the Patch and Instrument bars share these; the browser tests find buttons by the same strings
 export const TITLE = {
   save: 'Save the edits into the library instrument (a factory one is never overwritten: use save as)',
@@ -23,7 +26,9 @@ export const TITLE = {
   copyInstrument: 'Save as: these settings as a new library instrument',
   createInstrument: 'New instrument',
   browse: 'Browse the instrument library',
-  live: "Live: when you select a cell, the module jumps to that cell's scene (A–D), so you hear what you're editing. Turning the W knob takes back control; switching Live off hands it back.",
+  live: "Live: each cell you pick sends its scene (A–D) to the module, so you hear what you're editing. ▶ = last scene sent; if you turn the PATCH knob the module follows the knob until you pick a cell or a letter again. Switching Live off hands W back to the knob.",
+  liveBadge: LIVE_SENTENCE,
+  liveOn: `Live on: ${LIVE_SENTENCE}`,
   liveNoOut: 'Live needs a MIDI Out: pick one in the MIDI bar',
   revert: 'Discard the edits: back to the library instrument',
   dragSound:
@@ -31,5 +36,5 @@ export const TITLE = {
   voice: (n: number) =>
     `Voice ${n}: double-click to select it in the four scenes, ctrl to add`,
   scene: (letter: string, out: boolean, live: boolean) =>
-    `Scene ${letter}: ${!out ? 'pick a MIDI Out to play it on the module' : live ? 'click to play it on the module (the selection stays)' : 'switch Live on to hear it on the module'}; double-click to select its six voices, ctrl to add; drop a sound here to put it in all six`,
+    `Scene ${letter}: ${!out ? 'pick a MIDI Out to play it on the module' : live ? 'click to play it on the module (the selection stays); ▶ = last scene sent, the PATCH knob overrides it until you pick again' : 'switch Live on to hear it on the module'}; double-click to select its six voices, ctrl to add; drop a sound here to put it in all six`,
 } as const

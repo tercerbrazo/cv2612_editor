@@ -9,7 +9,7 @@ import InstrumentCard from './instrument-card'
 import logo from './logo.png'
 import Midi from './midi'
 import Modulation from './modulation'
-import Patch from './patch'
+import Patch, { LiveBadge } from './patch'
 import PatchCard from './patch-card'
 import { RescueNotice } from './rescue-notice'
 import Sequencer from './sequencer'
@@ -176,6 +176,7 @@ const App = () => {
   return (
     <>
       <Header admin={admin} />
+      <LiveBadge toEditor={() => open('editor')} />
       <RescueNotice />
       <ShareNotice editorShown={activeView === 'editor'} />
       <TooltipLayer />
