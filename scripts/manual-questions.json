@@ -1,0 +1,52 @@
+[
+  {
+    "q": "Lo que carga el dial con SHIFT, ¿es un instrumento o un patch?",
+    "anchor": "instrumento-escena-patch",
+    "must": ["carga un instrumento del banco en las 6 voces de una escena"]
+  },
+  {
+    "q": "¿Puedo poner un instrumento mío en el dial?",
+    "anchor": "banco-dial",
+    "must": [
+      "Instrument bank",
+      "de fábrica o tuyo",
+      "entra con el próximo flasheo"
+    ]
+  },
+  {
+    "q": "¿El dial carga una escena entera con instrumentos distintos?",
+    "anchor": "instrumento-escena-patch",
+    "must": [
+      "no carga escenas enteras",
+      "6 veces más memoria",
+      "armá el patch en el editor"
+    ]
+  },
+  {
+    "q": "Si cargo del dial, ¿SEQ y RAND sirven?",
+    "anchor": "voces-iguales",
+    "must": [
+      "las colas se superponen igual",
+      "el cambio de timbre de un paso al otro"
+    ]
+  },
+  {
+    "q": "¿Cómo comparto un instrumento, un patch o una escena?",
+    "anchor": "compartir-links",
+    "must": ["el instrumento tal como está guardado", "el patch entero"],
+    "note": "a scene goes inside its patch's link: scene links are not in the editor yet"
+  },
+  {
+    "q": "¿Los ajustes que mando desde el editor con el botón apretado se aplican?",
+    "anchor": "shift-ignora-ajustes",
+    "must": [
+      "ignora los ajustes que le mande el editor",
+      "no los aplica al soltar"
+    ]
+  },
+  {
+    "q": "¿Qué escena elige SHIFT?",
+    "anchor": "shift-escena",
+    "must": ["cuatro cuartos iguales", "elige la escena"]
+  }
+]

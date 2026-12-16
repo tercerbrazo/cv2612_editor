@@ -40,7 +40,7 @@ assert.equal(
 )
 
 const lines = items.flatMap(({ id, body }) =>
-  [...body.matchAll(/<p class="sh">([\s\S]*?)<\/p>/g)].map((m) => ({
+  [...body.matchAll(/<p class="sh"[^>]*>([\s\S]*?)<\/p>/g)].map((m) => ({
     id,
     body,
     text: m[1],
