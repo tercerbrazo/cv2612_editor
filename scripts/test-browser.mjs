@@ -5,6 +5,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import {
   existsSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -65,9 +66,35 @@ async function until(what, fn, ms = 10000) {
 const work = mkdtempSync(join(tmpdir(), 'cv2612-browser-'))
 const outDir = join(work, 'dist')
 const procs = []
-// each child leads its own process group, so its own children (Chrome's renderers) die with it
-const start = (cmd, args) =>
-  procs.push(spawn(cmd, args, { stdio: 'ignore', detached: true }))
+// each child leads its own process group, so its own children (Chrome's renderers) die with it.
+// Its output goes to a log that a failed wait prints: a child that never comes up says why.
+const start = (name, cmd, args) => {
+  const log = join(work, `${name}.log`)
+  const child = spawn(cmd, args, {
+    stdio: ['ignore', openSync(log, 'w'), openSync(log, 'a')],
+    detached: true,
+  })
+  procs.push(child)
+  const report = (why) =>
+    new Error(
+      `${name} ${why}; its last output:\n${readFileSync(log, 'utf8').split('\n').slice(-20).join('\n')}`,
+    )
+  return async (what, fn, ms) => {
+    const v = await until(
+      what,
+      async () =>
+        child.exitCode !== null || child.signalCode ? 'exited' : fn(),
+      ms,
+    ).catch((e) => {
+      throw report(e.message)
+    })
+    if (v === 'exited')
+      throw report(
+        `exited (${child.exitCode ?? child.signalCode}) before ${what}`,
+      )
+    return v
+  }
+}
 const cleanup = () => {
   for (const p of procs)
     try {
@@ -85,7 +112,7 @@ execFileSync(
   [VITE, 'build', '--outDir', outDir, '--logLevel', 'error'],
   { stdio: 'inherit' },
 )
-start(process.execPath, [
+const vite = start('vite preview', process.execPath, [
   VITE,
   'preview',
   '--outDir',
@@ -96,10 +123,10 @@ start(process.execPath, [
   '--host',
   '127.0.0.1',
 ])
-await until('vite preview', () => fetch(ORIGIN).then((r) => r.ok))
+await vite('vite preview', () => fetch(ORIGIN).then((r) => r.ok))
 
 const profile = join(work, 'profile')
-start(findChrome(), [
+const chrome = start('chrome', findChrome(), [
   '--headless=new',
   '--remote-debugging-port=0',
   `--user-data-dir=${profile}`,
@@ -111,13 +138,15 @@ start(findChrome(), [
   'about:blank',
 ])
 const portFile = join(profile, 'DevToolsActivePort')
-await until(
+// a cold CI runner has taken over 10 s to open the port
+await chrome(
   'Chrome DevTools port',
   async () =>
     existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n'),
+  30000,
 )
 const devPort = readFileSync(portFile, 'utf8').split('\n')[0]
-const target = await until('a page target', () =>
+const target = await chrome('a page target', () =>
   fetch(`http://127.0.0.1:${devPort}/json/list`)
     .then((r) => r.json())
     .then((l) => l.find((t) => t.type === 'page')),
