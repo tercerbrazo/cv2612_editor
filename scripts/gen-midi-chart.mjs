@@ -12,13 +12,30 @@ import {
   COMMANDS_CHANNEL,
   MidiCommands,
   OperatorParamEnum,
+  PlayModeEnum,
   SceneParamEnum,
   SETTINGS_CHANNEL,
   SettingParamEnum,
 } from '../src/enums.ts'
 import { OP_TO_DIGIT, OPERATOR_DISPLAY_ORDER } from '../src/utils/carriers.ts'
 import { MOD_MODE_NAMES } from '../src/utils/modModes.ts'
-import { getParamMeta, getParamMidiCc } from '../src/utils/paramsHelpers.ts'
+import {
+  ENUM_SETTINGS,
+  getParamMeta,
+  getParamMidiCc,
+} from '../src/utils/paramsHelpers.ts'
+import {
+  AXIS_MODE_MAX,
+  MIDI_CHANNEL_MAX,
+  MIDI_DATA_MAX,
+  PLAY_MODE_MAX,
+  QUANTIZE_MAX,
+  SEQ_STEPS_MAX,
+  TRANSPOSE_MAX,
+  TRANSPOSE_MIN,
+  TUNING_MAX,
+  TUNING_MIN,
+} from '../src/utils/settingsLimits.gen.ts'
 
 // the data behind every table below; --json prints it instead of the markdown
 const PERFORMANCE = [
@@ -74,21 +91,28 @@ const PERFORMANCE = [
 const L = []
 const p = (s = '') => L.push(s)
 
+const PLAY_MODES = Object.keys(PlayModeEnum).filter((k) => Number.isNaN(+k))
+if (PLAY_MODES.length !== PLAY_MODE_MAX + 1)
+  throw new Error(
+    `gen-midi-chart: ${PLAY_MODES.length} play modes in enums.ts, the firmware has ${PLAY_MODE_MAX + 1}`,
+  )
+const listed = (names, sep) => names.map((n, i) => `${i} ${n}`).join(sep)
+
 const NAMES = {
-  pm: 'Play mode (0-6: MONO/DUO/TRIO/CHORD/SEQ/RAND/POLY)',
+  pm: `Play mode (${listed(PLAY_MODES, ' / ')})`,
   lb: 'LED brightness',
   tr: 'Transpose (64 = center)',
   tu: 'Tuning (64 = center)',
-  rc: 'MIDI receive channel (0-15 = ch 1-16, 16 = OMNI)',
+  rc: `MIDI receive channel (0-${MIDI_CHANNEL_MAX - 1} = ch 1-${MIDI_CHANNEL_MAX}, ${MIDI_CHANNEL_MAX} = OMNI)`,
   stp: 'Sequencer steps',
-  portamento: 'Reserved (no effect yet)',
+  portamento: 'Unused by this firmware',
   vs: 'Velocity sensitivity',
   pbu: 'Pitch bend range up (semitones)',
   pbd: 'Pitch bend range down (semitones)',
-  mmx: `Modulation mode X (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' / ')})`,
-  mmy: `Modulation mode Y (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' / ')})`,
-  mmz: `Modulation mode Z (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' / ')})`,
-  qz: 'Quantize (0 off / 1 chromatic / 2-7 scales)',
+  mmx: `Modulation mode X (${listed(MOD_MODE_NAMES, ' / ')})`,
+  mmy: `Modulation mode Y (${listed(MOD_MODE_NAMES, ' / ')})`,
+  mmz: `Modulation mode Z (${listed(MOD_MODE_NAMES, ' / ')})`,
+  qz: `Quantize (0 off / 1 chromatic / 2-${QUANTIZE_MAX} scales)`,
   lfo: 'LFO (scene)',
   lr: 'Stereo routing L/R (⚠ writes ALL FOUR scenes at once)',
   al: 'Algorithm',
@@ -108,20 +132,20 @@ const NAMES = {
 }
 // the tutorial's Spanish, one per id above; a missing one stops the run
 const NAMES_ES = {
-  pm: 'Play mode (0-6: MONO, DUO, TRIO, CHORD, SEQ, RAND, POLY)',
+  pm: `Play mode (${listed(PLAY_MODES, ' · ')})`,
   lb: 'Brillo del LED',
   tr: 'Transpose (64 = sin corrimiento)',
   tu: 'Afinación fina (64 = centro)',
-  rc: 'Canal de recepción (0-15 = canal 1-16, 16 = OMNI)',
+  rc: `Canal de recepción (0-${MIDI_CHANNEL_MAX - 1} = canal 1-${MIDI_CHANNEL_MAX}, ${MIDI_CHANNEL_MAX} = OMNI)`,
   stp: 'Pasos del secuenciador',
-  portamento: 'Reservado (sin efecto todavía)',
+  portamento: 'Sin uso en este firmware',
   vs: 'Sensibilidad a la velocity',
   pbu: 'Pitch bend hacia arriba (semitonos)',
   pbd: 'Pitch bend hacia abajo (semitonos)',
-  mmx: `Modo del eje X (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' · ')})`,
-  mmy: `Modo del eje Y (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' · ')})`,
-  mmz: `Modo del eje Z (${MOD_MODE_NAMES.map((n, i) => `${i} ${n}`).join(' · ')})`,
-  qz: 'Cuantizador (0 apagado · 1 cromático · 2-7 escalas)',
+  mmx: `Modo del eje X (${listed(MOD_MODE_NAMES, ' · ')})`,
+  mmy: `Modo del eje Y (${listed(MOD_MODE_NAMES, ' · ')})`,
+  mmz: `Modo del eje Z (${listed(MOD_MODE_NAMES, ' · ')})`,
+  qz: `Cuantizador (0 apagado · 1 cromático · 2-${QUANTIZE_MAX} escalas)`,
   lfo: 'LFO de la escena',
   lr: 'Salidas OUT 1 / OUT 2 (escribe las cuatro escenas a la vez)',
   al: 'Algoritmo',
@@ -179,28 +203,45 @@ p()
 p('| CC | Setting | Range |')
 p('|---|---|---|')
 // effective ranges the firmware clamps to (values above are ignored/clamped)
-const SETTING_RANGE = {
-  pm: '0-6',
-  rc: '0-16',
-  stp: '0-15 (steps played = value+1)',
-  tr: '16-112 (clamped)',
-  tu: '32-96 (clamped)',
-  mmx: '0-2 (unvalidated)',
-  mmy: '0-2 (unvalidated)',
-  mmz: '0-2 (unvalidated)',
-  qz: '0-7 (clamped)',
+// what the module accepts (clamp_settings, via settingsLimits.gen.ts); unlisted ones take any CC value
+const MODULE_RANGE = {
+  pm: [0, PLAY_MODE_MAX],
+  rc: [0, MIDI_CHANNEL_MAX],
+  mmx: [0, AXIS_MODE_MAX],
+  mmy: [0, AXIS_MODE_MAX],
+  mmz: [0, AXIS_MODE_MAX],
+  tr: [TRANSPOSE_MIN, TRANSPOSE_MAX],
+  tu: [TUNING_MIN, TUNING_MAX],
+  stp: [0, SEQ_STEPS_MAX],
+  qz: [0, QUANTIZE_MAX],
 }
-const RANGE_ES = [
-  ['steps played = value+1', 'pasos = valor + 1'],
-  ['clamped', 'se recorta'],
-  ['unvalidated', 'sin validar'],
-]
-const rangeEs = (r) => RANGE_ES.reduce((s, [en, es]) => s.replace(en, es), r)
+const settingRange = (id) => {
+  const [min, max] = MODULE_RANGE[id] ?? [0, MIDI_DATA_MAX]
+  const ui = getParamMeta(id)
+  if (ui.min < min || ui.max > max)
+    throw new Error(
+      `gen-midi-chart: the editor offers ${id} ${ui.min}-${ui.max}, the module takes ${min}-${max}`,
+    )
+  const full = min === 0 && max === MIDI_DATA_MAX
+  const out = ENUM_SETTINGS.includes(id)
+    ? [
+        'out of range: ignored, keeps the previous value',
+        'otro valor se ignora',
+      ]
+    : full
+      ? null
+      : ['clamped', 'se recorta']
+  const steps =
+    id === 'stp' ? ['steps played = value+1', 'pasos = valor + 1'] : null
+  const notes = [steps, out].filter(Boolean)
+  const say = (k) =>
+    `${min}-${max}${notes.length ? ` (${notes.map((n) => n[k]).join('; ')})` : ''}`
+  return { range: say(0), rangeEs: say(1) }
+}
 const settings = Object.values(SettingParamEnum).map((id) => ({
   id,
   cc: getParamMidiCc(id, 0, 0, 0).cc,
-  range: SETTING_RANGE[id] ?? '0-127',
-  rangeEs: rangeEs(SETTING_RANGE[id] ?? '0-127'),
+  ...settingRange(id),
   es: es(id),
 }))
 for (const s of settings) p(`| ${s.cc} | ${NAMES[s.id] ?? s.id} | ${s.range} |`)
