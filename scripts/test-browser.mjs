@@ -3341,7 +3341,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       window.__cc1 = []
       window.__all = []
       const out = { id: 'fout', name: 'Follow Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__all.push(Array.from(d)); if ((d[0] & 0xf0) === 0xb0 && d[1] === ${MOD_W_CC}) window.__cc1.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
-      const ma = { inputs: new Map(), outputs: new Map([['fout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      window.__other = []
+      const other = { ...out, id: 'fother', name: 'Other Out', send(d) { if ((d[0] & 0xf0) === 0xb0 && d[1] === ${MOD_W_CC}) window.__other.push(Array.from(d)) } }
+      const ma = { inputs: new Map(), outputs: new Map([['fout', out], ['fother', other]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
       window.__plug = (on) => { out.state = on ? 'connected' : 'disconnected'; on ? ma.outputs.set('fout', out) : ma.outputs.delete('fout'); ma.onstatechange?.({ port: out }) }
       navigator.requestMIDIAccess = async () => ma
     })()`,
@@ -3561,6 +3563,81 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
     'plugged back: one CC1 parks W on C, and C sounds',
   )
+  // another Out picked: Follow parks that device too, and again the first one when it comes back
+  const pickOut = (id) =>
+    js(
+      `(() => { const s = document.querySelector('nav.midi select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${id}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  const onFout = (await sent()).length
+  await pickOut('fother')
+  await settle()
+  assert.deepEqual(
+    [await js('window.__other'), await sounding()],
+    [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
+    'Out switched to another device: it gets one CC1 for C, and C sounds',
+  )
+  await pickOut('fout')
+  await settle()
+  assert.deepEqual(
+    [(await sent()).slice(onFout), await sounding()],
+    [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
+    'back on the first Out: it is parked on C again',
+  )
+  // a drag plays its start from the first move: no scene that nobody picked
+  await pick(3, 1)
+  await settle()
+  const beforeDrag = (await sent()).length
+  const cellAt = (sid, cid) =>
+    js(
+      `(() => { const r = document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}].getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2] })()`,
+    )
+  const [from, to] = [await cellAt(2, 4), await cellAt(0, 3)]
+  for (const [type, [x, y]] of [
+    ['mouseMoved', from],
+    ['mousePressed', from],
+    ['mouseMoved', to],
+  ])
+    await cdp('Input.dispatchMouseEvent', {
+      type,
+      x,
+      y,
+      button: 'left',
+      clickCount: type === 'mouseMoved' ? 0 : 1,
+    })
+  await settle()
+  assert.deepEqual(
+    [(await sent()).slice(beforeDrag), await sounding()],
+    [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
+    'mid-drag C5 to A4 (D2 followed before): W goes to C, the drag start, never to A',
+  )
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: to[0],
+    y: to[1],
+    button: 'left',
+    clickCount: 1,
+  })
+  await settle()
+  assert.equal(
+    (await sent()).length,
+    beforeDrag + 1,
+    'releasing the drag sends nothing more',
+  )
+  // a reload keeps the cell last clicked: B1 and D3 selected, D3 clicked last, D plays after it
+  await pick(1, 0)
+  await pick(3, 2, 2)
+  await settle()
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor after reload',
+    `!!${follow} && !${follow}.disabled`,
+  )
+  await settle()
+  assert.deepEqual(
+    [await sent(), await sounding()],
+    [[[0xb0, MOD_W_CC, SCENE_W_CC[3]]], [false, false, false, true]],
+    'after the reload W stays on D, the scene of the cell clicked last',
+  )
   // a selected cell clicked again opens the library: back to one cell of A through an unselected one
   await pick(0, 2)
   await settle()
@@ -3605,7 +3682,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     identifier: fake.identifier,
   })
   ok(
-    `Follow: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene, nor for Escape, shift ranges, VERIFY or SAVE STATE; a letter plays its scene; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; the choice survives a reload`,
+    `Follow: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene, nor for Escape, shift ranges, VERIFY or SAVE STATE; a letter plays its scene; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; another Out is parked too; a drag plays its start; a reload keeps the cell last clicked; the choice survives a reload`,
   )
 }
 

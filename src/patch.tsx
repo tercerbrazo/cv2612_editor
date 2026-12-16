@@ -14,7 +14,7 @@ import {
   state,
   voiceCells,
 } from './context'
-import { useHasMidiOutput } from './flasher/MidiOutputSelect'
+import { useMidiOutId } from './flasher/MidiOutputSelect'
 import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
 import { Browser } from './instrument-browser'
@@ -38,16 +38,18 @@ const playScene = (sid: number, rc: number) => {
 const FollowButton = () => {
   const snap = useSnapshot(state)
   const [on, setOn] = useState(() => readItem(STORAGE_KEY.follow) === '1')
-  const out = useHasMidiOutput()
+  const outId = useMidiOutId()
+  const out = outId !== null
   useSnapshot(lastCell)
   const sid = lastSelected(snap.selection).sid
   const rc = snap.settings.rc
+  // a newly picked device has heard no scene yet: the letter goes dark unless Follow plays one there
+  const heardBy = useRef(outId)
   useEffect(() => {
-    if (on && out) playScene(sid, rc)
-  }, [on, out, sid, rc])
-  useEffect(() => {
-    if (!out) followUi.sounding = null
-  }, [out])
+    if (heardBy.current !== outId) followUi.sounding = null
+    heardBy.current = outId
+    if (on && outId !== null) playScene(sid, rc)
+  }, [on, outId, sid, rc])
   return (
     <Action
       icon="follow"
@@ -183,7 +185,7 @@ function getRange(a: ChannelRef, b: ChannelRef) {
 const Patch = () => {
   const snap = useSnapshot(state)
   const { sounding } = useSnapshot(followUi)
-  const out = useHasMidiOutput()
+  const out = useMidiOutId() !== null
 
   const [anchor, setAnchor] = useState<ChannelRef | null>(null)
   const [dropAt, setDropAt] = useState<string | null>(null)
@@ -336,6 +338,8 @@ const Patch = () => {
                       if (!anchor) return
                       const isExtend = ev.ctrlKey || ev.metaKey
 
+                      // from the first move the drag's start is the cell Follow plays and shift spans from
+                      if (!didMoveRef.current) lastCell.ref = anchor
                       didMoveRef.current = true
 
                       const range = getRange(anchor, {
@@ -364,8 +368,6 @@ const Patch = () => {
                       const isExtend = ev.ctrlKey || ev.metaKey
 
                       const isClick = !didMoveRef.current
-                      // a drag's start is where the next shift+click spans from
-                      if (!isClick) lastCell.ref = anchor
                       const here = { sid, cid } as ChannelRef
 
                       if (isClick && ev.shiftKey) {

@@ -7,6 +7,23 @@ export const lastCell = proxy({ ref: null as ChannelRef | null })
 // the scene last sent to the module (▶ or Follow); null until one is sent or with no MIDI Out
 export const followUi = proxy({ sounding: null as number | null })
 
+// a saved cell counts only if it is one of the selected cells; anything else is ignored
+export const restoreLastCell = (
+  raw: string | null,
+  selection: readonly ChannelRef[],
+): ChannelRef | null => {
+  let v: unknown
+  try {
+    v = JSON.parse(raw ?? 'null')
+  } catch {
+    return null
+  }
+  if (typeof v !== 'object' || v === null) return null
+  const { sid, cid } = v as Record<string, unknown>
+  const kept = selection.find((s) => s.sid === sid && s.cid === cid)
+  return kept ? { sid: kept.sid, cid: kept.cid } : null
+}
+
 export const lastSelected = (selection: readonly ChannelRef[]): ChannelRef => {
   const last = lastCell.ref
   return (

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { sendCaptureRests } from '../monitor/stimuli'
-import { useHasMidiOutput } from './MidiOutputSelect'
+import { useMidiOutId } from './MidiOutputSelect'
 import Panel from './Panel'
 
 // Rest calibration for users: what goes wrong is capturing with a cable in, so the
@@ -8,7 +8,7 @@ import Panel from './Panel'
 export default function CalibrationPanel() {
   const [ready, setReady] = useState(false)
   const [sent, setSent] = useState(false)
-  const out = useHasMidiOutput()
+  const out = useMidiOutId() !== null
 
   return (
     <Panel id="calibration" title="Calibrate rests">

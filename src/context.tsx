@@ -16,6 +16,7 @@ import { defaultAt } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
 import { askName } from './utils/askName'
+import { lastCell, restoreLastCell } from './utils/lastCell'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -146,6 +147,12 @@ const state = proxy(getInitialState())
 
 subscribe(state, () => {
   writeItem(STORAGE_KEY.lastState, JSON.stringify(state))
+})
+
+// a reload keeps the cell Follow plays, the last one clicked
+lastCell.ref = restoreLastCell(readItem(STORAGE_KEY.lastCell), state.selection)
+subscribe(lastCell, () => {
+  writeItem(STORAGE_KEY.lastCell, JSON.stringify(lastCell.ref))
 })
 
 const syncInstrument = (

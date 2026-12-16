@@ -1,7 +1,12 @@
 // A saved editor state survives editor updates: migrations, factory bank refresh, and no silent wipe.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { getParamMeta } from '../src/utils/paramsHelpers.ts'
+import { MidiChannelEnum } from '../src/enums.ts'
+import {
+  getParamMeta,
+  getParamOptions,
+  RESERVED_RECEIVE_CHANNELS,
+} from '../src/utils/paramsHelpers.ts'
 import {
   bootFrom,
   CURRENT_VERSION,
@@ -331,5 +336,35 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
     `out-of-range settings load clamped to the firmware's limits (tr ${TRANSPOSE_MIN}..${TRANSPOSE_MAX}, tu ${TUNING_MIN}..${TUNING_MAX}, stp ..${SEQ_STEPS_MAX})`,
   )
 }
+
+// the receive channels the module reads as settings and commands: a save on one restores the default
+for (const rc of RESERVED_RECEIVE_CHANNELS) {
+  const saved = clone(v15)
+  saved.settings.rc = rc
+  const r = restoreState(saved, factory, {
+    settings: { rc: MidiChannelEnum.OMNI },
+  })
+  assert.ok(r.ok, r.reason)
+  assert.deepEqual(
+    [r.state.settings.rc, r.adjusted],
+    [MidiChannelEnum.OMNI, [`rc ${rc}→${MidiChannelEnum.OMNI}`]],
+    `a save on reserved channel ${rc + 1} restores OMNI and says so`,
+  )
+}
+for (const { value } of getParamOptions('rc')) {
+  const saved = clone(v15)
+  saved.settings.rc = value
+  const r = restoreState(saved, factory, {
+    settings: { rc: MidiChannelEnum.OMNI },
+  })
+  assert.equal(
+    r.state.settings.rc,
+    value,
+    `offered channel ${value} restores as saved`,
+  )
+}
+ok(
+  `a save on a reserved receive channel (${RESERVED_RECEIVE_CHANNELS.map((c) => c + 1).join(', ')}) restores OMNI and lists it; the ${getParamOptions('rc').length} offered ones restore as saved`,
+)
 
 console.log(`persist: ${checks} groups passed`)

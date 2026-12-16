@@ -7,6 +7,7 @@ import {
   BINDING_INDEX_COUNT,
   clampParam,
   ENUM_SETTINGS,
+  isOfferedSetting,
   isParamValue,
   isSettingParam,
   isSoundParam,
@@ -275,7 +276,7 @@ const clampSettings = (settings: Settings, defaults: Settings): Settings =>
       const id = k as SettingParam
       if (typeof v !== 'number' || !isSettingParam(id)) return [k, v]
       if (ENUM_SETTINGS.includes(id))
-        return [k, isParamValue(id, v) ? v : defaults[id]]
+        return [k, isOfferedSetting(id, v) ? v : defaults[id]]
       return [k, clampParam(id, v)]
     }),
   ) as Settings

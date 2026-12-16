@@ -49,11 +49,16 @@ export default function MidiOutputSelect({
   )
 }
 
-export const hasMidiOutput = (): boolean =>
-  MidiIO.getOutputs().some((o) => o.id === MidiIO.getMidiOutId())
+// the selected output's id while it is connected, else null
+export const connectedMidiOutId = (): string | null => {
+  const id = MidiIO.getMidiOutId()
+  return MidiIO.getOutputs().some((o) => o.id === id) ? id : null
+}
 
-// hasMidiOutput, re-rendered when a device comes or goes or the selection changes
-export const useHasMidiOutput = (): boolean => {
+export const hasMidiOutput = (): boolean => connectedMidiOutId() !== null
+
+// connectedMidiOutId, re-rendered when a device comes or goes or the selection changes
+export const useMidiOutId = (): string | null => {
   const [, setTick] = useState(0)
   useEffect(() => {
     const refresh = () => setTick((v) => v + 1)
@@ -64,5 +69,5 @@ export const useHasMidiOutput = (): boolean => {
       offSelected()
     }
   }, [])
-  return hasMidiOutput()
+  return connectedMidiOutId()
 }

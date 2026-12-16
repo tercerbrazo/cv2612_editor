@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { MidiChannelEnum } from '../src/enums.ts'
 import { followMessage } from '../src/utils/follow.ts'
+import { restoreLastCell } from '../src/utils/lastCell.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 
 // the firmware, as an oracle: handle_cc (src/module_midi.cpp) then morph_segment / morph_zone (src/utils.h)
@@ -65,6 +66,27 @@ for (const rc of [
     rc,
     `a module listening on channel ${rc + 1} gets CC1 there`,
   )
+// a saved last cell counts only while it is selected; junk and stale cells are ignored
+const sel = [
+  { sid: 1, cid: 0 },
+  { sid: 3, cid: 2 },
+]
+assert.deepEqual(
+  restoreLastCell(JSON.stringify({ sid: 3, cid: 2 }), sel),
+  { sid: 3, cid: 2 },
+  'the cell clicked last, still selected, comes back',
+)
+for (const raw of [
+  null,
+  '',
+  '{',
+  'null',
+  '7',
+  '"x"',
+  JSON.stringify({ sid: 0, cid: 0 }),
+  JSON.stringify({ sid: '3', cid: 2 }),
+])
+  assert.equal(restoreLastCell(raw, sel), null, `${raw} is ignored`)
 console.log(
-  `ok - follow: CC${MOD_W_CC} ${SCENE_W_CC.join('/')} lands exactly on scenes A-D, on the module's channel (OMNI: 1)`,
+  `ok - follow: CC${MOD_W_CC} ${SCENE_W_CC.join('/')} lands exactly on scenes A-D, on the module's channel (OMNI: 1); a saved last cell counts only while selected`,
 )
