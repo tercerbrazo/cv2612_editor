@@ -2,7 +2,9 @@
 import type { SettingParamEnum } from '../enums.ts'
 import { TRANSPOSE_CENTER, TUNING_CENTER } from './settingsLimits.gen.ts'
 
+// the module listens for settings and commands on these channels (firmware module.h)
 export const SETTINGS_CHANNEL = 14 // 0-based
+export const COMMANDS_CHANNEL = 15 // 0-based
 export { TRANSPOSE_CENTER, TUNING_CENTER }
 
 export const SETTING_PARAM_MIDI_CC: Record<

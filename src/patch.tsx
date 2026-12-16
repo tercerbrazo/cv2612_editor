@@ -34,14 +34,6 @@ const playScene = (sid: number, rc: number) => {
   followUi.sounding = sid
 }
 
-// the device holding W where Live put it: released when Live goes off or another Out is picked
-const releaseHeld = (held: string, selected: string | null) => {
-  const [ch, cc, val] = releaseMessage()
-  // the selected device's queue may still hold a CC1: the release goes behind it
-  if (held === selected) MidiIO.sendCC(ch, cc, val)
-  else MidiIO.sendRawTo(held, [0xb0 | ch, cc, val])
-}
-
 // sends once per scene change, not per click: the module keeps W until its knob moves
 const LiveButton = () => {
   const snap = useSnapshot(state)
@@ -50,19 +42,23 @@ const LiveButton = () => {
   useSnapshot(lastCell)
   const sid = lastSelected(snap.selection).sid
   const rc = snap.settings.rc
-  const held = useRef<string | null>(null)
+  // devices Live parked W on; one unplugged keeps W until it is back and hears the release
+  const held = useRef(new Set<string>())
+  const ports = MidiIO.getOutputs()
+    .map((o) => o.id)
+    .join()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ports is the trigger: an unplugged device that held W is back
   useEffect(() => {
-    if (held.current !== null && (!live || held.current !== outId)) {
-      releaseHeld(held.current, outId)
-      held.current = null
-    }
+    for (const id of held.current)
+      if ((!live || id !== outId) && MidiIO.sendCCTo(id, ...releaseMessage()))
+        held.current.delete(id)
     if (!live || outId === null) {
       followUi.sounding = null
       return
     }
     playScene(sid, rc)
-    held.current = outId
-  }, [live, outId, sid, rc])
+    held.current.add(outId)
+  }, [live, outId, sid, rc, ports])
   return (
     <Action
       icon="live"
