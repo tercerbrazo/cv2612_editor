@@ -34,7 +34,7 @@ const InstrumentCard = () => {
   const carriers = new Set(CARRIER_OPS[inst.al] ?? [])
 
   return (
-    <div className="modal">
+    <div className="modal card">
       <div
         className="modal-content instrument-card"
         role="dialog"

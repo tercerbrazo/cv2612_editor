@@ -10,6 +10,7 @@ import { crc32_push } from '../src/utils/checksum.ts'
 import { getParamMeta } from '../src/utils/paramsHelpers.ts'
 import { originPlacer, placeOrigins } from '../src/utils/patchFile.ts'
 import { isPatchShape } from '../src/utils/persist.ts'
+import { sameInstrument } from '../src/utils/sameInstrument.ts'
 import {
   crc8,
   decodeInstrumentLink,
@@ -178,8 +179,13 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
   const { name, inst } = split(factory[1])
   assert.deepEqual(
     placeInLibrary(lib, 'Otro nombre', inst),
+    { name: 'Otro nombre' },
+    'the same sound under another name is its own entry',
+  )
+  assert.deepEqual(
+    placeInLibrary(lib, name, inst),
     { reuse: 'id1' },
-    'identical content is reused, whatever its name',
+    'the same name and sound is reused',
   )
   const changed = { ...inst, fb: (inst.fb + 1) % 8 }
   assert.deepEqual(
@@ -197,7 +203,24 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
     'and (3) after that',
   )
   assert.deepEqual(placeInLibrary(lib, 'Nuevo', changed), { name: 'Nuevo' })
-  ok('places a shared instrument: reuse identical, number taken names')
+  const lib3 = [...lib, { id: 'c', name: `${name} (2)`, instrument: changed }]
+  assert.deepEqual(
+    placeInLibrary(lib3, name, changed),
+    { reuse: 'c' },
+    'an entry placed on a clash, " (2)", is reused by the second import',
+  )
+  assert.deepEqual(
+    placeInLibrary(
+      [{ id: 'b', name: `${name}s`, instrument: inst }],
+      name,
+      inst,
+    ),
+    { name },
+    'a longer name is another name',
+  )
+  ok(
+    'places a shared instrument: reuse same name and sound, number taken names',
+  )
 }
 
 {
@@ -1208,6 +1231,172 @@ const gotScene = (shared) => ({
     )
   ok(
     `scene link v1 layout frozen byte for byte; ${Object.keys(bad).length} non-canonical payloads with a valid CRC rejected`,
+  )
+}
+
+// ---- every cell's (origin, edited, bits) survives link + library placement ----
+{
+  const canon = (i) =>
+    JSON.stringify([
+      Object.values(ChannelParamEnum).map((k) => i[k]),
+      i.operators.map((o) => Object.values(OperatorParamEnum).map((k) => o[k])),
+    ])
+  const cut60 = (n) => [...n.trim()].slice(0, 60).join('')
+  const nameOk = (got, want) =>
+    got === cut60(want) ||
+    (got.startsWith(cut60(want)) &&
+      /^ \(\d+\)$/.test(got.slice(cut60(want).length)))
+  // what the app's addSharedInstrument does: place, then add under the placed name
+  const importInto = (target) => {
+    let n = 0
+    return (name, inst) => {
+      const r = placeInLibrary(Object.values(target), name, inst)
+      if ('reuse' in r) return r.reuse
+      const id = `added${++n}`
+      target[id] = { id, name: r.name, system: false, instrument: inst }
+      return id
+    }
+  }
+  const factoryLib = () => structuredClone(lib)
+  const checkCells = (what, srcLib, srcScenes, target, gotScenes, sameLib) => {
+    const map = new Map()
+    srcScenes.forEach((sc, sid) => {
+      sc.channels.forEach((c, cid) => {
+        const at = `${what} ${'ABCD'[sid]}${cid + 1}`
+        const b = gotScenes[sid].channels[cid]
+        assert.equal(canon(b), canon(c), `${at}: sound bits changed`)
+        assert.equal(
+          sameInstrument(b, target[b.origin].instrument),
+          sameInstrument(c, srcLib[c.origin].instrument),
+          `${at}: edited flag changed`,
+        )
+        assert.ok(
+          nameOk(target[b.origin].name, srcLib[c.origin].name),
+          `${at}: origin ${srcLib[c.origin].name} came back as ${target[b.origin].name}`,
+        )
+        if (sameLib)
+          assert.equal(b.origin, c.origin, `${at}: own link, other origin`)
+        if (map.has(c.origin))
+          assert.equal(map.get(c.origin), b.origin, `${at}: one origin split`)
+        map.set(c.origin, b.origin)
+      })
+    })
+    assert.equal(
+      new Set(map.values()).size,
+      map.size,
+      `${what}: two origins merged into one library entry`,
+    )
+  }
+  const fb = (x) => ({ ...x, fb: (x.fb + 1) % 8 })
+  const byName = (n) => Object.keys(lib).find((k) => lib[k].name === n)
+  const [INIT, ORCH, PADS] = ['Init', 'Orch 01', '2OP Pads'].map(byName)
+  const userLib = {
+    ...lib,
+    myPad: {
+      id: 'myPad',
+      name: 'My Pad',
+      system: false,
+      instrument: lib[INIT].instrument,
+    },
+    yourPad: {
+      id: 'yourPad',
+      name: 'Your Pad',
+      system: false,
+      instrument: lib[INIT].instrument,
+    },
+    myInit: {
+      id: 'myInit',
+      name: 'Init',
+      system: false,
+      instrument: fb(lib[ORCH].instrument),
+    },
+  }
+  const owner = (i) =>
+    [
+      cellOf(INIT),
+      cellOf(ORCH, fb(lib[ORCH].instrument)),
+      cellOf(INIT),
+      cellOf(INIT),
+      cellOf(INIT),
+      cellOf(INIT),
+      cellOf(byName('DX Piano 03')),
+      cellOf(PADS),
+      cellOf(INIT),
+      cellOf(byName('Harpsichord')),
+      cellOf(INIT),
+      cellOf(INIT),
+      ...Array(6).fill(cellOf(PADS)),
+      cellOf(INIT, fb(lib[ORCH].instrument)),
+      cellOf(INIT),
+      cellOf(INIT),
+      cellOf(INIT),
+      cellOf(INIT),
+      cellOf(INIT),
+    ][i]
+  const userCell = (id) => ({ ...userLib[id].instrument, origin: id })
+  const cases = {
+    "the reported grid, D1 edited to A2's sound": [lib, owner],
+    'My Pad = Init bits beside Init': [
+      userLib,
+      (i) => userCell(i % 2 ? 'myPad' : INIT),
+    ],
+    'two names, one sound': [
+      userLib,
+      (i) => userCell(['myPad', 'yourPad', INIT][i % 3]),
+    ],
+    'one name, two sounds': [userLib, (i) => userCell(i % 2 ? 'myInit' : INIT)],
+    'one origin, different edits': [
+      lib,
+      (i) =>
+        cellOf(
+          ORCH,
+          i % 3 ? { ...lib[ORCH].instrument, tl: i } : lib[ORCH].instrument,
+        ),
+    ],
+  }
+  let n = 0
+  for (const [what, [srcLib, cell]] of Object.entries(cases)) {
+    const p = makePatch(what.slice(0, 40), cell)
+    for (const [where, target, sameLib] of [
+      ['fresh', factoryLib(), false],
+      ['own library', structuredClone(srcLib), true],
+    ]) {
+      const back = placeOrigins(
+        decodePatchLink(encodePatchLink(p, srcLib)),
+        () => false,
+        importInto(target),
+      )
+      checkCells(
+        `${what}, patch, ${where}`,
+        srcLib,
+        p.scenes,
+        target,
+        back.scenes,
+        sameLib,
+      )
+      const into = structuredClone(target)
+      const sc = decodeSceneLink(encodeSceneLink(p, 3, srcLib))
+      const place = originPlacer(sc.sources, () => false, importInto(into))
+      const scene = {
+        ...sc.scene,
+        channels: sc.scene.channels.map((c) => ({
+          ...c,
+          origin: place(c.origin),
+        })),
+      }
+      checkCells(
+        `${what}, scene D, ${where}`,
+        srcLib,
+        [p.scenes[3]],
+        into,
+        [scene],
+        sameLib,
+      )
+      n++
+    }
+  }
+  ok(
+    `${n} link imports keep every cell's origin name, edited flag and sound bits; distinct origins stay distinct, an own link maps back to the same entries`,
   )
 }
 

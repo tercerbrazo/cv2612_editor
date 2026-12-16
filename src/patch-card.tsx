@@ -14,7 +14,7 @@ const PatchCard = () => {
   const plural = count === 1 ? 'instrument' : 'instruments'
 
   return (
-    <div className="modal">
+    <div className="modal card">
       <div
         className="modal-content instrument-card patch-card"
         role="dialog"
@@ -58,8 +58,8 @@ const PatchCard = () => {
         </table>
 
         <p className="card-note">
-          Its {count} {plural} join your library; one you already have is
-          reused. Nothing of yours is overwritten.
+          Its {count} {plural} join your library; one you already have, same
+          name and sound, is reused. Nothing of yours is overwritten.
         </p>
 
         <CardActions
