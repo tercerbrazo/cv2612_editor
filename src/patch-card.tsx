@@ -1,5 +1,6 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
+import { CardActions } from './card-actions'
 import { sceneLetter } from './context'
 import { addPendingPatch, dismissPendingPatch, shareUi } from './share-notice'
 import { sameInstrument } from './utils/sameInstrument'
@@ -61,14 +62,15 @@ const PatchCard = () => {
           name and sound, is reused. Nothing of yours is overwritten.
         </p>
 
-        <footer>
-          <button type="button" className="card-add" onClick={addPendingPatch}>
-            Add patch {patch.name} with its {count} {plural}
-          </button>
-          <button type="button" onClick={dismissPendingPatch}>
-            Not now
-          </button>
-        </footer>
+        <CardActions
+          actions={[
+            {
+              label: `Add patch ${patch.name} with its ${count} ${plural}`,
+              onClick: addPendingPatch,
+            },
+          ]}
+          onDismiss={dismissPendingPatch}
+        />
       </div>
     </div>
   )
