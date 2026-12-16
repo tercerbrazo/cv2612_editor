@@ -1,6 +1,6 @@
 import { isSounding, register, toggleSound, update } from './audio.js'
 import { css, cssColor, fitCanvas, MIN_TEXT_PX, REDRAW } from './draw.js'
-import { fwData } from './fw.js'
+import { fwData, scenePositions } from './fw.js'
 import { MORPH_NOTE, morphParams } from './morph.js'
 import { carriersOf, noteScene, SLOT_OF_OP } from './opn2.js'
 import { ENV_VIEW, envelopeCurve, kcodeOf, midiToHz, pitchWrites, keyWrite, ymPitch } from './ym2612.js'
@@ -62,7 +62,7 @@ import { ENV_VIEW, envelopeCurve, kcodeOf, midiToHz, pitchWrites, keyWrite, ymPi
         onSilence: () => cancelAnimationFrame(raf),
         scene: () => noteScene(morphParams(pos()), MORPH_NOTE),
         // levelled over the sweep, so the level holds while it moves
-        measure: () => [0, 85, 170, 255].map((p) => noteScene(morphParams(p), MORPH_NOTE)),
+        measure: () => scenePositions(fw.morph.segment).map((p) => noteScene(morphParams(p), MORPH_NOTE)),
         loudKey: () => 'recipe morph',
       })
       const draw = () => {
