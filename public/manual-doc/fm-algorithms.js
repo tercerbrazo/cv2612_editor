@@ -58,6 +58,7 @@ import { ALGOS, carriersOf, inst, noteScene, op, PERIOD, SLOT_OF_OP, tlForIndex 
     const svgs = cards.map((c) => c.querySelector('svg'))
     const maxW = Math.max(...svgs.map((v) => +v.dataset.w)), maxH = Math.max(...svgs.map((v) => +v.dataset.h))
     const inner = cards[0].clientWidth - 14
+    if (inner <= 0) return // not laid out (print hides the picker): keep the screen size
     const k = Math.min(inner / maxW, MAX_H / maxH)
     for (const v of svgs) { v.setAttribute('width', Math.round(+v.dataset.w * k)); v.setAttribute('height', Math.round(+v.dataset.h * k)) }
   }
