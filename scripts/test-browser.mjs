@@ -3117,6 +3117,20 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [{ sid: 0, cid: 4 }],
     'Escape keeps the last cell clicked',
   )
+  // the edited cell's scene row is tinted and its scene letter and voice number lit, nothing else
+  const lit = () =>
+    js(
+      `({ rows: [...document.querySelectorAll('.instruments-matrix tbody tr')].map((r) => r.classList.contains('current')), letter: [...document.querySelectorAll('.instruments-matrix td.scene')].map((td) => getComputedStyle(td).fontWeight === '700'), voices: [...document.querySelectorAll('.instruments-matrix thead th')].slice(1).map((th) => th.classList.contains('current')) })`,
+    )
+  assert.deepEqual(
+    await lit(),
+    {
+      rows: [true, false, false, false],
+      letter: [true, false, false, false],
+      voices: [false, false, false, false, true, false],
+    },
+    'scene A and voice 5 are lit for the cell A5',
+  )
   // in a field that takes text, Ctrl+V is the field's
   await pickCell(0, 0, 0)
   const a1Before = JSON.stringify(cell(await saved(), 0, 0))
