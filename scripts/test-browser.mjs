@@ -31,7 +31,10 @@ import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
-import { instrumentLinkUrl } from '../src/utils/shareLink.ts'
+import {
+  instrumentLinkFromUrl,
+  instrumentLinkUrl,
+} from '../src/utils/shareLink.ts'
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
@@ -851,7 +854,7 @@ ok(
     patchBar.slice(0, 2).map((g) => g.map((b) => b.label)),
     [
       ['rename', 'duplicate', 'new'],
-      ['export', 'import'],
+      ['export', 'import', 'share link'],
     ],
   )
   assert.deepEqual(
@@ -860,7 +863,7 @@ ok(
       ['note', 'arpeggio'],
       ['save', 'revert'],
       ['rename', 'save as…', 'new'],
-      ['export', 'import'],
+      ['export', 'import', 'share link'],
       ['browse'],
     ],
   )
@@ -2718,7 +2721,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   const row = `[...document.querySelectorAll('.instruments-list nav')].find((n) => n.textContent.includes(${JSON.stringify(long)}))`
   await until('the saved entry listed', () => js(`!!${row} || null`))
-  await click(`${row}.querySelector('button[title="Copy share link"]')`)
+  await click(
+    `${row}.querySelector('button[title="${TITLE.shareLibraryEntry}"]')`,
+  )
   const text = await until('the link notice', () =>
     js(
       `[...document.querySelectorAll('.share-notice')].map((e) => e.textContent).join(' ') || null`,
@@ -2731,6 +2736,135 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   ok(
     'a shared link card adds its instrument; 🔗 links a saved entry with a long name',
+  )
+}
+
+// 🔗 in the bars: the Instrument bar links the last clicked cell, unsaved edits included; the
+// Patch bar's link, opened in a fresh page, adds the patch equal to its source, renamed on a clash
+{
+  await open(null)
+  const stubClipboard = () =>
+    js(
+      `window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t) } } })`,
+    )
+  await stubClipboard()
+  const saved = () => js(`JSON.parse(localStorage.getItem(${SK.lastState}))`)
+  const copied = (n) =>
+    until(`link ${n} copied`, () =>
+      js(`window.__copied.length >= ${n} ? window.__copied[${n - 1}] : null`),
+    )
+  const gridCell = (sid, cid) =>
+    `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
+  const shareIn = (panel) =>
+    `document.querySelector('section.${panel} nav.section-bar button[aria-label="share link"]')`
+  await js(`window.prompt = () => 'Shared Song'`)
+  await click(
+    `document.querySelector('section.patch nav.section-bar button[aria-label="rename"]')`,
+  )
+  await click(gridCell(1, 2))
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '55'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await until(
+    'B3 edited',
+    async () =>
+      (await js(`${gridCell(1, 2)}.textContent`)).endsWith('(*)') || null,
+  )
+  await click(gridCell(0, 0))
+  await click(gridCell(1, 2), 2)
+  assert.equal(
+    await js(`document.querySelector('nav.section-bar .cell-ref').textContent`),
+    '2 cells',
+  )
+  await click(shareIn('instrument'))
+  const cellLink = await copied(1)
+  const state1 = await until('the edit saved', async () => {
+    const s = await saved()
+    const p = s?.patches[s.pid]
+    return p?.name === 'Shared Song' &&
+      p.scenes[1].channels[2].operators[3].tl === 55
+      ? s
+      : null
+  })
+  const { origin, ...b3 } = state1.patches[state1.pid].scenes[1].channels[2]
+  assert.deepEqual(
+    instrumentLinkFromUrl(cellLink),
+    { name: state1.library[origin].name, instrument: b3 },
+    'the cell 🔗 links B3, the last clicked cell, with its unsaved edit, named after its instrument',
+  )
+  assert.notEqual(
+    state1.patches[state1.pid].scenes[0].channels[0].operators[3].tl,
+    55,
+    'fixture: A1, the first selected, differs from B3',
+  )
+
+  await click(shareIn('patch'))
+  const patchLink = await copied(2)
+  assert.match(
+    await js(`document.querySelector('.share-notice')?.textContent ?? ''`),
+    /Link copied: patch /,
+  )
+  const source = state1.patches[state1.pid]
+  const bySound = (p) => ({ routing: p.routing, scenes: p.scenes })
+
+  // a fresh page: empty storage, the link opens the card, Add makes the patch
+  await js(`localStorage.clear()`)
+  const addFromLink = async () => {
+    await cdp('Page.navigate', { url: patchLink })
+    await until('the patch card', () =>
+      js(`!!document.querySelector('.patch-card .card-add') || null`),
+    )
+    const label = await js(
+      `document.querySelector('.patch-card .card-add').textContent`,
+    )
+    assert.match(label, /^Add patch .+ with its \d+ instruments?$/)
+    assert.equal(
+      await js(`location.search`),
+      '',
+      'the link leaves the address bar at once',
+    )
+    const before = await js(
+      `document.querySelector('section.patch nav.section-bar > select').options.length`,
+    )
+    await click(`document.querySelector('.patch-card .card-add')`)
+    await until('the card closed', () =>
+      js(`!document.querySelector('.patch-card') || null`),
+    )
+    return until('the patch saved', async () => {
+      const s = await saved()
+      return Object.keys(s?.patches ?? {}).length === before + 1 ? s : null
+    })
+  }
+  const fresh = await addFromLink()
+  const added = fresh.patches[fresh.pid]
+  assert.equal(added.name, source.name, 'no clash: the name is kept')
+  assert.deepEqual(
+    bySound(added),
+    bySound(source),
+    'the added patch equals its source',
+  )
+  const count = Object.keys(fresh.patches).length
+
+  // the same link again: a new patch beside the first, never over it
+  const again = await addFromLink()
+  assert.equal(Object.keys(again.patches).length, count + 1, 'a new patch')
+  assert.equal(
+    again.patches[again.pid].name,
+    `${source.name} (2)`,
+    'a clash is renamed as a copy',
+  )
+  assert.deepEqual(
+    again.patches[fresh.pid],
+    added,
+    'the first copy is untouched',
+  )
+  assert.equal(
+    Object.keys(again.library).length,
+    Object.keys(fresh.library).length,
+    'identical instruments are reused, not added twice',
+  )
+  ok(
+    'Instrument 🔗 links the last clicked cell with its unsaved edits; Patch 🔗 opens in a fresh page as a card that adds an equal patch, a clash renamed, nothing overwritten',
   )
 }
 

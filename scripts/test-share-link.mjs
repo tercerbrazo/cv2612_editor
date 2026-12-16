@@ -6,15 +6,25 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ChannelParamEnum, OperatorParamEnum } from '../src/enums.ts'
+import { crc32_push } from '../src/utils/checksum.ts'
 import { getParamMeta } from '../src/utils/paramsHelpers.ts'
+import { placeOrigins } from '../src/utils/patchFile.ts'
+import { isPatchShape } from '../src/utils/persist.ts'
 import {
   crc8,
   decodeInstrumentLink,
+  decodePatchLink,
   encodeInstrumentLink,
+  encodePatchLink,
   instrumentLinkFromUrl,
   instrumentLinkUrl,
   LAYOUT_V2,
+  PATCH_LAYOUT_V1,
+  PATCH_MAX_SOUNDS,
+  PATCH_PARAM,
   parseInstrumentLink,
+  patchLinkFromUrl,
+  patchLinkUrl,
   placeInLibrary,
   SHARE_PARAM,
 } from '../src/utils/shareLink.ts'
@@ -465,6 +475,405 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
   )
   ok(
     'parseInstrumentLink: URL or token, trimmed; empty, bare URL, junk and truncation rejected',
+  )
+}
+
+// ---- patch link (?p=): the Patch bar's 🔗 ----
+const lib = Object.fromEntries(
+  factory.map(({ name, ...instrument }, i) => [
+    `f${i}`,
+    { id: `f${i}`, name, system: true, instrument },
+  ]),
+)
+const cellOf = (id, sound = lib[id].instrument) => ({ ...sound, origin: id })
+const makePatch = (name, cell, lfo = [0, 0, 0, 0]) => ({
+  id: 'local-id',
+  name,
+  routing: [3, 2, 1, 0, 3, 3],
+  scenes: [0, 1, 2, 3].map((sid) => ({
+    lfo: lfo[sid],
+    channels: [0, 1, 2, 3, 4, 5].map((cid) => cell(sid * 6 + cid)),
+  })),
+})
+const BASE = 'https://cv2612.example/'
+const urlLen = (p, l = lib) => patchLinkUrl(BASE, p, l).length
+const sound = ({ origin: _o, ...inst }) => inst
+// the patch a link should give back: every cell's origin named by its library entry
+const expectBack = (p, l = lib) =>
+  p.scenes.map((s) => s.channels.map((c) => [l[c.origin].name, sound(c)]))
+const gotBack = (file) =>
+  file.patch.scenes.map((s) =>
+    s.channels.map((c) => [file.sources[c.origin].name, sound(c)]),
+  )
+
+{
+  assert.deepEqual(
+    PATCH_LAYOUT_V1,
+    { lfo: getParamMeta('lfo').bits, routing: getParamMeta('lr').bits },
+    'the patch link layout drifted from the editor bit widths',
+  )
+  const p = makePatch('Spread', (i) => cellOf(`f${i}`), [0, 3, 5, 7])
+  const token = encodePatchLink(p, lib)
+  assert.match(
+    token,
+    /^1\.[A-Za-z0-9_-]+$/,
+    'patch token is version 1 base64url',
+  )
+  const file = decodePatchLink(token)
+  assert.equal(file.patch.name, 'Spread')
+  assert.deepEqual(file.patch.routing, p.routing, 'routing survives')
+  assert.deepEqual(
+    file.patch.scenes.map((s) => s.lfo),
+    [0, 3, 5, 7],
+    'scene LFOs survive',
+  )
+  assert.deepEqual(
+    gotBack(file),
+    expectBack(p),
+    'cells and origin names survive',
+  )
+  assert.equal(Object.keys(file.sources).length, 24, 'one source per origin')
+  assert.ok(
+    isPatchShape(file.patch, lib.f0.instrument),
+    'a decoded link is a patch the app can store',
+  )
+  const fromUrl = patchLinkFromUrl(patchLinkUrl(`${BASE}system#admin`, p, lib))
+  assert.deepEqual(fromUrl, file, 'read back from a full URL')
+  assert.equal(patchLinkFromUrl(BASE), null, 'a plain URL carries no patch')
+  assert.equal(
+    new URL(patchLinkUrl(`${BASE}?i=x#y`, p, lib)).search.startsWith(
+      `?${PATCH_PARAM}=`,
+    ),
+    true,
+    'the link drops the page query and hash',
+  )
+  ok(
+    'patch link: name, LFOs, routing, 24 cells and their origin names round-trip',
+  )
+}
+
+{
+  // edited cells keep their own sound and still name their origin
+  const edited = (i) =>
+    i % 5 === 0
+      ? cellOf('f3', {
+          ...lib.f3.instrument,
+          fb: (lib.f3.instrument.fb + 1) % 8,
+        })
+      : cellOf('f3')
+  const p = makePatch('Edits', edited)
+  const file = decodePatchLink(encodePatchLink(p, lib))
+  assert.deepEqual(gotBack(file), expectBack(p), 'edited cells round-trip')
+  assert.deepEqual(
+    Object.values(file.sources).map((s) => [s.name, s.instrument]),
+    [[lib.f3.name, lib.f3.instrument]],
+    'the origin carries the saved sound, not the edit',
+  )
+  // detune 7 and 3 sound alike; the link keeps the exact bits apart
+  const det7 = {
+    ...lib.f4.instrument,
+    operators: lib.f4.instrument.operators.map((o) =>
+      o.det === 3 ? { ...o, det: 7 } : o,
+    ),
+  }
+  assert.notDeepEqual(det7, lib.f4.instrument, 'fixture: f4 has a detune 3')
+  const q = makePatch('Det', (i) => (i ? cellOf('f4') : cellOf('f4', det7)))
+  assert.deepEqual(
+    gotBack(decodePatchLink(encodePatchLink(q, lib))),
+    expectBack(q),
+    'detune 7 is not folded into 3',
+  )
+  ok(
+    'patch link: edited cells carry their sound beside their origin, exact to the bit',
+  )
+}
+
+{
+  // dedupe: identical sounds are stored once, so repeats cost a few bits per cell
+  const one = (id) => makePatch('Init patch', () => cellOf(id))
+  const sizes = {
+    allInit: urlLen(one('f0')),
+    oneFactory: urlLen(one('f20')),
+    spread24: urlLen(makePatch('My patch', (i) => cellOf(`f${i}`))),
+    spreadLongest: urlLen(
+      makePatch('My patch', (i) =>
+        cellOf(
+          Object.keys(lib).sort(
+            (a, b) =>
+              Buffer.byteLength(lib[b].name) - Buffer.byteLength(lib[a].name),
+          )[i],
+        ),
+      ),
+    ),
+  }
+  // worst: 24 origins named with 60 four-byte characters, every cell edited away from its origin
+  const worstLib = Object.fromEntries(
+    Array.from({ length: 24 }, (_, i) => [
+      `w${i}`,
+      {
+        id: `w${i}`,
+        name: '𝄞'.repeat(60),
+        system: false,
+        instrument: lib[`f${i}`].instrument,
+      },
+    ]),
+  )
+  const worst = makePatch('𝄞'.repeat(60), (i) =>
+    cellOf(`w${i}`, {
+      ...lib[`f${i + 19}`].instrument,
+      fb: (lib[`f${i + 19}`].instrument.fb + 1) % 8,
+    }),
+  )
+  const asciiWorstLib = Object.fromEntries(
+    Object.entries(worstLib).map(([k, e]) => [
+      k,
+      { ...e, name: `${'x'.repeat(57)}${k.padStart(3, '0')}` },
+    ]),
+  )
+  sizes.worstAscii = urlLen({ ...worst, name: 'y'.repeat(60) }, asciiWorstLib)
+  sizes.worst = urlLen(worst, worstLib)
+  const file = decodePatchLink(
+    new URL(patchLinkUrl(BASE, worst, worstLib)).searchParams.get(PATCH_PARAM),
+  )
+  assert.deepEqual(
+    gotBack(file),
+    expectBack(worst, worstLib),
+    'the worst case round-trips',
+  )
+  assert.equal(
+    new Set(
+      file.patch.scenes.flatMap((s) =>
+        s.channels.map((c) => JSON.stringify(sound(c))),
+      ),
+    ).size + Object.keys(file.sources).length,
+    PATCH_MAX_SOUNDS,
+    'the worst case uses every sound the format allows',
+  )
+  console.log(`patch link URL lengths on ${BASE}: ${JSON.stringify(sizes)}`)
+  assert.ok(
+    sizes.allInit <= 100,
+    `all-Init patch link is ${sizes.allInit} chars`,
+  )
+  assert.ok(
+    sizes.oneFactory <= 120,
+    `a one-sound patch link is ${sizes.oneFactory} chars`,
+  )
+  assert.ok(
+    sizes.spread24 <= 1300,
+    `24 factory sounds: ${sizes.spread24} chars`,
+  )
+  assert.ok(
+    sizes.worstAscii <= 4000,
+    `worst ASCII case: ${sizes.worstAscii} chars`,
+  )
+  assert.ok(sizes.worst <= 10000, `worst case: ${sizes.worst} chars`)
+  ok(
+    `patch link sizes: dedupe keeps a one-sound patch at ${sizes.allInit} chars, 24 factory at ${sizes.spread24}, worst ${sizes.worst}`,
+  )
+}
+
+{
+  // the library placement a link goes through: one source per origin, each placed once
+  const p = makePatch('Placed', (i) => cellOf(`f${i % 3}`))
+  const file = decodePatchLink(encodePatchLink(p, lib))
+  const placed = []
+  const got = placeOrigins(
+    file,
+    () => false,
+    (name) => {
+      placed.push(name)
+      return `lib-${placed.length}`
+    },
+  )
+  assert.deepEqual(
+    placed,
+    [lib.f0.name, lib.f1.name, lib.f2.name],
+    'each origin placed once',
+  )
+  assert.deepEqual(
+    got.scenes[3].channels.map((c) => c.origin),
+    ['lib-1', 'lib-2', 'lib-3', 'lib-1', 'lib-2', 'lib-3'],
+  )
+  ok('a patch link places each of its instruments once, cells pointing at them')
+}
+
+{
+  const p = makePatch('Damage', (i) => cellOf(`f${i % 4}`))
+  const token = encodePatchLink(p, lib)
+  const body = Buffer.from(token.slice(2), 'base64url')
+  let flips = 0
+  for (let i = 0; i < body.length; i++)
+    for (let b = 0; b < 8; b++) {
+      const bad = Buffer.from(body)
+      bad[i] ^= 1 << b
+      assert.throws(
+        () => decodePatchLink(`1.${bad.toString('base64url')}`),
+        /damaged/,
+        `flipping bit ${b} of byte ${i} was accepted`,
+      )
+      flips++
+    }
+  assert.throws(
+    () => decodePatchLink(`1.${body.subarray(0, -1).toString('base64url')}`),
+    /damaged/,
+  )
+  assert.throws(
+    () => decodePatchLink(`2.${body.toString('base64url')}`),
+    /version 2; this editor reads 1/,
+  )
+  assert.throws(() => decodePatchLink(body.toString('base64url')), /no version/)
+  // valid CRC, broken structure: trailing bytes, an origin index past the table
+  const resign = (bytes) => {
+    const out = Buffer.alloc(bytes.length + 4)
+    bytes.copy(out)
+    out.writeUInt32BE(crc32_push(0xffffffff, bytes), bytes.length)
+    return `1.${out.toString('base64url')}`
+  }
+  const inner = body.subarray(0, -4)
+  assert.deepEqual(
+    gotBack(decodePatchLink(resign(inner))),
+    expectBack(p),
+    'resign is faithful',
+  )
+  assert.throws(
+    () => decodePatchLink(resign(Buffer.concat([inner, Buffer.from([0])]))),
+    /damaged/,
+    'trailing byte accepted',
+  )
+  const noSounds = Buffer.from(inner)
+  noSounds[0] = 0
+  assert.throws(
+    () => decodePatchLink(resign(noSounds)),
+    /damaged/,
+    'zero sounds accepted',
+  )
+  const tooMany = Buffer.from(inner)
+  tooMany[0] = PATCH_MAX_SOUNDS + 1
+  assert.throws(
+    () => decodePatchLink(resign(tooMany)),
+    /damaged/,
+    'too many sounds accepted',
+  )
+  assert.throws(
+    () =>
+      encodePatchLink(
+        makePatch('Lost', (i) =>
+          i === 7 ? { ...lib.f0.instrument, origin: 'gone' } : cellOf('f0'),
+        ),
+        lib,
+      ),
+    /scene B voice 2: its instrument is not in the library/,
+  )
+  assert.throws(
+    () =>
+      encodePatchLink(
+        makePatch('   ', () => cellOf('f0')),
+        lib,
+      ),
+    /name/,
+  )
+  ok(
+    `patch link: all ${flips} single-bit flips, truncation, unknown version, bad structure and a missing origin are rejected`,
+  )
+}
+
+{
+  // the v1 wire layout written out by hand: it must match the encoder byte for byte, and
+  // payloads with a valid CRC but a non-canonical structure are rejected
+  const bitsOf = (n) => (n > 1 ? Math.ceil(Math.log2(n)) : 0)
+  const packByHand = ({
+    name,
+    sounds,
+    lfo,
+    routing,
+    originSounds,
+    cells,
+    originNames,
+  }) => {
+    const bits = []
+    const put = (v, w) => {
+      for (let i = w - 1; i >= 0; i--) bits.push((v >> i) & 1)
+    }
+    const ws = bitsOf(sounds.length)
+    const wo = bitsOf(originSounds.length)
+    for (const inst of sounds) {
+      for (const [k, w] of LAYOUT_V2.channel) put(inst[k], w)
+      for (const op of inst.operators)
+        for (const [k, w] of LAYOUT_V2.operator) put(op[k], w)
+    }
+    for (const v of lfo) put(v, 3)
+    for (const v of routing) put(v, 2)
+    for (const v of originSounds) put(v, ws)
+    for (const c of cells) {
+      put(c.o, wo)
+      put(c.s === null ? 0 : 1, 1)
+      if (c.s !== null) put(c.s, ws)
+    }
+    while (bits.length % 8) bits.push(0)
+    const packed = Buffer.from(
+      Array.from({ length: bits.length / 8 }, (_, i) =>
+        bits.slice(i * 8, i * 8 + 8).reduce((a, b) => (a << 1) | b, 0),
+      ),
+    )
+    const names = [name, ...originNames].map((n) => {
+      const b = Buffer.from(n, 'utf8')
+      return Buffer.concat([Buffer.from([b.length]), b])
+    })
+    const body = Buffer.concat([
+      Buffer.from([sounds.length, originSounds.length]),
+      packed,
+      ...names,
+    ])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32_push(0xffffffff, body))
+    return `1.${Buffer.concat([body, crc]).toString('base64url')}`
+  }
+  const a = lib.f0.instrument
+  const b = lib.f1.instrument
+  const spec = {
+    name: 'Hand',
+    sounds: [a, b],
+    lfo: [1, 2, 3, 4],
+    routing: [3, 2, 1, 0, 3, 3],
+    originSounds: [0],
+    cells: Array.from({ length: 24 }, (_, i) => ({
+      o: 0,
+      s: i === 5 ? 1 : null,
+    })),
+    originNames: [lib.f0.name],
+  }
+  const p = makePatch('Hand', (i) => cellOf('f0', i === 5 ? b : a), spec.lfo)
+  assert.equal(
+    encodePatchLink(p, lib),
+    packByHand(spec),
+    'the encoder drifted from the frozen v1 layout',
+  )
+  const bad = {
+    'an unused sound': { ...spec, sounds: [a, b, lib.f2.instrument] },
+    'an unused origin': {
+      ...spec,
+      originSounds: [0, 1],
+      originNames: ['x', 'y'],
+    },
+    'an edited cell equal to its origin': {
+      ...spec,
+      cells: spec.cells.map((c, i) => (i === 3 ? { o: 0, s: 0 } : c)),
+    },
+    'an origin index past the table': {
+      ...spec,
+      originSounds: [0, 0, 0],
+      originNames: ['x', 'y', 'z'],
+      cells: spec.cells.map((c, i) => ({ ...c, o: i === 0 ? 3 : i % 3 })),
+    },
+    'an empty origin name': { ...spec, originNames: [''] },
+  }
+  for (const [what, token] of Object.entries(bad).map(([k, v]) => [
+    k,
+    packByHand(v),
+  ]))
+    assert.throws(() => decodePatchLink(token), /damaged/, `accepted ${what}`)
+  ok(
+    `patch link v1 layout frozen byte for byte; ${Object.keys(bad).length} non-canonical payloads with a valid CRC rejected`,
   )
 }
 

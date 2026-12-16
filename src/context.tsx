@@ -646,6 +646,7 @@ const assignFromChannel = (sid: number, cid: number): boolean =>
 // a patch file's patch, added under a free name and selected; its cells keep their sound
 const importPatchFile = (
   file: PatchFile,
+  nameAs: (taken: string[], name: string) => string = freeName,
 ): { patch: string; added: string[] } => {
   const added: string[] = []
   const patch = placeOrigins(
@@ -659,7 +660,7 @@ const importPatchFile = (
   )
   const id = crypto.randomUUID()
   const taken = Object.values(state.patches).map((p) => p.name)
-  const name = freeName(taken, patch.name)
+  const name = nameAs(taken, patch.name)
   state.patches[id] = { ...patch, id, name }
   state.pid = id
   return { patch: name, added }

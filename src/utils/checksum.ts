@@ -165,7 +165,7 @@ typedef struct {
 const CRC32_POLY = 0x04c11db7
 
 // defined as cpp implementation
-const crc32_push = (crc: number, data: number[]) => {
+const crc32_push = (crc: number, data: ArrayLike<number>) => {
   for (let i = 0; i < data.length; ++i) {
     crc ^= data[i] << 24
 
@@ -260,4 +260,4 @@ const calculate_crc32 = (state: State) => {
   return crc32
 }
 
-export { calculate_crc32 }
+export { calculate_crc32, crc32_push }

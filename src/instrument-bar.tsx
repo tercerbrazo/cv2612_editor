@@ -16,7 +16,9 @@ import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
 import { exportInstrument, importInstruments } from './instrument-files'
 import { TITLE } from './section-actions'
+import { copyShareLink } from './share-notice'
 import { askName } from './utils/askName'
+import { lastSelected } from './utils/lastCell'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { copyName } from './utils/shareLink'
 
@@ -94,6 +96,12 @@ const InstrumentBar = () => {
       ...deepClone(state.library[index].instrument),
       origin: index,
     }
+  }
+
+  const shareAction = () => {
+    const { sid, cid } = lastSelected(state.selection)
+    const cell = state.patches[state.pid].scenes[sid].channels[cid]
+    copyShareLink(state.library[cell.origin].name, cell)
   }
 
   const browseAction = () => {
@@ -198,6 +206,12 @@ const InstrumentBar = () => {
             icon="import"
             title={`Import instruments into the library: ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}
             onClick={importInstruments}
+          />
+          <Action
+            icon="link"
+            label="share link"
+            title={TITLE.shareInstrument}
+            onClick={shareAction}
           />
         </div>
         <div className="group">
