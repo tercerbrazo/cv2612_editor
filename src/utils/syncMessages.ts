@@ -41,7 +41,19 @@ const param = (
 
 const cmd = (c: MidiCommands, val = 127): CcMessage => [15, c, val]
 
-const buildSyncMessages = (state: State): CcMessage[] => {
+// the CRC chunks VERIFY and SYNC end with, low nibble first
+const crcMessages = (state: State): CcMessage[] => {
+  const crc32 = calculate_crc32(state)
+  return Array.from({ length: 8 }, (_, index) =>
+    cmd(
+      MidiCommands.SEND_CRC32_CHUNK,
+      (index << 4) | ((crc32 >> (index * 4)) & 0x0f),
+    ),
+  )
+}
+
+// everything SYNC sends before the CRC
+const buildStateMessages = (state: State): CcMessage[] => {
   const out: CcMessage[] = []
 
   // clear all bindings first
@@ -91,14 +103,13 @@ const buildSyncMessages = (state: State): CcMessage[] => {
     })
   })
 
-  // crc, low nibble first
-  const crc32 = calculate_crc32(state)
-  for (let index = 0; index < 8; index++) {
-    const chunk = (crc32 >> (index * 4)) & 0x0f
-    out.push(cmd(MidiCommands.SEND_CRC32_CHUNK, (index << 4) | chunk))
-  }
-
   return out
 }
 
-export { buildSyncMessages }
+// the whole SYNC on the wire, as the firmware's native suite replays it
+const buildSyncMessages = (state: State): CcMessage[] => [
+  ...buildStateMessages(state),
+  ...crcMessages(state),
+]
+
+export { buildStateMessages, buildSyncMessages, crcMessages }
