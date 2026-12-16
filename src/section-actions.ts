@@ -4,7 +4,11 @@ export const GLYPH = {
   copy: '⧉',
   create: '✚',
   browse: '≡',
+  grip: '⠿',
 } as const
+
+// what a dragged cell carries: its {sid, cid}
+export const CELL_DRAG = 'application/x-cv2612-cell'
 
 export const TITLE = {
   renamePatch: 'Rename the patch',
@@ -21,4 +25,6 @@ export const TITLE = {
   exportInstruments:
     'Export the instrument library as .dmp files (DefleMask-compatible zip)',
   browse: 'Browse the instrument library',
+  dragInstrument:
+    'Drag onto a cell to load this instrument there, unsaved edits included',
 } as const

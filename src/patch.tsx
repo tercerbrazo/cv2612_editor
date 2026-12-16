@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import { downloadBackup, restoreBackup } from './backup'
-import { channelName, createPatch, state } from './context'
+import { channelName, copyCell, createPatch, state } from './context'
 import { Browser } from './instrument-browser'
-import { GLYPH, TITLE } from './section-actions'
+import { CELL_DRAG, GLYPH, TITLE } from './section-actions'
 import { Stereo } from './stereo'
 import { copyName } from './utils/shareLink'
 
@@ -128,6 +128,7 @@ const Patch = () => {
   const snap = useSnapshot(state)
 
   const [anchor, setAnchor] = useState<ChannelRef | null>(null)
+  const [dropAt, setDropAt] = useState<string | null>(null)
   const didMoveRef = useRef(false)
   // shift+click spans from the last plain or ctrl click, as in a spreadsheet
   const lastClickRef = useRef<ChannelRef | null>(null)
@@ -169,7 +170,21 @@ const Patch = () => {
                   <td
                     // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
                     key={cid}
-                    className={`cell ${active ? 'active' : ''}`}
+                    className={`cell ${active ? 'active' : ''} ${dropAt === `${sid}:${cid}` ? 'drop' : ''}`}
+                    onDragOver={(ev) => {
+                      if (!ev.dataTransfer.types.includes(CELL_DRAG)) return
+                      ev.preventDefault()
+                      ev.dataTransfer.dropEffect = 'copy'
+                      setDropAt(`${sid}:${cid}`)
+                    }}
+                    onDragLeave={() => setDropAt(null)}
+                    onDrop={(ev) => {
+                      setDropAt(null)
+                      const from = ev.dataTransfer.getData(CELL_DRAG)
+                      if (!from) return
+                      ev.preventDefault()
+                      copyCell(JSON.parse(from), { sid, cid } as ChannelRef)
+                    }}
                     onMouseEnter={(ev) => {
                       if (!anchor) return
                       const isExtend = ev.ctrlKey || ev.metaKey

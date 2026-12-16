@@ -576,6 +576,22 @@ const resetBank = () => {
   state.bank = { size: DEFAULT_BANK_IDS.length, overrides: {} }
 }
 
+// one cell's sound, unsaved edits included, into another; asks before dropping edits there
+const copyCell = (from: ChannelRef, to: ChannelRef): boolean => {
+  if (from.sid === to.sid && from.cid === to.cid) return false
+  const scenes = state.patches[state.pid].scenes
+  const target = scenes[to.sid].channels[to.cid]
+  if (
+    isChannelDirty(target, state.library) &&
+    !window.confirm('Discard the unsaved edits in that cell?')
+  )
+    return false
+  scenes[to.sid].channels[to.cid] = deepClone(
+    scenes[from.sid].channels[from.cid],
+  )
+  return true
+}
+
 const assignFromChannel = (sid: number, cid: number): boolean => {
   if (!discardEditsOk()) return false
   const ch = state.patches[state.pid].scenes[sid].channels[cid]
@@ -624,6 +640,7 @@ export {
   bindAll,
   channelName,
   clearSequence,
+  copyCell,
   createPatch,
   DEFAULT_BANK_IDS,
   isChannelDirty,

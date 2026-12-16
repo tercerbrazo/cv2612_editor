@@ -575,6 +575,25 @@ ok(
     'DX Piano 01',
     'the duplicate holds the same cells',
   )
+  // the Instrument bar's grip drops the sound being edited, unsaved edits included, onto a cell
+  const gridCell = (sid, cid) =>
+    `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
+  await setTl4(66)
+  await until(
+    'A1 edited',
+    async () => (await cellName()) !== 'DX Piano 01' || null,
+  )
+  await js(
+    `(() => { const dt = new DataTransfer(); const fire = (el, type) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt })); fire(document.querySelector('section.instrument nav.section-bar .grip'), 'dragstart'); const to = ${gridCell(1, 1)}; fire(to, 'dragover'); fire(to, 'drop') })()`,
+  )
+  await until(
+    'dropped on B2',
+    async () =>
+      (await js(`${gridCell(1, 1)}.textContent`)) === 'DX Piano 01 (*)' || null,
+  )
+  await click(gridCell(1, 1))
+  await until('B2 selected', async () => (await tl4Value()) === '66' || null)
+  await click(gridCell(0, 0))
   await js(
     `(() => { const s = ${patchSelect}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(firstPid)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
   )

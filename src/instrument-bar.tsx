@@ -11,7 +11,7 @@ import {
   state,
 } from './context'
 import { exportInstruments, importInstruments } from './instrument-files'
-import { GLYPH, TITLE } from './section-actions'
+import { CELL_DRAG, GLYPH, TITLE } from './section-actions'
 import { hashInstrument } from './utils/hashing'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { copyName } from './utils/shareLink'
@@ -94,7 +94,24 @@ const InstrumentBar = () => {
 
   return (
     <nav className="section-bar">
-      <span>Instrument</span>
+      <span>
+        Instrument
+        {!multiEdit && (
+          <button
+            type="button"
+            className="grip"
+            aria-label="drag to a cell"
+            draggable
+            title={TITLE.dragInstrument}
+            onDragStart={(ev) => {
+              ev.dataTransfer.setData(CELL_DRAG, JSON.stringify({ sid, cid }))
+              ev.dataTransfer.effectAllowed = 'copy'
+            }}
+          >
+            {GLYPH.grip}
+          </button>
+        )}
+      </span>
       <select
         title="Load a library instrument into the selected cells"
         aria-label="instrument"

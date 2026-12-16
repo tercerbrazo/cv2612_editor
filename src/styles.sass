@@ -323,6 +323,19 @@ p
       width: 120px
       flex: none
       text-align: left
+      white-space: nowrap
+    .grip
+      cursor: grab
+      color: $grey-60
+      background: none
+      border: 0
+      font: inherit
+      padding: 0 0 0 6px
+      margin: 0
+      height: auto
+      line-height: 1
+      vertical-align: baseline
+      display: inline
     .cell-ref
       color: $grey-60
       font-size: 14px
@@ -698,6 +711,9 @@ p
       &.active
         background: $white
         color: $black
+      &.drop
+        outline: 2px dashed $primary
+        outline-offset: -2px
 
 .stereo
   font-size: 0.75em
