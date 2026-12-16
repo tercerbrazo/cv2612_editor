@@ -57,9 +57,11 @@ const SceneCard = () => {
         </table>
 
         <p className="card-note">
-          It replaces the scene you pick in {snap.patches[snap.pid].name}, LFO
-          included; Undo or Ctrl+Z brings that scene back. Its {plural} join
-          your library; one you already have is reused.
+          It replaces the scene you pick in patch {snap.patches[snap.pid].name},
+          LFO included; Undo or Ctrl+Z brings that scene back.{' '}
+          {count === 1
+            ? 'Its instrument joins your library, reused if you already have it.'
+            : 'Its instruments join your library; one you already have is reused.'}
         </p>
 
         <footer>
