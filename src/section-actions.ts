@@ -1,15 +1,9 @@
-// the Patch and Instrument bars share these; the browser tests find buttons by the same strings
-export const GLYPH = {
-  rename: '✎',
-  copy: '⧉',
-  create: '✚',
-  browse: '≡',
-} as const
-
 // what a dragged cell carries: its {sid, cid}
 export const CELL_DRAG = 'application/x-cv2612-cell'
 
+// the Patch and Instrument bars share these; the browser tests find buttons by the same strings
 export const TITLE = {
+  save: 'Save the edits into the library instrument (a factory one is never overwritten: use save as)',
   renamePatch: 'Rename the patch',
   copyPatch: 'Duplicate the patch',
   createPatch: 'New patch',

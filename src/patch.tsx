@@ -3,10 +3,10 @@ import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import { channelName, copyCell, createPatch, state } from './context'
 import { carriesCell, dragFrom, Grip } from './grip'
-import { ExportIcon, ImportIcon } from './icons'
+import { Action } from './icons'
 import { Browser } from './instrument-browser'
 import { exportPatch, importPatch } from './patch-files'
-import { GLYPH, TITLE } from './section-actions'
+import { TITLE } from './section-actions'
 import { Stereo } from './stereo'
 import { copyName } from './utils/shareLink'
 
@@ -62,48 +62,41 @@ const NavBar = () => {
         ))}
       </select>
       <div className="toolbar">
-        <button
-          type="button"
-          aria-label="rename"
-          title={TITLE.renamePatch}
-          onClick={renamePatchAction}
-        >
-          {GLYPH.rename}
-        </button>
-        <button
-          type="button"
-          aria-label="duplicate"
-          title={TITLE.copyPatch}
-          onClick={copyPatchAction}
-        >
-          {GLYPH.copy}
-        </button>
-        <button
-          type="button"
-          aria-label="new"
-          title={TITLE.createPatch}
-          onClick={createPatchAction}
-        >
-          {GLYPH.create}
-        </button>
-        <button
-          type="button"
-          aria-label="export"
-          title={TITLE.exportPatch}
-          onClick={exportPatch}
-        >
-          <ExportIcon />
-        </button>
-        <button
-          type="button"
-          aria-label="import"
-          title={TITLE.importPatch}
-          onClick={importPatch}
-        >
-          <ImportIcon />
-        </button>
-        {/* the slot ≡ takes in the Instrument bar, so both rows line up */}
-        <span className="slot" aria-hidden />
+        <div className="group">
+          <Action
+            icon="rename"
+            title={TITLE.renamePatch}
+            onClick={renamePatchAction}
+          />
+          <Action
+            icon="copy"
+            label="duplicate"
+            title={TITLE.copyPatch}
+            onClick={copyPatchAction}
+          />
+          <Action
+            icon="create"
+            label="new"
+            title={TITLE.createPatch}
+            onClick={createPatchAction}
+          />
+        </div>
+        <div className="group">
+          <Action
+            icon="export"
+            title={TITLE.exportPatch}
+            onClick={exportPatch}
+          />
+          <Action
+            icon="import"
+            title={TITLE.importPatch}
+            onClick={importPatch}
+          />
+        </div>
+        {/* the Instrument bar's library column, kept empty so both rows line up */}
+        <div className="group" aria-hidden>
+          <span className="slot" />
+        </div>
       </div>
     </nav>
   )

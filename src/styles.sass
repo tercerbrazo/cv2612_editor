@@ -336,7 +336,10 @@ p
   .toolbar
     margin: auto 10px auto auto
     display: flex
-    gap: 6px
+    gap: 14px
+    .group
+      display: flex
+      gap: 6px
     .slot
       width: 25px
       padding: 0
@@ -352,6 +355,10 @@ p
       background: none
       color: $grey-73
       font-size: 17px
+      padding: 0
+      display: inline-flex
+      align-items: center
+      justify-content: center
       &:hover:not(:disabled)
         background: $grey-27
         color: $pure-white
@@ -717,10 +724,14 @@ p
         // opacity, not visibility: a press that leaves the cell must still start the drag
         opacity: 0
       &:hover .grip, .grip:focus-visible
+        opacity: 0.55
+      .grip:hover
         opacity: 1
 
 svg.icon
-  display: block
+  display: inline-block
+  vertical-align: -2px
+  flex: none
   fill: none
   stroke: currentColor
   stroke-width: 1.6
@@ -732,7 +743,9 @@ svg.icon
   -webkit-user-drag: element
   pointer-events: auto
   cursor: grab
-  color: $grey-60
+  // the text colour of whatever it sits on: a fixed colour vanished on the selected cell
+  color: inherit
+  opacity: 0.55
   background: none
   border: 0
   font: inherit
@@ -743,7 +756,7 @@ svg.icon
   vertical-align: middle
   display: inline-block
   &:hover
-    color: $white
+    opacity: 1
   // the press must land on the button: #app * would make the svg undraggable
   svg
     display: block

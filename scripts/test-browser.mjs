@@ -16,7 +16,7 @@ import { join, relative } from 'node:path'
 import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
-import { CELL_DRAG, GLYPH, TITLE } from '../src/section-actions.ts'
+import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
@@ -446,17 +446,17 @@ ok(
     'the edit undone',
     async () => (await cellName()) === 'DX Piano 01' || null,
   )
-  // save / save as… / revert: shown only when they apply; a factory sound is only ever copied
+  // save / save as… / revert: enabled only when they apply; a factory sound is only ever copied
   const actions = () =>
     js(
-      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button')].map((b) => b.getAttribute('aria-label') ?? b.textContent).filter((t) => ['save', 'save as…', 'revert'].includes(t))`,
+      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button:not(:disabled)')].map((b) => b.getAttribute('aria-label')).filter((t) => ['save', 'save as…', 'revert'].includes(t))`,
     )
   const setTl4 = (v) =>
     js(
       `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
     )
   const textButton = (t) =>
-    `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === '${t}')`
+    `document.querySelector('section.instrument nav.section-bar .toolbar button[aria-label="${t}"]')`
   assert.deepEqual(
     await actions(),
     ['save as…'],
@@ -518,22 +518,43 @@ ok(
     'back on DX Piano 01',
     async () => (await cellName()) === 'DX Piano 01' || null,
   )
-  // ✎ ⧉ ✚ sit in the same order and mean the same in the Patch and Instrument bars
-  const glyphs = (panel) =>
+  // both bars: the same actions in the same columns, every one a drawn icon of the same size
+  const bar = (panel) =>
     js(
-      `[...document.querySelectorAll('section.${panel} nav.section-bar .toolbar button')].map((b) => b.textContent.trim()).filter((t) => ${JSON.stringify([GLYPH.rename, GLYPH.copy, GLYPH.create])}.includes(t)).join(' ')`,
+      `[...document.querySelectorAll('section.${panel} nav.section-bar .toolbar > .group')].map((g) => [...g.children].map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector('svg.icon')?.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), icon: i && [Math.round(i.width), Math.round(i.height), Math.round(i.x + i.width / 2 - r.x - r.width / 2), Math.round(i.y + i.height / 2 - r.y - r.height / 2)], text: b.textContent.trim() } }))`,
     )
-  const order = [GLYPH.rename, GLYPH.copy, GLYPH.create].join(' ')
-  assert.equal(
-    await glyphs('patch'),
-    order,
-    'Patch bar: rename, duplicate, new',
+  const [patchBar, instBar] = [await bar('patch'), await bar('instrument')]
+  assert.deepEqual(
+    patchBar.slice(0, 2).map((g) => g.map((b) => b.label)),
+    [
+      ['rename', 'duplicate', 'new'],
+      ['export', 'import'],
+    ],
   )
-  assert.equal(
-    await glyphs('instrument'),
-    order,
-    'Instrument bar: rename, duplicate, new',
+  assert.deepEqual(
+    instBar.map((g) => g.map((b) => b.label)),
+    [
+      ['play'],
+      ['save', 'revert'],
+      ['rename', 'save as…', 'new'],
+      ['export', 'import'],
+      ['browse'],
+    ],
   )
+  const flat = (b) => b.flat()
+  assert.deepEqual(
+    flat(patchBar).map((b) => b.right),
+    flat(instBar)
+      .slice(-flat(patchBar).length)
+      .map((b) => b.right),
+    'every Patch action sits in the column of its Instrument twin',
+  )
+  for (const b of [...flat(patchBar), ...flat(instBar)].filter((b) => b.label))
+    assert.deepEqual(
+      [b.w, b.h, b.icon, b.text],
+      [25, 25, [14, 14, 0, 0], ''],
+      `${b.label}: a 25px box with a centred 14px drawn icon, no typed glyph`,
+    )
   // ✎ on an edited factory sound makes it yours, edits included; the factory one stays as it was
   const tl4Value = () =>
     js(
@@ -1182,10 +1203,10 @@ ok(
 // ▶ turns into a steady ■ from the click until its sample ends, moves to the next one played, and a click on ■ stops
 await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
 const playing = `[...document.querySelectorAll('#browser button.preview.playing')].map((b) => b.closest('nav').querySelector('a').textContent)`
-const glyph = (name) => js(`${play(name)}.textContent`)
+const glyph = (name) => js(`${play(name)}.getAttribute('aria-label')`)
 await click(play('SyncLead'))
 assert.deepEqual(await js(playing), ['SyncLead'], '■ from the click')
-assert.equal(await glyph('SyncLead'), '■')
+assert.equal(await glyph('SyncLead'), 'stop')
 assert.equal(
   await js(`getComputedStyle(${play('SyncLead')}).animationName`),
   'none',
@@ -1194,7 +1215,7 @@ assert.equal(
 await sleep(300)
 await click(play('SyncLead'))
 assert.deepEqual(await js(playing), [], 'a click on ■ stops')
-assert.equal(await glyph('SyncLead'), '▶')
+assert.equal(await glyph('SyncLead'), 'play')
 await sleep(300)
 assert.deepEqual(await js(playing), [], 'stays stopped')
 await click(play('SyncLead'))
@@ -2612,6 +2633,97 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'the new sound is in the instrument list',
   )
   await cdp('Page.setInterceptFileChooserDialog', { enabled: false })
+  // two cells: the picker loads into both, then names what they share; an edit lands in both
+  const pickCell = async (sid, cid, modifiers) => {
+    const { x, y } = await js(
+      `(() => { const c = document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]; c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 } })()`,
+    )
+    await cdp('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x,
+      y,
+      modifiers,
+    })
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await cdp('Input.dispatchMouseEvent', {
+        type,
+        x,
+        y,
+        button: 'left',
+        clickCount: 1,
+        modifiers,
+      })
+      await sleep(50)
+    }
+  }
+
+  await js(`document.querySelector('#browser [title="Close"]')?.click()`)
+  await until('the matrix uncovered', () =>
+    js(`!document.querySelector('#browser') || null`),
+  )
+  await js(`window.confirm = () => true`)
+  await pickCell(1, 1, 0)
+  await pickCell(2, 2, 2)
+  const picker = `document.querySelector('section.instrument nav.section-bar > select')`
+  const pickerText = () => js(`${picker}.selectedOptions[0]?.textContent`)
+  await until('two cells selected', async () =>
+    (await saved()).selection.length === 2 ? true : null,
+  )
+  await js(
+    `(() => { const s = ${picker}; const v = [...s.options].find((o) => o.textContent === 'DX Piano 01').value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, v); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  const both = async () => {
+    const s = await saved()
+    return [
+      s.patches[s.pid].scenes[1].channels[1],
+      s.patches[s.pid].scenes[2].channels[2],
+    ]
+  }
+  await until(
+    'both cells loaded',
+    async () =>
+      (await both()).every(
+        (c) => (afterSamples.library[c.origin]?.name ?? '') === 'DX Piano 01',
+      ) || null,
+  )
+  assert.equal(
+    await pickerText(),
+    'DX Piano 01',
+    'two cells from one instrument show its name, not —',
+  )
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[1].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '33'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await until('the edit in both cells', async () => {
+    const [a, b] = (await both()).map(({ origin, ...sound }) => sound)
+    const lib = Object.values((await saved()).library).find(
+      (e) => e.name === 'DX Piano 01',
+    ).instrument
+    return JSON.stringify(a) === JSON.stringify(b) &&
+      JSON.stringify(a) !== JSON.stringify(lib) &&
+      a.operators.some((o) => o.tl === 33)
+      ? true
+      : null
+  })
+  await pickCell(3, 4, 2)
+  assert.equal(await pickerText(), '—', 'a mix of instruments shows —')
+  await pickCell(0, 0, 0)
+  // the grip under the pointer on the selected cell stays visible against the cell
+  const a1 = `document.querySelectorAll('.instruments-matrix tbody tr')[0].querySelectorAll('td.cell')[0]`
+  const g = await js(
+    `(() => { const r = ${a1}.querySelector('.grip').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
+  )
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: g.x, y: g.y })
+  await sleep(200)
+  const [dots, cellBg, seen] = await js(
+    `(() => { const c = ${a1}; const s = getComputedStyle(c.querySelector('.grip')); return [s.color, getComputedStyle(c).backgroundColor, s.opacity] })()`,
+  )
+  const rgb = (c) => c.match(/\d+/g).slice(0, 3).map(Number)
+  const gap = Math.max(...rgb(dots).map((v, i) => Math.abs(v - rgb(cellBg)[i])))
+  assert.ok(
+    gap > 80 && Number(seen) === 1,
+    `hovered grip ${dots} on the selected cell's ${cellBg}: they must differ`,
+  )
   ok(
     'files round trip: 4 import formats, one .dmp, a patch, the library zip, backup and restore',
   )

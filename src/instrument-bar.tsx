@@ -12,9 +12,9 @@ import {
   state,
 } from './context'
 import { carriesCell, dragFrom, Grip } from './grip'
-import { ExportIcon, ImportIcon, RevertIcon } from './icons'
+import { Action } from './icons'
 import { exportInstrument, importInstruments } from './instrument-files'
-import { GLYPH, TITLE } from './section-actions'
+import { TITLE } from './section-actions'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { copyName } from './utils/shareLink'
 
@@ -28,12 +28,17 @@ const InstrumentBar = () => {
   const dirty = isChannelDirty(ch, snap.library)
   const [dropping, setDropping] = useState(false)
   const multiEdit = snap.selection.length !== 1
+  const cells = snap.selection.map(
+    (c) => snap.patches[snap.pid].scenes[c.sid].channels[c.cid],
+  )
+  // several cells that all come from one instrument show it; a mix shows —
+  const shared = cells.every((c) => c.origin === ch.origin) ? ch.origin : ''
   const libraryByName = Object.values(snap.library).sort((a, b) =>
     a.name.localeCompare(b.name),
   )
 
-  // an action shows only when it applies; a factory sound is never overwritten, only copied
-  const show = {
+  // a factory sound is never overwritten, only copied
+  const applies = {
     save: !multiEdit && !origin.system && dirty,
     saveAs: !multiEdit,
     revert: !multiEdit && dirty,
@@ -121,10 +126,10 @@ const InstrumentBar = () => {
       <select
         title="Load a library instrument into the selected cells"
         aria-label="instrument"
-        value={multiEdit ? '' : ch.origin}
+        value={shared}
         onChange={(ev) => assignFromLibrary(ev.target.value)}
       >
-        {multiEdit && <option value="">—</option>}
+        {!shared && <option value="">—</option>}
         {libraryByName.map((e) => (
           <option key={e.id} value={e.id}>
             {e.id === ch.origin && !multiEdit
@@ -135,79 +140,65 @@ const InstrumentBar = () => {
       </select>
       <span className="cell-ref">{where}</span>
       <div className="toolbar">
-        <PreviewButton id="editing" instrument={ch} />
-        {show.save && (
-          <button
-            type="button"
-            className="text"
-            title="Overwrite the library instrument with these edits"
+        <div className="group">
+          <PreviewButton id="editing" instrument={ch} />
+        </div>
+        <div className="group">
+          <Action
+            icon="save"
+            title={TITLE.save}
+            disabled={!applies.save}
             onClick={saveAction}
-          >
-            save
-          </button>
-        )}
-        {show.revert && (
-          <button
-            type="button"
-            aria-label="revert"
+          />
+          <Action
+            icon="revert"
             title={TITLE.revert}
+            disabled={!applies.revert}
             onClick={restoreAction}
-          >
-            <RevertIcon />
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={multiEdit}
-          aria-label="rename"
-          title={origin.system ? TITLE.renameFactory : TITLE.renameInstrument}
-          onClick={renameAction}
-        >
-          {GLYPH.rename}
-        </button>
-        {show.saveAs && (
-          <button
-            type="button"
-            aria-label="save as…"
+          />
+        </div>
+        <div className="group">
+          <Action
+            icon="rename"
+            title={origin.system ? TITLE.renameFactory : TITLE.renameInstrument}
+            disabled={multiEdit}
+            onClick={renameAction}
+          />
+          <Action
+            icon="copy"
+            label="save as…"
             title={TITLE.copyInstrument}
+            disabled={!applies.saveAs}
             onClick={duplicateAction}
-          >
-            {GLYPH.copy}
-          </button>
-        )}
-        <button
-          type="button"
-          aria-label="new"
-          title={TITLE.createInstrument}
-          onClick={createAction}
-        >
-          {GLYPH.create}
-        </button>
-        <button
-          type="button"
-          aria-label="export"
-          disabled={multiEdit}
-          title={TITLE.exportInstrument}
-          onClick={() =>
-            exportInstrument(
-              state.patches[state.pid].scenes[sid].channels[cid],
-              channelName(ch, snap.library),
-            )
-          }
-        >
-          <ExportIcon />
-        </button>
-        <button
-          type="button"
-          aria-label="import"
-          title={`Import instruments into the library: ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}
-          onClick={importInstruments}
-        >
-          <ImportIcon />
-        </button>
-        <button type="button" title={TITLE.browse} onClick={browseAction}>
-          {GLYPH.browse}
-        </button>
+          />
+          <Action
+            icon="create"
+            label="new"
+            title={TITLE.createInstrument}
+            onClick={createAction}
+          />
+        </div>
+        <div className="group">
+          <Action
+            icon="export"
+            title={TITLE.exportInstrument}
+            disabled={multiEdit}
+            onClick={() =>
+              exportInstrument(
+                state.patches[state.pid].scenes[sid].channels[cid],
+                channelName(ch, snap.library),
+              )
+            }
+          />
+          <Action
+            icon="import"
+            title={`Import instruments into the library: ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}
+            onClick={importInstruments}
+          />
+        </div>
+        <div className="group">
+          <Action icon="browse" title={TITLE.browse} onClick={browseAction} />
+        </div>
       </div>
     </nav>
   )

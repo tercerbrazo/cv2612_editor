@@ -1,5 +1,6 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
+import { Icon } from '../icons'
 import { say } from '../share-notice'
 import { previewInstrument, previewUi, stopPreview } from './preview'
 
@@ -10,7 +11,7 @@ type Props = {
   label?: string
 }
 
-// ▶ plays one note; while it sounds the button shows ■ and a click stops it
+// plays one note; while it sounds the button shows stop and a click stops it
 export function PreviewButton({
   id,
   instrument,
@@ -22,6 +23,7 @@ export function PreviewButton({
     <button
       type="button"
       className={`${className}${on ? ' playing' : ''}`}
+      aria-label={label ? undefined : on ? 'stop' : 'play'}
       title={on ? 'Stop' : 'Preview (emulated YM2612)'}
       onClick={() =>
         on
@@ -31,7 +33,7 @@ export function PreviewButton({
             )
       }
     >
-      {on ? '■' : '▶'}
+      <Icon name={on ? 'stop' : 'play'} />
       {label && ` ${on ? 'Stop' : label}`}
     </button>
   )
