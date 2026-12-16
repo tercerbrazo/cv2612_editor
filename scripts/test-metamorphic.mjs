@@ -555,6 +555,14 @@ function decodeSync(msgs) {
       )
       if (!inside) restored++
     }
+    // every value that changed is named, and nothing else
+    assert.deepEqual(
+      r.adjusted.sort(),
+      SETTINGS.filter((k) => r.state.settings[k] !== saved.settings[k])
+        .map((k) => `${k} ${saved.settings[k]}→${r.state.settings[k]}`)
+        .sort(),
+      'the restore names each setting it changed',
+    )
   }
   ok(
     `settings: every range matches PROTOCOL.md, menus list exactly the values the module takes, ${restored} out-of-range saved values land where the module puts them`,
