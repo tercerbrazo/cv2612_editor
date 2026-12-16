@@ -151,6 +151,9 @@ const App = () => {
     ? ['editor', 'system', 'manual', 'monitor']
     : ['editor', 'system', 'manual']
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
+  // System mounts on first visit and then stays: a flash runs on past a tab switch
+  const [systemSeen, setSystemSeen] = useState(false)
+  if (activeView === 'system' && !systemSeen) setSystemSeen(true)
   const open = (v: Tab) => {
     setTab(v)
     // the URL follows the public tabs so they can be shared; #admin stays, a manual section does not
@@ -234,10 +237,12 @@ const App = () => {
           src={manualSrc}
         />
       )}
-      {activeView === 'system' && (
-        <Suspense fallback={null}>
-          <SystemPage admin={admin} />
-        </Suspense>
+      {systemSeen && (
+        <div style={{ display: activeView === 'system' ? undefined : 'none' }}>
+          <Suspense fallback={null}>
+            <SystemPage admin={admin} />
+          </Suspense>
+        </div>
       )}
       {admin && (
         <Suspense fallback={null}>

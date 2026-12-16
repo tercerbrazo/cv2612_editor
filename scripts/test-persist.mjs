@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { hashInstrument } from '../src/utils/hashing.ts'
+import { getParamMeta } from '../src/utils/paramsHelpers.ts'
 import {
   bootFrom,
   CURRENT_VERSION,
@@ -12,6 +13,13 @@ import {
   OLDEST_READABLE,
   restoreState,
 } from '../src/utils/persist.ts'
+import {
+  SEQ_STEPS_MAX,
+  TRANSPOSE_MAX,
+  TRANSPOSE_MIN,
+  TUNING_MAX,
+  TUNING_MIN,
+} from '../src/utils/settingsLimits.gen.ts'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const bank = JSON.parse(read('../src/instruments.json'))
@@ -201,6 +209,12 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
     /older than this editor can read/,
     'a too-old save says so',
   )
+  const userEntry = (x) => Object.values(x.library).find((e) => !e.system)
+  const broken = (edit) => {
+    const x = clone(v15)
+    edit(x)
+    return x
+  }
   const cases = {
     'too old': { ...clone(v15), version: OLDEST_READABLE - 1 },
     'from a newer editor': { ...clone(v15), version: CURRENT_VERSION + 1 },
@@ -208,6 +222,34 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
     'pid missing': { ...clone(v15), pid: 'nope' },
     'truncated patch': { ...clone(v15), patches: { [v15.pid]: { name: 'x' } } },
     'not an object': [1, 2],
+    // each of these passed the old top-level check and then rendered a blank page
+    'selection out of range': broken((x) => {
+      x.selection = [{ sid: 7, cid: 0 }]
+    }),
+    'a library entry with no name': broken((x) => {
+      delete userEntry(x).name
+    }),
+    'a patch with no routing': broken((x) => {
+      delete x.patches[x.pid].routing
+    }),
+    'a channel missing a parameter': broken((x) => {
+      delete x.patches[x.pid].scenes[1].channels[4].fb
+    }),
+    'an operator missing': broken((x) => {
+      x.patches[x.pid].scenes[0].channels[0].operators.pop()
+    }),
+    'five voices': broken((x) => {
+      x.patches[x.pid].scenes[2].channels.pop()
+    }),
+    'a text parameter': broken((x) => {
+      x.patches[x.pid].scenes[3].channels[2].operators[1].tl = '9'
+    }),
+    'a binding past the parameters': broken((x) => {
+      x.bindings[1] = [999]
+    }),
+    'a setting of the wrong type': broken((x) => {
+      x.settings.pm = 'POLY'
+    }),
   }
   for (const [label, saved] of Object.entries(cases)) {
     const r = restoreState(saved, factory, defaults)
@@ -231,6 +273,41 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
   assert.notEqual(good.state, FRESH, 'a readable save is not replaced')
   ok(
     `${Object.keys(cases).length + 1} unreadable saves boot fresh and are kept byte for byte`,
+  )
+}
+
+// a save from before the module's limits loads inside them, or VERIFY could never match
+{
+  const saved = clone(v15)
+  saved.settings = {
+    ...saved.settings,
+    tr: 0,
+    tu: 127,
+    stp: 40,
+    pbu: 99,
+    lb: 127,
+  }
+  const r = restoreState(saved, factory, defaults)
+  assert.ok(r.ok)
+  const { tr, tu, stp, pbu, lb } = r.state.settings
+  assert.deepEqual(
+    { tr, tu, stp, pbu, lb },
+    { tr: TRANSPOSE_MIN, tu: TUNING_MAX, stp: SEQ_STEPS_MAX, pbu: 24, lb: 127 },
+  )
+  for (const [id, lo, hi] of [
+    ['tr', TRANSPOSE_MIN, TRANSPOSE_MAX],
+    ['tu', TUNING_MIN, TUNING_MAX],
+    ['stp', 0, SEQ_STEPS_MAX],
+  ]) {
+    const { min, max } = getParamMeta(id)
+    assert.deepEqual(
+      [min, max],
+      [lo, hi],
+      `${id}: the control's range is the module's`,
+    )
+  }
+  ok(
+    `out-of-range settings load clamped to the firmware's limits (tr ${TRANSPOSE_MIN}..${TRANSPOSE_MAX}, tu ${TUNING_MIN}..${TUNING_MAX}, stp ..${SEQ_STEPS_MAX})`,
   )
 }
 

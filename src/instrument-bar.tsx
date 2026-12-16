@@ -69,19 +69,6 @@ const InstrumentBar = () => {
     state.library[ch.origin].hash = hashInstrument(copy)
   }
 
-  // one arrow key in the picker loads an instrument: unsaved edits are asked about first
-  const loadFromLibrary = (id: string) => {
-    const edited = state.selection.some((s) =>
-      isChannelDirty(
-        state.patches[state.pid].scenes[s.sid].channels[s.cid],
-        state.library,
-      ),
-    )
-    if (edited && !confirm('Discard the unsaved edits in the selected cells?'))
-      return
-    assignFromLibrary(id)
-  }
-
   const renameAction = () => {
     const name = prompt('Instrument name:', origin.name)
     if (name) state.library[ch.origin].name = name
@@ -110,7 +97,7 @@ const InstrumentBar = () => {
         title="Load a library instrument into the selected cells"
         aria-label="instrument"
         value={multiEdit ? '' : ch.origin}
-        onChange={(ev) => loadFromLibrary(ev.target.value)}
+        onChange={(ev) => assignFromLibrary(ev.target.value)}
       >
         {multiEdit && <option value="">—</option>}
         {libraryByName.map((e) => (

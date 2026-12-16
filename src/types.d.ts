@@ -31,6 +31,7 @@ declare global {
 
   type ParamMeta = {
     title: string
+    min: number
     max: number
     bits: number
   }

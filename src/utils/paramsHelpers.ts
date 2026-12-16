@@ -10,6 +10,13 @@ import {
 } from '../enums.ts'
 import { MOD_MODE_MENU, MOD_MODE_NAMES } from './modModes.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
+import {
+  SEQ_STEPS_MAX,
+  TRANSPOSE_MAX,
+  TRANSPOSE_MIN,
+  TUNING_MAX,
+  TUNING_MIN,
+} from './settingsLimits.gen.ts'
 
 const PARAM_INDEXES = [
   // scene indexes
@@ -35,6 +42,8 @@ const PARAM_INDEXES = [
 ] as const
 
 const OP_PARAM_COUNT = 10
+// getParamBindingIndex stays below this: operator 3 of the last index
+export const BINDING_INDEX_COUNT = PARAM_INDEXES.length + OP_PARAM_COUNT * 3
 
 const PARAM_CC_OFFSET = 9
 
@@ -240,21 +249,40 @@ const paramMax = Object.fromEntries(
 ) as typeof paramBitness
 
 // the module takes 0..127 semitones; past two octaves a bend is no longer playable
-const settingMax: Partial<Record<SettingParam, number>> = { pbu: 24, pbd: 24 }
+// tr/tu: the module clamps to these (clamp_settings), so a wider control could never verify
+const settingMax: Partial<Record<SettingParam, number>> = {
+  pbu: 24,
+  pbd: 24,
+  tr: TRANSPOSE_MAX,
+  tu: TUNING_MAX,
+  stp: SEQ_STEPS_MAX,
+}
+const settingMin: Partial<Record<SettingParam, number>> = {
+  tr: TRANSPOSE_MIN,
+  tu: TUNING_MIN,
+}
 
 const getParamMeta = (id: Param): ParamMeta => {
   const bits = isSettingParam(id) ? 7 : paramBitness[id]
   const title = paramTitle[id]
   const max = isSettingParam(id) ? (settingMax[id] ?? 127) : paramMax[id]
+  const min = isSettingParam(id) ? (settingMin[id] ?? 0) : 0
 
   return {
     title,
+    min,
     max,
     bits,
   }
 }
 
+const clampParam = (id: Param, v: number) => {
+  const { min, max } = getParamMeta(id)
+  return v < min ? min : v > max ? max : v
+}
+
 export {
+  clampParam,
   getParamBindingIndex,
   getParamMeta,
   getParamMidiCc,

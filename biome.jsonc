@@ -46,7 +46,21 @@
       // an empty catch or callback in the app must say why it ignores the error
       "includes": ["src/**"],
       "linter": {
-        "rules": { "suspicious": { "noEmptyBlockStatements": "error" } }
+        "rules": {
+          "suspicious": { "noEmptyBlockStatements": "error" },
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "localStorage": "Use src/utils/storage.ts, which owns every key.",
+                  "sessionStorage": "Use src/utils/storage.ts, which owns every key.",
+                  "structuredClone": "Throws on a valtio proxy; use deepClone from valtio/utils."
+                }
+              }
+            }
+          }
+        }
       }
     },
     {

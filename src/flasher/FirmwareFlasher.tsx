@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { useSnapshot } from 'valtio'
+import { snapshot, useSnapshot } from 'valtio'
 import { DEFAULT_BANK_IDS, state } from '../context'
 import MidiIO from '../midi-io'
 import { holdReload } from '../utils/appUpdate'
@@ -56,6 +56,8 @@ import Panel from './Panel'
 import './flasher.sass'
 
 type Route = 'icsp' | 'midi'
+// an image and the instrument names its bank holds, taken together
+type Flashable = { image: Image; names: string[] }
 type Source =
   | { kind: 'release'; id: string }
   | { kind: 'file'; name: string; image: Image }
@@ -95,6 +97,7 @@ export default function FirmwareFlasher({
   const [midiSeconds, setMidiSeconds] = useState<number | null>(null)
   const [midiStep, setMidiStep] = useState<MidiStep | null>(null)
   const [bankError, setBankError] = useState<string | null>(null)
+  const [imageError, setImageError] = useState<string | null>(null)
   const snap = useSnapshot(state)
   const bankShipped = isShippedBank(snap.bank, DEFAULT_BANK_IDS)
   const bankKey = JSON.stringify(snap.bank)
@@ -140,20 +143,17 @@ export default function FirmwareFlasher({
             ? 'the Monitor holds the Uno: disconnect it first'
             : route === 'midi' && !outputs.some((o) => o.id === midiOutId)
               ? 'pick a MIDI output'
-              : bankError
-                ? `your instrument bank can't go into this firmware: ${bankError}`
-                : null
+              : imageError
+                ? `the firmware can't be loaded: ${imageError}`
+                : bankError
+                  ? `your instrument bank can't go into this firmware: ${bankError}`
+                  : null
 
-  // what a flash of `image` leaves in the module, as the bank panel compares against it
-  const recordOf = (image: Image): OnModule =>
+  // what a flash leaves in the module, as the bank panel compares against it
+  const recordOf = ({ image, names }: Flashable): OnModule =>
     recordFlash(
       image.mem,
-      bankIds(
-        state.bank,
-        DEFAULT_BANK_IDS,
-        state.library,
-        INIT_INSTRUMENT_ID,
-      ).map((id) => state.library[id].name),
+      names,
       entry?.label ?? (source?.kind === 'file' ? source.name : '?'),
       route,
       new Date(),
@@ -161,8 +161,20 @@ export default function FirmwareFlasher({
   // a MIDI flash counts once the user confirms the green LED
   const midiSent = useRef<OnModule | null>(null)
 
-  // every route flashes this: the chosen firmware carrying the user's bank
-  const currentImage = async (): Promise<Image> => {
+  // every route flashes this: the chosen firmware carrying the user's bank. Bank and names
+  // come from one snapshot taken before any await, so an edit mid-flash can't split them.
+  const currentFlash = async (): Promise<Flashable> => {
+    // frozen copies, read only here
+    const { bank, library } = snapshot(state) as unknown as Pick<
+      typeof state,
+      'bank' | 'library'
+    >
+    const names = bankIds(
+      bank,
+      DEFAULT_BANK_IDS,
+      library,
+      INIT_INSTRUMENT_ID,
+    ).map((id) => library[id].name)
     if (!source) throw new Error('pick a firmware first')
     const base =
       source.kind === 'file'
@@ -171,14 +183,16 @@ export default function FirmwareFlasher({
           ? await loadImage(entry.file)
           : null
     if (!base) throw new Error('pick a firmware first')
-    return withUserBank(
+    const image = withUserBank(
       base,
-      state.bank,
+      bank,
       DEFAULT_BANK_IDS,
-      state.library,
+      library,
       INIT_INSTRUMENT_ID,
     )
+    return { image, names }
   }
+  const currentImage = async () => (await currentFlash()).image
 
   // estimated from what currentImage would really send, so a bank it can't carry shows up here
   // biome-ignore lint/correctness/useExhaustiveDependencies: catalog, bank and library are the triggers; currentImage reads state
@@ -186,10 +200,15 @@ export default function FirmwareFlasher({
     let live = true
     setMidiSeconds(null)
     setBankError(null)
+    setImageError(null)
     if (source)
       currentImage().then(
         (i) => live && setMidiSeconds(estimateSeconds(memToFrames(i.mem))),
-        (e) => live && e instanceof BankError && setBankError(e.message),
+        (e) => {
+          if (!live) return
+          if (e instanceof BankError) setBankError(e.message)
+          else setImageError(errorText(e))
+        },
       )
     return () => {
       live = false
@@ -254,9 +273,11 @@ export default function FirmwareFlasher({
   }
 
   // MIDI is one-way: enter, let the user confirm the blue LED, then send the pages
+  // the image loads first: a failure must not leave the module waiting in the bootloader
   const enterMidi = () =>
     run('Asking the module to enter the bootloader', async () => {
       setMidiStep(null)
+      await currentFlash()
       await enterBootloader(await openSysexOutput(midiOutId))
       setMidiStep('ask-blue')
       return 'Entry message sent: look at the module.'
@@ -265,13 +286,13 @@ export default function FirmwareFlasher({
   const sendMidi = () =>
     run('Flashing over MIDI', async (progress) => {
       setMidiStep(null)
-      const image = await currentImage()
+      const flashable = await currentFlash()
       const r = await sendFrames(
         await openSysexOutput(midiOutId),
-        memToFrames(image.mem),
+        memToFrames(flashable.image.mem),
         (d, t) => progress(d, t),
       )
-      midiSent.current = recordOf(image)
+      midiSent.current = recordOf(flashable)
       setMidiStep('ask-done')
       return `Firmware sent over MIDI (${r.frames} pages, ${r.seconds.toFixed(0)} s).`
     })
@@ -281,7 +302,8 @@ export default function FirmwareFlasher({
       ? enterMidi()
       : run(`Flashing over ${ROUTE_LABEL[route]}`, async (progress) => {
           if (!source || !catalog) throw new Error('pick a firmware')
-          const image = await currentImage()
+          const flashable = await currentFlash()
+          const { image } = flashable
           const img = withBoot
             ? withBootloader(image, await loadBootloader(catalog))
             : appOnly(image)
@@ -298,7 +320,7 @@ export default function FirmwareFlasher({
             throw new Error(
               `verify failed on ${r.verifyBad} pages (${fuse}): flash again`,
             )
-          saveOnModule(recordOf(image))
+          saveOnModule(recordOf(flashable))
           return `Firmware flashed over ICSP (${r.pages} pages, ${r.seconds.toFixed(0)} s, ${
             r.bootloader ? 'with MIDI bootloader' : 'no bootloader'
           }, EEPROM ${eeprom === 'keep' ? 'kept' : 'reset to factory'}, ${fuse}).`

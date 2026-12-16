@@ -35,7 +35,7 @@ const Slider = ({
   mirror,
   label = id,
 }: SliderProps) => {
-  const { title, max } = getParamMeta(id)
+  const { title, min, max } = getParamMeta(id)
   const { bindingIndex, boundTo, bindingId } = useBinding(id, op)
   const { value, mixed: ownMixed, ccHint } = useParam(id, op)
   // a mirrored pair that differs (an older save) reads as mixed until it is moved
@@ -104,7 +104,7 @@ const Slider = ({
       <input
         type="range"
         step={1}
-        min={0}
+        min={min}
         max={max}
         value={value}
         onChange={onChange}

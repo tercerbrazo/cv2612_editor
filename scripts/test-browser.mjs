@@ -186,9 +186,10 @@ const js = async (expression) => {
   return r.result.value
 }
 // the scroll event lands a frame later and closes any tooltip, so let it pass before pointing
+// null unless the element is laid out and on top at its centre: a hidden one would get a click at 0,0
 const center = (selector) =>
   js(
-    `(async () => { const e = ${selector}; if (!e) return null; e.scrollIntoView({ block: 'center' }); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`,
+    `(async () => { const e = ${selector}; if (!e) return null; e.scrollIntoView({ block: 'center' }); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); const r = e.getBoundingClientRect(); if (!r.width || !r.height) return null; const x = r.x + r.width / 2, y = r.y + r.height / 2; const top = document.elementFromPoint(x, y); return top && (e.contains(top) || top.contains(e)) ? [x, y] : null })()`,
   )
 // modifiers: CDP bit mask, 2 = ctrl, 8 = shift
 const mouse = async (type, [x, y], modifiers = 0) =>
@@ -207,6 +208,33 @@ const click = async (selector, modifiers = 0) => {
   await mouse('mouseMoved', at, modifiers)
   await mouse('mousePressed', at, modifiers)
   await mouse('mouseReleased', at, modifiers)
+}
+// a view tab, and the render that shows its view. A click the browser drops (it does while the
+// tutorial frame loads) reaches no listener and is sent again; one that arrived must switch the view
+const toView = async (name) => {
+  const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
+  for (let attempt = 1; ; attempt++) {
+    await js(
+      `window.__tabDown = false; document.addEventListener('pointerdown', () => { window.__tabDown = true }, { capture: true, once: true })`,
+    )
+    await click(tab)
+    const switched = await until(
+      `the ${name} view`,
+      () => js(`${tab}.classList.contains('active') || null`),
+      2000,
+    ).catch(() => false)
+    if (switched) break
+    assert.equal(
+      await js('window.__tabDown'),
+      false,
+      `the ${name} tab got the click and did not switch`,
+    )
+    assert.ok(attempt < 5, `the browser dropped ${attempt} clicks on ${name}`)
+    console.log(
+      `browser: dropped click on the ${name} tab, sent again (${attempt})`,
+    )
+  }
+  await js('new Promise(requestAnimationFrame)')
 }
 const open = async (localState) => {
   await cdp('Page.navigate', { url: `${ORIGIN}/` })
@@ -264,9 +292,7 @@ const sweepBrowser = await contrastSweep(
   '#browser a, #browser button, #browser select',
 )
 await click(`document.querySelector('#browser button[title="Close"]')`)
-await click(
-  `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'System')`,
-)
+await toView('System')
 await until('the System page', () =>
   js(
     `document.querySelectorAll('.system-page button, .system-page a, .system-page select').length > 0`,
@@ -275,9 +301,7 @@ await until('the System page', () =>
 const sweepSystem = await contrastSweep(
   'main a, main button, main select, .system-page a, .system-page button, .system-page select',
 )
-await click(
-  `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor')`,
-)
+await toView('Editor')
 const bad = [...sweepEditor.bad, ...sweepBrowser.bad, ...sweepSystem.bad]
 assert.deepEqual(
   bad,
@@ -297,9 +321,7 @@ ok(
   await js(
     `(() => { window.__played = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { const u = new Uint8Array(this.buffer.getChannelData(0).slice().buffer); let b = ''; for (let i = 0; i < u.length; i += 8192) b += String.fromCharCode(...u.subarray(i, i + 8192)); window.__played.push({ rate: this.buffer.sampleRate, b64: btoa(b) }); return start.apply(this, a) } })()`,
   )
-  await click(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'System')`,
-  )
+  await toView('System')
   await until('the bank positions', () =>
     js(`document.querySelectorAll('.bank-slot').length > 0`),
   )
@@ -537,7 +559,7 @@ ok(
   }
   const thumbAt = () =>
     js(
-      `(() => { const i = ${mul1}.querySelector('input'); i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
+      `(() => { const i = ${mul1}.querySelector('input'); i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); if (!r.width || !r.height) throw new Error('the mul slider is not laid out'); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
     )
   const right = await thumbAt()
   await cdp('Input.dispatchMouseEvent', {
@@ -598,6 +620,47 @@ ok(
     'DX Piano 01 (*)',
     'cancelling keeps the edited instrument',
   )
+  // the library window and Copy from Patch ask the same, and stay open on a no
+  await click(cell(0, 0))
+  await until('the library window', () =>
+    js(`!!document.querySelector('#browser') || null`),
+  )
+  await js(
+    `(() => { window.confirm = () => false; [...document.querySelectorAll('#browser .instruments-list nav a')].find((a) => a.textContent === 'Harp').click() })()`,
+  )
+  await sleep(200)
+  assert.equal(
+    await cellName(),
+    'DX Piano 01 (*)',
+    'cancelling a library pick keeps the edits',
+  )
+  assert.ok(
+    await js(`!!document.querySelector('#browser')`),
+    'and leaves the library open',
+  )
+  await click(
+    `document.querySelector('#browser button[title="Patch Browser"]')`,
+  )
+  await until('the patch cells', () =>
+    js(`document.querySelectorAll('#browser td.cell').length || null`),
+  )
+  await js(
+    `(() => { window.confirm = () => false; document.querySelectorAll('#browser td.cell')[5].click() })()`,
+  )
+  await sleep(200)
+  assert.equal(
+    await cellName(),
+    'DX Piano 01 (*)',
+    'cancelling a copy from the patch keeps the edits',
+  )
+  await click(
+    `document.querySelector('#browser button[title="Library Browser"]')`,
+  )
+  await click(`document.querySelector('#browser [title="Close"]')`)
+  await until('the library closed', () =>
+    js(`document.querySelector('#browser') ? null : true`),
+  )
+  await js(`window.confirm = () => true`)
   await tl4(tl4Was)
   await until(
     'A1 clean again',
@@ -675,7 +738,8 @@ ok(
   await click(`document.querySelector('a.help')`)
   await until('tutorial frame at #mod', () =>
     js(
-      `(document.querySelector('iframe.manual-frame')?.getAttribute('src') ?? '').endsWith('#mod') || null`,
+      // input sent while the frame is still loading never reaches the page
+      `(() => { const f = document.querySelector('iframe.manual-frame'); return ((f?.getAttribute('src') ?? '').endsWith('#mod') && f.contentDocument?.readyState === 'complete') || null })()`,
     ),
   )
   assert.ok(
@@ -683,9 +747,7 @@ ok(
     'the ? does not reload the page',
   )
   assert.equal(await js(`location.pathname + location.hash`), '/manual#mod')
-  await click(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
-  )
+  await toView('Editor')
   assert.equal(await axisText('y'), 'bind · 0', 'none unbinds that axis')
   assert.ok(await js(`!document.querySelector('.learn-hint')`))
   const before = await ops()
@@ -701,8 +763,10 @@ ok(
   await click(
     `document.querySelector('button[title="Reset operator 2 to Init"]')`,
   )
-  await sleep(200)
-  const after = await ops()
+  const after = await until('OP2 reset', async () => {
+    const o = await ops()
+    return /^×2 0 0 /.test(o[1]) ? o : null
+  }).catch(async () => ops())
   assert.match(after[1], /^×2 0 0 /, `OP2 back to Init: ${after[1]}`)
   assert.deepEqual(
     [after[0], after[2], after[3]],
@@ -1513,9 +1577,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
     ),
   )
-  await click(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Monitor')`,
-  )
+  await toView('Monitor')
   await until('the Monitor', () =>
     js(`!!document.querySelector('.monitor nav.monitor-bar') || null`),
   )
@@ -1770,6 +1832,183 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const range = levels.map(([, l]) => l)
   ok(
     `tutorial: ${levels.length} lab states at ${Math.min(...range).toFixed(1)}..${Math.max(...range).toFixed(1)} LUFS through the worklet, TL 127 at ${silent === -Infinity ? 'digital silence' : silent.toFixed(1)}, ${plays} ▶ and the voices keyboard start clean, engine and wasm precached, worklet = editor render within ${heardVsEditor.toFixed(3)} dB`,
+  )
+}
+
+// MIDI flash: survives a tab switch as one stream, records what it sent; a firmware that won't load blocks it
+{
+  await open(null)
+  await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__sent = []
+      const out = { id: 'out1', name: 'Fake Interface', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const ma = { inputs: new Map(), outputs: new Map([['out1', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      navigator.requestMIDIAccess = async () => ma
+      const f = window.fetch
+      window.fetch = (u, ...r) => localStorage.getItem('__t404') && String(u).endsWith('.hex') ? Promise.resolve(new Response('', { status: 404 })) : f(u, ...r)
+    })()`,
+  })
+  const setSel = (sel, v) =>
+    js(
+      `(() => { const s = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(v)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  const button = (txt) =>
+    `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(txt)})`
+  const status = () =>
+    js(`document.querySelector('.flasher.firmware .status')?.textContent ?? ''`)
+  const tab = (name) =>
+    js(
+      `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+    )
+  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await until('the MIDI output', () =>
+    js(
+      `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
+    ),
+  )
+  await setSel('.system-midi select', 'out1')
+  await setSel('select[aria-label="Bank position 1"]', 'sys_slap_bass')
+  await until('Flash enabled', () =>
+    js(`${button('Flash firmware')}?.disabled === false || null`),
+  )
+  await js(`${button('Flash firmware')}.click()`)
+  await until('the send step', () =>
+    js(`!!${button('Yes, send the firmware')} || null`),
+  )
+  await js(`${button('Yes, send the firmware')}.click()`)
+  await until(
+    'the flash running',
+    async () => /Flashing over MIDI/.test(await status()) || null,
+  )
+  await setSel('select[aria-label="Bank position 1"]', 'sys_harp')
+  await tab('Editor')
+  const before = await js('window.__sent.length')
+  await sleep(2000)
+  assert.ok(
+    (await js('window.__sent.length')) > before,
+    'the flash keeps sending on the Editor tab',
+  )
+  await tab('System')
+  assert.match(
+    await status(),
+    /Flashing over MIDI/,
+    'back on System the flash is still shown',
+  )
+  assert.equal(
+    await js(`${button('Flash firmware')}?.disabled`),
+    true,
+    'no second flash while one runs',
+  )
+  await until(
+    'the flash done',
+    async () => /sent over MIDI|✕/.test(await status()) || null,
+    60000,
+  )
+  assert.match(await status(), /sent over MIDI/)
+  // one ENTER, then pages 1..N and COMMIT, each once and in order
+  const kinds = await js(
+    `(() => { const un = (b) => { const o = []; for (let i = 0; i < b.length; ) { const m = b[i]; const n = Math.min(7, b.length - i - 1); for (let j = 0; j < n; j++) o.push(b[i + 1 + j] | ((m >> (6 - j)) & 1 ? 0x80 : 0)); i += 1 + n } return o }; return window.__sent.filter((s) => s[0] === 0xf0).map((s) => { const p = un(s.slice(2, -1)); return p.length === 3 ? -1 : p[3] }) })()`,
+  )
+  assert.equal(kinds.filter((k) => k === -1).length, 1, 'one bootloader entry')
+  const pages = kinds.filter((k) => k !== -1)
+  assert.ok(
+    pages.every((p, i) => i === 0 || p === pages[i - 1] + 1),
+    `pages strictly in order: ${pages.slice(0, 12)}…`,
+  )
+  await js(`${button('Yes')}.click()`)
+  await until('the module record', () =>
+    js(`localStorage.getItem('cv2612.onModule')`),
+  )
+  const rec = JSON.parse(await js(`localStorage.getItem('cv2612.onModule')`))
+  assert.equal(
+    rec.bank[0].name,
+    'Slap Bass',
+    'the record names what was sent, not a mid-flash edit',
+  )
+
+  await js(`localStorage.setItem('__t404', '1'); window.__sent = []`)
+  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await until('the MIDI output', () =>
+    js(
+      `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
+    ),
+  )
+  await setSel('.system-midi select', 'out1')
+  await until('the load failure shown', () =>
+    js(
+      `[...document.querySelectorAll('.flasher.firmware .info')].some((e) => /can't be loaded/.test(e.textContent)) || null`,
+    ),
+  )
+  assert.equal(
+    await js(`${button('Flash firmware')}.disabled`),
+    true,
+    'Flash disabled when the image cannot load',
+  )
+  assert.equal(
+    await js('window.__sent.length'),
+    0,
+    'nothing sent to the module',
+  )
+  await js(`localStorage.removeItem('__t404')`)
+  ok(
+    'MIDI flash: runs on across a tab switch as one ordered stream, records the bank it sent; an image that will not load disables Flash and sends nothing',
+  )
+}
+
+// a link card adds its instrument; 🔗 links a saved library entry, whatever its name length
+{
+  await open(null)
+  const lib = JSON.parse(
+    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+  )
+  const { name: _n, ...harp } = { ...lib[5], fb: (lib[5].fb + 3) % 8 }
+  const library = () =>
+    js(`JSON.parse(localStorage.getItem(${SK.lastState})).library`)
+  await cdp('Page.navigate', {
+    url: instrumentLinkUrl(`${ORIGIN}/`, 'Linked Harp', harp),
+  })
+  await until('the shared card', () =>
+    js(`!!document.querySelector('.card-add') || null`),
+  )
+  await click(`document.querySelector('.card-add')`)
+  await until(
+    'the instrument in the library',
+    async () =>
+      Object.values(await library()).some((e) => e.name === 'Linked Harp') ||
+      null,
+  )
+  assert.equal(
+    Object.values(await library()).filter((e) => e.name === 'Linked Harp')
+      .length,
+    1,
+    'one entry added',
+  )
+
+  const long = `Long ${'x'.repeat(70)}`
+  await js(
+    `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState})); const e = Object.values(s.library).find((e) => e.name === 'Linked Harp'); e.name = ${JSON.stringify(long)}; e.instrument.origin = e.id; localStorage.setItem(${SK.lastState}, JSON.stringify(s)) })()`,
+  )
+  await cdp('Page.reload')
+  await until('the editor after reload', () =>
+    js(`!!document.querySelector('button[title="Browse Instruments"]')`),
+  )
+  if (!(await js(`!!document.querySelector('#browser')`)))
+    await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  const row = `[...document.querySelectorAll('.instruments-list nav')].find((n) => n.textContent.includes(${JSON.stringify(long)}))`
+  await until('the saved entry listed', () => js(`!!${row} || null`))
+  await click(`${row}.querySelector('button[title="Copy share link"]')`)
+  const text = await until('the link notice', () =>
+    js(
+      `[...document.querySelectorAll('.share-notice')].map((e) => e.textContent).join(' ') || null`,
+    ),
+  )
+  assert.match(
+    text,
+    /Link copied|Copy this link/,
+    `🔗 on a saved, long-named entry makes a link: ${text}`,
+  )
+  ok(
+    'a shared link card adds its instrument; 🔗 links a saved entry with a long name',
   )
 }
 
