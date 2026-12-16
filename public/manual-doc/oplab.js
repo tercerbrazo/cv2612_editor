@@ -1,4 +1,4 @@
-import { num } from './num.js'
+import { mulRatio } from './num.js'
 import { register, toggleSound, update } from './audio.js'
 import { css, cssColor, fitCanvas, MIN_TEXT_PX, REDRAW, reserveText } from './draw.js'
 import { DRAW_PITCH, inst, MUTED, noteScene, op } from './opn2.js'
@@ -50,7 +50,7 @@ import { ENV_VIEW, envelopeCurve, kcodeOf } from './ym2612.js'
     ctx.globalAlpha = 1; ctx.fillStyle = cssColor('--accent'); ctx.fillText('portadora', W - 170, 14); ctx.fillStyle = cssColor('--fg'); ctx.fillText('moduladora', W - 88, 14)
   }
   function show() {
-    for (const [k] of PARAMS) { inputs[k].value = state[which][k]; inputs[k].previousElementSibling.textContent = k === 'mul' ? (state[which].mul ? '×' + state[which].mul : '×' + num(0.5, 1)) : state[which][k] }
+    for (const [k] of PARAMS) { inputs[k].value = state[which][k]; inputs[k].previousElementSibling.textContent = k === 'mul' ? mulRatio(state[which].mul) : state[which][k] }
     root.querySelectorAll('[data-op]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.op === which)))
     say.textContent = TXT[which]
     draw()

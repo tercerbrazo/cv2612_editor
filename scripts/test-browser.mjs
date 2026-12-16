@@ -2073,7 +2073,13 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       const wide = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1).length
       const points = [...document.querySelectorAll('.lab')].flatMap((l) => (l.innerText.match(/.{0,12}\\d\\.\\d.{0,8}/g) ?? []).map((m) => l.id + ': ' + m))
       const tocOpen = document.querySelector('nav.toc .toc-fold').open
-      return { vw, rows, cells, unhinted, wide, scrollers: scrollers.length, points, tocOpen, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
+      // boxes made to fit a phone never scroll sideways, pins stay on screen, the morph table writes multipliers as ratios
+      const fitBoxes = [...document.querySelectorAll('.fits-phone')].filter((e) => box(e).width)
+      const fitOver = fitBoxes.filter((e) => e.scrollWidth > e.clientWidth + 1 || box(e).right > vw + 1).map(name)
+      const pinsOut = pins.filter((p) => box(p).right > vw + 1 || box(p).left < -1).map((p) => 'pin ' + p.textContent)
+      const mulCols = [...document.querySelectorAll('#morph-tbl thead th')].flatMap((th, i) => (/mul/.test(th.textContent) ? [i] : []))
+      const mulRaw = [...document.querySelectorAll('#morph-tbl tbody tr')].flatMap((tr) => mulCols.map((i) => tr.children[i]?.textContent ?? '')).filter((t) => !/^×\\d+(,5)?$/.test(t))
+      return { vw, rows, cells, unhinted, wide, scrollers: scrollers.length, points, tocOpen, fits: fitBoxes.length, fitOver, pinsOut, mulCols: mulCols.length, mulRaw, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
     })()`)
   const seen = {}
   for (const width of [1400, 390]) {
@@ -2135,6 +2141,23 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `at ${width}px the index is ${r.tocOpen ? 'open' : 'folded'}`,
     )
     seen[`wide${width}`] = r.wide
+    assert.ok(r.fits >= 4, `only ${r.fits} .fits-phone boxes laid out`)
+    assert.deepEqual(
+      r.fitOver,
+      [],
+      `at ${width}px these boxes made to fit scroll or run off-screen`,
+    )
+    assert.deepEqual(
+      r.pinsOut,
+      [],
+      `at ${width}px these screenshot pins are off-screen`,
+    )
+    assert.equal(r.mulCols, 4, `the morph table shows ${r.mulCols} mul columns`)
+    assert.deepEqual(
+      r.mulRaw,
+      [],
+      `at ${width}px morph-table multipliers not written as ×N`,
+    )
     assert.deepEqual(
       r.cells,
       [],
@@ -2177,9 +2200,82 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     seen.wide390 > 0,
     'nothing scrolls sideways at 390 px: the hint check ran on nothing',
   )
+  // paper cannot click: printing opens every <details>, and the screen gets its folds back afterwards
+  const folds = () =>
+    js(`[...document.querySelectorAll('details')].map((d) => d.open)`)
+  const before = await folds()
+  assert.ok(
+    before.length >= 3 && before.includes(false),
+    `the print check needs a closed <details>: ${before}`,
+  )
+  await cdp('Emulation.setEmulatedMedia', { media: 'print' })
+  await sleep(200)
+  assert.ok(
+    (await folds()).every(Boolean),
+    `printing leaves a <details> closed: ${await folds()}`,
+  )
+  await cdp('Emulation.setEmulatedMedia', { media: '' })
+  await sleep(200)
+  assert.deepEqual(
+    await folds(),
+    before,
+    'after printing the <details> do not return to how they were',
+  )
   await cdp('Emulation.clearDeviceMetricsOverride')
   ok(
-    `tutorial: at 390 and 1400 px nothing runs off-screen, ${seen.wide390} wide boxes at 390 px each hinted, lab numbers with a decimal comma, index folded on the phone, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+    `tutorial: at 390 and 1400 px nothing runs off-screen, boxes made to fit fit, pins on screen, multipliers as ×N, print opens every <details>, ${seen.wide390} wide boxes at 390 px each hinted, lab numbers with a decimal comma, index folded on the phone, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+  )
+}
+
+// the X/Y/Z lab holds still while its LFO runs: the readout row and the plot never change height or
+// position (a value that wraps on some frames shook the plot ~10 times a second)
+{
+  const rects = () =>
+    js(`(() => { const top = document.getElementById('modlab').getBoundingClientRect().top
+      const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top - top), Math.round(b.height)] }
+      const plot = document.getElementById('mod-plot')
+      return [...r(document.getElementById('mod-read')), ...r(plot), ...r(plot.nextElementSibling ?? plot.parentElement.nextElementSibling)].join(',') })()`)
+  const seen = {}
+  // 2,6 Hz: the boxes show the sweep; 0,9 Hz: they follow the instant value, scene shares and all
+  for (const [width, hz] of [
+    [1040, 2.6],
+    [1536, 2.6],
+    [1040, 0.9],
+    [1536, 0.9],
+  ]) {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+    await until('the X/Y/Z lab', () =>
+      js(`!!document.querySelector('#mod-read .c')`),
+    )
+    await js(`(async () => {
+      document.getElementById('modlab').scrollIntoView({ block: 'start', behavior: 'instant' })
+      document.querySelector('#mod-tabs [data-m="MORPH"]').click()
+      document.querySelector('#mod-bind [data-b="bright"]').click()
+      const rate = document.getElementById('mod-rate'); rate.value = ${hz}; rate.dispatchEvent(new Event('input', { bubbles: true }))
+      document.querySelector('#mod-att svg').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+      await new Promise((r) => setTimeout(r, 300))
+    })()`)
+    const samples = new Set()
+    for (let i = 0; i < 40; i++) {
+      samples.add(await rects())
+      await sleep(50)
+    }
+    assert.equal(
+      samples.size,
+      1,
+      `at ${width}px, LFO ${hz} Hz, the X/Y/Z readout or plot moves while the LFO runs: ${[...samples].join(' | ')}`,
+    )
+    seen[`${width}@${hz}`] = [...samples][0]
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  ok(
+    `X/Y/Z lab: readout and plot hold still over 2 s of a 2,6 and a 0,9 Hz LFO at 1040 and 1536 px (${Object.values(seen).join(' / ')})`,
   )
 }
 

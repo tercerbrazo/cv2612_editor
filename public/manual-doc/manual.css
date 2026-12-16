@@ -153,6 +153,19 @@ td.mono { font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.mono:not(:first-child), td.num { text-align: right; } /* a first-column .mono is a name (ar, d1), not a number */
 td:empty::after { content: "—"; color: var(--muted); }
 .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; }
+.nw { white-space: nowrap; }
+/* prose tables wrap instead of scrolling; .stack folds each row onto two lines on a phone */
+.tbl.fit table { min-width: 0; }
+@media (max-width: 560px) {
+  .tbl.stack table, .tbl.stack tbody { display: block; min-width: 0; }
+  .tbl.stack thead { display: none; }
+  .tbl.stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .tbl.stack td { position: static; }
+  .tbl.stack td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+}
+/* the SYNC diagram turns vertical where the wide one would shrink its labels */
+.flow > .flow-v { display: none; }
+@media (max-width: 560px) { .flow > .flow-h { display: none; } .flow > .flow-v { display: block; } }
 .modes-tbl { min-width: 0; max-width: 36rem; }
 .modes-tbl td:nth-child(2), .modes-tbl td:nth-child(3), .modes-tbl th:nth-child(2), .modes-tbl th:nth-child(3) { text-align: center; width: 5rem; }
 small { font-size: var(--step--2); }
@@ -320,6 +333,11 @@ figure > svg + figcaption, figure > div + figcaption { margin: var(--s2) 0 0; }
 .trim b { font: 700 var(--step-0) var(--f-mono); line-height: 1; }
 .trim output { font: 700 var(--step--2) var(--f-mono); color: var(--fg); min-height: 1.2em; text-align: center; }
 .trim.idle { opacity: 0.38; }
+.trim .role { font: var(--step--2)/1.3 var(--f-mono); color: var(--muted); text-align: center; overflow-wrap: anywhere; }
+.mode-axes .trim { align-content: start; }
+.trim.taken { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
+.trim.taken output { color: var(--c); }
+.trim.taken .role { color: var(--fg); }
 .trim output { white-space: nowrap; }
 .voices6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s2); }
 .voices6 .v { border: 1px solid var(--line); padding: var(--s2) var(--s1); text-align: center; display: grid; gap: 0.15rem; align-content: center; transition: box-shadow 90ms; }
@@ -423,9 +441,10 @@ a.g { color: inherit; text-decoration: underline dotted; text-underline-offset: 
 .shot-img { --gut: calc(var(--badge) + 0.5rem); position: relative; border: 1px solid var(--line); overflow: hidden; background: var(--black); padding-inline: var(--gut); }
 .shot-img img { display: block; width: 100%; height: auto; }
 .shot .diagram { margin: 0; }
-.shot-img { min-width: 34rem; }
 .pin { display: inline-grid; place-items: center; width: var(--badge); height: var(--badge); background: var(--fg); color: var(--bg); font: 700 var(--step--2) var(--f-mono); box-shadow: 0 0 0 2px var(--bg); flex: none; }
-.shot-img .pin { position: absolute; transform: translate(-50%, -50%); left: calc(var(--gut) + (100% - 2 * var(--gut)) * var(--x) / 100); top: calc(var(--y) * 1%); }
+.shot-img .pin { position: absolute; transform: translate(-50%, -50%); left: calc(var(--gut) + (100% - 2 * var(--gut)) * var(--x) / 100); top: max(calc(var(--badge) / 2 + 1px), calc(var(--y) * 1%)); }
+/* on a phone the screenshot is ~300 px tall: smaller pins keep 2 and 4 apart */
+@media (max-width: 560px) { .shot-img { --badge: 1.15rem; } .shot-img .pin { font-size: 0.75rem; } }
 .shot-img .pin.g { left: calc(var(--gut) / 2); }
 .shot-img .pin.r { left: calc(100% - var(--gut) / 2); }
 .shot-legend { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s2); font-size: var(--step--1); line-height: 1.45; }
@@ -469,7 +488,10 @@ footer { color: var(--muted); font-size: var(--step--1); padding-block: var(--s7
   /* a part title opens a page; sections flow on, so no page is left near-empty */
   .partbreak { break-before: page; }
   section { border-top: 0; }
-  h2, h3, h4, .lab-head { break-after: avoid; }
+  h2, h3, h4, .lab-head { break-after: avoid; break-inside: avoid; }
+  :is(h2, h3, h4) + * { break-before: avoid; }
+  main :is(ul, ol):not(.ctl, .shot-legend), .steps { break-inside: avoid; }
+  .flow > .flow-h { display: block !important; } .flow > .flow-v { display: none !important; }
   #morph-knob { max-width: 12rem; }
   :is(.lab, figure, .diagram, svg, canvas, tr, .ctl li, .recipe, .trouble article, .shot-legend > li, .callout) { break-inside: avoid; }
 }
@@ -482,3 +504,7 @@ footer { color: var(--muted); font-size: var(--step--1); padding-block: var(--s7
   font: 700 var(--step--2)/1.3 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 /* one box title */
 :is(.lab-head h4, .trouble h3, .ctl h4, .recipe h3) { font: 700 var(--step-0)/1.3 var(--f-mono); }
+/* the X/Y/Z readout: fixed lines, padded tabular figures, so nothing below it moves while the LFO runs */
+.mod-chain b { font-variant-numeric: tabular-nums; white-space: nowrap; display: grid; min-height: 2.6em; line-height: 1.3; align-content: start; }
+.mod-chain b .l { white-space: nowrap; }
+.mod-chain i { min-height: 2.6em; line-height: 1.3; }

@@ -20,7 +20,12 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
   // a near-white LED colour (POLY) would vanish on the paper: mark it in ink
   const lum = Object.fromEntries(fw.modes.map((m) => [m.name, (0.2126 * m.rgb[0] + 0.7152 * m.rgb[1] + 0.0722 * m.rgb[2]) / 255]))
   const mark = (m) => (lum[m] > 0.85 ? 'var(--ink)' : rgb[m])
-  const USES = { DUO: 'y', TRIO: 'yz', CHORD: 'y' }
+  // what each mode takes from X/Y/Z, measured on the firmware bench (gen_manual_data.py: voices.axes)
+  const AXES = T.axes; if (!AXES) throw new Error('play-mode lab: #fw-data has no voices.axes: run gen_manual_data.py --inject')
+  const ROLE = { interval: 'intervalo', chord: 'acorde' }
+  const takenBy = (m, a) => AXES[m][a].trim.pitch !== 'none'
+  const span = (mask) => { const v = [1, 2, 3, 4, 5, 6].filter((i) => (mask >> (i - 1)) & 1); return v.length > 1 ? `${v[0]}–${v.at(-1)}` : `${v[0]}` }
+  const roleText = (m, a) => { const t = AXES[m][a].trim; return takenBy(m, a) ? `tomado: ${ROLE[t.pitch]} de las voces ${span(t.voices)}; lo asignado no lo sigue` : 'libre para asignar: modula lo asignado' }
   const SAY = {
     MONO: 'Las 6 voces tocan la misma nota. Apretá una tecla y, sin soltarla, otra: la altura cambia sin volver a atacar. Soltá la segunda y vuelve a la primera.',
     DUO: 'Voces 1 a 3 en la nota; 4 a 6, un intervalo arriba o abajo. Girá Y: el intervalo es continuo; al centro, unísono.',
@@ -34,13 +39,28 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
   const tabs = $('mode-tabs')
   tabs.innerHTML = T.modes.map((m) => `<button type="button" role="radio" data-m="${m}"><span class="led" style="--c:${rgb[m]}"></span>${m}</button>`).join('')
   tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m) })
-  // --- Y / Z trimmers
+  // --- X / Y / Z trimmers
   function trimmer(id, set) {
-    const el = $(id), out = el.querySelector('output')
+    const el = $(id), out = el.querySelector('output'), role = el.querySelector('.role')
     const k = bipolarKnob(el.querySelector('svg'), (v) => { set(v); show() })
-    return { el, out, get: k.get, set: k.set }
+    return { el, out, role, get: k.get, set: k.set }
   }
-  const ty = trimmer('trim-y', (v) => eng.setY(v)), tz = trimmer('trim-z', (v) => eng.setZ(v))
+  const knobs = { x: trimmer('trim-x', () => {}), y: trimmer('trim-y', (v) => eng.setY(v)), z: trimmer('trim-z', (v) => eng.setZ(v)) }
+  const ty = knobs.y, tz = knobs.z
+  // the engine replays the firmware's voices (checked by gen_manual_data.py): it must agree with the measured axes
+  const pitchOf = { y: { interval: () => semis(eng.intervalY()), chord: () => eng.chordName() }, z: { interval: () => semis(eng.intervalZ()) } }
+  for (const m of T.modes) for (const a of 'xyz') {
+    const e = makeVoiceEngine(T), set = (v) => (a === 'y' ? e.setY(v) : a === 'z' ? e.setZ(v) : 0)
+    e.setMode(m); set(-100); e.noteOn(60)
+    const lo = e.voices().map((x) => x.semi); set(100)
+    const mask = e.voices().reduce((k, x, i) => (x.semi !== lo[i] ? k | (1 << i) : k), 0)
+    const want = AXES[m][a].trim, cv = AXES[m][a].cv
+    if (mask !== want.voices || (want.pitch !== 'none' && !pitchOf[a]?.[want.pitch]))
+      throw new Error(`play-mode lab: ${m} ${a.toUpperCase()} moves voices ${mask} here, the firmware ${want.voices} (${want.pitch})`)
+    // the legend says the CV does what the trimmer does and a taken axis drops its bindings
+    if (cv.pitch !== want.pitch || cv.voices !== want.voices || want.param === takenBy(m, a) || cv.param === takenBy(m, a))
+      throw new Error(`play-mode lab: ${m} ${a.toUpperCase()} breaks the legend: ${JSON.stringify(AXES[m][a])}`)
+  }
   const semis = (x) => { const r = Math.round(x * 100) / 100; return r === 0 ? 'unísono' : (r > 0 ? '+' : '−') + num(Math.abs(r), Math.abs(r) % 1 ? 2 : 0) + ' st' }
   // --- keyboard: two octaves, C3..B4
   const LOW = 48, HIGH = 71
@@ -134,10 +154,12 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
     vs.forEach((v, i) => { if (v.on && v.semi >= LOW - 0.5 && v.semi <= HIGH + 0.5) { const k = v.semi.toFixed(3); at.set(k, [...(at.get(k) || []), i + 1]) } })
     $('mode-marks').innerHTML = [...at].map(([s, ns]) => `<span style="--c:${c};left:${xOf(+s).toFixed(2)}%">${ns.join('·')}</span>`).join('')
     kbd.querySelectorAll('[data-n]').forEach((k) => k.classList.toggle('down', down.has(+k.dataset.n)))
-    const use = USES[m] || ''
-    ty.el.classList.toggle('idle', !use.includes('y')); tz.el.classList.toggle('idle', !use.includes('z'))
-    ty.out.textContent = m === 'CHORD' ? eng.chordName() : use.includes('y') ? semis(eng.intervalY()) : 'libre: modula'
-    tz.out.textContent = use.includes('z') ? semis(eng.intervalZ()) : 'libre: modula'
+    for (const a of 'xyz') {
+      const k = knobs[a], taken = takenBy(m, a)
+      k.el.classList.toggle('taken', taken); k.el.style.setProperty('--c', mark(m))
+      k.out.textContent = taken ? pitchOf[a][AXES[m][a].trim.pitch]() : ''
+      k.role.textContent = roleText(m, a)
+    }
     $('mode-say').textContent = SAY[m] || ''
     sound()
   }
@@ -148,7 +170,17 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
     for (const n of down) eng.noteOn(n)
     show()
   }
-  const reserve = () => reserveText($('mode-say'), Object.values(SAY))
+  // the play-mode table's X · Y · Z column, from the same measurement
+  const SAYS = { interval: 'fija el intervalo', chord: 'elige el acorde' }
+  for (const el of document.querySelectorAll('[data-axes]')) {
+    const m = el.dataset.axes
+    if (!AXES[m]) throw new Error(`play-mode table: no axes for ${m}`)
+    el.innerHTML = [...'xyz'].map((a) => { const A = a.toUpperCase(); return takenBy(m, a) ? `<span class="chip c${A}" title="${A} ${SAYS[AXES[m][a].trim.pitch]}">${A}</span>` : `<span class="chip">${A}</span>` }).join('')
+  }
+  const reserve = () => {
+    reserveText($('mode-say'), Object.values(SAY))
+    for (const a of 'xyz') reserveText(knobs[a].role, T.modes.map((m) => roleText(m, a)))
+  }
   reserve(); REDRAW.push(reserve)
   setMode('MONO')
 })()

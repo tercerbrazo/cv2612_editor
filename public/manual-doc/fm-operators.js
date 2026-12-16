@@ -1,4 +1,4 @@
-import { num } from './num.js'
+import { num, ratio } from './num.js'
 import { isSounding, register, snapshot, toggleSound, update } from './audio.js'
 import { fitDiagram } from './diagram-fit.js'
 import { css, drawSpectrum, drawWave, MIN_TEXT_PX, REDRAW, reserveText } from './draw.js'
@@ -16,7 +16,7 @@ const FB = [0, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4].map((k) => k * Math.PI) // 
   const lab = register('fmlab', { params: () => ({ alg: 4, mul: [0, mulOf(+rat.value), 1, 0, 0], lvl: [0, +idx.value, 0, 0, 0], fb: +fbk.value }), scene: () => noteScene(chipInst()) })
   const MSG = {
     none: 'Sin modulación: casi un seno puro; las barritas chicas son del propio chip.',
-    half: 'Multiplier ½: aparecen armónicos entre medio de los de la nota (barras rojas). Suena una octava más grave y más hueco.',
+    half: `Multiplier ${ratio(0.5)}: aparecen armónicos entre medio de los de la nota (barras rojas). Suena una octava más grave y más hueco.`,
     high: 'Relación alta: los armónicos siguen en múltiplos de la nota, pero lejos y con huecos. Metálico, campana afinada.',
     int: 'Relación entera: los armónicos caen en múltiplos de la nota (barras blancas). Suena afinado.',
     noisy: ' Feedback alto: el espectro se llena, tiende a ruido.',
@@ -26,7 +26,7 @@ const FB = [0, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4].map((k) => k * Math.PI) // 
   function draw() {
     const P = lab.params(), mul = P.mul[1]
     $('lab-index-o').textContent = num(P.lvl[1], 1)
-    $('lab-ratio-o').textContent = '×' + (mul === 0.5 ? '½' : mul)
+    $('lab-ratio-o').textContent = ratio(mul)
     $('lab-fb-o').textContent = P.fb
     const w = snapshot(lab.scene(), 0.15, 4 * PERIOD); drawWave($('lab-wave'), w); drawSpectrum($('lab-spec'), w, 4)
     say.textContent = message(P)
@@ -70,7 +70,7 @@ const FB = [0, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4].map((k) => k * Math.PI) // 
       <text x="${(G.m + G.p) / 2}" y="40" text-anchor="middle" font-size="${G.font}" fill="${ink}" font-family="${font}" opacity="0.8">${P.lvl[1] === 0 ? 'sin modulación' : 'nivel ' + num(P.lvl[1], 1)}</text>
       <polyline id="trace-mod" fill="none" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>
       <polyline id="trace-out" fill="none" stroke="${green}" stroke-width="2.5" stroke-linejoin="round"/>
-      ${op(G.m, ink, 'M', 'moduladora ×' + (mul === 0.5 ? '½' : mul))}
+      ${op(G.m, ink, 'M', 'moduladora ' + ratio(mul))}
       ${op(G.p, green, 'P', 'portadora ×1')}
       ${speaker}`
     fitDiagram(svgEl)

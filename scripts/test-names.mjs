@@ -47,7 +47,7 @@ const labelOf = Object.fromEntries(
   [...label[1].matchAll(/(\w+): '([^']+)'/g)].map((m) => [m[1], m[2]]),
 )
 assert.deepEqual(
-  [...say[1].matchAll(/^\s*(\w+): '/gm)].map((m) => labelOf[m[1]]),
+  [...say[1].matchAll(/^\s*(\w+): ['`]/gm)].map((m) => labelOf[m[1]]),
   MOD_MODE_MENU.map((v) => MOD_MODE_NAMES[v]),
   'the editor menu lists the modes in the tutorial lab order',
 )

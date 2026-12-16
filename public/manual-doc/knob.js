@@ -1,13 +1,15 @@
-// a bipolar panel knob, -128..127 with 0 at 12 o'clock over the panel's 300 degrees: drag, wheel, arrows.
-// opts.scenes: colours of A..D, drawn where the morph puts them (PATCH knob); opts.ends: [left, right] colours;
+// a bipolar panel knob, -128..127 with 0 at 12 o'clock over ±PANEL_SWEEP: drag, wheel, arrows.
+// the pot's travel is not documented (RV09: 280 or 300 degrees by series): the panel drawing's ±120
+export const PANEL_SWEEP = 120
+// opts.scenes: colours of A..D, drawn at opts.sceneAt (-128..127, where the morph puts them; PATCH knob); opts.ends: [left, right] colours;
 // opts.hw: the PATCH knob's green body over the plain tick scale
 function bipolarKnob(svg, onChange, opts = {}) {
-  const SWEEP = 150, R = 34, rad = (d) => ((d - 90) * Math.PI) / 180, ang = (v) => ((v + 0.5) / 127.5) * SWEEP
+  const SWEEP = PANEL_SWEEP, R = 34, rad = (d) => ((d - 90) * Math.PI) / 180, ang = (v) => ((v + 0.5) / 127.5) * SWEEP
   const green = !!(opts.scenes || opts.hw)
   let val = 0
   function draw() {
     let g = ''
-    if (opts.scenes) [-128, -43, 42, 127].forEach((t, i) => {
+    if (opts.scenes) opts.sceneAt.forEach((t, i) => {
       const d = ang(t), x = Math.cos(rad(d)) * (R + 11), y = Math.sin(rad(d)) * (R + 11), lx = Math.cos(rad(d)) * (R + 24), ly = Math.sin(rad(d)) * (R + 24)
       g += `<circle cx="${x}" cy="${y}" r="4" fill="${opts.scenes[i]}" stroke="var(--bg)" stroke-width="1"/><text x="${lx}" y="${ly + 6}" text-anchor="middle" font-size="18" font-weight="700" fill="var(--fg)">${'ABCD'[i]}</text>`
     })

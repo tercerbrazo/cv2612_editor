@@ -1,10 +1,12 @@
 import { REDRAW, reserveText } from './draw.js'
+import { fwData } from './fw.js'
 import { bipolarKnob } from './knob.js'
-import { MOD } from './mod-engine.js'
+import { makeMod } from './mod-engine.js'
 
 // LED mix lab: the firmware's led_mix (MOD.ledMix, checked against it) on three trimmers
 ;(() => {
   const box = document.getElementById('ledlab'); if (!box) return
+  const MOD = makeMod(fwData().modfacts)
   const $ = (id) => document.getElementById(id)
   const v = { x: 0, y: 0, z: 0 }
   const ENDS = { x: ['rgb(0,255,255)', 'rgb(255,0,0)'], y: ['rgb(255,0,255)', 'rgb(0,255,0)'], z: ['rgb(255,255,0)', 'rgb(0,0,255)'] }
@@ -23,7 +25,7 @@ import { MOD } from './mod-engine.js'
     on: 'El color es la suma de lo que aporta cada eje.',
   }
   function show() {
-    const ax = { x: MOD.deadband(v.x), y: MOD.deadband(v.y), z: MOD.deadband(v.z) }
+    const ax = { x: MOD.trimmer(v.x), y: MOD.trimmer(v.y), z: MOD.trimmer(v.z) }
     const [r, g, b] = MOD.ledMix(ax.x, ax.y, ax.z)
     const raw = Math.max(ax.x, 0) + Math.max(-ax.y, 0) + Math.max(-ax.z, 0) + Math.max(ax.y, 0) + Math.max(-ax.x, 0) + Math.max(-ax.z, 0) + Math.max(ax.z, 0) + Math.max(-ax.y, 0) + Math.max(-ax.x, 0)
     // the screen shows the hue at full strength: the real LED is driven brighter than a 127 on a monitor looks

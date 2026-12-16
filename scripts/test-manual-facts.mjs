@@ -1,7 +1,7 @@
 // Facts the tutorial states that editor CI can check without the firmware repo: the release it
 // documents, its anchors, its print palette, and the lab code's number format.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { manualSources } from './manual-sources.mjs'
 
 const { html, modules, styles } = manualSources()
@@ -100,6 +100,122 @@ assert.deepEqual(
   `toFixed() outside num.js, a decimal point on the page: ${bare}`,
 )
 checks++
+
+// who takes X·Y·Z in each play mode is measured on the firmware (fw-data voices.axes): the page
+// renders it, never types it. One entry per mode, in the firmware's order, and no hand-made copy.
+const modeNames = fw.modes.map((m) => m.name)
+assert.deepEqual(
+  Object.keys(fw.voices?.axes ?? {}),
+  modeNames,
+  'fw-data voices.axes must list every play mode in the firmware order: run gen_manual_data.py --inject',
+)
+const axesCells = [...html.matchAll(/data-axes="([A-Z]+)"/g)].map((m) => m[1])
+assert.deepEqual(
+  axesCells,
+  modeNames,
+  'the play-mode table needs one data-axes cell per mode, in order',
+)
+assert.doesNotMatch(
+  html,
+  /class="chip c[XYZ]"/,
+  'a hand-typed taken-axis chip in the page: the X · Y · Z column comes from fw-data',
+)
+const labCode = [...modules].find(([path]) =>
+  path.endsWith('modes-lab.js'),
+)?.[1]
+assert.ok(labCode, 'no modes-lab.js among the manual modules')
+assert.match(
+  labCode,
+  /T\.axes\b/,
+  'the modes lab must read fw-data voices.axes',
+)
+const typed = labCode.match(
+  /\b(MONO|DUO|TRIO|CHORD|SEQ|RAND|POLY)\s*:\s*['"`][xyzXYZ]{1,3}['"`]|\b(MONO|DUO|TRIO|CHORD|SEQ|RAND|POLY)\s*:\s*\{\s*[xyz]\s*:/,
+)
+assert.equal(
+  typed,
+  null,
+  `modes-lab.js types a per-mode axis table (${typed?.[0]}): read fw-data voices.axes`,
+)
+checks++
+
+// instrument counts come from the firmware's data-fw fields; a bare "41 instrumentos" goes stale
+const unspanned = html
+  .replace(/<span data-fw="[a-z-]+">[^<]*<\/span>/g, '')
+  .match(/\b\d+\s*(<\/b>\s*)?instrumentos\b/g)
+assert.equal(unspanned, null, `an instrument count typed by hand: ${unspanned}`)
+assert.equal(
+  fw.instruments[0].name,
+  'Init',
+  'dial position 1 is no longer Init: the dial text calls it Init',
+)
+checks++
+
+// the labs run on the firmware's constants from fw-data, never on their own copies
+const COPIES = [
+  [
+    /MOD\.deadband\(/,
+    'a trimmer read skipping the edge snap: use MOD.trimmer()',
+  ],
+  [
+    /\[\s*0,\s*85,\s*170,\s*255\s*\]|\[\s*-128,\s*-43,\s*42,\s*127\s*\]/,
+    'scene positions typed by hand: use scenePositions(fw.morph.segment)',
+  ],
+  [/\/\s*85\b/, 'nearest scene by /85: use nearestScene()'],
+  [/\bFB_MAX\s*=\s*\d/, 'FB range typed by hand: use modfacts.fb_max'],
+  [
+    /\b(MONO|DUO|TRIO|CHORD)\s*:\s*['"`][xyz]{1,3}['"`]/,
+    'a per-mode axis table typed by hand: use fw-data voices.axes',
+  ],
+]
+const copies = [...modules]
+  .filter(([path]) => !/\/(mod-engine|fw)\.js$/.test(path))
+  .flatMap(([path, text]) =>
+    COPIES.filter(([re]) => re.test(text)).map(
+      ([, why]) => `${path.split('/').pop()}: ${why}`,
+    ),
+  )
+assert.deepEqual(copies, [], 'lab code with its own copy of a firmware fact')
+for (const k of ['fb_max', 'trim_deadband', 'trim_edge_snap', 'cv_span'])
+  assert.ok(
+    fw.modfacts?.[k] !== undefined,
+    `fw-data modfacts lacks ${k}: run gen_manual_data.py --inject`,
+  )
+assert.ok(
+  Array.isArray(fw.morph?.zone) &&
+    fw.morph.zone.length === 256 &&
+    fw.morph.jumps?.includes('al'),
+  'fw-data morph lacks the jump zones: run gen_manual_data.py --inject',
+)
+checks++
+
+// the editor sections name buttons by their on-screen text: each one is still in the editor's code
+{
+  const src = readdirSync(new URL('../src/', import.meta.url))
+    .filter((f) => /\.tsx?$/.test(f))
+    .map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'))
+    .join('\n')
+  const named = ['live', 'compartir'].flatMap((id) => {
+    const sec = html.match(
+      new RegExp(`<h3 id="${id}">[\\s\\S]*?(?=<h3 |</section>)`),
+    )
+    assert.ok(sec, `the editor section lost its #${id} part`)
+    return [...sec[0].matchAll(/<span class="ui">([^<]+)<\/span>/g)].map(
+      (m) => m[1],
+    )
+  })
+  assert.ok(
+    named.length >= 4,
+    `only ${named.length} buttons named in #live and #compartir`,
+  )
+  const gone = named.filter((n) => !src.includes(n))
+  assert.deepEqual(
+    gone,
+    [],
+    `the manual names buttons the editor no longer has: ${gone}`,
+  )
+  checks++
+}
 
 console.log(
   `ok - tutorial: documents ${newest}, ${hrefs.length} in-page links land, print palette light, numbers through num.js (${checks} checks)`,

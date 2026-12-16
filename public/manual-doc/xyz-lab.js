@@ -1,29 +1,38 @@
 import { num } from './num.js'
 import { isSounding, register, toggleSound, update } from './audio.js'
 import { css, cssColor, fillLines, fitCanvas, MIN_TEXT_PX, REDRAW, reserveText, wrapLines } from './draw.js'
-import { fwData } from './fw.js'
+import { fwData, nearestScene, scenePositions } from './fw.js'
 import { bipolarKnob } from './knob.js'
-import { MOD } from './mod-engine.js'
-import { MORPH_NOTE, morphParams } from './morph.js'
-import { carriersOf, noteScene } from './opn2.js'
+import { makeMod } from './mod-engine.js'
+import { BRIGHT_OPS, MORPH_NOTE, morphParams } from './morph.js'
+import { noteScene, SLOT_OF_OP } from './opn2.js'
 
 // X/Y/Z lab: an LFO into X, the X attenuverter, the PATCH knob and the axis mode, on the firmware's mix (MOD)
 ;(() => {
   const box = document.getElementById('modlab'); if (!box) return
   if (!morphParams) throw new Error('X/Y/Z lab: morphParams is unset: the page lacks #morphlab')
-  const fw = fwData().morph
+  const FW = fwData(), fw = FW.morph, MOD = makeMod(FW.modfacts)
   const $ = (id) => document.getElementById(id)
-  const COL = fw.colors, SCENE_T = [-128, -43, 42, 127] // where A..D sit on the -128..127 travel
-  const FB_MAX = 7
+  const COL = fw.colors, SCENE_POS = scenePositions(fw.segment) // where A..D sound pure, 0..255
+  const FB_MAX = MOD.facts.fb_max, [CV_LO, CV_HI] = MOD.facts.cv_span
+  const ALG_AT = (pos) => fw.zone[pos] // the algorithm (like RS and AM) jumps by quarters instead of blending
+  if (!fw.jumps?.includes('al') || !fw.zone) throw new Error('X/Y/Z lab: #fw-data morph lacks zone/jumps: run gen_manual_data.py --inject')
+  const near = (pos) => 'ABCD'[nearestScene(pos, SCENE_POS)]
+  const FS = '\u2007' // figure space: pads numbers to a fixed width
+  const pad = (s, n) => FS.repeat(Math.max(0, n - s.length)) + s
+  const sg = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v)
+  const sw4 = (v) => pad(sg(v), 4)
+  const gain = (a) => (a === 0 ? 'anula el CV' : (a > 0 ? 'ganancia ×' : 'invierte ×') + num(Math.abs(a) / 128, 2) + (a === 127 || a === -128 ? ' (máx.)' : ''))
+  const sceneLine = (i, pct) => `<span class="l"><i class="sw" style="--c:${COL[i]}"></i>${'ABCD'[i]} ${pad(pct + '%', 4)}</span>`
+  const cell = (cls, label, value, note) => `<div class="c${cls}"><small>${label}</small><b>${value}</b><i>${note}</i></div>`
   let patched = true, mode = 'PATCH_CV', hz = 0.5, att = 48, w = -43, phase = 0, bind = 'bright', step = 1, zOn = false, zPhase = 0
-  const Z_SAY = ['Z: sin cable ni asignaciones en este paso', 'Z: un LFO lento (0,13 Hz) · trimmer Z al máximo · MORPH · todo lo demás asignado']
   const Z_HZ = 0.13, Z_ATT = 127 // step 4: a slow LFO into Z, full depth, MORPH, everything else bound to it
   // the firmware's enum names stay as keys; the reader sees the ladder of how much the CV rules
   const LABEL = { PATCH_CV: 'PATCH+CV', MORPH: 'MORPH', OVERRIDE: 'OVERRIDE' }
   const SAY = {
     PATCH_CV: 'PATCH+CV (de fábrica): el CV mueve la perilla un poco alrededor de donde la dejaste; cuánto, lo dice el trimmer X (al doble, recortado en A y D). Sólo lo asignado a X: lo demás sigue a la perilla.',
     MORPH: 'MORPH: el CV lleva la perilla de A a D; dónde la dejaste no importa. Sólo lo asignado a X: lo demás sigue a la perilla. Con todo asignado, el CV recorre las cuatro escenas.',
-    OVERRIDE: 'OVERRIDE: perilla y escenas anuladas; el CV fija el valor directo, de 0 al máximo. Acá lo asignado es el feedback (0 a 7); lo demás sigue a la perilla.',
+    OVERRIDE: `OVERRIDE: perilla y escenas anuladas; el CV fija el valor directo, de 0 al máximo (el algoritmo, RS y AM no: siguen saltando de escena por cuartos). Acá lo asignado es el feedback (0 a ${FB_MAX}); lo demás sigue a la perilla.`,
   }
   const BIND = { none: 'nada', bright: 'el brillo', all: 'todo' } // in OVERRIDE, anything bound is the feedback
   const STEPS = [
@@ -36,6 +45,8 @@ import { carriersOf, noteScene } from './opn2.js'
     { label: 'Un segundo eje', say: 'Cada eje tiene su trimmer, su modo y sus asignaciones. Acá X mueve el brillo (PATCH+CV) y un LFO lento en Z lleva lo demás de A a D (MORPH).',
       set: { bind: 'bright', mode: 'PATCH_CV', patched: true, att: 30, w: -43, zOn: true } },
   ]
+  const Z_STEP = STEPS.findIndex((st) => st.set.zOn) + 1
+  const Z_SAY = [`De fondo, Z: quieto; entra en el paso ${Z_STEP}`, `De fondo, Z (paso ${Z_STEP}): un LFO lento (${num(Z_HZ, 2)} Hz) · trimmer Z al máximo · MORPH · todo lo demás asignado`]
   let applying = false
   function goStep(n) {
     applying = true
@@ -43,8 +54,7 @@ import { carriersOf, noteScene } from './opn2.js'
     bind = c.bind; mode = c.mode; patched = c.patched; zOn = c.zOn
     kAtt.set(c.att); kW.set(c.w)
     applying = false
-    hist.length = 0; histZ.length = 0
-    for (let i = N - 1; i >= 0; i--) { hist.push(chain(phase - (2 * Math.PI * hz * i) / 60)); histZ.push(zChain(zPhase - (2 * Math.PI * Z_HZ * i) / 60)) }
+    refill()
     show()
   }
   // a control touched by hand leaves the step: its text no longer describes the lab
@@ -57,20 +67,31 @@ import { carriersOf, noteScene } from './opn2.js'
   $('mod-cable').addEventListener('click', () => { patched = !patched; touched(); show() })
   $('mod-rate').addEventListener('input', (e) => { hz = +e.target.value; touched(); show() })
   const kAtt = bipolarKnob($('mod-att').querySelector('svg'), (v) => { att = v; touched(); show() })
-  const kW = bipolarKnob($('mod-w').querySelector('svg'), (v) => { w = v; touched(); show() }, { scenes: COL })
+  const kW = bipolarKnob($('mod-w').querySelector('svg'), (v) => { w = v; touched(); show() }, { scenes: COL, sceneAt: SCENE_POS.map((p) => p - 128) })
   kAtt.set(att); kW.set(w)
   $('mod-steps').innerHTML = STEPS.map((st, i) => `<button type="button" role="radio" data-s="${i + 1}"><b>${i + 1}</b>${st.label}</button>`).join('')
   $('mod-steps').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) goStep(+b.dataset.s) })
   // the chain, sample by sample: CV in -> attenuverter -> mode -> knob position (or the parameter, in OVERRIDE)
-  const cvAt = (ph) => Math.round(127.5 + 127.5 * Math.sin(ph)) // a +-5 V sine on a calibrated input: 0..255
+  // a +-5 V sine read by the ADC (0..1023 over the calibrated span), then mapped to 0..255 as the firmware does
+  const cvAt = (ph) => MOD.cvOf(Math.round(CV_LO + ((CV_HI - CV_LO) * (1 + Math.sin(ph))) / 2))
   function chain(ph) {
-    const cv = cvAt(ph), x = MOD.calculateMod(!patched, cv, MOD.deadband(att))
-    if (mode === 'OVERRIDE') return { cv, x, pos: w + 128, fb: MOD.absoluteValue(x, FB_MAX) }
+    const cv = cvAt(ph), volts = 5 * Math.sin(ph), x = MOD.calculateMod(!patched, cv, MOD.trimmer(att))
+    if (mode === 'OVERRIDE') return { cv, volts, x, pos: w + 128, fb: MOD.absoluteValue(x, FB_MAX) }
     const t = mode === 'PATCH_CV' ? MOD.linkedT(x, w) : x
-    return { cv, x, t, pos: t + 128 }
+    return { cv, volts, x, t, pos: t + 128 }
   }
-  const zChain = (ph) => ({ pos: MOD.calculateMod(false, cvAt(ph), MOD.deadband(Z_ATT)) + 128 }) // MORPH: the axis is the position
+  const zChain = (ph) => ({ pos: MOD.calculateMod(false, cvAt(ph), MOD.trimmer(Z_ATT)) + 128 }) // MORPH: the axis is the position
   const N = 240, hist = [], histZ = []
+  const stamp = (c, ts) => ((c.ts = ts), c)
+  function refill() {
+    const t0 = performance.now() / 1000
+    hist.length = 0; histZ.length = 0
+    for (let i = N - 1; i >= 0; i--) { hist.push(stamp(chain(phase - (2 * Math.PI * hz * i) / 60), t0 - i / 60)); histZ.push(stamp(zChain(zPhase - (2 * Math.PI * Z_HZ * i) / 60), t0 - i / 60)) }
+  }
+  // the last `secs` of a history: trails are timed, not counted in frames, so a 144 Hz screen draws the same trail
+  const recent = (h, secs) => { const end = h.at(-1)?.ts ?? 0; return h.filter((c) => c.ts >= end - secs) }
+  const trailSecs = (f) => Math.min(0.15, 0.25 / f) // at most a quarter cycle
+  const FAST_HZ = 1 // above this the boxes show the sweep, not the instant value
   // sound: the four scenes of the morph lab, at the position the chain lands on
   // X bound to the brightness only (the modulators' levels); everything else stays where the knob is
   function instAt(ph, zph) {
@@ -101,15 +122,23 @@ import { carriersOf, noteScene } from './opn2.js'
     return { lo, hi, clipLo: mode !== 'OVERRIDE' && rawLo < 0, clipHi: mode !== 'OVERRIDE' && rawHi > 255 }
   }
   const text1 = (zOn, bind) => zOn ? 'Asignado a Z, todo lo demás: un LFO lento lo lleva de A a D (MORPH)' : bind === 'all' ? 'Lo que no está asignado: nada, todo está en X' : bind === 'none' ? 'Todos los parámetros: siguen a la perilla' : 'Todo lo demás (algoritmo, envolventes, afinación): sigue a la perilla'
-  const text2 = (bind, mode, noMods) => bind === 'none' ? 'Asignado a X: nada. El CV no mueve ningún parámetro' : mode === 'OVERRIDE' ? 'Asignado a X, el feedback: el CV fija su valor' : 'Asignado a X, ' + BIND[bind] + (mode === 'MORPH' ? ': el CV lleva la perilla de punta a punta' : ': la perilla, movida un poquito por el CV') + (noMods ? ' (esta escena no tiene moduladoras: no se oye)' : '')
+  const BRIGHT_NAMES = BRIGHT_OPS.map((i) => SLOT_OF_OP[i]).sort().join(' y ')
+  const text2 = (bind, mode) => bind === 'none' ? 'Asignado a X: nada. El CV no mueve ningún parámetro' : mode === 'OVERRIDE' ? 'Asignado a X, el feedback: el CV fija su valor' : 'Asignado a X, ' + (bind === 'bright' ? `el brillo (tl de los operadores ${BRIGHT_NAMES}, las moduladoras de B)` : BIND[bind]) + (mode === 'MORPH' ? ': el CV lleva la perilla de punta a punta' : ': la perilla, movida un poquito por el CV')
   // each label wraps to the plot's width; the lanes leave room for its longest version, so the frame never jumps
   const LH = MIN_TEXT_PX + 4
   function lanes(ctx, Wd) {
     const most = (texts) => Math.max(...texts.map((t) => wrapLines(ctx, t, Wd).length))
     const binds = Object.keys(BIND), n1 = most([true, false].flatMap((z) => binds.map((b) => text1(z, b))))
-    const n2 = most(binds.flatMap((b) => Object.keys(LABEL).flatMap((m) => [text2(b, m, false), text2(b, m, true)])))
+    const n2 = most(binds.flatMap((b) => Object.keys(LABEL).map((m) => text2(b, m))))
     const lane1 = 58 + n1 * LH, lane2 = lane1 + 78 + n2 * LH
     return { lane1, lane2, height: lane2 + 40 }
+  }
+  // a fading line through the recent positions
+  function trail(pts, x, y, color) {
+    const ctx = cv.getContext('2d')
+    ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.lineCap = 'round'
+    for (let i = 1; i < pts.length; i++) { ctx.globalAlpha = (i / pts.length) * 0.5; ctx.beginPath(); ctx.moveTo(x(pts[i - 1]), y); ctx.lineTo(x(pts[i]), y); ctx.stroke() }
+    ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.lineCap = 'butt'
   }
   function plot() {
     const font = getComputedStyle(document.body), F = (wgt, px) => `${wgt} ${px}px ${font.getPropertyValue('--f-mono')}`
@@ -128,23 +157,22 @@ import { carriersOf, noteScene } from './opn2.js'
       ctx.globalAlpha = faded ? 0.12 : 0.32; ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(L, y - BH / 2, Wd, BH, 8); ctx.fill(); ctx.globalAlpha = 1
     }
     bar(lane1)
-    ;[0, 85, 170, 255].forEach((p, i) => {
+    SCENE_POS.forEach((p, i) => {
       const x = xOf(p, L, Wd)
       ctx.fillStyle = COL[i]; ctx.strokeStyle = BG; ctx.beginPath(); ctx.arc(x, 28, 6, 0, 7); ctx.fill(); ctx.stroke()
       ctx.fillStyle = FG; ctx.font = F(700, 13); ctx.textAlign = 'center'; ctx.fillText('ABCD'[i], x, 16)
     })
     ctx.textAlign = 'left'; ctx.fillStyle = MUTED; ctx.font = F(700, MIN_TEXT_PX)
     fillLines(ctx, wrapLines(ctx, text1(zOn, bind), Wd), L, lane1 - 16, LH)
-    const noMods = !zOn && bind === 'bright' && mode !== 'OVERRIDE' && carriersOf(morphParams(w + 128).al).length === 4
     ctx.fillStyle = bind === 'none' ? MUTED : FG
-    fillLines(ctx, wrapLines(ctx, text2(bind, mode, noMods), Wd), L, lane2 - 16, LH)
+    fillLines(ctx, wrapLines(ctx, text2(bind, mode), Wd), L, lane2 - 16, LH)
     // the knob, on the lane that follows it (in step 4 Z owns that lane: its dot, the knob faded)
     ctx.globalAlpha = zOn ? 0.35 : 1
     ctx.strokeStyle = FG; ctx.lineWidth = 3; ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(kx, lane1, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1
     ctx.font = F(700, MIN_TEXT_PX); ctx.textAlign = 'center'; ctx.fillStyle = FG; ctx.fillText(zOn ? 'perilla (acá no cuenta)' : 'perilla', kx, lane1 + 24)
     ctx.globalAlpha = 1
     if (zOn) {
-      histZ.slice(-36).forEach((z, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = cssColor('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 4, 0, 7); ctx.fill() })
+      trail(recent(histZ, trailSecs(Z_HZ)), (z) => xOf(z.pos, L, Wd), lane1, cssColor('--ax-z'))
       ctx.globalAlpha = 1
       const z = histZ[histZ.length - 1]
       if (z) { ctx.fillStyle = cssColor('--ax-z'); ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 9, 0, 7); ctx.fill(); ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(xOf(z.pos, L, Wd), lane1, 3, 0, 7); ctx.fill() }
@@ -159,7 +187,7 @@ import { carriersOf, noteScene } from './opn2.js'
     const at = (c) => (mode === 'OVERRIDE' ? L + (c.fb / FB_MAX) * Wd : xOf(c.pos, L, Wd))
     const rangeX = mode === 'OVERRIDE' ? [L + (sw.lo / FB_MAX) * Wd, L + (sw.hi / FB_MAX) * Wd] : [xOf(sw.lo, L, Wd), xOf(sw.hi, L, Wd)]
     // what the CV sweeps: a band; the part lost to the clip, hatched at the end it hits
-    ctx.globalAlpha = 0.25; ctx.fillStyle = FG; ctx.fillRect(rangeX[0], lane2 - BH / 2 - 5, Math.max(2, rangeX[1] - rangeX[0]), BH + 10); ctx.globalAlpha = 1
+    ctx.globalAlpha = hz > FAST_HZ && patched ? 0.45 : 0.25; ctx.fillStyle = FG; ctx.fillRect(rangeX[0], lane2 - BH / 2 - 5, Math.max(2, rangeX[1] - rangeX[0]), BH + 10); ctx.globalAlpha = 1
     const hatch = (x0, dir) => { ctx.strokeStyle = cssColor('--err'); ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { const x = x0 + dir * k * 5; ctx.beginPath(); ctx.moveTo(x, lane2 - 12); ctx.lineTo(x + dir * 6, lane2 + 12); ctx.stroke() } ctx.lineWidth = 1; ctx.fillStyle = cssColor('--err'); ctx.font = F(700, MIN_TEXT_PX); ctx.textAlign = dir > 0 ? 'right' : 'left'; ctx.fillText('recorta', x0 + (dir > 0 ? -6 : 6), lane2 + 26) }
     if (sw.clipLo) hatch(L - 2, -1)
     if (sw.clipHi) hatch(L + Wd + 2, 1)
@@ -173,26 +201,37 @@ import { carriersOf, noteScene } from './opn2.js'
       }
     }
     // trail, then the dot
-    hist.slice(-36).forEach((c, i, a) => { ctx.globalAlpha = (i / a.length) * 0.45; ctx.fillStyle = cssColor('--ax-x'); ctx.beginPath(); ctx.arc(at(c), lane2, 4, 0, 7); ctx.fill() })
+    trail(recent(hist, trailSecs(hz)), at, lane2, cssColor('--ax-x'))
     ctx.globalAlpha = 1
     if (cur) { ctx.fillStyle = cssColor('--ax-x'); ctx.beginPath(); ctx.arc(at(cur), lane2, 9, 0, 7); ctx.fill(); ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(at(cur), lane2, 3, 0, 7); ctx.fill() }
     ctx.textAlign = 'left'
   }
+  // the readout: fixed lines of padded figures, so the row never changes height; above FAST_HZ, the sweep
   function readout() {
     const c = hist[hist.length - 1]; if (!c) return
-    const volts = ((c.cv - 127.5) / 127.5) * 5, a = MOD.deadband(att), sg = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v)
-    const base = 'ABCD'[Math.min(3, Math.round((w + 128) / 85))]
+    const a = MOD.trimmer(att), base = near(w + 128), fast = patched && hz > FAST_HZ
+    const xs = recent(hist, 1 / hz), lo = (k) => Math.min(...xs.map((e) => e[k])), hi = (k) => Math.max(...xs.map((e) => e[k]))
+    const cvBox = cell(patched ? '' : ' off', 'CV en X', patched ? (fast ? '±5,0 V' : pad((c.volts >= 0 ? '+' : '−') + num(Math.abs(c.volts), 1), 4) + ' V') : 'sin cable', patched ? 'LFO ' + num(hz, 2) + ' Hz' : ' ')
+    const xBox = cell('', 'CV tras el trimmer X', fast ? `${sw4(lo('x'))}…${sw4(hi('x'))}` : sw4(c.x), patched ? gain(a) : 'sin cable: valor fijo')
     let mix, where
-    if (mode === 'OVERRIDE') { mix = `<small>OVERRIDE</small><b>${sg(c.x)}</b><i>→ 0…${FB_MAX}</i>`; where = `<small>asignados</small><b>fb ${c.fb}</b><i>de ${FB_MAX}</i>` }
-    else {
-      mix = mode === 'PATCH_CV' ? `<small>PATCH+CV</small><b>${base} ${sg(2 * c.x)}</b><i>${2 * c.x + w > 127 || 2 * c.x + w < -128 ? 'recortado en ' + (2 * c.x + w > 0 ? 'D' : 'A') : 'perilla + 2 × CV'}</i>` : `<small>MORPH</small><b>${sg(c.x)}</b><i>la perilla no cuenta</i>`
-      const [seg, tt] = fw.segment[c.pos], share = tt <= -127 ? 0 : tt >= 127 ? 1 : (tt + 128) / 256
-      where = `<small>asignados</small><b><i class="sw" style="--c:${COL[seg]}"></i>${'ABCD'[seg]} ${Math.round((1 - share) * 100)}% · <i class="sw" style="--c:${COL[seg + 1]}"></i>${'ABCD'[seg + 1]} ${Math.round(share * 100)}%</b><i>cuánto de cada escena</i>`
+    if (mode === 'OVERRIDE') {
+      mix = cell('', 'OVERRIDE', fast ? `${sw4(lo('x'))}…${sw4(hi('x'))}` : sw4(c.x), `→ 0…${FB_MAX}`)
+      where = cell('', 'asignados', `<span class="l">fb ${fast ? lo('fb') + '…' + hi('fb') : c.fb}</span><span class="l">de ${FB_MAX}</span>`, 'el CV fija el valor')
+    } else {
+      const raw = 2 * c.x + w
+      mix = mode === 'PATCH_CV'
+        ? cell('', 'PATCH+CV', `cerca de ${base} ${fast ? '±' + Math.max(Math.abs(2 * lo('x')), Math.abs(2 * hi('x'))) : sg(2 * c.x)}`, raw > 127 || raw < -128 ? 'recortado en ' + (raw > 0 ? 'D' : 'A') : 'perilla + 2 × CV')
+        : cell('', 'MORPH', `pos ${fast ? pad(String(lo('pos')), 3) + '…' + pad(String(hi('pos')), 3) : pad(String(c.pos), 3) + ' / 255'}`, 'la perilla no cuenta')
+      let lines
+      if (fast) lines = `<span class="l">${near(lo('pos'))} ↔ ${near(hi('pos'))}</span><span class="l"> </span>`
+      else {
+        const [seg, tt] = fw.segment[c.pos], share = tt <= -127 ? 0 : tt >= 127 ? 1 : (tt + 128) / 256
+        lines = sceneLine(seg, Math.round((1 - share) * 100)) + sceneLine(seg + 1, Math.round(share * 100))
+      }
+      const note = bind === 'all' ? `algoritmo: ${'ABCD'[ALG_AT(c.pos)]}, salta por cuartos` : 'cuánto de cada escena'
+      where = cell('', 'asignados', lines, note)
     }
-    $('mod-read').innerHTML =
-      `<div class="c${patched ? '' : ' off'}"><small>CV en X</small><b>${patched ? (volts >= 0 ? '+' : '−') + num(Math.abs(volts), 1) + ' V' : 'sin cable'}</b><i>${patched ? 'LFO ' + num(hz, 2) + ' Hz' : ' '}</i></div>` +
-      `<div class="c"><small>CV tras el trimmer X</small><b>${sg(c.x)}</b><i>${patched ? (a ? (a > 0 ? 'ganancia ×' : 'invierte ×') + num(Math.abs(a) / 128, 2) : 'anula el CV') : 'sin cable: valor fijo'}</i></div>` +
-      (bind === 'none' ? `<div class="c off">${mix}</div><div class="c"><small>asignados</small><b>ninguno</b><i>el CV no llega a nada</i></div>` : `<div class="c">${mix}</div><div class="c">${where}</div>`)
+    $('mod-read').innerHTML = cvBox + xBox + (bind === 'none' ? mix.replace('class="c"', 'class="c off"') + cell('', 'asignados', '<span class="l">ninguno</span><span class="l"> </span>', 'el CV no llega a nada') : mix + where)
   }
   function show() {
     $('mod-tabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.m === mode))
@@ -200,14 +239,14 @@ import { carriersOf, noteScene } from './opn2.js'
     $('mod-cable').textContent = patched ? 'Cable en X: LFO ±5 V' : 'Sin cable en X'
     $('mod-rate').disabled = !patched
     $('mod-rate-out').textContent = num(hz, 2) + ' Hz'
-    const a = MOD.deadband(att)
-    $('mod-att').querySelector('output').textContent = patched ? (a === 0 ? 'anula el CV' : a > 0 ? 'ganancia ×' + num(a / 128, 2) : 'invierte ×' + num(-a / 128, 2)) : a === 0 ? 'al centro: 0' : 'fijo en ' + (a > 0 ? '+' : '') + a
-    const bi = Math.min(3, Math.round((w + 128) / 85)), base = 'ABCD'[bi]
+    const a = MOD.trimmer(att)
+    $('mod-att').querySelector('output').textContent = patched ? gain(a) : a === 0 ? 'al centro: 0' : 'fijo en ' + (a > 0 ? '+' : '') + a
+    const bi = nearestScene(w + 128, SCENE_POS), base = 'cerca de ' + 'ABCD'[bi]
     const knobIdle = bind === 'all' && mode !== 'PATCH_CV'
-    $('mod-w').querySelector('output').textContent = knobIdle ? 'no cuenta' : bind === 'none' ? 'todo en ' + base : mode !== 'PATCH_CV' ? 'lo demás en ' + base : 'en ' + base + ' + el CV'
+    $('mod-w').querySelector('output').textContent = knobIdle ? 'no cuenta' : bind === 'none' ? 'todo ' + base : mode !== 'PATCH_CV' ? 'lo demás ' + base : base + ' + el CV'
     $('mod-w').classList.toggle('idle', knobIdle)
     $('mod-bind').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.b === bind))
-    $('mod-state').innerHTML = `Perilla PATCH en <i class="sw" style="--c:${COL[bi]}"></i><b>${base}</b> (${fw.scenes[bi]}) · X: <b>${bind === 'bright' && mode === 'OVERRIDE' ? 'el feedback' : BIND[bind]}</b> en ${LABEL[mode]}` + (zOn ? ' · Z: <b>lo demás</b>, MORPH' : '')
+    $('mod-state').innerHTML = `Perilla PATCH más <b>${base}</b> <i class="sw" style="--c:${COL[bi]}"></i>(${fw.scenes[bi]}) · X: <b>${bind === 'bright' && mode === 'OVERRIDE' ? 'el feedback' : BIND[bind]}</b> en ${LABEL[mode]}` + (zOn ? ' · Z: <b>lo demás</b>, MORPH' : '')
     $('mod-steps').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', +b.dataset.s === step))
     $('mod-step-say').textContent = step ? STEPS[step - 1].say : 'Cambiado a mano. Tocá un paso para volver al ejemplo.'
     $('mod-bind').querySelectorAll('button').forEach((b) => {
@@ -219,20 +258,22 @@ import { carriersOf, noteScene } from './opn2.js'
     $('mod-say').textContent = SAY[mode]
   }
   // run while on screen or sounding; the chain is sampled at 60 Hz
-  let last = 0, visible = false
+  let last = 0, lastRead = 0, visible = false
+  const READ_MS = 100 // the boxes change ~10 times a second: readable; the plot runs every frame
   new IntersectionObserver((es) => { visible = es[0].isIntersecting; if (visible) requestAnimationFrame(tick) }).observe(box)
   function tick(now) {
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now
     if (patched) phase = (phase + 2 * Math.PI * hz * dt) % (2 * Math.PI)
-    hist.push(chain(phase)); if (hist.length > N) hist.shift()
-    zPhase = (zPhase + 2 * Math.PI * Z_HZ * dt) % (2 * Math.PI); histZ.push(zChain(zPhase)); if (histZ.length > N) histZ.shift()
-    plot(); readout()
+    hist.push(stamp(chain(phase), now / 1000)); if (hist.length > N) hist.shift()
+    zPhase = (zPhase + 2 * Math.PI * Z_HZ * dt) % (2 * Math.PI); histZ.push(stamp(zChain(zPhase), now / 1000)); if (histZ.length > N) histZ.shift()
+    plot()
+    if (now - lastRead >= READ_MS) { readout(); lastRead = now }
     update(lab)
     if (visible || isSounding(lab)) requestAnimationFrame(tick); else last = 0
   }
   const reserve = () => { reserveText($('mod-z'), Z_SAY); reserveText($('mod-say'), Object.values(SAY)); reserveText($('mod-step-say'), [...STEPS.map((st) => st.say), 'Cambiado a mano. Tocá un paso para volver al ejemplo.']) }
   REDRAW.push(() => { reserve(); plot() })
   reserve(); goStep(1)
-  for (let i = N - 1; i >= 0; i--) { hist.push(chain(phase - (2 * Math.PI * hz * i) / 60)); histZ.push(zChain(zPhase - (2 * Math.PI * Z_HZ * i) / 60)) }
+  refill()
   plot(); readout()
 })()
