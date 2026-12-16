@@ -17,6 +17,7 @@ import { join, relative } from 'node:path'
 import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
+import { MidiChannelEnum } from '../src/enums.ts'
 import {
   CHANGELOG_FILE,
   changelogUrl,
@@ -25,6 +26,7 @@ import {
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
+import { getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
@@ -3337,8 +3339,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `(() => {
       window.__cc1 = []
-      const out = { id: 'fout', name: 'Follow Out', state: 'connected', connection: 'open', type: 'output', send(d) { if ((d[0] & 0xf0) === 0xb0 && d[1] === ${MOD_W_CC}) window.__cc1.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      window.__all = []
+      const out = { id: 'fout', name: 'Follow Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__all.push(Array.from(d)); if ((d[0] & 0xf0) === 0xb0 && d[1] === ${MOD_W_CC}) window.__cc1.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
       const ma = { inputs: new Map(), outputs: new Map([['fout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      window.__plug = (on) => { out.state = on ? 'connected' : 'disconnected'; on ? ma.outputs.set('fout', out) : ma.outputs.delete('fout'); ma.onstatechange?.({ port: out }) }
       navigator.requestMIDIAccess = async () => ma
     })()`,
   })
@@ -3480,6 +3484,83 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `click on letter ${'ABCD'[sid]}: one CC1 ${SCENE_W_CC[sid]}, its ▶ lit, the cells selected as before`,
     )
   }
+  // Escape and shift ranges keep the followed cell, B2: no CC1
+  const quiet = async (what, act) => {
+    const before = (await sent()).length
+    const lit = await sounding()
+    await act()
+    await settle()
+    assert.deepEqual(
+      [(await sent()).slice(before), await sounding()],
+      [[], lit],
+      `${what}: no CC1, the same letter lit`,
+    )
+  }
+  const key = async (k) => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: k,
+        code: k,
+        windowsVirtualKeyCode: 27,
+      })
+  }
+  await quiet('Escape back to the last cell clicked', () => key('Escape'))
+  assert.equal(
+    await js(
+      `document.querySelectorAll('.instruments-matrix td.cell.active').length`,
+    ),
+    1,
+    'Escape left one cell',
+  )
+  await quiet('shift+click D5: a range from B2', () => pick(3, 4, 8))
+  await quiet('Escape', () => key('Escape'))
+  for (const title of ['Verify State Checksum', 'Save state to EEPROM'])
+    await quiet(title, () =>
+      click(`document.querySelector('a[title="${title}"]')`),
+    )
+  // a new receive channel: the module hears it first, then W on it
+  const rc = getParamMidiCc('rc', 0, 0, 0)
+  const rcSelect = `[...document.querySelectorAll('.dropdown')].find((d) => d.querySelector('label')?.textContent === 'rc').querySelector('select')`
+  for (const [to, ch] of [
+    [MidiChannelEnum.CH5, MidiChannelEnum.CH5],
+    [MidiChannelEnum.OMNI, MidiChannelEnum.CH1],
+    [MidiChannelEnum.CH10, MidiChannelEnum.CH10],
+    [MidiChannelEnum.OMNI, MidiChannelEnum.CH1],
+  ]) {
+    const from = await js('window.__all.length')
+    await js(
+      `(() => { const s = ${rcSelect}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${to}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+    await settle()
+    assert.deepEqual(
+      (await js('window.__all')).slice(from),
+      [
+        [0xb0 | rc.ch, rc.cc, to],
+        [0xb0 | ch, MOD_W_CC, SCENE_W_CC[1]],
+      ],
+      `receive channel ${to}: the setting, then W on channel ${ch + 1}`,
+    )
+  }
+  // no MIDI Out: nothing sent and no letter; back, one CC1 for the scene selected meanwhile
+  const before = (await sent()).length
+  await js('window.__plug(false)')
+  await until('Follow disabled', async () => (await look()).disabled || null)
+  await pick(2, 4)
+  await settle()
+  assert.deepEqual(
+    [(await sent()).slice(before), await sounding()],
+    [[], [false, false, false, false]],
+    'unplugged: a click of scene C sends nothing, no letter filled',
+  )
+  await js('window.__plug(true)')
+  await until('Follow enabled', async () => !(await look()).disabled || null)
+  await settle()
+  assert.deepEqual(
+    [(await sent()).slice(before), await sounding()],
+    [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
+    'plugged back: one CC1 parks W on C, and C sounds',
+  )
   // a selected cell clicked again opens the library: back to one cell of A through an unselected one
   await pick(0, 2)
   await settle()
@@ -3524,7 +3605,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     identifier: fake.identifier,
   })
   ok(
-    `Follow: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene; the choice survives a reload`,
+    `Follow: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene, nor for Escape, shift ranges, VERIFY or SAVE STATE; a letter plays its scene; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; the choice survives a reload`,
   )
 }
 
