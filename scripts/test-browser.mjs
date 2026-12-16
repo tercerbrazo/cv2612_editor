@@ -601,7 +601,7 @@ ok(
   assert.deepEqual(
     instBar.map((g) => g.map((b) => b.label)),
     [
-      ['play', 'hold', 'Held pattern'],
+      ['note', 'arpeggio'],
       ['save', 'revert'],
       ['rename', 'save as…', 'new'],
       ['export', 'import'],
@@ -616,23 +616,29 @@ ok(
       .map((b) => b.right),
     'every Patch action sits in the column of its Instrument twin',
   )
-  for (const b of [...flat(patchBar), ...flat(instBar)].filter(
-    (b) => b.label && b.tag === 'BUTTON',
-  ))
+  for (const b of [...flat(patchBar), ...flat(instBar)].filter((b) => b.label))
     assert.deepEqual(
       [b.w, b.h, b.icon, b.text],
       [25, 25, [14, 14, 0, 0], ''],
       `${b.label}: a 25px box with a centred 14px drawn icon, no typed glyph`,
     )
-  // Hold keeps a pattern playing; Escape, the button again, or another cell stops it
-  const holdBtn = `document.querySelector('section.instrument button.hold')`
-  const pressed = () => js(`${holdBtn}.getAttribute('aria-pressed')`)
-  assert.equal(
-    await js(
-      `document.querySelector('section.instrument select.hold-pattern').value`,
-    ),
-    'bach',
-    'Bach by default',
+  // ▶ holds one note and ⟳ loops an arpeggio; Escape, the button again, or another cell stops them
+  const holdBtn = `document.querySelector('section.instrument button[aria-label="arpeggio"]')`
+  const noteBtn = `document.querySelector('section.instrument button[aria-label="note"]')`
+  const pressed = (b = holdBtn) => js(`${b}.getAttribute('aria-pressed')`)
+  await click(noteBtn)
+  await until('the note holds', async () =>
+    (await pressed(noteBtn)) === 'true' ? true : null,
+  )
+  await click(holdBtn)
+  await until('the arpeggio takes over', async () =>
+    (await pressed()) === 'true' && (await pressed(noteBtn)) === 'false'
+      ? true
+      : null,
+  )
+  await click(holdBtn)
+  await until('the arpeggio stops', async () =>
+    (await pressed()) === 'false' ? true : null,
   )
   await click(holdBtn)
   await until('hold on', async () =>

@@ -156,7 +156,7 @@ const Patch = () => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (typesText(e.target)) return
-      if (e.key === 'Escape' && holdUi.on) {
+      if (e.key === 'Escape' && holdUi.playing) {
         stopHold()
         e.preventDefault()
         return
