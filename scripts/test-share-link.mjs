@@ -8,14 +8,16 @@ import { readFileSync } from 'node:fs'
 import { ChannelParamEnum, OperatorParamEnum } from '../src/enums.ts'
 import { crc32_push } from '../src/utils/checksum.ts'
 import { getParamMeta } from '../src/utils/paramsHelpers.ts'
-import { placeOrigins } from '../src/utils/patchFile.ts'
+import { originPlacer, placeOrigins } from '../src/utils/patchFile.ts'
 import { isPatchShape } from '../src/utils/persist.ts'
 import {
   crc8,
   decodeInstrumentLink,
   decodePatchLink,
+  decodeSceneLink,
   encodeInstrumentLink,
   encodePatchLink,
+  encodeSceneLink,
   instrumentLinkFromUrl,
   instrumentLinkUrl,
   LAYOUT_V2,
@@ -26,7 +28,11 @@ import {
   patchLinkFromUrl,
   patchLinkUrl,
   placeInLibrary,
+  SCENE_MAX_SOUNDS,
+  SCENE_PARAM,
   SHARE_PARAM,
+  sceneLinkFromUrl,
+  sceneLinkUrl,
 } from '../src/utils/shareLink.ts'
 
 let passed = 0
@@ -777,57 +783,59 @@ const gotBack = (file) =>
   )
 }
 
+// the v1 wire layout written out by hand; a scene link has no name (null) and no routing ([])
+const bitsOf = (n) => (n > 1 ? Math.ceil(Math.log2(n)) : 0)
+const packByHand = ({
+  name,
+  sounds,
+  lfo,
+  routing,
+  originSounds,
+  cells,
+  originNames,
+}) => {
+  const bits = []
+  const put = (v, w) => {
+    for (let i = w - 1; i >= 0; i--) bits.push((v >> i) & 1)
+  }
+  const ws = bitsOf(sounds.length)
+  const wo = bitsOf(originSounds.length)
+  for (const inst of sounds) {
+    for (const [k, w] of LAYOUT_V2.channel) put(inst[k], w)
+    for (const op of inst.operators)
+      for (const [k, w] of LAYOUT_V2.operator) put(op[k], w)
+  }
+  for (const v of lfo) put(v, 3)
+  for (const v of routing) put(v, 2)
+  for (const v of originSounds) put(v, ws)
+  for (const c of cells) {
+    put(c.o, wo)
+    put(c.s === null ? 0 : 1, 1)
+    if (c.s !== null) put(c.s, ws)
+  }
+  while (bits.length % 8) bits.push(0)
+  const packed = Buffer.from(
+    Array.from({ length: bits.length / 8 }, (_, i) =>
+      bits.slice(i * 8, i * 8 + 8).reduce((a, b) => (a << 1) | b, 0),
+    ),
+  )
+  const names = [...(name === null ? [] : [name]), ...originNames].map((n) => {
+    const b = Buffer.from(n, 'utf8')
+    return Buffer.concat([Buffer.from([b.length]), b])
+  })
+  const body = Buffer.concat([
+    Buffer.from([sounds.length, originSounds.length]),
+    packed,
+    ...names,
+  ])
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32_push(0xffffffff, body))
+  return `1.${Buffer.concat([body, crc]).toString('base64url')}`
+}
+
 {
   // the v1 wire layout written out by hand: it must match the encoder byte for byte, and
   // payloads with a valid CRC but a non-canonical structure are rejected
-  const bitsOf = (n) => (n > 1 ? Math.ceil(Math.log2(n)) : 0)
-  const packByHand = ({
-    name,
-    sounds,
-    lfo,
-    routing,
-    originSounds,
-    cells,
-    originNames,
-  }) => {
-    const bits = []
-    const put = (v, w) => {
-      for (let i = w - 1; i >= 0; i--) bits.push((v >> i) & 1)
-    }
-    const ws = bitsOf(sounds.length)
-    const wo = bitsOf(originSounds.length)
-    for (const inst of sounds) {
-      for (const [k, w] of LAYOUT_V2.channel) put(inst[k], w)
-      for (const op of inst.operators)
-        for (const [k, w] of LAYOUT_V2.operator) put(op[k], w)
-    }
-    for (const v of lfo) put(v, 3)
-    for (const v of routing) put(v, 2)
-    for (const v of originSounds) put(v, ws)
-    for (const c of cells) {
-      put(c.o, wo)
-      put(c.s === null ? 0 : 1, 1)
-      if (c.s !== null) put(c.s, ws)
-    }
-    while (bits.length % 8) bits.push(0)
-    const packed = Buffer.from(
-      Array.from({ length: bits.length / 8 }, (_, i) =>
-        bits.slice(i * 8, i * 8 + 8).reduce((a, b) => (a << 1) | b, 0),
-      ),
-    )
-    const names = [name, ...originNames].map((n) => {
-      const b = Buffer.from(n, 'utf8')
-      return Buffer.concat([Buffer.from([b.length]), b])
-    })
-    const body = Buffer.concat([
-      Buffer.from([sounds.length, originSounds.length]),
-      packed,
-      ...names,
-    ])
-    const crc = Buffer.alloc(4)
-    crc.writeUInt32BE(crc32_push(0xffffffff, body))
-    return `1.${Buffer.concat([body, crc]).toString('base64url')}`
-  }
   const a = lib.f0.instrument
   const b = lib.f1.instrument
   const spec = {
@@ -874,6 +882,332 @@ const gotBack = (file) =>
     assert.throws(() => decodePatchLink(token), /damaged/, `accepted ${what}`)
   ok(
     `patch link v1 layout frozen byte for byte; ${Object.keys(bad).length} non-canonical payloads with a valid CRC rejected`,
+  )
+}
+
+// ---- scene link (?s=): the Patch bar's 🔗 with one whole scene selected ----
+// the scene a link should give back: its LFO, and each voice as [origin name, exact sound]
+const expectScene = (p, sid, l = lib) => ({
+  lfo: p.scenes[sid].lfo,
+  voices: p.scenes[sid].channels.map((c) => [l[c.origin].name, sound(c)]),
+})
+const gotScene = (shared) => ({
+  lfo: shared.scene.lfo,
+  voices: shared.scene.channels.map((c) => [
+    shared.sources[c.origin].name,
+    sound(c),
+  ]),
+})
+
+{
+  const edit = (id) => ({
+    ...lib[id].instrument,
+    fb: (lib[id].instrument.fb + 1) % 8,
+  })
+  const p = makePatch(
+    'Scenes',
+    (i) => (i === 8 ? cellOf('f8', edit('f8')) : cellOf(`f${i}`)),
+    [0, 6, 2, 1],
+  )
+  const token = encodeSceneLink(p, 1, lib)
+  assert.match(
+    token,
+    /^1\.[A-Za-z0-9_-]+$/,
+    'scene token is version 1 base64url',
+  )
+  const shared = decodeSceneLink(token)
+  assert.deepEqual(
+    gotScene(shared),
+    expectScene(p, 1),
+    'scene B: its LFO and six voices, the edited one exact to the bit',
+  )
+  assert.deepEqual(
+    gotScene(shared).voices[2][1],
+    edit('f8'),
+    'B3 keeps its edit',
+  )
+  assert.deepEqual(
+    Object.keys(shared.scene),
+    ['lfo', 'channels'],
+    'a scene link carries no routing and no patch name',
+  )
+  assert.equal(shared.scene.channels.length, 6)
+  assert.deepEqual(
+    Object.values(shared.sources).map((s) => s.name),
+    [6, 7, 8, 9, 10, 11].map((i) => lib[`f${i}`].name),
+    'one source per origin, the saved sound named by its library entry',
+  )
+  assert.deepEqual(
+    shared.sources['link:2'].instrument,
+    lib.f8.instrument,
+    'the origin carries the saved sound, not the edit',
+  )
+  const url = sceneLinkUrl(`${BASE}?p=x#y`, p, 1, lib)
+  assert.equal(
+    new URL(url).search.startsWith(`?${SCENE_PARAM}=`),
+    true,
+    'the link drops the page query and hash',
+  )
+  assert.equal(SCENE_PARAM, 's')
+  assert.deepEqual(sceneLinkFromUrl(url), shared, 'read back from a full URL')
+  assert.equal(sceneLinkFromUrl(BASE), null, 'a plain URL carries no scene')
+  assert.equal(
+    patchLinkFromUrl(url),
+    null,
+    'a scene URL is not read as a patch',
+  )
+  // where the scene sat does not enter the link: B of one patch == A of another holding it
+  const q = {
+    ...p,
+    routing: [0, 0, 0, 0, 0, 0],
+    scenes: [p.scenes[1], p.scenes[0], p.scenes[2], p.scenes[3]],
+  }
+  assert.equal(
+    encodeSceneLink(q, 0, lib),
+    token,
+    'the same scene encodes to the same token wherever it sits, whatever the routing',
+  )
+  for (const sid of [0, 2, 3])
+    assert.deepEqual(
+      gotScene(decodeSceneLink(encodeSceneLink(p, sid, lib))),
+      expectScene(p, sid),
+      `scene ${'ABCD'[sid]} round-trips`,
+    )
+  ok(
+    'scene link: LFO, six voices, edits and origin names round-trip; no routing, no name; position-independent',
+  )
+}
+
+{
+  // dedupe: six identical voices store one sound and one origin
+  const p = makePatch('Same', () => cellOf('f20'), [0, 0, 5, 0])
+  const shared = decodeSceneLink(encodeSceneLink(p, 2, lib))
+  assert.deepEqual(gotScene(shared), expectScene(p, 2))
+  assert.equal(Object.keys(shared.sources).length, 1, 'one origin')
+  const body = Buffer.from(encodeSceneLink(p, 2, lib).slice(2), 'base64url')
+  assert.deepEqual(
+    [body[0], body[1]],
+    [1, 1],
+    'one sound, one origin on the wire',
+  )
+  // two cells edited the same way share one sound; detune 7 stays apart from 3
+  const det7 = {
+    ...lib.f4.instrument,
+    operators: lib.f4.instrument.operators.map((o) =>
+      o.det === 3 ? { ...o, det: 7 } : o,
+    ),
+  }
+  const r = makePatch('Det', (i) =>
+    i === 1 || i === 4 ? cellOf('f4', det7) : cellOf('f4'),
+  )
+  const rb = Buffer.from(encodeSceneLink(r, 0, lib).slice(2), 'base64url')
+  assert.deepEqual(
+    [rb[0], rb[1]],
+    [2, 1],
+    'two sounds (saved, det 7), one origin',
+  )
+  assert.deepEqual(
+    gotScene(decodeSceneLink(encodeSceneLink(r, 0, lib))),
+    expectScene(r, 0),
+    'detune 7 is not folded into 3',
+  )
+  const sizes = {
+    oneSound: sceneLinkUrl(BASE, p, 2, lib).length,
+    sixFactory: sceneLinkUrl(
+      BASE,
+      makePatch('Six', (i) => cellOf(`f${i}`)),
+      0,
+      lib,
+    ).length,
+  }
+  console.log(`scene link URL lengths on ${BASE}: ${JSON.stringify(sizes)}`)
+  assert.ok(
+    sizes.oneSound <= 100,
+    `a one-sound scene link is ${sizes.oneSound} chars`,
+  )
+  assert.ok(
+    sizes.sixFactory <= 400,
+    `six factory sounds: ${sizes.sixFactory} chars`,
+  )
+  ok(
+    `scene link dedupe: six identical voices = 1 sound 1 origin (${sizes.oneSound} chars), six factory ${sizes.sixFactory}`,
+  )
+}
+
+{
+  // the library placement a scene goes through: each origin placed once
+  const p = makePatch('Placed', (i) => cellOf(`f${i % 2}`))
+  const shared = decodeSceneLink(encodeSceneLink(p, 3, lib))
+  const placed = []
+  const origin = originPlacer(
+    shared.sources,
+    () => false,
+    (name) => {
+      placed.push(name)
+      return `lib-${placed.length}`
+    },
+  )
+  assert.deepEqual(
+    shared.scene.channels.map((c) => origin(c.origin)),
+    ['lib-1', 'lib-2', 'lib-1', 'lib-2', 'lib-1', 'lib-2'],
+  )
+  assert.deepEqual(
+    placed,
+    [lib.f0.name, lib.f1.name],
+    'each origin placed once',
+  )
+  ok('a scene link places each of its instruments once, cells pointing at them')
+}
+
+{
+  const p = makePatch('Damage', (i) => cellOf(`f${i % 4}`), [1, 2, 3, 4])
+  const token = encodeSceneLink(p, 1, lib)
+  const body = Buffer.from(token.slice(2), 'base64url')
+  let flips = 0
+  for (let i = 0; i < body.length; i++)
+    for (let b = 0; b < 8; b++) {
+      const bad = Buffer.from(body)
+      bad[i] ^= 1 << b
+      assert.throws(
+        () => decodeSceneLink(`1.${bad.toString('base64url')}`),
+        /damaged/,
+        `flipping bit ${b} of byte ${i} was accepted`,
+      )
+      flips++
+    }
+  for (let n = 1; n < body.length; n++)
+    assert.throws(
+      () => decodeSceneLink(`1.${body.subarray(0, n).toString('base64url')}`),
+      /damaged/,
+      `a link cut to ${n} bytes was accepted`,
+    )
+  assert.throws(
+    () => decodeSceneLink(`2.${body.toString('base64url')}`),
+    /version 2; this editor reads 1/,
+  )
+  assert.throws(() => decodeSceneLink(body.toString('base64url')), /no version/)
+  // the other kinds of link, CRC intact: never read as a scene, and a scene never as a patch
+  assert.throws(
+    () => decodeSceneLink(encodePatchLink(p, lib)),
+    /damaged/,
+    'a patch token read as a scene',
+  )
+  assert.throws(
+    () =>
+      decodeSceneLink(
+        encodePatchLink(
+          makePatch('One', () => cellOf('f0')),
+          lib,
+        ),
+      ),
+    /damaged/,
+    'a one-sound patch token read as a scene',
+  )
+  assert.throws(
+    () => decodePatchLink(token),
+    /damaged/,
+    'a scene token read as a patch',
+  )
+  const resign = (bytes) => {
+    const out = Buffer.alloc(bytes.length + 4)
+    bytes.copy(out)
+    out.writeUInt32BE(crc32_push(0xffffffff, bytes), bytes.length)
+    return `1.${out.toString('base64url')}`
+  }
+  const inner = body.subarray(0, -4)
+  assert.deepEqual(
+    gotScene(decodeSceneLink(resign(inner))),
+    expectScene(p, 1),
+    'resign is faithful',
+  )
+  const withByte = (i, v) => {
+    const b = Buffer.from(inner)
+    b[i] = v
+    return resign(b)
+  }
+  const bad = {
+    'a trailing byte': resign(Buffer.concat([inner, Buffer.from([0])])),
+    'zero sounds': withByte(0, 0),
+    [`${SCENE_MAX_SOUNDS + 1} sounds`]: withByte(0, SCENE_MAX_SOUNDS + 1),
+    'zero origins': withByte(1, 0),
+    '7 origins': withByte(1, 7),
+  }
+  for (const [what, t] of Object.entries(bad))
+    assert.throws(() => decodeSceneLink(t), /damaged/, `accepted ${what}`)
+  assert.throws(
+    () =>
+      encodeSceneLink(
+        makePatch('Lost', (i) =>
+          i === 9 ? { ...lib.f0.instrument, origin: 'gone' } : cellOf('f0'),
+        ),
+        1,
+        lib,
+      ),
+    /scene B voice 4: its instrument is not in the library/,
+  )
+  ok(
+    `scene link: all ${flips} single-bit flips, every truncation, unknown version, patch/scene confusion and ${Object.keys(bad).length} bad structures are rejected`,
+  )
+}
+
+{
+  // the scene v1 layout by hand: [sounds][origins], sounds, 1 LFO, origin sounds, 6 cells, pad,
+  // origin names (no patch name, no routing), CRC-32
+  const a = lib.f0.instrument
+  const b = lib.f1.instrument
+  const spec = {
+    name: null,
+    sounds: [a, b, lib.f2.instrument],
+    lfo: [6],
+    routing: [],
+    originSounds: [0, 2],
+    cells: [
+      { o: 0, s: null },
+      { o: 0, s: 1 },
+      { o: 1, s: null },
+      { o: 0, s: null },
+      { o: 1, s: 1 },
+      { o: 0, s: null },
+    ],
+    originNames: [lib.f0.name, lib.f2.name],
+  }
+  const p = makePatch(
+    'Hand',
+    (i) => {
+      const cid = i % 6
+      if (cid === 1 || cid === 4) return cellOf(cid === 1 ? 'f0' : 'f2', b)
+      return cellOf(cid === 2 ? 'f2' : 'f0')
+    },
+    [0, 0, 6, 0],
+  )
+  assert.equal(
+    encodeSceneLink(p, 2, lib),
+    packByHand(spec),
+    'the scene encoder drifted from the frozen v1 layout',
+  )
+  const bad = {
+    'an unused sound': { ...spec, sounds: [...spec.sounds, lib.f3.instrument] },
+    'an unused origin': {
+      ...spec,
+      originSounds: [0, 2, 1],
+      originNames: [...spec.originNames, 'z'],
+    },
+    'an edited cell equal to its origin': {
+      ...spec,
+      cells: spec.cells.map((c, i) => (i === 0 ? { o: 0, s: 0 } : c)),
+    },
+    'a patch name': { ...spec, name: 'Hand' },
+    'a routing': { ...spec, routing: [3, 3, 3, 3, 3, 3] },
+    'an empty origin name': { ...spec, originNames: ['', lib.f2.name] },
+  }
+  for (const [what, v] of Object.entries(bad))
+    assert.throws(
+      () => decodeSceneLink(packByHand(v)),
+      /damaged/,
+      `accepted ${what}`,
+    )
+  ok(
+    `scene link v1 layout frozen byte for byte; ${Object.keys(bad).length} non-canonical payloads with a valid CRC rejected`,
   )
 }
 

@@ -12,6 +12,7 @@ import Modulation from './modulation'
 import Patch from './patch'
 import PatchCard from './patch-card'
 import { RescueNotice } from './rescue-notice'
+import SceneCard from './scene-card'
 import Sequencer from './sequencer'
 import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
@@ -181,6 +182,7 @@ const App = () => {
       <TooltipLayer />
       <InstrumentCard />
       <PatchCard />
+      <SceneCard />
       <nav className="view-tabs">
         {tabs.map((v) => (
           <a

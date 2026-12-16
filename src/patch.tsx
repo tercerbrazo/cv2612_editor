@@ -11,6 +11,7 @@ import {
   pasteSelected,
   sceneCells,
   sceneLetter,
+  selectedScene,
   state,
   voiceCells,
 } from './context'
@@ -21,7 +22,7 @@ import { Browser } from './instrument-browser'
 import MidiIO from './midi-io'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
-import { copyPatchLink, say } from './share-notice'
+import { copyPatchOrSceneLink, say, undoPastedScene } from './share-notice'
 import { Stereo } from './stereo'
 import { askName } from './utils/askName'
 import { followMessage, releaseMessage } from './utils/follow'
@@ -79,6 +80,7 @@ const LiveButton = () => {
 
 const NavBar = () => {
   const snap = useSnapshot(state)
+  const linkScene = selectedScene(snap.selection)
   const handlePatchChange: React.ChangeEventHandler<HTMLSelectElement> = (
     ev,
   ) => {
@@ -162,10 +164,12 @@ const NavBar = () => {
           <Action
             icon="link"
             label="share link"
-            title={TITLE.sharePatch}
-            onClick={() =>
-              copyPatchLink(state.patches[state.pid], state.library)
+            title={
+              linkScene === null
+                ? TITLE.sharePatch
+                : TITLE.shareScene(sceneLetter(linkScene))
             }
+            onClick={copyPatchOrSceneLink}
           />
         </div>
         {/* in the Instrument bar's library column, so both rows line up */}
@@ -241,6 +245,8 @@ const Patch = () => {
       } else if (key === 'v') {
         const n = pasteSelected()
         if (n) say(`Pasted into ${n === 1 ? 'the cell' : `${n} cells`}`)
+      } else if (key === 'z') {
+        if (!undoPastedScene()) return
       } else return
       e.preventDefault()
     }
