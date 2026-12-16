@@ -71,6 +71,13 @@ async function until(what, fn, ms = 10000) {
   }
 }
 
+// waits for the NEW document: a check alone can pass on the old one while the reload is in flight
+async function reloaded(trigger, what, check) {
+  await js(`window.beforeReload = true`)
+  await trigger()
+  return until(what, () => js(`(!window.beforeReload && (${check})) || null`))
+}
+
 const work = mkdtempSync(join(tmpdir(), 'cv2612-browser-'))
 const outDir = join(work, 'dist')
 const procs = []
@@ -296,10 +303,10 @@ const open = async (localState) => {
   await js(
     `(() => { localStorage.clear(); ${localState === null ? '' : `localStorage.setItem(${SK.lastState}, ${JSON.stringify(localState)})`} })()`,
   )
-  await cdp('Page.reload')
-  await sleep(300)
-  await until('the editor after reload', () =>
-    js(`!!document.querySelector('button[title="${TITLE.browse}"]')`),
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor after reload',
+    `!!document.querySelector('button[title="${TITLE.browse}"]')`,
   )
 }
 await cdp('Page.enable')
@@ -1320,9 +1327,10 @@ assert.equal(
   CURRENT,
   'the fresh state was saved',
 )
-await cdp('Page.reload')
-await until('the notice after a reload', () =>
-  js(`!!document.querySelector('.rescue-notice')`),
+await reloaded(
+  () => cdp('Page.reload'),
+  'the notice after a reload',
+  `!!document.querySelector('.rescue-notice')`,
 )
 assert.equal(
   await keptV14(),
@@ -1390,9 +1398,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await until('the slot ▶ to turn ■', () =>
     js(`${SLOT(6)}.querySelector('button.preview.playing') ? true : null`),
   )
-  await cdp('Page.reload')
-  await until('the bank after a reload', () =>
-    js(`document.querySelectorAll('.bank-slot.changed').length === 1 || null`),
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the bank after a reload',
+    `document.querySelectorAll('.bank-slot.changed').length === 1`,
   )
   assert.equal(
     await js(`${SLOT(6)}.querySelector('select').value`),
@@ -1425,12 +1434,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   s = await state()
   assert.equal(s.panel, '5 positions')
   assert.equal(s.flasher, 'your instrument bank (5 positions)')
-  await js(`window.beforeReload = true`)
-  await cdp('Page.reload')
-  await until('the 5-position bank after a reload', () =>
-    js(
-      `(!window.beforeReload && document.querySelectorAll('.bank-slot').length === 5) || null`,
-    ),
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the 5-position bank after a reload',
+    `document.querySelectorAll('.bank-slot').length === 5`,
   )
   await setSize(42)
   await until('42 rows', () =>
@@ -1701,12 +1708,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await until('the fold to be saved', () =>
     js(`localStorage.getItem(${SK.bankPanel}) === '0' || null`),
   )
-  await js(`window.beforeReload = true`)
-  await cdp('Page.reload')
-  await until('System after a reload', () =>
-    js(
-      `(!window.beforeReload && document.querySelectorAll('details.flasher').length === ${PANELS.length}) || null`,
-    ),
+  await reloaded(
+    () => cdp('Page.reload'),
+    'System after a reload',
+    `document.querySelectorAll('details.flasher').length === ${PANELS.length}`,
   )
   assert.equal(
     await js(`localStorage.getItem(${SK.bankPanel})`),
@@ -2252,9 +2257,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await js(
     `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState})); const e = Object.values(s.library).find((e) => e.name === 'Linked Harp'); e.name = ${JSON.stringify(long)}; e.instrument.origin = e.id; localStorage.setItem(${SK.lastState}, JSON.stringify(s)) })()`,
   )
-  await cdp('Page.reload')
-  await until('the editor after reload', () =>
-    js(`!!document.querySelector('button[title="${TITLE.browse}"]')`),
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor after reload',
+    `!!document.querySelector('button[title="${TITLE.browse}"]')`,
   )
   if (!(await js(`!!document.querySelector('#browser')`)))
     await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
@@ -2537,13 +2543,19 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     Object.keys((await saved()).patches).length === 3 ? true : null,
   )
   await toSystem()
-  await choose(
-    'restore',
+  // a restore reloads the page
+  await reloaded(
     () =>
-      click(
-        `[...document.querySelectorAll('.editor-data button')].find((b) => b.textContent === 'Restore…')`,
+      choose(
+        'restore',
+        () =>
+          click(
+            `[...document.querySelectorAll('.editor-data button')].find((b) => b.textContent === 'Restore…')`,
+          ),
+        [backupPath],
       ),
-    [backupPath],
+    'the editor after the restore',
+    `document.readyState === 'complete' && !!document.querySelector('nav.view-tabs')`,
   )
   const restored = await until('the restored state', async () => {
     const s = await saved()
@@ -2568,6 +2580,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     return path
   }
   const unchanged = JSON.stringify(restored)
+  await toSystem()
   for (const [where, name, text, reason] of [
     ['backup', 'notes.json', '{"a":', 'Not a valid JSON file.'],
     ['backup', 'list.json', '[1,2]', 'Not an editor backup.'],

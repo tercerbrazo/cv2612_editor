@@ -134,8 +134,8 @@ typedef union {
   uint8_t REG;
   struct {
     uint8_t FMS : 3;
-    uint8_t AMS : 2;
     uint8_t RESERVED : 1;
+    uint8_t AMS : 2;
     uint8_t LR : 2;
   } bits;
 } ch_lr_ams_fms_t;

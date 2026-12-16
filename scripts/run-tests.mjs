@@ -38,6 +38,7 @@ const SUITES = [
   ['ym2612', 'node', TS, 'scripts/test-ym2612.mjs'],
   ['persist', 'node', TS, 'scripts/test-persist.mjs'],
   ['bank', 'node', TS, 'scripts/test-bank.mjs'],
+  ['chip-layout', 'node', TS, 'scripts/test-chip-layout.mjs'],
   ['crc-vectors', 'node', 'scripts/gen-crc-vectors.mjs'],
   ['sync-stream', 'node', TS, 'scripts/gen-sync-stream.mjs'],
   ['app-update', 'node', 'scripts/test-app-update.mjs'],
