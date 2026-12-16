@@ -720,7 +720,8 @@ ok(
   await click(`document.querySelector('a.help')`)
   await until('tutorial frame at #mod', () =>
     js(
-      `(document.querySelector('iframe.manual-frame')?.getAttribute('src') ?? '').endsWith('#mod') || null`,
+      // input sent while the frame is still loading never reaches the page
+      `(() => { const f = document.querySelector('iframe.manual-frame'); return ((f?.getAttribute('src') ?? '').endsWith('#mod') && f.contentDocument?.readyState === 'complete') || null })()`,
     ),
   )
   assert.ok(
