@@ -211,6 +211,7 @@ const randomState = (user = 'u') => {
     'tab\there',
     'x'.repeat(60),
     `${'x'.repeat(58)}🎹`,
+    '🎹'.repeat(60),
   ]
   let flips = 0
   for (let n = 0; n < 300; n++) {
@@ -234,6 +235,38 @@ const randomState = (user = 'u') => {
       flips++
     }
   }
+  // a longer name is cut to NAME_MAX characters, never inside one, and the cut decodes
+  const cut = (name) => [...name.trim()].slice(0, 60).join('')
+  for (const name of [
+    `${'x'.repeat(59)}🎹 more`,
+    `${'🎹'.repeat(61)}`,
+    `  ${'é'.repeat(59)}👍🏽 tail`,
+    `${'x'.repeat(58)} 🎹 trailing`,
+  ]) {
+    const got = decodeInstrumentLink(
+      encodeInstrumentLink(name, randomInstrument()),
+    ).name
+    assert.ok(
+      !got.includes('\uFFFD'),
+      `${JSON.stringify(name)} arrives as ${JSON.stringify(got)}`,
+    )
+    assert.equal(
+      got,
+      cut(name).trim(),
+      `${JSON.stringify(name)} cut to ${JSON.stringify(got)}`,
+    )
+  }
+  const v1 = (name) =>
+    `1.${Buffer.from(JSON.stringify({ name, ...randomInstrument() })).toString('base64url')}`
+  assert.equal(
+    decodeInstrumentLink(v1('🎹'.repeat(60))).name,
+    '🎹'.repeat(60),
+    'decode refuses 60 characters',
+  )
+  assert.throws(
+    () => decodeInstrumentLink(v1('🎹'.repeat(61))),
+    'decode takes 61 characters',
+  )
   ok(
     `share link: 300 random instruments × unicode names round trip, ${flips} single-bit flips all refused`,
   )

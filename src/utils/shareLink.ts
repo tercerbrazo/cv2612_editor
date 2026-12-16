@@ -8,7 +8,9 @@ import { sameInstrument } from './sameInstrument.ts'
 
 export const SHARE_PARAM = 'i'
 const VERSION = '2'
+// in code points: a cut never splits a character, and encode and decode count alike
 const NAME_MAX = 60
+const codePoints = (s: string): string[] => [...s]
 
 const CHANNEL_KEYS = Object.values(ChannelParamEnum) as ChannelParam[]
 const OPERATOR_KEYS = Object.values(OperatorParamEnum) as OperatorParam[]
@@ -118,7 +120,7 @@ function onlyKeys(
 function checkName(raw: unknown): string {
   if (typeof raw !== 'string') throw new Error('name must be text')
   const name = raw.trim()
-  if (!name || name.length > NAME_MAX)
+  if (!name || codePoints(name).length > NAME_MAX)
     throw new Error(`name must be 1-${NAME_MAX} characters`)
   return name
 }
@@ -169,7 +171,7 @@ export function encodeInstrumentLink(name: string, inst: Instrument): string {
   const pick = (o: object, keys: readonly string[]) =>
     Object.fromEntries(keys.map((k) => [k, (o as Record<string, unknown>)[k]]))
   const shared = checkInstrument({
-    name: name.trim().slice(0, NAME_MAX),
+    name: codePoints(name.trim()).slice(0, NAME_MAX).join(''),
     ...pick(inst, CHANNEL_KEYS),
     operators: inst.operators.map((op) => pick(op, OPERATOR_KEYS)),
   })
