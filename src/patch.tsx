@@ -12,16 +12,70 @@ import {
   sceneCells,
   sceneLetter,
   state,
+  voiceCells,
 } from './context'
+import { useMidiOutId } from './flasher/MidiOutputSelect'
 import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
 import { Browser } from './instrument-browser'
+import MidiIO from './midi-io'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
 import { say } from './share-notice'
 import { Stereo } from './stereo'
 import { askName } from './utils/askName'
+import { followMessage, releaseMessage } from './utils/follow'
+import { followUi, lastCell, lastSelected } from './utils/lastCell'
 import { copyName } from './utils/shareLink'
+import { STORAGE_KEY, writeItem } from './utils/storage'
+
+const playScene = (sid: number, rc: number) => {
+  MidiIO.sendCC(...followMessage(sid, rc))
+  followUi.sounding = sid
+}
+
+// the device holding W where Live put it: released when Live goes off or another Out is picked
+const releaseHeld = (held: string, selected: string | null) => {
+  const [ch, cc, val] = releaseMessage()
+  // the selected device's queue may still hold a CC1: the release goes behind it
+  if (held === selected) MidiIO.sendCC(ch, cc, val)
+  else MidiIO.sendRawTo(held, [0xb0 | ch, cc, val])
+}
+
+// sends once per scene change, not per click: the module keeps W until its knob moves
+const LiveButton = () => {
+  const snap = useSnapshot(state)
+  const { live } = useSnapshot(followUi)
+  const outId = useMidiOutId()
+  useSnapshot(lastCell)
+  const sid = lastSelected(snap.selection).sid
+  const rc = snap.settings.rc
+  const held = useRef<string | null>(null)
+  useEffect(() => {
+    if (held.current !== null && (!live || held.current !== outId)) {
+      releaseHeld(held.current, outId)
+      held.current = null
+    }
+    if (!live || outId === null) {
+      followUi.sounding = null
+      return
+    }
+    playScene(sid, rc)
+    held.current = outId
+  }, [live, outId, sid, rc])
+  return (
+    <Action
+      icon="live"
+      title={outId !== null ? TITLE.live : TITLE.liveNoOut}
+      disabled={outId === null}
+      pressed={live}
+      onClick={() => {
+        writeItem(STORAGE_KEY.live, live ? '0' : '1')
+        followUi.live = !live
+      }}
+    />
+  )
+}
 
 const NavBar = () => {
   const snap = useSnapshot(state)
@@ -106,9 +160,9 @@ const NavBar = () => {
             onClick={importPatch}
           />
         </div>
-        {/* the Instrument bar's library column, kept empty so both rows line up */}
-        <div className="group" aria-hidden>
-          <span className="slot" />
+        {/* in the Instrument bar's library column, so both rows line up */}
+        <div className="group">
+          <LiveButton />
         </div>
       </div>
     </nav>
@@ -143,12 +197,12 @@ function getRange(a: ChannelRef, b: ChannelRef) {
 
 const Patch = () => {
   const snap = useSnapshot(state)
+  const { live, sounding } = useSnapshot(followUi)
+  const out = useMidiOutId() !== null
 
   const [anchor, setAnchor] = useState<ChannelRef | null>(null)
   const [dropAt, setDropAt] = useState<string | null>(null)
   const didMoveRef = useRef(false)
-  // shift+click spans from the last plain or ctrl click, as in a spreadsheet
-  const lastClickRef = useRef<ChannelRef | null>(null)
 
   useEffect(() => {
     const handleUp = () => setAnchor(null)
@@ -166,12 +220,7 @@ const Patch = () => {
       }
       if (e.key === 'Escape' && state.selection.length > 1) {
         // back to one cell: the last one clicked, if it is still selected
-        const last = lastClickRef.current
-        const keep =
-          state.selection.find(
-            (s) => last && s.sid === last.sid && s.cid === last.cid,
-          ) ?? state.selection[0]
-        state.selection = [keep]
+        state.selection = [lastSelected(state.selection)]
         e.preventDefault()
         return
       }
@@ -191,11 +240,13 @@ const Patch = () => {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
-  const selectScene = (sid: number, add: boolean) => {
-    const row = sceneCells(sid)
-    const keep = add ? state.selection.filter((s) => s.sid !== sid) : []
-    state.selection = [...keep, ...row]
-    lastClickRef.current = row[0]
+  // a scene row or a voice column; ctrl adds it to the selection
+  const selectCells = (cells: ChannelRef[], add: boolean) => {
+    const has = (s: ChannelRef) =>
+      cells.some((c) => c.sid === s.sid && c.cid === s.cid)
+    const keep = add ? state.selection.filter((s) => !has(s)) : []
+    state.selection = [...keep, ...cells]
+    lastCell.ref = cells[0]
   }
 
   return (
@@ -214,7 +265,16 @@ const Patch = () => {
                   snap.selection.some((s) => s.cid === cid) ? 'current' : ''
                 }
               >
-                <span>{cid + 1}</span>
+                <button
+                  type="button"
+                  className="voice"
+                  title={TITLE.voice(cid + 1)}
+                  onDoubleClick={(ev) =>
+                    selectCells(voiceCells(cid), ev.ctrlKey || ev.metaKey)
+                  }
+                >
+                  {cid + 1}
+                </button>
                 <Stereo cid={cid as ChannelId} />
               </th>
             ))}
@@ -231,7 +291,6 @@ const Patch = () => {
             >
               <td
                 className={`scene ${dropAt === `${sid}` ? 'drop' : ''}`}
-                title={TITLE.scene(sceneLetter(sid))}
                 onDragOver={(ev) => {
                   if (!carriesCell(ev)) return
                   ev.preventDefault()
@@ -249,7 +308,15 @@ const Patch = () => {
               >
                 <button
                   type="button"
-                  onClick={(ev) => selectScene(sid, ev.ctrlKey || ev.metaKey)}
+                  className={sounding === sid ? 'sounding' : ''}
+                  aria-pressed={sounding === sid}
+                  title={TITLE.scene(sceneLetter(sid), out, live)}
+                  onClick={() => {
+                    if (out && live) playScene(sid, snap.settings.rc)
+                  }}
+                  onDoubleClick={(ev) =>
+                    selectCells(sceneCells(sid), ev.ctrlKey || ev.metaKey)
+                  }
                 >
                   {sceneLetter(sid)}
                 </button>
@@ -284,6 +351,8 @@ const Patch = () => {
                       if (!anchor) return
                       const isExtend = ev.ctrlKey || ev.metaKey
 
+                      // from the first move the drag's start is the cell Live plays and shift spans from
+                      if (!didMoveRef.current) lastCell.ref = anchor
                       didMoveRef.current = true
 
                       const range = getRange(anchor, {
@@ -312,13 +381,11 @@ const Patch = () => {
                       const isExtend = ev.ctrlKey || ev.metaKey
 
                       const isClick = !didMoveRef.current
-                      // a drag's start is where the next shift+click spans from
-                      if (!isClick) lastClickRef.current = anchor
                       const here = { sid, cid } as ChannelRef
 
                       if (isClick && ev.shiftKey) {
                         // no click yet: span from the cell being edited
-                        const from = lastClickRef.current ?? snap.selection[0]
+                        const from = lastCell.ref ?? snap.selection[0]
                         const next: Map<string, ChannelRef> = isExtend
                           ? new Map(
                               snap.selection.map((s) => [
@@ -331,7 +398,7 @@ const Patch = () => {
                           next.set(`${s.sid}:${s.cid}`, s)
                         state.selection = Array.from(next.values())
                       } else if (isClick) {
-                        lastClickRef.current = here
+                        lastCell.ref = here
                         if (active && !isExtend) {
                           state.browserOn = true
                         } else if (active && snap.selection.length > 1) {

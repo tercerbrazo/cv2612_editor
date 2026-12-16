@@ -290,6 +290,12 @@ const CMD_DESC = {
     'Chequeo de sincronía con el editor',
     '(índice<<4) | nibble, el bajo primero',
   ],
+  RELEASE_W: [
+    'Hand W back to the knob (gliding)',
+    'any',
+    'Devolverle W a la perilla (sin salto)',
+    'cualquiera',
+  ],
 }
 const commands = Object.entries(MidiCommands)
   .filter(([, v]) => typeof v === 'number')

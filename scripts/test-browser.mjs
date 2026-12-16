@@ -17,6 +17,7 @@ import { join, relative } from 'node:path'
 import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
+import { MidiChannelEnum } from '../src/enums.ts'
 import {
   CHANGELOG_FILE,
   changelogUrl,
@@ -24,6 +25,8 @@ import {
 } from '../src/flasher/firmwareCatalog.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
+import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
+import { getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
@@ -3313,25 +3316,30 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     },
     'scene A and voice 5 are lit for the cell A5',
   )
-  // a scene letter selects its six cells; Ctrl+click adds the row to the selection
+  // double-clicking a scene letter selects its six cells, a voice number its four; Ctrl adds
   const letter = (sid) =>
-    `document.querySelector('.instruments-matrix td.scene[title=${JSON.stringify(TITLE.scene('ABCD'[sid]))}]')`
-  const clickLetter = async (sid, modifiers) => {
+    `document.querySelectorAll('.instruments-matrix td.scene')[${sid}]`
+  const voiceNumber = (cid) =>
+    `document.querySelectorAll('.instruments-matrix thead button.voice')[${cid}]`
+  const doubleClick = async (el, modifiers) => {
     const { x, y } = await js(
-      `(() => { const r = ${letter(sid)}.querySelector('button').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
+      `(() => { const r = ${el}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
     )
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
-    for (const type of ['mousePressed', 'mouseReleased'])
-      await cdp('Input.dispatchMouseEvent', {
-        type,
-        x,
-        y,
-        button: 'left',
-        clickCount: 1,
-        modifiers,
-      })
+    for (const clickCount of [1, 2])
+      for (const type of ['mousePressed', 'mouseReleased'])
+        await cdp('Input.dispatchMouseEvent', {
+          type,
+          x,
+          y,
+          button: 'left',
+          clickCount,
+          modifiers,
+        })
     await sleep(100)
   }
+  const clickLetter = (sid, modifiers) =>
+    doubleClick(`${letter(sid)}.querySelector('button')`, modifiers)
   const row = (sid) => [0, 1, 2, 3, 4, 5].map((cid) => ({ sid, cid }))
   const bySlot = (sel) =>
     [...sel].sort((a, b) => a.sid - b.sid || a.cid - b.cid)
@@ -3341,14 +3349,29 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   assert.deepEqual(
     bySlot((await saved()).selection),
     row(1),
-    'clicking scene B selects its six cells and nothing else',
+    'double-clicking scene B selects its six cells and nothing else',
   )
   await clickLetter(3, 2)
   assert.deepEqual(
     bySlot((await saved()).selection),
     [...row(1), ...row(3)],
-    'Ctrl+click on scene D adds its six cells to B',
+    'Ctrl+double-click on scene D adds its six cells to B',
   )
+  const column = (cid) => [0, 1, 2, 3].map((sid) => ({ sid, cid }))
+  await doubleClick(voiceNumber(2), 0)
+  assert.deepEqual(
+    bySlot((await saved()).selection),
+    column(2),
+    'double-clicking voice 3 selects its four cells and nothing else',
+  )
+  await doubleClick(voiceNumber(4), 2)
+  assert.deepEqual(
+    bySlot((await saved()).selection),
+    bySlot([...column(2), ...column(4)]),
+    'Ctrl+double-click on voice 5 adds its four cells to voice 3',
+  )
+  await clickLetter(1, 0)
+  await clickLetter(3, 2)
   const beforePick = await saved()
   const pickName = await js(
     `[...${picker}.options].map((o) => o.textContent).find((n) => n !== '—' && !n.includes('DX Piano 01'))`,
@@ -3490,6 +3513,393 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   ok(
     'files round trip: 4 import formats, one .dmp, a patch, the library zip, backup and restore; Ctrl+C/Ctrl+V between cells, Escape back to one cell',
+  )
+}
+
+// Live: off by default; on, each change of the selected scene sends CC1 once, with that scene's W
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__cc1 = []
+      window.__all = []
+      const out = { id: 'fout', name: 'Live Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__all.push(Array.from(d)); if ((d[0] & 0xf0) === 0xb0 && d[1] === ${MOD_W_CC}) window.__cc1.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      window.__other = []
+      const other = { ...out, id: 'fother', name: 'Other Out', send(d) { window.__other.push(Array.from(d)) } }
+      const ma = { inputs: new Map(), outputs: new Map([['fout', out], ['fother', other]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      window.__plug = (on) => { out.state = on ? 'connected' : 'disconnected'; on ? ma.outputs.set('fout', out) : ma.outputs.delete('fout'); ma.onstatechange?.({ port: out }) }
+      navigator.requestMIDIAccess = async () => ma
+    })()`,
+  })
+  await open(null)
+  const live = `document.querySelector('nav.section-bar button[aria-label="live"]')`
+  const look = () =>
+    js(
+      `(() => { const b = ${live}; return { disabled: b.disabled, pressed: b.getAttribute('aria-pressed'), title: b.title } })()`,
+    )
+  const sent = () => js('window.__cc1')
+  // past MidiIO's send throttle, so a CC1 that would go out has gone
+  const settle = () => sleep(400)
+  const pick = async (sid, cid, modifiers = 0) => {
+    const { x, y } = await js(
+      `(() => { const c = document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]; c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 } })()`,
+    )
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+      await cdp('Input.dispatchMouseEvent', {
+        type,
+        x,
+        y,
+        button: 'left',
+        modifiers,
+        clickCount: type === 'mouseMoved' ? 0 : 1,
+      })
+    await until(`cell ${'ABCD'[sid]}${cid + 1} selected`, () =>
+      js(
+        `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}].classList.contains('active') || null`,
+      ),
+    )
+  }
+  assert.deepEqual(
+    await look(),
+    { disabled: true, pressed: 'false', title: TITLE.liveNoOut },
+    'no MIDI Out: Live is there, off and disabled, and says why',
+  )
+  await js(
+    `(() => { const s = document.querySelector('nav.midi select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'fout'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await until(
+    'Live enabled by the MIDI Out',
+    async () => (await look()).disabled === false || null,
+  )
+  assert.deepEqual(
+    await look(),
+    { disabled: false, pressed: 'false', title: TITLE.live },
+    'a fresh profile starts with Live off',
+  )
+  for (const [sid, cid] of [
+    [1, 1],
+    [2, 2],
+    [3, 0],
+  ])
+    await pick(sid, cid)
+  await settle()
+  assert.deepEqual(await sent(), [], 'Live off: cell clicks send no CC1')
+  await click(live)
+  await until('Live on', async () => (await look()).pressed === 'true' || null)
+  await settle()
+  assert.deepEqual(
+    await sent(),
+    [[0xb0, MOD_W_CC, SCENE_W_CC[3]]],
+    'switching Live on parks W on the selected scene (D), once',
+  )
+  await pick(3, 4)
+  await settle()
+  assert.equal(
+    (await sent()).length,
+    1,
+    'another cell of scene D sends nothing',
+  )
+  for (const [sid, cid] of [
+    [0, 1],
+    [1, 5],
+    [2, 0],
+    [0, 3],
+  ]) {
+    const before = (await sent()).length
+    await pick(sid, cid)
+    await settle()
+    assert.deepEqual(
+      (await sent()).slice(before),
+      [[0xb0, MOD_W_CC, SCENE_W_CC[sid]]],
+      `scene ${'ABCD'[sid]}: exactly one CC1 ${SCENE_W_CC[sid]}`,
+    )
+  }
+  // the sounding scene's letter carries the ▶; with cells of several scenes, the last one clicked sounds
+  const sounding = () =>
+    js(
+      `[...document.querySelectorAll('.instruments-matrix td.scene button')].map((b) => b.classList.contains('sounding'))`,
+    )
+  const selected = () =>
+    js(
+      `JSON.stringify([...document.querySelectorAll('.instruments-matrix td.cell')].map((c) => c.classList.contains('active')))`,
+    )
+  assert.deepEqual(
+    await sounding(),
+    [true, false, false, false],
+    'scene A sounds and its letter says so',
+  )
+  await pick(3, 2, 2)
+  await settle()
+  assert.deepEqual(
+    [(await sent()).at(-1), await sounding()],
+    [
+      [0xb0, MOD_W_CC, SCENE_W_CC[3]],
+      [false, false, false, true],
+    ],
+    'ctrl+click a cell of scene D: D sounds, A stays selected',
+  )
+  await pick(1, 1, 2)
+  await settle()
+  assert.deepEqual(
+    [(await sent()).at(-1), await sounding()],
+    [
+      [0xb0, MOD_W_CC, SCENE_W_CC[1]],
+      [false, true, false, false],
+    ],
+    'then a cell of scene B: B sounds',
+  )
+  // a click on a letter plays that scene and leaves the selection alone
+  const cellsBefore = await selected()
+  const letterButton = (sid) =>
+    `document.querySelectorAll('.instruments-matrix td.scene button')[${sid}]`
+  for (const sid of [3, 0, 2]) {
+    const before = (await sent()).length
+    await click(letterButton(sid))
+    await settle()
+    assert.deepEqual(
+      [(await sent()).slice(before), await sounding(), await selected()],
+      [
+        [[0xb0, MOD_W_CC, SCENE_W_CC[sid]]],
+        [0, 1, 2, 3].map((s) => s === sid),
+        cellsBefore,
+      ],
+      `click on letter ${'ABCD'[sid]}: one CC1 ${SCENE_W_CC[sid]}, its ▶ lit, the cells selected as before`,
+    )
+  }
+  // Escape and shift ranges keep the followed cell, B2: no CC1
+  const quiet = async (what, act) => {
+    const before = (await sent()).length
+    const lit = await sounding()
+    await act()
+    await settle()
+    assert.deepEqual(
+      [(await sent()).slice(before), await sounding()],
+      [[], lit],
+      `${what}: no CC1, the same letter lit`,
+    )
+  }
+  const key = async (k) => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: k,
+        code: k,
+        windowsVirtualKeyCode: 27,
+      })
+  }
+  await quiet('Escape back to the last cell clicked', () => key('Escape'))
+  assert.equal(
+    await js(
+      `document.querySelectorAll('.instruments-matrix td.cell.active').length`,
+    ),
+    1,
+    'Escape left one cell',
+  )
+  await quiet('shift+click D5: a range from B2', () => pick(3, 4, 8))
+  await quiet('Escape', () => key('Escape'))
+  for (const title of ['Verify State Checksum', 'Save state to EEPROM'])
+    await quiet(title, () =>
+      click(`document.querySelector('a[title="${title}"]')`),
+    )
+  // a new receive channel: the module hears it first, then W on it
+  const rc = getParamMidiCc('rc', 0, 0, 0)
+  const rcSelect = `[...document.querySelectorAll('.dropdown')].find((d) => d.querySelector('label')?.textContent === 'rc').querySelector('select')`
+  for (const [to, ch] of [
+    [MidiChannelEnum.CH5, MidiChannelEnum.CH5],
+    [MidiChannelEnum.OMNI, MidiChannelEnum.CH1],
+    [MidiChannelEnum.CH10, MidiChannelEnum.CH10],
+    [MidiChannelEnum.OMNI, MidiChannelEnum.CH1],
+  ]) {
+    const from = await js('window.__all.length')
+    await js(
+      `(() => { const s = ${rcSelect}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${to}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+    await settle()
+    assert.deepEqual(
+      (await js('window.__all')).slice(from),
+      [
+        [0xb0 | rc.ch, rc.cc, to],
+        [0xb0 | ch, MOD_W_CC, SCENE_W_CC[1]],
+      ],
+      `receive channel ${to}: the setting, then W on channel ${ch + 1}`,
+    )
+  }
+  // no MIDI Out: nothing sent and no letter; back, one CC1 for the scene selected meanwhile
+  const before = (await sent()).length
+  await js('window.__plug(false)')
+  await until('Live disabled', async () => (await look()).disabled || null)
+  await pick(2, 4)
+  await settle()
+  assert.deepEqual(
+    [(await sent()).slice(before), await sounding()],
+    [[], [false, false, false, false]],
+    'unplugged: a click of scene C sends nothing, no letter filled',
+  )
+  await js('window.__plug(true)')
+  await until('Live enabled', async () => !(await look()).disabled || null)
+  await settle()
+  assert.deepEqual(
+    [(await sent()).slice(before), await sounding()],
+    [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
+    'plugged back: one CC1 parks W on C, and C sounds',
+  )
+  // another Out picked: Live parks that device too, and again the first one when it comes back
+  const pickOut = (id) =>
+    js(
+      `(() => { const s = document.querySelector('nav.midi select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${id}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  // the firmware's RELEASE_W: CC116 on its commands channel, 16
+  const RELEASE_W = [0xbf, 0x74, 0x00]
+  const onFout = (await sent()).length
+  const allFout = await js('window.__all.length')
+  await pickOut('fother')
+  await settle()
+  assert.deepEqual(
+    [
+      (await js('window.__all')).slice(allFout),
+      await js('window.__other'),
+      await sounding(),
+    ],
+    [
+      [RELEASE_W],
+      [[0xb0, MOD_W_CC, SCENE_W_CC[2]]],
+      [false, false, true, false],
+    ],
+    'Out switched to another device: the first is released to its knob, the new one gets one CC1 for C, and C sounds',
+  )
+  await pickOut('fout')
+  await settle()
+  assert.deepEqual(
+    [
+      (await sent()).slice(onFout),
+      (await js('window.__other')).slice(1),
+      await sounding(),
+    ],
+    [
+      [[0xb0, MOD_W_CC, SCENE_W_CC[2]]],
+      [RELEASE_W],
+      [false, false, true, false],
+    ],
+    'back on the first Out: the other is released and the first parked on C again',
+  )
+  // a drag plays its start from the first move: no scene that nobody picked
+  await pick(3, 1)
+  await settle()
+  const beforeDrag = (await sent()).length
+  const cellAt = (sid, cid) =>
+    js(
+      `(() => { const r = document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}].getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2] })()`,
+    )
+  const [from, to] = [await cellAt(2, 4), await cellAt(0, 3)]
+  for (const [type, [x, y]] of [
+    ['mouseMoved', from],
+    ['mousePressed', from],
+    ['mouseMoved', to],
+  ])
+    await cdp('Input.dispatchMouseEvent', {
+      type,
+      x,
+      y,
+      button: 'left',
+      clickCount: type === 'mouseMoved' ? 0 : 1,
+    })
+  await settle()
+  assert.deepEqual(
+    [(await sent()).slice(beforeDrag), await sounding()],
+    [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
+    'mid-drag C5 to A4 (D2 followed before): W goes to C, the drag start, never to A',
+  )
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: to[0],
+    y: to[1],
+    button: 'left',
+    clickCount: 1,
+  })
+  await settle()
+  assert.equal(
+    (await sent()).length,
+    beforeDrag + 1,
+    'releasing the drag sends nothing more',
+  )
+  // a reload keeps the cell last clicked: B1 and D3 selected, D3 clicked last, D plays after it
+  await pick(1, 0)
+  await pick(3, 2, 2)
+  await settle()
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor after reload',
+    `!!${live} && !${live}.disabled`,
+  )
+  await settle()
+  assert.deepEqual(
+    [await sent(), await sounding()],
+    [[[0xb0, MOD_W_CC, SCENE_W_CC[3]]], [false, false, false, true]],
+    'after the reload W stays on D, the scene of the cell clicked last',
+  )
+  // a selected cell clicked again opens the library: back to one cell of A through an unselected one
+  await pick(0, 2)
+  await settle()
+  assert.equal(
+    await js(`localStorage.getItem(${JSON.stringify(STORAGE_KEY.live)})`),
+    '1',
+  )
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor after reload',
+    `!!${live} && !${live}.disabled`,
+  )
+  assert.equal((await look()).pressed, 'true', 'Live on survives a reload')
+  await settle()
+  assert.deepEqual(
+    await sent(),
+    [[0xb0, MOD_W_CC, SCENE_W_CC[0]]],
+    'after the reload, W goes once to the scene still selected (A)',
+  )
+  // in the Instrument bar's library column, like the button above it
+  const [fx, bx] = await js(
+    `[${live}.getBoundingClientRect().left, document.querySelector('button[title="${TITLE.browse}"]').getBoundingClientRect().left]`,
+  )
+  assert.ok(Math.abs(fx - bx) <= 1, `Live at x=${fx}, browse at x=${bx}`)
+  const allOn = await js('window.__all.length')
+  await click(live)
+  await until(
+    'Live off',
+    async () => (await look()).pressed === 'false' || null,
+  )
+  await settle()
+  assert.deepEqual(
+    [(await js('window.__all')).slice(allOn), await sounding()],
+    [[RELEASE_W], [false, false, false, false]],
+    'Live off: one RELEASE_W hands W back to the knob, and no ▶ anywhere',
+  )
+  // with Live off a letter plays nothing and says how to hear it; a double-click still selects
+  await click(letterButton(1))
+  await settle()
+  assert.deepEqual(
+    [
+      (await js('window.__all')).slice(allOn + 1),
+      await sounding(),
+      await js(`${letterButton(1)}.title`),
+    ],
+    [[], [false, false, false, false], TITLE.scene('B', true, false)],
+    'Live off: a click on letter B sends nothing, lights nothing, and its title says to switch Live on',
+  )
+  await pick(2, 1)
+  await settle()
+  assert.equal((await sent()).length, 1, 'Live switched off sends nothing')
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor after reload',
+    `!!${live} && !${live}.disabled`,
+  )
+  assert.equal((await look()).pressed, 'false', 'Live off survives a reload')
+  await settle()
+  assert.deepEqual(await sent(), [], 'Live off: a reload sends no CC1')
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    `Live: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene, nor for Escape, shift ranges, VERIFY or SAVE STATE; a letter plays its scene, only with Live on; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; another Out is parked and the old one released; switched off, one RELEASE_W and no ▶; a drag plays its start; a reload keeps the cell last clicked; the choice survives a reload`,
   )
 }
 

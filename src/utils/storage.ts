@@ -6,6 +6,8 @@ export const STORAGE_KEY = {
   midiInId: 'midiInId',
   midiOutId: 'midiOutId',
   onModule: 'cv2612.onModule',
+  live: 'cv2612.follow', // its first name: a saved choice carries over
+  lastCell: 'cv2612.lastCell',
   speedPreset: 'speedPreset',
 } as const
 
