@@ -487,25 +487,34 @@ ok(
     ),
     'instrument actions sit in the Instrument bar, not the Patch bar',
   )
-  // ▶ in the Instrument bar plays what is being edited, unsaved changes included
+  // ▶ in the Instrument bar holds a note on the live chip; an unsaved edit reaches it while it sounds
   await js(
-    `(() => { window.__edit = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { const d = this.buffer.getChannelData(0); let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + Math.round(d[i] * 1e4)) | 0; window.__edit.push({ n: d.length, h, peak: Math.max(...d.slice(0, 48000).map(Math.abs)) }); return start.apply(this, a) } })()`,
+    `(() => { window.__chip = []; const post = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...r) { if (m && (m.scene || m.live)) window.__chip.push(JSON.parse(JSON.stringify(m))); return post.call(this, m, ...r) } })()`,
   )
-  const play = async (n) => {
-    await click(`document.querySelector('nav.section-bar button.preview')`)
-    await until(`preview ${n}`, () =>
-      js(`window.__edit.length === ${n} || null`),
-    )
-    await click(`document.querySelector('nav.section-bar button.preview')`)
-  }
-  await play(1)
+  const noteButton = `document.querySelector('section.instrument nav.section-bar button[aria-label="note"]')`
+  await click(noteButton)
+  const keyed = await until('the note keyed on the chip', () =>
+    js(`window.__chip.find((m) => m.live && m.scene) ?? null`),
+  )
+  assert.ok(keyed.gain > 0, `the held note is levelled: gain ${keyed.gain}`)
   await js(
     `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '60'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
   )
-  await play(2)
-  const [heard, edited] = await js('window.__edit')
-  assert.ok(heard.peak > 0.01, `▶ is audible: peak ${heard.peak}`)
-  assert.notEqual(edited.h, heard.h, 'an unsaved edit changes what ▶ plays')
+  const live = await until('the edit reaches the held note', () =>
+    js(`window.__chip.find((m) => m.scene && !m.live) ?? null`),
+  )
+  assert.notDeepEqual(
+    live.scene,
+    keyed.scene,
+    'an unsaved edit changes what ▶ is playing',
+  )
+  await click(noteButton)
+  await until(
+    '▶ stops',
+    async () =>
+      (await js(`${noteButton}.getAttribute('aria-pressed')`)) === 'false' ||
+      null,
+  )
   await js(
     `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '10'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
   )
