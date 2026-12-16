@@ -4,7 +4,7 @@ import { say } from './share-notice'
 import { readInstrumentFile } from './utils/readInstrumentFile'
 import { parseInstrumentLink } from './utils/shareLink'
 
-// Files and pasted links land in the library the same way: an identical instrument is reused.
+// Files and pasted links land in the library the same way: an entry with the same name and sound is reused.
 // a file that lost something on the way in shows as a warning, with every detail
 const report = (added: string[], reused: string[], notes: string[] = []) =>
   say(
