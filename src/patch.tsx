@@ -1,12 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
-import { channelName, copyCell, createPatch, state } from './context'
+import {
+  channelName,
+  copyCell,
+  copySelected,
+  createPatch,
+  pasteSelected,
+  state,
+} from './context'
 import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
 import { Browser } from './instrument-browser'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
+import { say } from './share-notice'
 import { Stereo } from './stereo'
 import { copyName } from './utils/shareLink'
 
@@ -102,6 +110,15 @@ const NavBar = () => {
   )
 }
 
+// a field where Ctrl+C / Ctrl+V edit text; sliders and buttons leave the keys to the cells
+const typesText = (t: EventTarget | null) =>
+  t instanceof HTMLElement &&
+  (t.isContentEditable ||
+    t instanceof HTMLTextAreaElement ||
+    t instanceof HTMLSelectElement ||
+    (t instanceof HTMLInputElement &&
+      !['range', 'checkbox', 'radio', 'button'].includes(t.type)))
+
 function getRange(a: ChannelRef, b: ChannelRef) {
   const res: ChannelRef[] = []
 
@@ -132,6 +149,25 @@ const Patch = () => {
     const handleUp = () => setAnchor(null)
     window.addEventListener('mouseup', handleUp)
     return () => window.removeEventListener('mouseup', handleUp)
+  }, [])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      if (typesText(e.target)) return
+      const key = e.key.toLowerCase()
+      if (key === 'c') {
+        if (window.getSelection()?.toString()) return
+        const name = copySelected()
+        if (name) say(`Copied ${name}`)
+      } else if (key === 'v') {
+        const n = pasteSelected()
+        if (n) say(`Pasted into ${n === 1 ? 'the cell' : `${n} cells`}`)
+      } else return
+      e.preventDefault()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
   }, [])
 
   return (

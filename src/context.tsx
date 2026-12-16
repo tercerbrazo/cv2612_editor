@@ -592,6 +592,26 @@ const copyCell = (from: ChannelRef, to: ChannelRef): boolean => {
   return true
 }
 
+// Ctrl+C / Ctrl+V between cells: the copy keeps unsaved edits
+let copied: Channel | null = null
+
+const copySelected = (): string | null => {
+  const s = state.selection[0]
+  if (!s) return null
+  copied = deepClone(state.patches[state.pid].scenes[s.sid].channels[s.cid])
+  return channelName(copied, state.library)
+}
+
+// how many cells took the copy; 0 = nothing copied yet or the user kept their edits
+const pasteSelected = (): number => {
+  const from = copied
+  if (!from || !state.library[from.origin] || !discardEditsOk()) return 0
+  state.selection.forEach((s) => {
+    state.patches[state.pid].scenes[s.sid].channels[s.cid] = deepClone(from)
+  })
+  return state.selection.length
+}
+
 const assignFromChannel = (sid: number, cid: number): boolean => {
   if (!discardEditsOk()) return false
   const ch = state.patches[state.pid].scenes[sid].channels[cid]
@@ -663,11 +683,13 @@ export {
   channelName,
   clearSequence,
   copyCell,
+  copySelected,
   createPatch,
   DEFAULT_BANK_IDS,
   importPatchFile,
   isChannelDirty,
   loadBackup,
+  pasteSelected,
   renameInstrument,
   resetBank,
   resetOperator,

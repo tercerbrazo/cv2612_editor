@@ -2708,6 +2708,58 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await pickCell(3, 4, 2)
   assert.equal(await pickerText(), '—', 'a mix of instruments shows —')
   await pickCell(0, 0, 0)
+  // Ctrl+C copies the edited cell, unsaved edits included; Ctrl+V fills every selected cell
+  const ctrl = async (key) => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key,
+        code: `Key${key.toUpperCase()}`,
+        windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0),
+        modifiers: 2,
+      })
+  }
+  const cell = (s, sid, cid) => s.patches[s.pid].scenes[sid].channels[cid]
+  await pickCell(1, 1, 0)
+  await dismiss()
+  await ctrl('c')
+  assert.deepEqual(
+    await until('the copy notice', notice),
+    [false, 'Copied DX Piano 01 (*)'],
+    'names what was copied, edits marked',
+  )
+  const source = cell(await saved(), 1, 1)
+  // a slider keeps focus after an edit: Ctrl+V must still reach the cells
+  await pickCell(3, 0, 0)
+  await pickCell(2, 5, 2)
+  await dismiss()
+  await js(`document.querySelector('.channel .slider input').focus()`)
+  assert.equal(await js(`document.activeElement.type`), 'range')
+  await ctrl('v')
+  assert.deepEqual(await until('the paste notice', notice), [
+    false,
+    'Pasted into 2 cells',
+  ])
+  await until('both cells hold the copy', async () => {
+    const s = await saved()
+    return (
+      [cell(s, 3, 0), cell(s, 2, 5)].every(
+        (c) => JSON.stringify(c) === JSON.stringify(source),
+      ) || null
+    )
+  })
+  // in a field that takes text, Ctrl+V is the field's
+  await pickCell(0, 0, 0)
+  const a1Before = JSON.stringify(cell(await saved(), 0, 0))
+  await js(`${picker}.focus()`)
+  await ctrl('v')
+  await sleep(300)
+  assert.equal(
+    JSON.stringify(cell(await saved(), 0, 0)),
+    a1Before,
+    'Ctrl+V in the instrument picker leaves the cell alone',
+  )
+  await js(`document.activeElement.blur()`)
   // the grip under the pointer on the selected cell stays visible against the cell
   const a1 = `document.querySelectorAll('.instruments-matrix tbody tr')[0].querySelectorAll('td.cell')[0]`
   const g = await js(
@@ -2725,7 +2777,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     `hovered grip ${dots} on the selected cell's ${cellBg}: they must differ`,
   )
   ok(
-    'files round trip: 4 import formats, one .dmp, a patch, the library zip, backup and restore',
+    'files round trip: 4 import formats, one .dmp, a patch, the library zip, backup and restore; Ctrl+C/Ctrl+V between cells',
   )
 }
 
