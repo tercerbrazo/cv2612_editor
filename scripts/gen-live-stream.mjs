@@ -92,9 +92,10 @@ for (
   i++
 )
   await sleep(200)
+// null unless the element is laid out and on top at its centre: a hidden one would get a click at 0,0
 const center = (sel) =>
   js(
-    `(() => { const e = ${sel}; if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`,
+    `(() => { const e = ${sel}; if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); if (!r.width || !r.height) return null; const x = r.x + r.width / 2, y = r.y + r.height / 2; const top = document.elementFromPoint(x, y); return top && (e.contains(top) || top.contains(e)) ? [x, y] : null })()`,
   )
 const mouse = (type, [x, y], modifiers = 0, button = 'left') =>
   cdp('Input.dispatchMouseEvent', {
@@ -185,7 +186,7 @@ const steps = async () => {
   // ctrl+click takes B3 out; then a mixed slider unified by a real thumb press
   await click(cell(1, 2), 2)
   const thumb = await js(
-    `(() => { const i = ${opRange(0, 3)}; i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
+    `(() => { const i = ${opRange(0, 3)}; i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); if (!r.width || !r.height) throw new Error('the slider is not laid out'); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
   )
   await mouse('mouseMoved', thumb)
   await mouse('mousePressed', thumb)
