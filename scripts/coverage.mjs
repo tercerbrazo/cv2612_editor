@@ -1,4 +1,4 @@
-// V8 line coverage of src/ held to scripts/coverage-baseline.json, which only goes up.
+// V8 line coverage of src/: no file may gain uncovered lines over scripts/coverage-baseline.json.
 // node scripts/coverage.mjs unit|browser DIR [--update|--report]  |  --least DIR...
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -195,11 +195,15 @@ const summary = () => {
   for (const [path, f] of [...files].sort()) {
     const v = [...f.lines.values()]
     const h = v.filter(Boolean).length
-    out[path] = { line: pct(h, v.length), lines: v.length }
+    out[path] = {
+      line: pct(h, v.length),
+      lines: v.length,
+      missed: v.length - h,
+    }
     hit += h
     n += v.length
   }
-  return { total: { line: pct(hit, n), lines: n }, files: out }
+  return { total: { line: pct(hit, n), lines: n, missed: n - hit }, files: out }
 }
 const allSources = () =>
   readdirSync(new URL('src/', ROOT), { recursive: true })
@@ -291,9 +295,11 @@ const cmp = (key, cur, old) => {
     bad.push(
       `${key}: in the baseline but not loaded by the ${suite} suite any more`,
     )
-  else if (cur.line < old.line)
-    bad.push(`${key}: ${cur.line}% < baseline ${old.line}%`)
-  else if (cur.line > old.line) up.push(`${key}: ${old.line}% -> ${cur.line}%`)
+  // uncovered lines, not percentages: deleting covered code is not a loss, adding uncovered code is
+  else if (cur.missed > old.missed)
+    bad.push(`${key}: ${cur.missed} lines uncovered > baseline ${old.missed}`)
+  else if (cur.missed < old.missed)
+    up.push(`${key}: ${old.missed} -> ${cur.missed} lines uncovered`)
 }
 cmp('TOTAL', total, was.total)
 for (const k of new Set([...Object.keys(measured), ...Object.keys(was.files)]))
@@ -306,5 +312,5 @@ if (bad.length) {
   process.exit(1)
 }
 console.log(
-  `ok - coverage (${suite}): ${Object.keys(measured).length} files and the total at or above the baseline`,
+  `ok - coverage (${suite}): ${Object.keys(measured).length} files and the total: no more uncovered lines than the baseline`,
 )
