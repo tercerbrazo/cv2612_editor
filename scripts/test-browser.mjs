@@ -396,10 +396,17 @@ ok(
   for (const d of [1, 2, 3, 4])
     assert.ok(
       await js(
-        `!!document.querySelector('.algo-strip button.active pre.algorithm .op${d}')`,
+        `!!document.querySelector('.algo-strip button.active svg.algorithm .op${d}')`,
       ),
       `diagram box ${d} carries its operator colour`,
     )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('.algo-strip button')].map((b) => [...b.querySelectorAll('svg.algorithm g')].map((g) => (g.querySelector('rect') ? '' : '!') + g.textContent).sort().join(''))`,
+    ),
+    Array(8).fill('1234'),
+    'each of the eight diagrams draws its four numbered boxes',
+  )
   // shape only: every attack peaks at the top; with TL a tl-60 modulator peaks at -45 dB, near the floor
   const peaks = await js(
     `[...document.querySelectorAll('.channel .operator .envelope polyline')].map((p) => Math.min(...p.getAttribute('points').trim().split(' ').map((xy) => +xy.split(',')[1])))`,
