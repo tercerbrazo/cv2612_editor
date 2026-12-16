@@ -37,8 +37,7 @@ const LibraryBrowser = () => {
         title={inst.name}
         onClick={(ev) => {
           ev.preventDefault()
-          assignFromLibrary(inst.id)
-          state.browserOn = false
+          if (assignFromLibrary(inst.id)) state.browserOn = false
         }}
       >
         {inst.name}
@@ -136,8 +135,7 @@ const PatchBrowser = () => {
                   key={cid}
                   className={`cell`}
                   onClick={() => {
-                    assignFromChannel(sid, cid)
-                    state.browserOn = false
+                    if (assignFromChannel(sid, cid)) state.browserOn = false
                   }}
                 >
                   {channelName(ch, snap.library)}

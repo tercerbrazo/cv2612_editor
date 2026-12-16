@@ -530,7 +530,17 @@ function isChannelDirty(ch: Snapshot<Channel>, lib: Snapshot<Library>) {
 const channelName = (ch: Snapshot<Channel>, lib: Snapshot<Library>) =>
   `${lib[ch.origin].name}${isChannelDirty(ch, lib) ? ' (*)' : ''}`
 
-const assignFromLibrary = (id: string) => {
+// false when the user keeps unsaved edits in the selected cells
+const discardEditsOk = () =>
+  !state.selection.some((s) =>
+    isChannelDirty(
+      state.patches[state.pid].scenes[s.sid].channels[s.cid],
+      state.library,
+    ),
+  ) || window.confirm('Discard the unsaved edits in the selected cells?')
+
+const assignFromLibrary = (id: string): boolean => {
+  if (!discardEditsOk()) return false
   const inst = state.library[id].instrument
   state.selection.forEach((s) => {
     state.patches[state.pid].scenes[s.sid].channels[s.cid] = {
@@ -538,6 +548,7 @@ const assignFromLibrary = (id: string) => {
       origin: id,
     }
   })
+  return true
 }
 
 const setBankSlot = (slot: number, id: string) => {
@@ -553,11 +564,13 @@ const resetBank = () => {
   state.bank = { size: DEFAULT_BANK_IDS.length, overrides: {} }
 }
 
-const assignFromChannel = (sid: number, cid: number) => {
+const assignFromChannel = (sid: number, cid: number): boolean => {
+  if (!discardEditsOk()) return false
   const ch = state.patches[state.pid].scenes[sid].channels[cid]
   state.selection.forEach((s) => {
     state.patches[state.pid].scenes[s.sid].channels[s.cid] = deepClone(ch)
   })
+  return true
 }
 
 // restore a Save-Backup json: reject a wrong-version or malformed file (returns
