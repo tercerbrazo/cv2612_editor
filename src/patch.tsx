@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
-import { downloadBackup, restoreBackup } from './backup'
 import { channelName, copyCell, createPatch, state } from './context'
 import { carriesCell, dragFrom, Grip } from './grip'
+import { ExportIcon, ImportIcon } from './icons'
 import { Browser } from './instrument-browser'
+import { exportPatch, importPatch } from './patch-files'
 import { GLYPH, TITLE } from './section-actions'
 import { Stereo } from './stereo'
 import { copyName } from './utils/shareLink'
@@ -87,19 +88,19 @@ const NavBar = () => {
         </button>
         <button
           type="button"
-          className="text"
-          title={TITLE.backup}
-          onClick={downloadBackup}
+          aria-label="export"
+          title={TITLE.exportPatch}
+          onClick={exportPatch}
         >
-          backup
+          <ExportIcon />
         </button>
         <button
           type="button"
-          className="text"
-          title={TITLE.restore}
-          onClick={restoreBackup}
+          aria-label="import"
+          title={TITLE.importPatch}
+          onClick={importPatch}
         >
-          restore
+          <ImportIcon />
         </button>
         {/* the slot ≡ takes in the Instrument bar, so both rows line up */}
         <span className="slot" aria-hidden />
@@ -184,7 +185,9 @@ const Patch = () => {
                       const from = dragFrom(ev)
                       if (!from) return
                       ev.preventDefault()
-                      copyCell(from, { sid, cid } as ChannelRef)
+                      const to = { sid, cid } as ChannelRef
+                      // the dropped-on cell becomes the one being edited
+                      if (copyCell(from, to)) state.selection = [to]
                     }}
                     onMouseEnter={(ev) => {
                       if (!anchor) return

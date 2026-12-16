@@ -325,7 +325,7 @@ p
       text-align: left
       white-space: nowrap
     .grip
-      padding-left: 6px
+      margin-left: 2px
     &.drop
       outline: 2px dashed $primary
       outline-offset: -2px
@@ -711,12 +711,21 @@ p
       position: relative
       .grip
         position: absolute
-        right: 4px
+        right: 0
         top: 50%
         transform: translateY(-50%)
-        visibility: hidden
-      &:hover .grip
-        visibility: visible
+        // opacity, not visibility: a press that leaves the cell must still start the drag
+        opacity: 0
+      &:hover .grip, .grip:focus-visible
+        opacity: 1
+
+svg.icon
+  display: block
+  fill: none
+  stroke: currentColor
+  stroke-width: 1.6
+  stroke-linecap: round
+  stroke-linejoin: round
 
 // #app * disables dragging and nav span disables the pointer; the grip needs both back
 #app .grip
@@ -727,14 +736,19 @@ p
   background: none
   border: 0
   font: inherit
-  padding: 0
+  padding: 4px
   margin: 0
   height: auto
   line-height: 1
-  vertical-align: baseline
-  display: inline
-  &::before
-    content: attr(data-glyph)
+  vertical-align: middle
+  display: inline-block
+  &:hover
+    color: $white
+  // the press must land on the button: #app * would make the svg undraggable
+  svg
+    display: block
+    fill: currentColor
+    pointer-events: none
 
 .stereo
   font-size: 0.75em

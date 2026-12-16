@@ -8,6 +8,8 @@ import {
   renameInstrument,
   state,
 } from './context'
+import { ExportIcon } from './icons'
+import { exportLibrary } from './instrument-files'
 import { GLYPH, TITLE } from './section-actions'
 import { copyShareLink, ShareNotice, shareUi } from './share-notice'
 import { XButton } from './x-button'
@@ -217,6 +219,16 @@ export const Browser = () => {
             )}
 
             <div className="toolbar">
+              {snap.browserType === 'library' && (
+                <button
+                  type="button"
+                  aria-label="export library"
+                  title={TITLE.exportLibrary}
+                  onClick={exportLibrary}
+                >
+                  <ExportIcon />
+                </button>
+              )}
               <XButton title="Close" onClick={closeAction} />
             </div>
           </nav>

@@ -4,21 +4,28 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
+import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
 import { CELL_DRAG, GLYPH, TITLE } from '../src/section-actions.ts'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
+import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
+import { readDmp } from '../src/utils/readDmp.ts'
+import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import { instrumentLinkUrl } from '../src/utils/shareLink.ts'
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
+import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 
 // BROWSER_TEST_PORT: run beside another checkout's test
@@ -591,8 +598,13 @@ ok(
     async () =>
       (await js(`${gridCell(1, 1)}.textContent`)) === 'DX Piano 01 (*)' || null,
   )
-  await click(gridCell(1, 1))
-  await until('B2 selected', async () => (await tl4Value()) === '66' || null)
+  // the dropped-on cell is the one being edited now, so further edits go to the copy
+  assert.equal(
+    await js(`document.querySelector('nav.section-bar .cell-ref').textContent`),
+    'scene B · voice 2',
+    'the drop selects the cell it landed on',
+  )
+  assert.equal(await tl4Value(), '66', 'B2 holds A1 with its edits')
   await click(gridCell(0, 0))
   // a real mouse drag, start to drop: the page's CSS must let both grips start one
   const realDrag = async (grip, target) => {
@@ -1592,15 +1604,13 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     async () => (/bank/.test((await state()).blocker) ? null : true),
   )
   // every System section folds, and stays folded across a reload
+  const PANELS = ['bank', 'firmware', 'calibration', 'editor-data']
+  const folded = (which) => PANELS.map((p) => `flasher ${p}:${p !== which}`)
   const shown = () =>
     js(
       `[...document.querySelectorAll('details.flasher')].map((d) => d.className + ':' + (d.querySelector('summary').nextElementSibling.checkVisibility()))`,
     )
-  assert.deepEqual(
-    await shown(),
-    ['flasher bank:true', 'flasher firmware:true', 'flasher calibration:true'],
-    'all sections open by default',
-  )
+  assert.deepEqual(await shown(), folded(null), 'all sections open by default')
   await click(`document.querySelector('details.bank > summary')`)
   await until('the bank to fold', async () =>
     (await shown())[0] === 'flasher bank:false' ? true : null,
@@ -1613,7 +1623,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await cdp('Page.reload')
   await until('System after a reload', () =>
     js(
-      `(!window.beforeReload && document.querySelectorAll('details.flasher').length === 3) || null`,
+      `(!window.beforeReload && document.querySelectorAll('details.flasher').length === ${PANELS.length}) || null`,
     ),
   )
   assert.equal(
@@ -1623,7 +1633,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.deepEqual(
     await shown(),
-    ['flasher bank:false', 'flasher firmware:true', 'flasher calibration:true'],
+    folded('bank'),
     'only the folded section stays folded',
   )
   await click(`document.querySelector('details.bank > summary')`)
@@ -2179,6 +2189,431 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   ok(
     'a shared link card adds its instrument; 🔗 links a saved entry with a long name',
+  )
+}
+
+// every file the editor writes, measured on disk, then read back in through the page
+{
+  await open(null)
+  await js(`window.prompt = (_, d) => d; window.confirm = () => true`)
+  const saved = () =>
+    until('the saved state', () =>
+      js(`localStorage.getItem(${SK.lastState})`),
+    ).then(JSON.parse)
+  const sound = ({ origin: _o, ...inst }) => inst
+  const downloads = join(work, 'downloads')
+  mkdirSync(downloads, { recursive: true })
+  await cdp('Browser.setDownloadBehavior', {
+    behavior: 'allow',
+    downloadPath: downloads,
+  })
+  const download = async (what, action) => {
+    for (const f of readdirSync(downloads)) rmSync(join(downloads, f))
+    await action()
+    return until(`${what} on disk`, async () => {
+      const done = readdirSync(downloads).filter(
+        (n) => !n.endsWith('.crdownload'),
+      )
+      return done.length === 1 ? join(downloads, done[0]) : null
+    })
+  }
+  await cdp('Page.setInterceptFileChooserDialog', { enabled: true })
+  const choose = async (what, action, files) => {
+    const opened = new Promise((resolve) => {
+      const on = (m) => {
+        const d = JSON.parse(m.data)
+        if (d.method !== 'Page.fileChooserOpened') return
+        ws.removeEventListener('message', on)
+        resolve(d.params)
+      }
+      ws.addEventListener('message', on)
+    })
+    await action()
+    const { backendNodeId } = await until(`the file chooser for ${what}`, () =>
+      Promise.race([opened, sleep(100).then(() => null)]),
+    )
+    await cdp('DOM.setFileInputFiles', { backendNodeId, files })
+  }
+  const bar = (panel, label) =>
+    `document.querySelector('section.${panel} nav.section-bar button[aria-label="${label}"]')`
+
+  // one sample of each import format, all at once: each lands in the library as it reads
+  const samples = Object.entries(SAMPLE_FILES).map(([ext, bytes]) => {
+    const path = join(work, `Sample ${ext}.${ext}`)
+    writeFileSync(path, bytes)
+    return [ext, path, readInstrumentFile(path, bytes).instrument]
+  })
+  await choose(
+    'instrument import',
+    () => click(bar('instrument', 'import')),
+    samples.map(([, p]) => p),
+  )
+  const afterSamples = await until(
+    'the four samples in the library',
+    async () => {
+      const s = await saved()
+      return samples.every(([ext]) =>
+        Object.values(s.library).some((e) => e.name === `Sample ${ext}`),
+      )
+        ? s
+        : null
+    },
+  )
+  for (const [ext, , inst] of samples)
+    assert.deepEqual(
+      Object.values(afterSamples.library).find(
+        (e) => e.name === `Sample ${ext}`,
+      ).instrument,
+      inst,
+      `the .${ext} sample imports as its reader reads it`,
+    )
+
+  // a cell with unsaved edits exports as one .dmp that reads back to exactly that sound
+  await js(
+    `(() => { const s = document.querySelector('section.instrument nav.section-bar > select'); const v = [...s.options].find((o) => o.textContent === 'Sample tfi').value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, v); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[1].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '44'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  const edited = await until('A1 edited', async () => {
+    const s = await saved()
+    const ch = s.patches[s.pid].scenes[0].channels[0]
+    const tfi = Object.values(s.library).find((e) => e.name === 'Sample tfi')
+    return ch.origin === tfi.id &&
+      JSON.stringify(sound(ch)) !== JSON.stringify(tfi.instrument)
+      ? ch
+      : null
+  })
+  const dmpPath = await download('the instrument .dmp', () =>
+    click(bar('instrument', 'export')),
+  )
+  assert.equal(
+    dmpPath.split('/').pop(),
+    'Sample tfi (-).dmp',
+    'named after the cell, * made file-safe',
+  )
+  const dmpBytes = readFileSync(dmpPath)
+  assert.deepEqual(
+    [...dmpBytes],
+    writeDmp(sound(edited)),
+    'the file is writeDmp of the edited cell',
+  )
+  assert.deepEqual(
+    readDmp(dmpBytes),
+    sound(edited),
+    'and reads back to the same sound',
+  )
+
+  // the patch, out to a file and back in as a new patch with the same cells
+  const before = await saved()
+  const patchPath = await download('the patch file', () =>
+    click(bar('patch', 'export')),
+  )
+  assert.equal(patchPath.split('/').pop(), 'Init.json')
+  const patchFile = JSON.parse(readFileSync(patchPath, 'utf8'))
+  assert.equal(patchFile.kind, PATCH_FILE_KIND)
+  assert.equal(patchFile.version, CURRENT)
+  assert.deepEqual(
+    patchFile.patch,
+    before.patches[before.pid],
+    'the file holds the patch as saved',
+  )
+  assert.deepEqual(
+    Object.keys(patchFile.sources).sort(),
+    [
+      ...new Set(
+        patchFile.patch.scenes.flatMap((s) => s.channels.map((c) => c.origin)),
+      ),
+    ].sort(),
+    'and the library sounds of its cells',
+  )
+  await choose('patch import', () => click(bar('patch', 'import')), [patchPath])
+  const imported = await until('the imported patch selected', async () => {
+    const s = await saved()
+    return s.pid !== before.pid ? s : null
+  })
+  const copy = imported.patches[imported.pid]
+  assert.equal(copy.name, 'Init (2)', 'imported under a free name')
+  assert.deepEqual(
+    copy.scenes,
+    patchFile.patch.scenes,
+    'same cells, same origins in the same editor',
+  )
+  assert.deepEqual(copy.routing, patchFile.patch.routing)
+  assert.equal(
+    Object.keys(imported.library).length,
+    Object.keys(before.library).length,
+    'importing into the editor it came from adds no library entries',
+  )
+
+  // the whole library as a zip: one .dmp per entry, each the entry's sound
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
+  const zipPath = await download('the library zip', () =>
+    click(
+      `document.querySelector('#browser button[aria-label="export library"]')`,
+    ),
+  )
+  await click(`document.querySelector('#browser [title="Close"]')`)
+  const reader = new zip.ZipReader(
+    new zip.Uint8ArrayReader(readFileSync(zipPath)),
+  )
+  const entries = await reader.getEntries()
+  const zipped = await Promise.all(
+    entries.map(async (e) => [
+      e.filename,
+      readDmp(await e.getData(new zip.Uint8ArrayWriter())),
+    ]),
+  )
+  await reader.close()
+  const lib = Object.values(imported.library)
+  assert.equal(zipped.length, lib.length, 'one file per library entry')
+  assert.equal(
+    new Set(zipped.map(([n]) => n)).size,
+    zipped.length,
+    'no two files share a name',
+  )
+  assert.ok(
+    zipped.every(([n]) => /^[^\\/:*?"<>|]+\.dmp$/.test(n)),
+    'every name is file-safe',
+  )
+  // field order differs between readers; the sound does not
+  const canon = (v) =>
+    Array.isArray(v)
+      ? v.map(canon)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(
+            Object.keys(v)
+              .sort()
+              .map((k) => [k, canon(v[k])]),
+          )
+        : v
+  const key = (i) => JSON.stringify(canon(i))
+  assert.deepEqual(
+    zipped.map(([, i]) => key(i)).sort(),
+    lib.map((e) => key(e.instrument)).sort(),
+    'the zip holds exactly the library sounds',
+  )
+  // and back in: every one is already there, so nothing is added
+  const unzipped = join(work, 'unzipped')
+  mkdirSync(unzipped, { recursive: true })
+  const reread = new zip.ZipReader(
+    new zip.Uint8ArrayReader(readFileSync(zipPath)),
+  )
+  const paths = []
+  for (const e of await reread.getEntries()) {
+    const path = join(unzipped, e.filename)
+    writeFileSync(path, await e.getData(new zip.Uint8ArrayWriter()))
+    paths.push(path)
+  }
+  await reread.close()
+  await choose(
+    're-import of the zip',
+    () => click(bar('instrument', 'import')),
+    paths,
+  )
+  await sleep(1500)
+  assert.equal(
+    Object.keys((await saved()).library).length,
+    lib.length,
+    'importing the exported library adds nothing',
+  )
+
+  // the backup on System holds the saved state; restore brings it back after a change
+  const toSystem = async () => {
+    await click(
+      `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'System')`,
+    )
+    await until('the Editor backup panel', () =>
+      js(`!!document.querySelector('.editor-data button') || null`),
+    )
+    await js(`window.prompt = (_, d) => d; window.confirm = () => true`)
+  }
+  const state = await saved()
+  await toSystem()
+  const backupPath = await download('the backup', () =>
+    click(
+      `[...document.querySelectorAll('.editor-data button')].find((b) => b.textContent === 'Back up')`,
+    ),
+  )
+  assert.match(backupPath.split('/').pop(), /^backup-\d{4}-\d{2}-\d{2}\.json$/)
+  const backup = JSON.parse(readFileSync(backupPath, 'utf8'))
+  assert.deepEqual(
+    backup.patches,
+    state.patches,
+    'the backup holds every patch',
+  )
+  assert.deepEqual(backup.library, state.library, 'and the library')
+  await click(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
+  )
+  await js(`window.prompt = (_, d) => d`)
+  await click(bar('patch', 'duplicate'))
+  await until('a third patch', async () =>
+    Object.keys((await saved()).patches).length === 3 ? true : null,
+  )
+  await toSystem()
+  await choose(
+    'restore',
+    () =>
+      click(
+        `[...document.querySelectorAll('.editor-data button')].find((b) => b.textContent === 'Restore…')`,
+      ),
+    [backupPath],
+  )
+  const restored = await until('the restored state', async () => {
+    const s = await saved()
+    return Object.keys(s.patches).length === 2 ? s : null
+  })
+  assert.deepEqual(
+    restored.patches,
+    backup.patches,
+    'restore brings every patch back',
+  )
+  assert.deepEqual(restored.library, backup.library, 'and the library')
+  // broken files: the page says which file and why, and nothing changes
+  const notice = () =>
+    js(
+      `(() => { const n = document.querySelector('.share-notice'); return n && [n.classList.contains('error'), n.querySelector('span').textContent] })()`,
+    )
+  const dismiss = () =>
+    js(`document.querySelector('.share-notice button')?.click()`)
+  const broken = (name, text) => {
+    const path = join(work, name)
+    writeFileSync(path, text)
+    return path
+  }
+  const unchanged = JSON.stringify(restored)
+  for (const [where, name, text, reason] of [
+    ['backup', 'notes.json', '{"a":', 'Not a valid JSON file.'],
+    ['backup', 'list.json', '[1,2]', 'Not an editor backup.'],
+  ]) {
+    await dismiss()
+    await choose(
+      where,
+      () =>
+        click(
+          `[...document.querySelectorAll('.editor-data button')].find((b) => b.textContent === 'Restore…')`,
+        ),
+      [broken(name, text)],
+    )
+    assert.deepEqual(await until(`the ${name} notice`, notice), [
+      true,
+      `${name}: ${reason}`,
+    ])
+  }
+  await click(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
+  )
+  await until('the editor', () =>
+    js(`!!document.querySelector('section.patch nav.section-bar') || null`),
+  )
+  for (const [name, text, reason] of [
+    [
+      'half.json',
+      JSON.stringify(patchFile).slice(0, 200),
+      'Not a valid JSON file.',
+    ],
+    [
+      'other.json',
+      JSON.stringify({ kind: 'something', version: CURRENT }),
+      'Not a CV2612 patch file.',
+    ],
+    [
+      'future.json',
+      JSON.stringify({ ...patchFile, version: CURRENT + 1 }),
+      `Saved by editor version ${CURRENT + 1}; this one reads ${CURRENT}.`,
+    ],
+    [
+      'holes.json',
+      JSON.stringify({
+        ...patchFile,
+        patch: { ...patchFile.patch, scenes: [] },
+      }),
+      'The patch file is incomplete or corrupt.',
+    ],
+  ]) {
+    await dismiss()
+    await choose('patch import', () => click(bar('patch', 'import')), [
+      broken(name, text),
+    ])
+    assert.deepEqual(await until(`the ${name} notice`, notice), [
+      true,
+      `${name}: ${reason}`,
+    ])
+  }
+  for (const [name, bytes] of [
+    ['cut.dmp', SAMPLE_FILES.dmp.slice(0, 10)],
+    ['noise.tfi', new Uint8Array(7)],
+    ['photo.png', new Uint8Array([137, 80, 78, 71])],
+  ]) {
+    await dismiss()
+    const path = join(work, name)
+    writeFileSync(path, bytes)
+    await choose(
+      'instrument import',
+      () => click(bar('instrument', 'import')),
+      [path],
+    )
+    const [isError, text] = await until(`the ${name} notice`, notice)
+    assert.ok(
+      isError && text.startsWith(`${name}: `),
+      `${name}: an error naming the file, got ${text}`,
+    )
+  }
+  assert.equal(
+    JSON.stringify(await saved()),
+    unchanged,
+    'no broken file changed anything',
+  )
+
+  // a patch from another editor: its sounds join the library, under free names, and are selectable
+  const foreign = structuredClone(patchFile)
+  const theirs = {
+    ...patchFile.patch.scenes[0].channels[0],
+    origin: 'their-id',
+  }
+  const { origin: _drop, ...theirSound } = {
+    ...theirs,
+    al: (theirs.al + 1) % 8,
+    fb: 7,
+  }
+  foreign.patch.scenes[2].channels[3] = { ...theirSound, origin: 'their-id' }
+  foreign.patch.scenes[3].channels[5] = { ...theirSound, origin: 'their-id' }
+  foreign.sources['their-id'] = { name: 'Sample tfi', instrument: theirSound }
+  await dismiss()
+  await choose('patch import', () => click(bar('patch', 'import')), [
+    broken('Their set.json', JSON.stringify(foreign)),
+  ])
+  const [isError, said] = await until('the import notice', notice)
+  assert.equal(isError, false)
+  assert.equal(
+    said,
+    `Imported patch: Init (3); added to your library: Sample tfi (2)`,
+    'names the patch and the new sound',
+  )
+  const after = await saved()
+  const added = Object.values(after.library).filter(
+    (e) => !(e.id in restored.library),
+  )
+  assert.equal(added.length, 1, 'one new sound, once, though two cells use it')
+  assert.equal(
+    added[0].name,
+    'Sample tfi (2)',
+    'same name, different sound: a free name, the old one untouched',
+  )
+  assert.deepEqual(added[0].instrument, theirSound)
+  const cells = after.patches[after.pid].scenes
+  assert.equal(cells[2].channels[3].origin, added[0].id)
+  assert.equal(cells[3].channels[5].origin, added[0].id)
+  assert.ok(
+    await js(
+      `[...document.querySelector('section.instrument nav.section-bar > select').options].some((o) => o.textContent === 'Sample tfi (2)')`,
+    ),
+    'the new sound is in the instrument list',
+  )
+  await cdp('Page.setInterceptFileChooserDialog', { enabled: false })
+  ok(
+    'files round trip: 4 import formats, one .dmp, a patch, the library zip, backup and restore',
   )
 }
 

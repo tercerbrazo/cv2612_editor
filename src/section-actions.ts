@@ -4,7 +4,6 @@ export const GLYPH = {
   copy: '⧉',
   create: '✚',
   browse: '≡',
-  grip: '⠿',
 } as const
 
 // what a dragged cell carries: its {sid, cid}
@@ -14,17 +13,18 @@ export const TITLE = {
   renamePatch: 'Rename the patch',
   copyPatch: 'Duplicate the patch',
   createPatch: 'New patch',
-  backup:
-    'Back up everything (every patch and the instrument library) to a .json file',
-  restore: 'Restore a .json backup: replaces every patch and the library',
+  exportPatch: 'Export this patch to a .json file',
+  importPatch: 'Import a patch .json file as a new patch',
+  exportInstrument:
+    'Export the sound being edited, unsaved edits included, as a .dmp file (DefleMask)',
+  exportLibrary: 'Export the whole library as .dmp files in a .zip',
   renameInstrument: 'Rename the library instrument',
   renameFactory:
     'Rename: a factory instrument becomes your own copy under the new name',
   copyInstrument: 'Save as: these settings as a new library instrument',
   createInstrument: 'New instrument',
-  exportInstruments:
-    'Export the instrument library as .dmp files (DefleMask-compatible zip)',
   browse: 'Browse the instrument library',
+  revert: 'Discard the edits: back to the library instrument',
   dragSound:
     'Drag this sound, unsaved edits included, onto a cell or onto the Instrument bar',
 } as const

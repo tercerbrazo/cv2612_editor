@@ -3,8 +3,8 @@
 // v1 = JSON (read only). v2 = the parameters bit-packed in LAYOUT_V2 order, the
 // UTF-8 name, then a CRC-8 of everything before it.
 import { ChannelParamEnum, OperatorParamEnum } from '../enums.ts'
-import { sameInstrument } from './hashing.ts'
 import { getParamMeta } from './paramsHelpers.ts'
+import { sameInstrument } from './sameInstrument.ts'
 
 export const SHARE_PARAM = 'i'
 const VERSION = '2'

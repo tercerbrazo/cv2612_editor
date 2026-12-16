@@ -15,7 +15,6 @@ import {
 import { defaultAt } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
-import { hashInstrument } from './utils/hashing'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -25,6 +24,7 @@ import {
   isSceneParam,
   isSettingParam,
 } from './utils/paramsHelpers'
+import { type PatchFile, placeOrigins } from './utils/patchFile'
 import {
   blankPatch,
   bootFrom,
@@ -34,7 +34,8 @@ import {
   INIT_INSTRUMENT_ID,
   restoreState,
 } from './utils/persist'
-import { copyName, placeInLibrary } from './utils/shareLink'
+import { sameInstrument } from './utils/sameInstrument'
+import { copyName, freeName, placeInLibrary } from './utils/shareLink'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 import { buildStateMessages, crcMessages } from './utils/syncMessages'
 
@@ -502,7 +503,6 @@ function addToLibrary(name: string, inst?: Instrument) {
   state.library[id] = {
     id,
     instrument,
-    hash: hashInstrument(instrument),
     system: false,
     name,
   }
@@ -536,7 +536,7 @@ function addSharedInstrument(
 }
 
 function isChannelDirty(ch: Snapshot<Channel>, lib: Snapshot<Library>) {
-  return hashInstrument(ch) !== lib[ch.origin].hash
+  return !sameInstrument(ch, lib[ch.origin].instrument)
 }
 
 const channelName = (ch: Snapshot<Channel>, lib: Snapshot<Library>) =>
@@ -604,6 +604,28 @@ const assignFromChannel = (sid: number, cid: number): boolean => {
 // restore a Save-Backup json: reject a wrong-version or malformed file (returns
 // the reason), else persist it and reboot through the same localStorage path
 // getInitialState uses, so the reload gets the version-check and settings backfill
+// a patch file's patch, added under a free name and selected; its cells keep their sound
+const importPatchFile = (
+  file: PatchFile,
+): { patch: string; added: string[] } => {
+  const added: string[] = []
+  const patch = placeOrigins(
+    deepClone(file) as PatchFile,
+    (id) => id in state.library,
+    (name, inst) => {
+      const r = addSharedInstrument(name, inst)
+      if (!r.reused) added.push(state.library[r.id].name)
+      return r.id
+    },
+  )
+  const id = crypto.randomUUID()
+  const taken = Object.values(state.patches).map((p) => p.name)
+  const name = freeName(taken, patch.name)
+  state.patches[id] = { ...patch, id, name }
+  state.pid = id
+  return { patch: name, added }
+}
+
 const loadBackup = (raw: string): string | null => {
   let parsed: unknown
   try {
@@ -643,6 +665,7 @@ export {
   copyCell,
   createPatch,
   DEFAULT_BANK_IDS,
+  importPatchFile,
   isChannelDirty,
   loadBackup,
   renameInstrument,

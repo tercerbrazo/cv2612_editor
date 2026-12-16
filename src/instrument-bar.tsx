@@ -12,9 +12,9 @@ import {
   state,
 } from './context'
 import { carriesCell, dragFrom, Grip } from './grip'
-import { exportInstruments, importInstruments } from './instrument-files'
+import { ExportIcon, ImportIcon, RevertIcon } from './icons'
+import { exportInstrument, importInstruments } from './instrument-files'
 import { GLYPH, TITLE } from './section-actions'
-import { hashInstrument } from './utils/hashing'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { copyName } from './utils/shareLink'
 
@@ -68,9 +68,10 @@ const InstrumentBar = () => {
   }
 
   const saveAction = () => {
-    const copy = deepClone(state.patches[state.pid].scenes[sid].channels[cid])
-    state.library[ch.origin].instrument = copy
-    state.library[ch.origin].hash = hashInstrument(copy)
+    const { origin: _, ...sound } = deepClone(
+      state.patches[state.pid].scenes[sid].channels[cid],
+    )
+    state.library[ch.origin].instrument = sound
   }
 
   const renameAction = () => {
@@ -148,11 +149,11 @@ const InstrumentBar = () => {
         {show.revert && (
           <button
             type="button"
-            className="text"
-            title="Discard the edits: back to the library instrument"
+            aria-label="revert"
+            title={TITLE.revert}
             onClick={restoreAction}
           >
-            revert
+            <RevertIcon />
           </button>
         )}
         <button
@@ -184,19 +185,25 @@ const InstrumentBar = () => {
         </button>
         <button
           type="button"
-          className="text"
-          title={TITLE.exportInstruments}
-          onClick={exportInstruments}
+          aria-label="export"
+          disabled={multiEdit}
+          title={TITLE.exportInstrument}
+          onClick={() =>
+            exportInstrument(
+              state.patches[state.pid].scenes[sid].channels[cid],
+              channelName(ch, snap.library),
+            )
+          }
         >
-          export
+          <ExportIcon />
         </button>
         <button
           type="button"
-          className="text"
+          aria-label="import"
           title={`Import instruments into the library: ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}
           onClick={importInstruments}
         >
-          import
+          <ImportIcon />
         </button>
         <button type="button" title={TITLE.browse} onClick={browseAction}>
           {GLYPH.browse}

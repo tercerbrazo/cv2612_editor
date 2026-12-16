@@ -49,7 +49,6 @@ declare global {
   type LibraryEntry = {
     id: string
     name: string
-    hash: number
     system: boolean
     instrument: Instrument
   }

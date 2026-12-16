@@ -3,7 +3,6 @@
 
 import { NUM_VOICES } from '../monitor/frames.ts'
 import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
-import { hashInstrument } from './hashing.ts'
 import {
   BINDING_INDEX_COUNT,
   clampParam,
@@ -83,7 +82,6 @@ export function factoryLibrary(
           name,
           instrument,
           system: true,
-          hash: hashInstrument(instrument),
         } as LibraryEntry,
       ]
     }),
@@ -126,6 +124,12 @@ const sameShape = (v: unknown, ref: unknown): boolean => {
     typeof v === typeof ref && (typeof v !== 'number' || Number.isFinite(v))
   )
 }
+
+// one patch, and one library sound without its id: the parts a patch file carries
+export const isPatchShape = (p: unknown, init: Instrument): boolean =>
+  sameShape(p, blankPatch(init, '', ''))
+export const isSourceShape = (s: unknown, init: Instrument): boolean =>
+  sameShape(s, { name: '', instrument: init })
 
 const inRange = (v: unknown, n: number) =>
   Number.isInteger(v) && (v as number) >= 0 && (v as number) < n
