@@ -1773,6 +1773,126 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
+// MIDI flash: survives a tab switch as one stream, records what it sent; a firmware that won't load blocks it
+{
+  await open(null)
+  await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__sent = []
+      const out = { id: 'out1', name: 'Fake Interface', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const ma = { inputs: new Map(), outputs: new Map([['out1', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      navigator.requestMIDIAccess = async () => ma
+      const f = window.fetch
+      window.fetch = (u, ...r) => localStorage.getItem('__t404') && String(u).endsWith('.hex') ? Promise.resolve(new Response('', { status: 404 })) : f(u, ...r)
+    })()`,
+  })
+  const setSel = (sel, v) =>
+    js(
+      `(() => { const s = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(v)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  const button = (txt) =>
+    `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(txt)})`
+  const status = () =>
+    js(`document.querySelector('.flasher.firmware .status')?.textContent ?? ''`)
+  const tab = (name) =>
+    js(
+      `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+    )
+  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await until('the MIDI output', () =>
+    js(
+      `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
+    ),
+  )
+  await setSel('.system-midi select', 'out1')
+  await setSel('select[aria-label="Bank position 1"]', 'sys_slap_bass')
+  await until('Flash enabled', () =>
+    js(`${button('Flash firmware')}?.disabled === false || null`),
+  )
+  await js(`${button('Flash firmware')}.click()`)
+  await until('the send step', () =>
+    js(`!!${button('Yes, send the firmware')} || null`),
+  )
+  await js(`${button('Yes, send the firmware')}.click()`)
+  await until(
+    'the flash running',
+    async () => /Flashing over MIDI/.test(await status()) || null,
+  )
+  await setSel('select[aria-label="Bank position 1"]', 'sys_harp')
+  await tab('Editor')
+  const before = await js('window.__sent.length')
+  await sleep(2000)
+  assert.ok(
+    (await js('window.__sent.length')) > before,
+    'the flash keeps sending on the Editor tab',
+  )
+  await tab('System')
+  assert.match(
+    await status(),
+    /Flashing over MIDI/,
+    'back on System the flash is still shown',
+  )
+  assert.equal(
+    await js(`${button('Flash firmware')}?.disabled`),
+    true,
+    'no second flash while one runs',
+  )
+  await until(
+    'the flash done',
+    async () => /sent over MIDI|✕/.test(await status()) || null,
+    60000,
+  )
+  assert.match(await status(), /sent over MIDI/)
+  // one ENTER, then pages 1..N and COMMIT, each once and in order
+  const kinds = await js(
+    `(() => { const un = (b) => { const o = []; for (let i = 0; i < b.length; ) { const m = b[i]; const n = Math.min(7, b.length - i - 1); for (let j = 0; j < n; j++) o.push(b[i + 1 + j] | ((m >> (6 - j)) & 1 ? 0x80 : 0)); i += 1 + n } return o }; return window.__sent.filter((s) => s[0] === 0xf0).map((s) => { const p = un(s.slice(2, -1)); return p.length === 3 ? -1 : p[3] }) })()`,
+  )
+  assert.equal(kinds.filter((k) => k === -1).length, 1, 'one bootloader entry')
+  const pages = kinds.filter((k) => k !== -1)
+  assert.ok(
+    pages.every((p, i) => i === 0 || p === pages[i - 1] + 1),
+    `pages strictly in order: ${pages.slice(0, 12)}…`,
+  )
+  await js(`${button('Yes')}.click()`)
+  await until('the module record', () =>
+    js(`localStorage.getItem('cv2612.onModule')`),
+  )
+  const rec = JSON.parse(await js(`localStorage.getItem('cv2612.onModule')`))
+  assert.equal(
+    rec.bank[0].name,
+    'Slap Bass',
+    'the record names what was sent, not a mid-flash edit',
+  )
+
+  await js(`localStorage.setItem('__t404', '1'); window.__sent = []`)
+  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await until('the MIDI output', () =>
+    js(
+      `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
+    ),
+  )
+  await setSel('.system-midi select', 'out1')
+  await until('the load failure shown', () =>
+    js(
+      `[...document.querySelectorAll('.flasher.firmware .info')].some((e) => /can't be loaded/.test(e.textContent)) || null`,
+    ),
+  )
+  assert.equal(
+    await js(`${button('Flash firmware')}.disabled`),
+    true,
+    'Flash disabled when the image cannot load',
+  )
+  assert.equal(
+    await js('window.__sent.length'),
+    0,
+    'nothing sent to the module',
+  )
+  await js(`localStorage.removeItem('__t404')`)
+  ok(
+    'MIDI flash: runs on across a tab switch as one ordered stream, records the bank it sent; an image that will not load disables Flash and sends nothing',
+  )
+}
+
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
 console.log(`browser: ${groups} groups passed, no page errors`)
 ws.close()
