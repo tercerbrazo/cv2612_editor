@@ -23,5 +23,7 @@ export const TITLE = {
   followNoOut: 'Follow needs a MIDI Out: pick one in the MIDI bar',
   revert: 'Discard the edits: back to the library instrument',
   dragSound:
-    'Drag this sound, unsaved edits included, onto a cell or onto the Instrument bar',
+    'Drag this sound, unsaved edits included, onto a cell, a scene letter or the Instrument bar',
+  scene: (letter: string) =>
+    `Scene ${letter}: click to select its six voices; drop a sound here to put it in all six`,
 } as const

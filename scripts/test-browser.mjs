@@ -3132,6 +3132,153 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     },
     'scene A and voice 5 are lit for the cell A5',
   )
+  // a scene letter selects its six cells; Ctrl+click adds the row to the selection
+  const letter = (sid) =>
+    `document.querySelector('.instruments-matrix td.scene[title=${JSON.stringify(TITLE.scene('ABCD'[sid]))}]')`
+  const clickLetter = async (sid, modifiers) => {
+    const { x, y } = await js(
+      `(() => { const r = ${letter(sid)}.querySelector('button').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
+    )
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await cdp('Input.dispatchMouseEvent', {
+        type,
+        x,
+        y,
+        button: 'left',
+        clickCount: 1,
+        modifiers,
+      })
+    await sleep(100)
+  }
+  const row = (sid) => [0, 1, 2, 3, 4, 5].map((cid) => ({ sid, cid }))
+  const bySlot = (sel) =>
+    [...sel].sort((a, b) => a.sid - b.sid || a.cid - b.cid)
+  const rowOf = (s, sid) => s.patches[s.pid].scenes[sid].channels
+  await pickCell(2, 3, 0)
+  await clickLetter(1, 0)
+  assert.deepEqual(
+    bySlot((await saved()).selection),
+    row(1),
+    'clicking scene B selects its six cells and nothing else',
+  )
+  await clickLetter(3, 2)
+  assert.deepEqual(
+    bySlot((await saved()).selection),
+    [...row(1), ...row(3)],
+    'Ctrl+click on scene D adds its six cells to B',
+  )
+  const beforePick = await saved()
+  const pickName = await js(
+    `[...${picker}.options].map((o) => o.textContent).find((n) => n !== '—' && !n.includes('DX Piano 01'))`,
+  )
+  await js(
+    `(() => { const s = ${picker}; const v = [...s.options].find((o) => o.textContent === ${JSON.stringify(pickName)}).value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, v); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  const afterPick = await until('scenes B and D loaded', async () => {
+    const s = await saved()
+    return [...rowOf(s, 1), ...rowOf(s, 3)].every(
+      (c) => s.library[c.origin]?.name === pickName,
+    )
+      ? s
+      : null
+  })
+  const pickedSound = Object.values(afterPick.library).find(
+    (e) => e.name === pickName,
+  ).instrument
+  for (const c of [...rowOf(afterPick, 1), ...rowOf(afterPick, 3)])
+    assert.deepEqual(sound(c), pickedSound, `${pickName} as in the library`)
+  for (const sid of [0, 2])
+    assert.deepEqual(
+      rowOf(afterPick, sid),
+      rowOf(beforePick, sid),
+      `the picker leaves scene ${'ABCD'[sid]} alone`,
+    )
+  // a cell's ⠿ dropped on a scene letter fills that scene, unsaved edits and all
+  const dropOnLetter = async (from, sid, check) => {
+    await js(
+      `(() => { const dt = new DataTransfer(); window.__dt = dt; const fire = (el, type) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt })); const grip = document.querySelectorAll('.instruments-matrix tbody tr')[${from[0]}].querySelectorAll('td.cell')[${from[1]}].querySelector('.grip'); fire(grip, 'dragstart'); fire(${letter(sid)}.querySelector('button'), 'dragover') })()`,
+    )
+    await check?.()
+    await js(
+      `${letter(sid)}.querySelector('button').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: window.__dt }))`,
+    )
+    await sleep(200)
+  }
+  const c6 = cell(await saved(), 2, 5)
+  assert.ok(
+    afterPick.library[c6.origin] &&
+      JSON.stringify(sound(c6)) !==
+        JSON.stringify(afterPick.library[c6.origin].instrument),
+    'C6 carries unsaved edits (the Ctrl+V above)',
+  )
+  // keeping the edits in scene C: the drop asks and changes nothing
+  await js(
+    `window.__asked = []; window.confirm = (m) => (window.__asked.push(m), false)`,
+  )
+  const beforeDrop = await saved()
+  await dropOnLetter([1, 0], 2)
+  assert.deepEqual(
+    await js(`window.__asked`),
+    ['Discard the unsaved edits in scene C?'],
+    'the drop asks once before dropping edits in scene C',
+  )
+  assert.deepEqual(
+    (await saved()).patches,
+    beforeDrop.patches,
+    'a refused drop changes no cell',
+  )
+  await js(`window.confirm = () => true`)
+  const dragged = cell(await saved(), 2, 5)
+  assert.ok(
+    rowOf(beforeDrop, 0).some(
+      (c) => JSON.stringify(c) !== JSON.stringify(dragged),
+    ),
+    'scene A holds something other than C6 before the drop',
+  )
+  await dropOnLetter([2, 5], 0, async () => {
+    await until('the letter marked as a drop target', () =>
+      js(`${letter(0)}.classList.contains('drop') || null`),
+    )
+    const r = await js(
+      `(() => { const t = document.querySelector('.instruments-matrix').getBoundingClientRect(); return { x: t.x + scrollX, y: t.y + scrollY, width: t.width, height: t.height } })()`,
+    )
+    const shot = await cdp('Page.captureScreenshot', {
+      format: 'png',
+      clip: { ...r, scale: 1 },
+    })
+    if (process.env.SCENE_FILL_SHOT)
+      writeFileSync(
+        process.env.SCENE_FILL_SHOT,
+        Buffer.from(shot.data, 'base64'),
+      )
+  })
+  const afterDrop = await until('scene A filled from C6', async () => {
+    const s = await saved()
+    return rowOf(s, 0).every(
+      (c) => JSON.stringify(c) === JSON.stringify(dragged),
+    )
+      ? s
+      : null
+  })
+  for (const sid of [1, 2, 3])
+    assert.deepEqual(
+      rowOf(afterDrop, sid),
+      rowOf(beforeDrop, sid),
+      `the drop on A leaves scene ${'ABCD'[sid]} alone`,
+    )
+  assert.deepEqual(
+    bySlot(afterDrop.selection),
+    row(0),
+    'the drop selects scene A',
+  )
+  assert.equal(
+    await js(`${letter(0)}.classList.contains('drop')`),
+    false,
+    'the drop outline goes away after the drop',
+  )
+  // back to one cell off scene A: a click on a selected cell opens the browser
+  await pickCell(2, 3, 0)
   // in a field that takes text, Ctrl+V is the field's
   await pickCell(0, 0, 0)
   const a1Before = JSON.stringify(cell(await saved(), 0, 0))
