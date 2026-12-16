@@ -588,7 +588,7 @@ ok(
   // both bars: the same actions in the same columns, every one a drawn icon of the same size
   const bar = (panel) =>
     js(
-      `[...document.querySelectorAll('section.${panel} nav.section-bar .toolbar > .group')].map((g) => [...g.children].map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector('svg.icon')?.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), icon: i && [Math.round(i.width), Math.round(i.height), Math.round(i.x + i.width / 2 - r.x - r.width / 2), Math.round(i.y + i.height / 2 - r.y - r.height / 2)], text: b.textContent.trim() } }))`,
+      `[...document.querySelectorAll('section.${panel} nav.section-bar .toolbar > .group')].map((g) => [...g.children].map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector('svg.icon')?.getBoundingClientRect(); return { tag: b.tagName, label: b.getAttribute('aria-label'), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), icon: i && [Math.round(i.width), Math.round(i.height), Math.round(i.x + i.width / 2 - r.x - r.width / 2), Math.round(i.y + i.height / 2 - r.y - r.height / 2)], text: b.textContent.trim() } }))`,
     )
   const [patchBar, instBar] = [await bar('patch'), await bar('instrument')]
   assert.deepEqual(
@@ -601,7 +601,7 @@ ok(
   assert.deepEqual(
     instBar.map((g) => g.map((b) => b.label)),
     [
-      ['play'],
+      ['play', 'hold', 'Held pattern'],
       ['save', 'revert'],
       ['rename', 'save as…', 'new'],
       ['export', 'import'],
@@ -616,12 +616,49 @@ ok(
       .map((b) => b.right),
     'every Patch action sits in the column of its Instrument twin',
   )
-  for (const b of [...flat(patchBar), ...flat(instBar)].filter((b) => b.label))
+  for (const b of [...flat(patchBar), ...flat(instBar)].filter(
+    (b) => b.label && b.tag === 'BUTTON',
+  ))
     assert.deepEqual(
       [b.w, b.h, b.icon, b.text],
       [25, 25, [14, 14, 0, 0], ''],
       `${b.label}: a 25px box with a centred 14px drawn icon, no typed glyph`,
     )
+  // Hold keeps a pattern playing; Escape, the button again, or another cell stops it
+  const holdBtn = `document.querySelector('section.instrument button.hold')`
+  const pressed = () => js(`${holdBtn}.getAttribute('aria-pressed')`)
+  assert.equal(
+    await js(
+      `document.querySelector('section.instrument select.hold-pattern').value`,
+    ),
+    'bach',
+    'Bach by default',
+  )
+  await click(holdBtn)
+  await until('hold on', async () =>
+    (await pressed()) === 'true' ? true : null,
+  )
+  await sleep(600)
+  assert.equal(await pressed(), 'true', 'still holding after a few notes')
+  await js(`document.activeElement.blur()`)
+  for (const type of ['keyDown', 'keyUp'])
+    await cdp('Input.dispatchKeyEvent', {
+      type,
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+  await until('Escape stops it', async () =>
+    (await pressed()) === 'false' ? true : null,
+  )
+  await click(holdBtn)
+  await until('hold on again', async () =>
+    (await pressed()) === 'true' ? true : null,
+  )
+  await click(holdBtn)
+  await until('the button stops it', async () =>
+    (await pressed()) === 'false' ? true : null,
+  )
   // ✎ on an edited factory sound makes it yours, edits included; the factory one stays as it was
   const tl4Value = () =>
     js(

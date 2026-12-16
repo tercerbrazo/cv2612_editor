@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
+import { HoldButton } from './audio/HoldButton'
 import { PreviewButton } from './audio/PreviewButton'
 import {
   addToLibrary,
@@ -143,6 +144,7 @@ const InstrumentBar = () => {
       <div className="toolbar">
         <div className="group">
           <PreviewButton id="editing" instrument={ch} />
+          <HoldButton />
         </div>
         <div className="group">
           <Action

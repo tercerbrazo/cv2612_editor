@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
+import { holdUi, stopHold } from './audio/hold'
 import {
   channelName,
   copyCell,
@@ -155,6 +156,11 @@ const Patch = () => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (typesText(e.target)) return
+      if (e.key === 'Escape' && holdUi.on) {
+        stopHold()
+        e.preventDefault()
+        return
+      }
       if (e.key === 'Escape' && state.selection.length > 1) {
         // back to one cell: the last one clicked, if it is still selected
         const last = lastClickRef.current
