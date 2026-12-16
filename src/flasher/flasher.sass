@@ -1,16 +1,27 @@
 @use "../theme" as *
+@use "../controls" as *
+
+// every section's label column, and the value column the top MIDI row and the actions share
+$label-col: 110px
+$col-gap: 12px
+$value-x: $label-col + $col-gap
+$frame-border: 1px
+$frame-pad: 10px
 
 // same panel family as the Monitor's (.stimuli, .checklist…)
 #app
   .system-page .system-midi
     display: flex
     align-items: center
-    gap: 12px
+    gap: $col-gap
     margin: 12px 0
+    // inside the sections' frame line, so its label and value sit on their columns
+    padding: 0 ($frame-border + $frame-pad)
     font-size: 0.75em
     text-align: left
     .label
-      min-width: 110px
+      flex: none
+      width: $label-col
       color: $grey-60
     select
       min-width: 200px
@@ -29,10 +40,11 @@
     .bank-size
       display: flex
       align-items: center
-      gap: 12px
+      gap: $col-gap
       margin-bottom: 10px
       .label
-        min-width: 110px
+        flex: none
+        width: $label-col
       select
         min-width: 0
         width: 5em
@@ -60,6 +72,8 @@
       select
         flex: 1
         min-width: 0
+      > button
+        @extend %icon-button
       // hidden, not removed: every row keeps the same select width
       button.back:disabled
         visibility: hidden
@@ -96,9 +110,9 @@
     .actions
       margin-left: 0
   details.flasher
-    border: 1px solid $grey-20
+    border: $frame-border solid $grey-20
     border-radius: 4px
-    padding: 8px 10px 10px
+    padding: 8px $frame-pad $frame-pad
     margin: 12px 0
     box-sizing: border-box
     text-align: left
@@ -113,8 +127,8 @@
       margin-bottom: 10px
     .grid
       display: grid
-      grid-template-columns: 110px 1fr
-      gap: 8px 12px
+      grid-template-columns: $label-col 1fr
+      gap: 8px $col-gap
       align-items: center
     .label
       color: $grey-60
@@ -135,8 +149,9 @@
       height: 10px
       border-radius: 50%
       margin-right: 4px
-      vertical-align: middle
     .led-item
+      display: inline-flex
+      align-items: center
       margin-right: 14px
       white-space: nowrap
     .led-now
@@ -144,7 +159,7 @@
       margin-top: 4px
       color: $grey-73
     .guide
-      margin: 12px 0 0 122px
+      margin: 12px 0 0 $value-x
       padding: 10px 14px
       border: 1px solid $grey-27
       p
@@ -170,28 +185,13 @@
       align-items: center
       gap: 6px
       cursor: pointer
-    label.file, button.plain
-      border: 1px solid $grey-27
-      background: transparent
-      color: inherit
-      font: inherit
-      padding: 2px 10px
-      cursor: pointer
-      &:hover
-        border-color: $primary
-      &.disabled, &[disabled], &[disabled]:hover
-        color: $grey-40
-        border-color: $grey-27
-        cursor: default
-      input
-        display: none
     select
       min-width: 200px
     .actions
       display: flex
       align-items: center
       gap: 12px
-      margin: 14px 0 0 122px
+      margin: 14px 0 0 $value-x
       button
         padding: 4px 1.2em
       button.primary
@@ -210,7 +210,7 @@
         border-color: $grey-27
         cursor: default
     .status
-      margin: 12px 0 0 122px
+      margin: 12px 0 0 $value-x
       &.busy
         color: $white
       &.ok
@@ -225,3 +225,28 @@
           height: 100%
           background: $primary
           transition: width 0.2s
+
+// one box for every control on the page; text buttons share the plain frame
+#app .system-page
+  select, button, label.file
+    height: $control-h
+    box-sizing: border-box
+    font-size: inherit
+  label.file
+    display: inline-flex
+    align-items: center
+  label.file, button.plain
+    border: 1px solid $grey-27
+    background: transparent
+    color: inherit
+    font: inherit
+    padding: 2px 10px
+    cursor: pointer
+    &:hover
+      border-color: $primary
+    &.disabled, &[disabled], &[disabled]:hover
+      color: $grey-40
+      border-color: $grey-27
+      cursor: default
+    input
+      display: none
