@@ -21,6 +21,7 @@ import { say } from './share-notice'
 import { Stereo } from './stereo'
 import { askName } from './utils/askName'
 import { followMessage } from './utils/follow'
+import { followUi, lastCell, lastSelected } from './utils/lastCell'
 import { copyName } from './utils/shareLink'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 
@@ -29,10 +30,12 @@ const FollowButton = () => {
   const snap = useSnapshot(state)
   const [on, setOn] = useState(() => readItem(STORAGE_KEY.follow) === '1')
   const out = useHasMidiOutput()
-  const sid = snap.selection[0].sid
+  useSnapshot(lastCell)
+  const sid = lastSelected(snap.selection).sid
   const rc = snap.settings.rc
   useEffect(() => {
     if (on && out) MidiIO.sendCC(...followMessage(sid, rc))
+    followUi.sounding = on && out ? sid : null
   }, [on, out, sid, rc])
   return (
     <Action
@@ -168,6 +171,7 @@ function getRange(a: ChannelRef, b: ChannelRef) {
 
 const Patch = () => {
   const snap = useSnapshot(state)
+  const { sounding } = useSnapshot(followUi)
 
   const [anchor, setAnchor] = useState<ChannelRef | null>(null)
   const [dropAt, setDropAt] = useState<string | null>(null)
@@ -191,12 +195,7 @@ const Patch = () => {
       }
       if (e.key === 'Escape' && state.selection.length > 1) {
         // back to one cell: the last one clicked, if it is still selected
-        const last = lastClickRef.current
-        const keep =
-          state.selection.find(
-            (s) => last && s.sid === last.sid && s.cid === last.cid,
-          ) ?? state.selection[0]
-        state.selection = [keep]
+        state.selection = [lastSelected(state.selection)]
         e.preventDefault()
         return
       }
@@ -248,8 +247,8 @@ const Patch = () => {
               }
             >
               <td
-                className="scene"
-                title={`Scene ${'ABCD'[sid]}: one instrument per voice, the six that play together`}
+                className={`scene${sounding === sid ? ' sounding' : ''}`}
+                title={`Scene ${'ABCD'[sid]}: one instrument per voice, the six that play together${sounding === sid ? '. Follow: the module plays this scene' : ''}`}
               >
                 {'ABCD'[sid]}
               </td>
@@ -312,7 +311,7 @@ const Patch = () => {
 
                       const isClick = !didMoveRef.current
                       // a drag's start is where the next shift+click spans from
-                      if (!isClick) lastClickRef.current = anchor
+                      if (!isClick) lastClickRef.current = lastCell.ref = anchor
                       const here = { sid, cid } as ChannelRef
 
                       if (isClick && ev.shiftKey) {
@@ -330,7 +329,7 @@ const Patch = () => {
                           next.set(`${s.sid}:${s.cid}`, s)
                         state.selection = Array.from(next.values())
                       } else if (isClick) {
-                        lastClickRef.current = here
+                        lastClickRef.current = lastCell.ref = here
                         if (active && !isExtend) {
                           state.browserOn = true
                         } else if (active && snap.selection.length > 1) {

@@ -19,7 +19,7 @@ export const TITLE = {
   createInstrument: 'New instrument',
   browse: 'Browse the instrument library',
   follow:
-    'Follow: the module plays the scene you select (until you move W; X/Y/Z still modulate)',
+    "Follow: when you select a cell, the module jumps to that cell's scene (A–D), so you hear what you're editing. Turning the W knob takes back control.",
   followNoOut: 'Follow needs a MIDI Out: pick one in the MIDI bar',
   revert: 'Discard the edits: back to the library instrument',
   dragSound:

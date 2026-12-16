@@ -3184,7 +3184,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const sent = () => js('window.__cc1')
   // past MidiIO's send throttle, so a CC1 that would go out has gone
   const settle = () => sleep(400)
-  const pick = async (sid, cid) => {
+  const pick = async (sid, cid, modifiers = 0) => {
     const { x, y } = await js(
       `(() => { const c = document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]; c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 } })()`,
     )
@@ -3194,6 +3194,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
         x,
         y,
         button: 'left',
+        modifiers,
         clickCount: type === 'mouseMoved' ? 0 : 1,
       })
     await until(`cell ${'ABCD'[sid]}${cid + 1} selected`, () =>
@@ -3260,6 +3261,39 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `scene ${'ABCD'[sid]}: exactly one CC1 ${SCENE_W_CC[sid]}`,
     )
   }
+  // the sounding scene's letter is filled; with cells of several scenes, the last one clicked sounds
+  const sounding = () =>
+    js(
+      `[...document.querySelectorAll('.instruments-matrix td.scene')].map((td) => td.classList.contains('sounding'))`,
+    )
+  assert.deepEqual(
+    await sounding(),
+    [true, false, false, false],
+    'scene A sounds and its letter says so',
+  )
+  await pick(3, 2, 2)
+  await settle()
+  assert.deepEqual(
+    [(await sent()).at(-1), await sounding()],
+    [
+      [0xb0, MOD_W_CC, SCENE_W_CC[3]],
+      [false, false, false, true],
+    ],
+    'ctrl+click a cell of scene D: D sounds, A stays selected',
+  )
+  await pick(1, 1, 2)
+  await settle()
+  assert.deepEqual(
+    [(await sent()).at(-1), await sounding()],
+    [
+      [0xb0, MOD_W_CC, SCENE_W_CC[1]],
+      [false, true, false, false],
+    ],
+    'then a cell of scene B: B sounds',
+  )
+  // a selected cell clicked again opens the library: back to one cell of A through an unselected one
+  await pick(0, 2)
+  await settle()
   assert.equal(
     await js(`localStorage.getItem(${JSON.stringify(STORAGE_KEY.follow)})`),
     '1',
