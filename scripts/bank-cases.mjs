@@ -96,7 +96,7 @@ add('Top', { al: 7, fb: 7, fms: 7, ams: 3, operators: [top, top, top, top] })
 add('x'.repeat(200), { ...init, al: 5 })
 {
   const linked = decodeInstrumentLink(
-    encodeInstrumentLink('Linked ñ', mine[1].instrument),
+    encodeInstrumentLink('Linked ✓', mine[1].instrument),
   )
   add(linked.name, { ...linked.instrument, fb: (linked.instrument.fb + 3) % 8 })
 }
