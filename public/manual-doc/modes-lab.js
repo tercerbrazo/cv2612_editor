@@ -25,7 +25,7 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
   const ROLE = { interval: 'intervalo', chord: 'acorde' }
   const takenBy = (m, a) => AXES[m][a].trim.pitch !== 'none'
   const span = (mask) => { const v = [1, 2, 3, 4, 5, 6].filter((i) => (mask >> (i - 1)) & 1); return v.length > 1 ? `${v[0]}–${v.at(-1)}` : `${v[0]}` }
-  const roleText = (m, a) => { const t = AXES[m][a].trim; return takenBy(m, a) ? `tomado: ${ROLE[t.pitch]} de las voces ${span(t.voices)}; lo asignado no lo sigue` : 'libre para asignar: modula lo asignado' }
+  const roleText = (m, a) => { const t = AXES[m][a].trim; return takenBy(m, a) ? `tomado por ${m}: ${ROLE[t.pitch]} de las voces ${span(t.voices)}; lo asignado a ${a.toUpperCase()} queda en la perilla PATCH` : 'libre: modula lo que le asignes' }
   const SAY = {
     MONO: 'Las 6 voces tocan la misma nota. Apretá una tecla y, sin soltarla, otra: la altura cambia sin volver a atacar. Soltá la segunda y vuelve a la primera.',
     DUO: 'Voces 1 a 3 en la nota; 4 a 6, un intervalo arriba o abajo. Girá Y: el intervalo es continuo; al centro, unísono.',

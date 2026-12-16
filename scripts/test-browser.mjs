@@ -2228,21 +2228,25 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
 }
 
 // the X/Y/Z lab holds still while its LFO runs: the readout row and the plot never change height or
-// position (a value that wraps on some frames shook the plot ~10 times a second)
+// position, and above 1 Hz the readout's text is fixed too (a cycling note flickered ~10 times a second)
 {
-  const rects = () =>
+  const sample = (withText) =>
     js(`(() => { const top = document.getElementById('modlab').getBoundingClientRect().top
       const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top - top), Math.round(b.height)] }
-      const plot = document.getElementById('mod-plot')
-      return [...r(document.getElementById('mod-read')), ...r(plot), ...r(plot.nextElementSibling ?? plot.parentElement.nextElementSibling)].join(',') })()`)
+      const plot = document.getElementById('mod-plot'), read = document.getElementById('mod-read')
+      return [...r(read), ...r(plot), ...r(plot.nextElementSibling ?? plot.parentElement.nextElementSibling)].join(',') + (${withText} ? ' ' + read.textContent + ' | ' + document.getElementById('mod-state').textContent : '') })()`)
   const seen = {}
-  // 2,6 Hz: the boxes show the sweep; 0,9 Hz: they follow the instant value, scene shares and all
-  for (const [width, hz] of [
-    [1040, 2.6],
-    [1536, 2.6],
-    [1040, 0.9],
-    [1536, 0.9],
-  ]) {
+  // 2,6 Hz: the boxes show the sweep, text and all; 0,9 Hz: they follow the instant value, so only the boxes
+  const CASES = [
+    [1040, 2.6, 'MORPH', 'bright'],
+    [1536, 2.6, 'MORPH', 'bright'],
+    [1040, 2.6, 'PATCH_CV', 'bright'],
+    [1040, 2.6, 'MORPH', 'all'],
+    [1536, 2.6, 'PATCH_CV', 'all'],
+    [1040, 0.9, 'MORPH', 'bright'],
+    [1536, 0.9, 'MORPH', 'bright'],
+  ]
+  for (const [width, hz, mode, bind] of CASES) {
     await cdp('Emulation.setDeviceMetricsOverride', {
       width,
       height: 900,
@@ -2255,27 +2259,67 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     )
     await js(`(async () => {
       document.getElementById('modlab').scrollIntoView({ block: 'start', behavior: 'instant' })
-      document.querySelector('#mod-tabs [data-m="MORPH"]').click()
-      document.querySelector('#mod-bind [data-b="bright"]').click()
+      document.querySelector('#mod-tabs [data-m="${mode}"]').click()
+      document.querySelector('#mod-bind [data-b="${bind}"]').click()
       const rate = document.getElementById('mod-rate'); rate.value = ${hz}; rate.dispatchEvent(new Event('input', { bubbles: true }))
       document.querySelector('#mod-att svg').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
       await new Promise((r) => setTimeout(r, 300))
     })()`)
+    // a box whose content is wider than it, or a label broken over two lines
+    const spill = await js(`(() => {
+      const cells = [...document.querySelectorAll('#mod-read .c')]
+      const tall = Math.min(...cells.map((c) => c.querySelector('small').getBoundingClientRect().height))
+      return [
+        ...cells.filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => 'wide: ' + c.textContent),
+        ...cells.filter((c) => c.querySelector('small').getBoundingClientRect().height > tall + 1).map((c) => 'label wraps: ' + c.querySelector('small').textContent),
+      ] })()`)
+    assert.deepEqual(
+      spill,
+      [],
+      `at ${width}px, ${mode} with ${bind}, the readout boxes don't hold their text`,
+    )
     const samples = new Set()
     for (let i = 0; i < 40; i++) {
-      samples.add(await rects())
+      samples.add(await sample(hz > 1))
       await sleep(50)
     }
     assert.equal(
       samples.size,
       1,
-      `at ${width}px, LFO ${hz} Hz, the X/Y/Z readout or plot moves while the LFO runs: ${[...samples].join(' | ')}`,
+      `at ${width}px, LFO ${hz} Hz, ${mode} with ${bind}, the X/Y/Z readout or plot changes while the LFO runs: ${[...samples].join(' || ')}`,
     )
-    seen[`${width}@${hz}`] = [...samples][0]
+    seen[`${width}@${hz} ${mode}/${bind}`] = [...samples][0].split(' ')[0]
+  }
+  // picking a mode never changes the lab's height
+  for (const width of [1040, 1536, 390]) {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: width < 500,
+    })
+    await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+    await until('the X/Y/Z lab', () =>
+      js(`!!document.querySelector('#mod-read .c')`),
+    )
+    const heights = await js(`(async () => {
+      const out = {}
+      for (const m of ['PATCH_CV', 'MORPH', 'OVERRIDE']) {
+        document.querySelector('#mod-tabs [data-m="' + m + '"]').click()
+        await new Promise((r) => setTimeout(r, 150))
+        out[m] = Math.round(document.getElementById('modlab').getBoundingClientRect().height)
+      }
+      return out
+    })()`)
+    assert.equal(
+      new Set(Object.values(heights)).size,
+      1,
+      `at ${width}px the X/Y/Z lab changes height with the mode: ${JSON.stringify(heights)}`,
+    )
   }
   await cdp('Emulation.clearDeviceMetricsOverride')
   ok(
-    `X/Y/Z lab: readout and plot hold still over 2 s of a 2,6 and a 0,9 Hz LFO at 1040 and 1536 px (${Object.values(seen).join(' / ')})`,
+    `X/Y/Z lab: readout and plot hold still (text too above 1 Hz) in ${CASES.length} cases, and its height holds across modes at 1040, 1536 and 390 px`,
   )
 }
 

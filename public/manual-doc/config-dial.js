@@ -1,4 +1,4 @@
-import { fwData } from './fw.js'
+import { evenZone, fwData, zoneCentre } from './fw.js'
 import { bipolarKnob } from './knob.js'
 
 // Config-mode dial and scale list, from the firmware facts in #fw-data.
@@ -20,9 +20,9 @@ import { bipolarKnob } from './knob.js'
   inp.max = n
   strip.style.setProperty('--n', n)
   strip.innerHTML = fw.instruments.map((i) => `<i style="background:${i.led}"></i>`).join('')
-  const toKnob = (z) => (z / n) * 255 - 128
+  const toKnob = (z) => zoneCentre(z, n + 1)
   const knob = bipolarKnob(document.querySelector('#dial .knob'), (v) => {
-    const z = Math.round(((v + 128) / 255) * n)
+    const z = evenZone(v, n + 1)
     if (z !== +inp.value) { inp.value = z; show() }
   }, { hw: true })
   let blink = null

@@ -10,7 +10,7 @@
     "must": [
       "Instrument bank",
       "de fábrica o tuyo",
-      "entra con el próximo flasheo"
+      "regrabá el firmware desde System"
     ]
   },
   {
@@ -31,10 +31,14 @@
     ]
   },
   {
-    "q": "¿Cómo comparto un instrumento, un patch o una escena?",
+    "q": "¿Cómo comparto un instrumento o un patch?",
     "anchor": "compartir-links",
-    "must": ["el instrumento tal como está guardado", "el patch entero"],
-    "note": "a scene goes inside its patch's link: scene links are not in the editor yet"
+    "must": ["el instrumento tal como está guardado", "el patch entero"]
+  },
+  {
+    "q": "¿Puedo compartir una escena sola?",
+    "anchor": "link-escena",
+    "must": ["copia sólo esa escena", "elige en qué escena", "Ctrl+Z"]
   },
   {
     "q": "¿Los ajustes que mando desde el editor con el botón apretado se aplican?",
@@ -48,5 +52,10 @@
     "q": "¿Qué escena elige SHIFT?",
     "anchor": "shift-escena",
     "must": ["cuatro cuartos iguales", "elige la escena"]
+  },
+  {
+    "q": "¿Cómo sé si mi módulo se actualiza por MIDI o por ISP?",
+    "anchor": "bootloader-midi",
+    "must": ["azul → cian → verde", "hay que actualizarlo por ISP"]
   }
 ]

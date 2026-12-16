@@ -238,6 +238,62 @@ checks++
   checks++
 }
 
+// "hasta N; de fábrica está lleno": the editor's bank capacity is the factory bank's size
+{
+  const gen = readFileSync(
+    new URL('../src/utils/defaultBank.gen.ts', import.meta.url),
+    'utf8',
+  )
+  const capacity = Number(gen.match(/export const BANK_CAPACITY = (\d+)/)?.[1])
+  assert.equal(
+    capacity,
+    fw.instruments.length,
+    `the tutorial says the factory bank fills the dial (${fw.instruments.length}), the editor's BANK_CAPACITY is ${capacity}`,
+  )
+  checks++
+}
+
+// the dial lab buckets the knob like the firmware's even_zone: N+1 equal zones, centres land home
+{
+  const { evenZone, zoneCentre } = await import('../public/manual-doc/fw.js')
+  const n = fw.instruments.length + 1
+  const width = Array(n).fill(0)
+  for (let v = -128; v <= 127; v++) width[evenZone(v, n)]++
+  assert.ok(
+    Math.max(...width) - Math.min(...width) <= 1,
+    `dial zones are not equal: ${width}`,
+  )
+  for (let z = 0; z < n; z++)
+    assert.equal(
+      evenZone(zoneCentre(z, n), n),
+      z,
+      `zone ${z} centre lands elsewhere`,
+    )
+  const dial = readFileSync(
+    new URL('../public/manual-doc/config-dial.js', import.meta.url),
+    'utf8',
+  )
+  assert.ok(
+    /evenZone\(/.test(dial) && !/Math\.round/.test(dial),
+    'config-dial.js must bucket the knob with evenZone (the firmware rule), not its own rounding',
+  )
+  checks++
+}
+
+// Spanish lists ("1, 2 y 3") come from num.js list(), not a join that says "1 y 2 y 3"
+{
+  const joins = [...modules]
+    .filter(([f]) => !f.endsWith('num.js'))
+    .filter(([, t]) => /\.join\(\s*' y '\s*\)/.test(t))
+    .map(([f]) => f)
+  assert.deepEqual(
+    joins,
+    [],
+    `a list joined with ' y ' outside num.js: ${joins}`,
+  )
+  checks++
+}
+
 console.log(
   `ok - tutorial: documents ${newest}, ${hrefs.length} in-page links land, print palette light, numbers through num.js (${checks} checks)`,
 )

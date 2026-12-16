@@ -13,5 +13,5 @@
       byId.get(e.target.id)?.classList.add('on')
     }
   }, { rootMargin: '-20% 0px -70% 0px' })
-  document.querySelectorAll('main section[id]').forEach((s) => obs.observe(s))
+  for (const id of byId.keys()) { const t = document.getElementById(id); if (t) obs.observe(t) }
 })()

@@ -1,4 +1,4 @@
-import { num } from './num.js'
+import { list, num } from './num.js'
 import { isSounding, register, toggleSound, update } from './audio.js'
 import { css, cssColor, fillLines, fitCanvas, MIN_TEXT_PX, REDRAW, reserveText, wrapLines } from './draw.js'
 import { fwData, nearestScene, scenePositions } from './fw.js'
@@ -22,7 +22,8 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
   const pad = (s, n) => FS.repeat(Math.max(0, n - s.length)) + s
   const sg = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v)
   const sw4 = (v) => pad(sg(v), 4)
-  const gain = (a) => (a === 0 ? 'anula el CV' : (a > 0 ? 'ganancia ×' : 'invierte ×') + num(Math.abs(a) / 128, 2) + (a === 127 || a === -128 ? ' (máx.)' : ''))
+  // at the rail the gain is 127/128: shown as ×1
+  const gain = (a) => (a === 0 ? 'anula el CV' : (a > 0 ? 'ganancia ×' : 'invierte ×') + (a === 127 || a === -128 ? '1 (máx.)' : num(Math.abs(a) / 128, 2)))
   const sceneLine = (i, pct) => `<span class="l"><i class="sw" style="--c:${COL[i]}"></i>${'ABCD'[i]} ${pad(pct + '%', 4)}</span>`
   const cell = (cls, label, value, note) => `<div class="c${cls}"><small>${label}</small><b>${value}</b><i>${note}</i></div>`
   let patched = true, mode = 'PATCH_CV', hz = 0.5, att = 48, w = -43, phase = 0, bind = 'bright', step = 1, zOn = false, zPhase = 0
@@ -62,7 +63,9 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
   // controls
   $('mod-tabs').innerHTML = Object.keys(SAY).map((m) => `<button type="button" role="radio" data-m="${m}">${LABEL[m]}${m === 'OVERRIDE' ? '<small>avanzado</small>' : ''}</button>`).join('')
   $('mod-tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { mode = b.dataset.m; if (mode === 'OVERRIDE' && bind === 'all') bind = 'bright'; touched(); show() } })
-  $('mod-bind').innerHTML = Object.entries(BIND).map(([k, v]) => `<button type="button" role="radio" data-b="${k}">${v}</button>`).join('')
+  // both labels share one grid cell, so OVERRIDE's longer one can't change the row's height
+  const BIND_OVR = { bright: 'el feedback' }
+  $('mod-bind').innerHTML = Object.entries(BIND).map(([k, v]) => `<button type="button" role="radio" data-b="${k}"><span>${v}</span>${BIND_OVR[k] ? `<span>${BIND_OVR[k]}</span>` : ''}</button>`).join('')
   $('mod-bind').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) { bind = b.dataset.b; touched(); show() } })
   $('mod-cable').addEventListener('click', () => { patched = !patched; touched(); show() })
   $('mod-rate').addEventListener('input', (e) => { hz = +e.target.value; touched(); show() })
@@ -113,16 +116,18 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
   // what the LFO sweeps in one cycle, before and after the clip
   function sweep() {
     let lo = 1e9, hi = -1e9, rawLo = 1e9, rawHi = -1e9
+    const r = { x: [1e9, -1e9], pos: [1e9, -1e9], fb: [1e9, -1e9] }
     for (let k = 0; k < 64; k++) {
       const c = chain((k / 64) * 2 * Math.PI)
       const raw = mode === 'PATCH_CV' ? 2 * c.x + w : c.x
       const v = mode === 'OVERRIDE' ? c.fb : c.pos
       lo = Math.min(lo, v); hi = Math.max(hi, v); rawLo = Math.min(rawLo, raw + 128); rawHi = Math.max(rawHi, raw + 128)
+      for (const k2 of ['x', 'pos', 'fb']) if (c[k2] !== undefined) r[k2] = [Math.min(r[k2][0], c[k2]), Math.max(r[k2][1], c[k2])]
     }
-    return { lo, hi, clipLo: mode !== 'OVERRIDE' && rawLo < 0, clipHi: mode !== 'OVERRIDE' && rawHi > 255 }
+    return { lo, hi, range: r, clipLo: mode !== 'OVERRIDE' && rawLo < 0, clipHi: mode !== 'OVERRIDE' && rawHi > 255 }
   }
   const text1 = (zOn, bind) => zOn ? 'Asignado a Z, todo lo demás: un LFO lento lo lleva de A a D (MORPH)' : bind === 'all' ? 'Lo que no está asignado: nada, todo está en X' : bind === 'none' ? 'Todos los parámetros: siguen a la perilla' : 'Todo lo demás (algoritmo, envolventes, afinación): sigue a la perilla'
-  const BRIGHT_NAMES = BRIGHT_OPS.map((i) => SLOT_OF_OP[i]).sort().join(' y ')
+  const BRIGHT_NAMES = list(BRIGHT_OPS.map((i) => SLOT_OF_OP[i]).sort())
   const text2 = (bind, mode) => bind === 'none' ? 'Asignado a X: nada. El CV no mueve ningún parámetro' : mode === 'OVERRIDE' ? 'Asignado a X, el feedback: el CV fija su valor' : 'Asignado a X, ' + (bind === 'bright' ? `el brillo (tl de los operadores ${BRIGHT_NAMES}, las moduladoras de B)` : BIND[bind]) + (mode === 'MORPH' ? ': el CV lleva la perilla de punta a punta' : ': la perilla, movida un poquito por el CV')
   // each label wraps to the plot's width; the lanes leave room for its longest version, so the frame never jumps
   const LH = MIN_TEXT_PX + 4
@@ -210,7 +215,9 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
   function readout() {
     const c = hist[hist.length - 1]; if (!c) return
     const a = MOD.trimmer(att), base = near(w + 128), fast = patched && hz > FAST_HZ
-    const xs = recent(hist, 1 / hz), lo = (k) => Math.min(...xs.map((e) => e[k])), hi = (k) => Math.max(...xs.map((e) => e[k]))
+    // fast: the ends of one whole cycle, computed, so the figures don't step with the frame they land on
+    const S = sweep(), lo = (k) => S.range[k][0], hi = (k) => S.range[k][1]
+    const clipAt = S.clipLo && S.clipHi ? 'A y D' : S.clipLo ? 'A' : 'D'
     const cvBox = cell(patched ? '' : ' off', 'CV en X', patched ? (fast ? '±5,0 V' : pad((c.volts >= 0 ? '+' : '−') + num(Math.abs(c.volts), 1), 4) + ' V') : 'sin cable', patched ? 'LFO ' + num(hz, 2) + ' Hz' : ' ')
     const xBox = cell('', 'CV tras el trimmer X', fast ? `${sw4(lo('x'))}…${sw4(hi('x'))}` : sw4(c.x), patched ? gain(a) : 'sin cable: valor fijo')
     let mix, where
@@ -220,7 +227,7 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
     } else {
       const raw = 2 * c.x + w
       mix = mode === 'PATCH_CV'
-        ? cell('', 'PATCH+CV', `cerca de ${base} ${fast ? '±' + Math.max(Math.abs(2 * lo('x')), Math.abs(2 * hi('x'))) : sg(2 * c.x)}`, raw > 127 || raw < -128 ? 'recortado en ' + (raw > 0 ? 'D' : 'A') : 'perilla + 2 × CV')
+        ? cell('', 'PATCH+CV', `cerca de ${base} ${fast ? '±' + Math.max(Math.abs(2 * lo('x')), Math.abs(2 * hi('x'))) : sg(2 * c.x)}`, fast ? (S.clipLo || S.clipHi ? 'recorta en ' + clipAt : 'perilla + 2 × CV') : raw > 127 || raw < -128 ? 'recortado en ' + (raw > 0 ? 'D' : 'A') : 'perilla + 2 × CV')
         : cell('', 'MORPH', `pos ${fast ? pad(String(lo('pos')), 3) + '…' + pad(String(hi('pos')), 3) : pad(String(c.pos), 3) + ' / 255'}`, 'la perilla no cuenta')
       let lines
       if (fast) lines = `<span class="l">${near(lo('pos'))} ↔ ${near(hi('pos'))}</span><span class="l"> </span>`
@@ -228,7 +235,8 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
         const [seg, tt] = fw.segment[c.pos], share = tt <= -127 ? 0 : tt >= 127 ? 1 : (tt + 128) / 256
         lines = sceneLine(seg, Math.round((1 - share) * 100)) + sceneLine(seg + 1, Math.round(share * 100))
       }
-      const note = bind === 'all' ? `algoritmo: ${'ABCD'[ALG_AT(c.pos)]}, salta por cuartos` : 'cuánto de cada escena'
+      const algs = fast ? [ALG_AT(lo('pos')), ALG_AT(hi('pos'))] : [ALG_AT(c.pos)]
+      const note = bind === 'all' ? (algs.length > 1 && algs[0] !== algs[1] ? `algoritmo salta ${'ABCD'[algs[0]]}↔${'ABCD'[algs[1]]}` : `algoritmo: ${'ABCD'[algs[0]]}, salta por cuartos`) : 'cuánto de cada escena'
       where = cell('', 'asignados', lines, note)
     }
     $('mod-read').innerHTML = cvBox + xBox + (bind === 'none' ? mix.replace('class="c"', 'class="c off"') + cell('', 'asignados', '<span class="l">ninguno</span><span class="l"> </span>', 'el CV no llega a nada') : mix + where)
@@ -250,7 +258,8 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
     $('mod-steps').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', +b.dataset.s === step))
     $('mod-step-say').textContent = step ? STEPS[step - 1].say : 'Cambiado a mano. Tocá un paso para volver al ejemplo.'
     $('mod-bind').querySelectorAll('button').forEach((b) => {
-      b.textContent = mode === 'OVERRIDE' && b.dataset.b === 'bright' ? 'el feedback' : BIND[b.dataset.b]
+      const [plain, ovr] = b.children
+      if (ovr) { plain.hidden = mode === 'OVERRIDE'; ovr.hidden = mode !== 'OVERRIDE' }
       b.disabled = mode === 'OVERRIDE' && b.dataset.b === 'all'
     })
     $('mod-z').textContent = zOn ? Z_SAY[1] : Z_SAY[0]
