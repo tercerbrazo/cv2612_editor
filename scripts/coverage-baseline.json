@@ -1,1 +1,794 @@
-{}
+{
+ "unit": {
+  "total": {
+   "line": 97.18,
+   "lines": 6198
+  },
+  "files": {
+   "src/audio/opn2Core.ts": {
+    "line": 100,
+    "lines": 80
+   },
+   "src/audio/voiceAlloc.ts": {
+    "line": 100,
+    "lines": 14
+   },
+   "src/audio/ym2612.js": {
+    "line": 98.51,
+    "lines": 335
+   },
+   "src/enums.ts": {
+    "line": 100,
+    "lines": 31
+   },
+   "src/flasher/bank.ts": {
+    "line": 100,
+    "lines": 95
+   },
+   "src/flasher/firmwareCatalog.ts": {
+    "line": 94.74,
+    "lines": 95
+   },
+   "src/flasher/onModule.ts": {
+    "line": 100,
+    "lines": 57
+   },
+   "src/midi-io.ts": {
+    "line": 64.82,
+    "lines": 199
+   },
+   "src/monitor/calWizard.ts": {
+    "line": 100,
+    "lines": 110
+   },
+   "src/monitor/calibration.ts": {
+    "line": 91.47,
+    "lines": 129
+   },
+   "src/monitor/checklist.ts": {
+    "line": 95.71,
+    "lines": 163
+   },
+   "src/monitor/frames.ts": {
+    "line": 99.64,
+    "lines": 553
+   },
+   "src/monitor/parsers.ts": {
+    "line": 100,
+    "lines": 147
+   },
+   "src/section-actions.ts": {
+    "line": 100,
+    "lines": 38
+   },
+   "src/use-hash-view.ts": {
+    "line": 57.41,
+    "lines": 54
+   },
+   "src/utils/algorithmAscii.ts": {
+    "line": 97.4,
+    "lines": 77
+   },
+   "src/utils/appUpdate.ts": {
+    "line": 100,
+    "lines": 16
+   },
+   "src/utils/askName.ts": {
+    "line": 100,
+    "lines": 4
+   },
+   "src/utils/bootProtocol.gen.ts": {
+    "line": 100,
+    "lines": 23
+   },
+   "src/utils/carriers.ts": {
+    "line": 100,
+    "lines": 13
+   },
+   "src/utils/channelBytes.ts": {
+    "line": 96.3,
+    "lines": 27
+   },
+   "src/utils/checksum.ts": {
+    "line": 100,
+    "lines": 201
+   },
+   "src/utils/defaultBank.gen.ts": {
+    "line": 100,
+    "lines": 2
+   },
+   "src/utils/detune.ts": {
+    "line": 100,
+    "lines": 1
+   },
+   "src/utils/download.ts": {
+    "line": 53.33,
+    "lines": 15
+   },
+   "src/utils/eepromLayout.gen.ts": {
+    "line": 100,
+    "lines": 8
+   },
+   "src/utils/envelopePoints.ts": {
+    "line": 100,
+    "lines": 31
+   },
+   "src/utils/firmwareVersion.gen.ts": {
+    "line": 100,
+    "lines": 3
+   },
+   "src/utils/follow.ts": {
+    "line": 100,
+    "lines": 15
+   },
+   "src/utils/fwContract.gen.ts": {
+    "line": 100,
+    "lines": 1152
+   },
+   "src/utils/fwEnums.gen.ts": {
+    "line": 100,
+    "lines": 4
+   },
+   "src/utils/importReport.ts": {
+    "line": 100,
+    "lines": 39
+   },
+   "src/utils/ispFlasher.ts": {
+    "line": 97.83,
+    "lines": 507
+   },
+   "src/utils/lastCell.ts": {
+    "line": 82.61,
+    "lines": 23
+   },
+   "src/utils/libraryFiles.ts": {
+    "line": 100,
+    "lines": 17
+   },
+   "src/utils/midiCommands.gen.ts": {
+    "line": 100,
+    "lines": 2
+   },
+   "src/utils/midiFlasher.ts": {
+    "line": 93.96,
+    "lines": 149
+   },
+   "src/utils/midiLoopback.ts": {
+    "line": 98.62,
+    "lines": 145
+   },
+   "src/utils/modModes.ts": {
+    "line": 100,
+    "lines": 8
+   },
+   "src/utils/morphScenes.gen.ts": {
+    "line": 100,
+    "lines": 2
+   },
+   "src/utils/paramDisplay.ts": {
+    "line": 100,
+    "lines": 14
+   },
+   "src/utils/paramsHelpers.ts": {
+    "line": 96.54,
+    "lines": 260
+   },
+   "src/utils/patchFile.ts": {
+    "line": 100,
+    "lines": 71
+   },
+   "src/utils/persist.ts": {
+    "line": 100,
+    "lines": 241
+   },
+   "src/utils/readDmp.ts": {
+    "line": 100,
+    "lines": 60
+   },
+   "src/utils/readFui.ts": {
+    "line": 100,
+    "lines": 130
+   },
+   "src/utils/readInstrumentFile.ts": {
+    "line": 96.49,
+    "lines": 57
+   },
+   "src/utils/readTfi.ts": {
+    "line": 100,
+    "lines": 32
+   },
+   "src/utils/readVgi.ts": {
+    "line": 100,
+    "lines": 40
+   },
+   "src/utils/sameInstrument.ts": {
+    "line": 100,
+    "lines": 15
+   },
+   "src/utils/settingsCC.ts": {
+    "line": 100,
+    "lines": 30
+   },
+   "src/utils/settingsLimits.gen.ts": {
+    "line": 100,
+    "lines": 12
+   },
+   "src/utils/settingsParams.gen.ts": {
+    "line": 100,
+    "lines": 19
+   },
+   "src/utils/shareLink.ts": {
+    "line": 99.79,
+    "lines": 485
+   },
+   "src/utils/storage.ts": {
+    "line": 94.12,
+    "lines": 34
+   },
+   "src/utils/syncMessages.ts": {
+    "line": 97.75,
+    "lines": 89
+   },
+   "src/utils/writeDmp.ts": {
+    "line": 100,
+    "lines": 25
+   }
+  },
+  "notLoaded": [
+   "src/App.tsx",
+   "src/algorithm.tsx",
+   "src/audio/HoldButton.tsx",
+   "src/audio/PreviewButton.tsx",
+   "src/audio/hold.ts",
+   "src/audio/live.ts",
+   "src/audio/patterns.ts",
+   "src/audio/preview.ts",
+   "src/backup.ts",
+   "src/channel.tsx",
+   "src/context.tsx",
+   "src/dropdown.tsx",
+   "src/envelope.tsx",
+   "src/escape.ts",
+   "src/flasher/BankPanel.tsx",
+   "src/flasher/CalibrationPanel.tsx",
+   "src/flasher/EditorDataPanel.tsx",
+   "src/flasher/FirmwareFlasher.tsx",
+   "src/flasher/InterfaceTest.tsx",
+   "src/flasher/LedDot.tsx",
+   "src/flasher/MidiFlashGuide.tsx",
+   "src/flasher/MidiOutputSelect.tsx",
+   "src/flasher/Panel.tsx",
+   "src/flasher/SystemPage.tsx",
+   "src/flasher/onModuleStore.ts",
+   "src/grip.tsx",
+   "src/icons.tsx",
+   "src/import-instruments.ts",
+   "src/index.tsx",
+   "src/instrument-bar.tsx",
+   "src/instrument-browser.tsx",
+   "src/instrument-card.tsx",
+   "src/instrument-files.ts",
+   "src/midi-field.tsx",
+   "src/midi-in.tsx",
+   "src/midi.tsx",
+   "src/modulation.tsx",
+   "src/monitor/CalibrationMode.tsx",
+   "src/monitor/ChartsPanel.tsx",
+   "src/monitor/ChecklistPanel.tsx",
+   "src/monitor/LivePatch.tsx",
+   "src/monitor/LiveValues.tsx",
+   "src/monitor/Monitor.tsx",
+   "src/monitor/StimuliPanel.tsx",
+   "src/monitor/VoicesPanel.tsx",
+   "src/monitor/charts.ts",
+   "src/monitor/format.ts",
+   "src/monitor/stimuli.ts",
+   "src/monitor/useTelemetry.ts",
+   "src/operator.tsx",
+   "src/patch-card.tsx",
+   "src/patch-files.ts",
+   "src/patch.tsx",
+   "src/rescue-notice.tsx",
+   "src/scene-card.tsx",
+   "src/sequencer.tsx",
+   "src/share-notice.tsx",
+   "src/slider.tsx",
+   "src/stereo.tsx",
+   "src/theme.gen.ts",
+   "src/tooltip.tsx",
+   "src/utils/errorText.ts",
+   "src/utils/pickFile.ts",
+   "src/utils/serialBridge.ts",
+   "src/x-button.tsx"
+  ]
+ },
+ "browser": {
+  "total": {
+   "line": 79.28,
+   "lines": 9825
+  },
+  "files": {
+   "src/App.tsx": {
+    "line": 93.41,
+    "lines": 182
+   },
+   "src/algorithm.tsx": {
+    "line": 100,
+    "lines": 107
+   },
+   "src/audio/HoldButton.tsx": {
+    "line": 95.12,
+    "lines": 41
+   },
+   "src/audio/PreviewButton.tsx": {
+    "line": 100,
+    "lines": 21
+   },
+   "src/audio/hold.ts": {
+    "line": 94.87,
+    "lines": 39
+   },
+   "src/audio/live.ts": {
+    "line": 95.7,
+    "lines": 93
+   },
+   "src/audio/opn2Core.ts": {
+    "line": 100,
+    "lines": 39
+   },
+   "src/audio/patterns.ts": {
+    "line": 100,
+    "lines": 11
+   },
+   "src/audio/preview.ts": {
+    "line": 88.24,
+    "lines": 51
+   },
+   "src/audio/voiceAlloc.ts": {
+    "line": 78.57,
+    "lines": 14
+   },
+   "src/audio/ym2612.js": {
+    "line": 98.89,
+    "lines": 90
+   },
+   "src/backup.ts": {
+    "line": 100,
+    "lines": 10
+   },
+   "src/channel.tsx": {
+    "line": 100,
+    "lines": 46
+   },
+   "src/context.tsx": {
+    "line": 92.86,
+    "lines": 532
+   },
+   "src/dropdown.tsx": {
+    "line": 100,
+    "lines": 19
+   },
+   "src/enums.ts": {
+    "line": 100,
+    "lines": 41
+   },
+   "src/envelope.tsx": {
+    "line": 100,
+    "lines": 58
+   },
+   "src/escape.ts": {
+    "line": 96.55,
+    "lines": 29
+   },
+   "src/flasher/BankPanel.tsx": {
+    "line": 98.46,
+    "lines": 195
+   },
+   "src/flasher/CalibrationPanel.tsx": {
+    "line": 82.35,
+    "lines": 34
+   },
+   "src/flasher/EditorDataPanel.tsx": {
+    "line": 100,
+    "lines": 12
+   },
+   "src/flasher/FirmwareFlasher.tsx": {
+    "line": 85.85,
+    "lines": 417
+   },
+   "src/flasher/InterfaceTest.tsx": {
+    "line": 75.29,
+    "lines": 85
+   },
+   "src/flasher/LedDot.tsx": {
+    "line": 100,
+    "lines": 33
+   },
+   "src/flasher/MidiFlashGuide.tsx": {
+    "line": 45.88,
+    "lines": 85
+   },
+   "src/flasher/MidiOutputSelect.tsx": {
+    "line": 92.31,
+    "lines": 52
+   },
+   "src/flasher/Panel.tsx": {
+    "line": 100,
+    "lines": 17
+   },
+   "src/flasher/SystemPage.tsx": {
+    "line": 100,
+    "lines": 14
+   },
+   "src/flasher/bank.ts": {
+    "line": 85.71,
+    "lines": 91
+   },
+   "src/flasher/firmwareCatalog.ts": {
+    "line": 69.23,
+    "lines": 65
+   },
+   "src/flasher/onModule.ts": {
+    "line": 86.67,
+    "lines": 15
+   },
+   "src/flasher/onModuleStore.ts": {
+    "line": 100,
+    "lines": 5
+   },
+   "src/grip.tsx": {
+    "line": 100,
+    "lines": 25
+   },
+   "src/icons.tsx": {
+    "line": 100,
+    "lines": 40
+   },
+   "src/import-instruments.ts": {
+    "line": 100,
+    "lines": 48
+   },
+   "src/index.tsx": {
+    "line": 100,
+    "lines": 8
+   },
+   "src/instrument-bar.tsx": {
+    "line": 96.3,
+    "lines": 162
+   },
+   "src/instrument-browser.tsx": {
+    "line": 99.42,
+    "lines": 171
+   },
+   "src/instrument-card.tsx": {
+    "line": 100,
+    "lines": 92
+   },
+   "src/instrument-files.ts": {
+    "line": 100,
+    "lines": 22
+   },
+   "src/midi-field.tsx": {
+    "line": 100,
+    "lines": 12
+   },
+   "src/midi-in.tsx": {
+    "line": 91.11,
+    "lines": 45
+   },
+   "src/midi-io.ts": {
+    "line": 92.9,
+    "lines": 155
+   },
+   "src/midi.tsx": {
+    "line": 92.44,
+    "lines": 119
+   },
+   "src/modulation.tsx": {
+    "line": 100,
+    "lines": 46
+   },
+   "src/monitor/CalibrationMode.tsx": {
+    "line": 2.99,
+    "lines": 301
+   },
+   "src/monitor/ChartsPanel.tsx": {
+    "line": 97.96,
+    "lines": 98
+   },
+   "src/monitor/ChecklistPanel.tsx": {
+    "line": 42.13,
+    "lines": 235
+   },
+   "src/monitor/LivePatch.tsx": {
+    "line": 70.59,
+    "lines": 34
+   },
+   "src/monitor/LiveValues.tsx": {
+    "line": 72.08,
+    "lines": 197
+   },
+   "src/monitor/Monitor.tsx": {
+    "line": 92.68,
+    "lines": 164
+   },
+   "src/monitor/StimuliPanel.tsx": {
+    "line": 63.92,
+    "lines": 97
+   },
+   "src/monitor/VoicesPanel.tsx": {
+    "line": 87.18,
+    "lines": 39
+   },
+   "src/monitor/calWizard.ts": {
+    "line": 92.31,
+    "lines": 13
+   },
+   "src/monitor/calibration.ts": {
+    "line": 10.99,
+    "lines": 91
+   },
+   "src/monitor/charts.ts": {
+    "line": 93.19,
+    "lines": 411
+   },
+   "src/monitor/checklist.ts": {
+    "line": 14.88,
+    "lines": 121
+   },
+   "src/monitor/format.ts": {
+    "line": 93.75,
+    "lines": 32
+   },
+   "src/monitor/frames.ts": {
+    "line": 73.62,
+    "lines": 417
+   },
+   "src/monitor/parsers.ts": {
+    "line": 13.58,
+    "lines": 81
+   },
+   "src/monitor/stimuli.ts": {
+    "line": 49.44,
+    "lines": 89
+   },
+   "src/monitor/useTelemetry.ts": {
+    "line": 68.36,
+    "lines": 414
+   },
+   "src/operator.tsx": {
+    "line": 100,
+    "lines": 65
+   },
+   "src/patch-card.tsx": {
+    "line": 100,
+    "lines": 55
+   },
+   "src/patch-files.ts": {
+    "line": 100,
+    "lines": 19
+   },
+   "src/patch.tsx": {
+    "line": 95.56,
+    "lines": 360
+   },
+   "src/rescue-notice.tsx": {
+    "line": 86.36,
+    "lines": 22
+   },
+   "src/scene-card.tsx": {
+    "line": 100,
+    "lines": 67
+   },
+   "src/section-actions.ts": {
+    "line": 100,
+    "lines": 38
+   },
+   "src/sequencer.tsx": {
+    "line": 2.44,
+    "lines": 41
+   },
+   "src/share-notice.tsx": {
+    "line": 91.37,
+    "lines": 139
+   },
+   "src/slider.tsx": {
+    "line": 98.44,
+    "lines": 64
+   },
+   "src/stereo.tsx": {
+    "line": 75,
+    "lines": 16
+   },
+   "src/theme.gen.ts": {
+    "line": 100,
+    "lines": 47
+   },
+   "src/tooltip.tsx": {
+    "line": 90.91,
+    "lines": 88
+   },
+   "src/use-hash-view.ts": {
+    "line": 67.39,
+    "lines": 46
+   },
+   "src/utils/algorithmAscii.ts": {
+    "line": 96.77,
+    "lines": 62
+   },
+   "src/utils/appUpdate.ts": {
+    "line": 61.54,
+    "lines": 13
+   },
+   "src/utils/askName.ts": {
+    "line": 100,
+    "lines": 4
+   },
+   "src/utils/bootProtocol.gen.ts": {
+    "line": 100,
+    "lines": 3
+   },
+   "src/utils/carriers.ts": {
+    "line": 100,
+    "lines": 12
+   },
+   "src/utils/channelBytes.ts": {
+    "line": 84.21,
+    "lines": 19
+   },
+   "src/utils/checksum.ts": {
+    "line": 94.55,
+    "lines": 55
+   },
+   "src/utils/defaultBank.gen.ts": {
+    "line": 100,
+    "lines": 1
+   },
+   "src/utils/detune.ts": {
+    "line": 100,
+    "lines": 1
+   },
+   "src/utils/download.ts": {
+    "line": 100,
+    "lines": 15
+   },
+   "src/utils/eepromLayout.gen.ts": {
+    "line": 100,
+    "lines": 2
+   },
+   "src/utils/envelopePoints.ts": {
+    "line": 100,
+    "lines": 21
+   },
+   "src/utils/errorText.ts": {
+    "line": 100,
+    "lines": 2
+   },
+   "src/utils/follow.ts": {
+    "line": 100,
+    "lines": 11
+   },
+   "src/utils/fwEnums.gen.ts": {
+    "line": 100,
+    "lines": 28
+   },
+   "src/utils/importReport.ts": {
+    "line": 88.24,
+    "lines": 34
+   },
+   "src/utils/ispFlasher.ts": {
+    "line": 24.44,
+    "lines": 405
+   },
+   "src/utils/lastCell.ts": {
+    "line": 85,
+    "lines": 20
+   },
+   "src/utils/libraryFiles.ts": {
+    "line": 93.33,
+    "lines": 15
+   },
+   "src/utils/midiCommands.gen.ts": {
+    "line": 100,
+    "lines": 14
+   },
+   "src/utils/midiFlasher.ts": {
+    "line": 94.68,
+    "lines": 94
+   },
+   "src/utils/midiLoopback.ts": {
+    "line": 16.19,
+    "lines": 105
+   },
+   "src/utils/modModes.ts": {
+    "line": 100,
+    "lines": 8
+   },
+   "src/utils/morphScenes.gen.ts": {
+    "line": 100,
+    "lines": 1
+   },
+   "src/utils/paramDisplay.ts": {
+    "line": 100,
+    "lines": 10
+   },
+   "src/utils/paramsHelpers.ts": {
+    "line": 99.51,
+    "lines": 206
+   },
+   "src/utils/patchFile.ts": {
+    "line": 100,
+    "lines": 62
+   },
+   "src/utils/persist.ts": {
+    "line": 93.94,
+    "lines": 231
+   },
+   "src/utils/pickFile.ts": {
+    "line": 100,
+    "lines": 12
+   },
+   "src/utils/readDmp.ts": {
+    "line": 75.44,
+    "lines": 57
+   },
+   "src/utils/readFui.ts": {
+    "line": 89.76,
+    "lines": 127
+   },
+   "src/utils/readInstrumentFile.ts": {
+    "line": 92.16,
+    "lines": 51
+   },
+   "src/utils/readTfi.ts": {
+    "line": 96.55,
+    "lines": 29
+   },
+   "src/utils/readVgi.ts": {
+    "line": 77.5,
+    "lines": 40
+   },
+   "src/utils/sameInstrument.ts": {
+    "line": 100,
+    "lines": 13
+   },
+   "src/utils/serialBridge.ts": {
+    "line": 92.31,
+    "lines": 39
+   },
+   "src/utils/settingsCC.ts": {
+    "line": 35.71,
+    "lines": 14
+   },
+   "src/utils/settingsParams.gen.ts": {
+    "line": 100,
+    "lines": 16
+   },
+   "src/utils/shareLink.ts": {
+    "line": 95.38,
+    "lines": 455
+   },
+   "src/utils/storage.ts": {
+    "line": 88.89,
+    "lines": 27
+   },
+   "src/utils/syncMessages.ts": {
+    "line": 51.47,
+    "lines": 68
+   },
+   "src/utils/writeDmp.ts": {
+    "line": 100,
+    "lines": 22
+   },
+   "src/x-button.tsx": {
+    "line": 100,
+    "lines": 12
+   }
+  },
+  "notLoaded": [
+   "src/utils/firmwareVersion.gen.ts",
+   "src/utils/fwContract.gen.ts",
+   "src/utils/settingsLimits.gen.ts"
+  ]
+ }
+}
