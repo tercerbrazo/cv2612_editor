@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
+import { GLYPH, TITLE } from '../src/section-actions.ts'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
 import { instrumentLinkUrl } from '../src/utils/shareLink.ts'
@@ -239,7 +240,7 @@ const toView = async (name) => {
 const open = async (localState) => {
   await cdp('Page.navigate', { url: `${ORIGIN}/` })
   await until('the editor', () =>
-    js(`!!document.querySelector('button[title="Browse Instruments"]')`),
+    js(`!!document.querySelector('button[title="${TITLE.browse}"]')`),
   )
   if (localState === undefined) return
   await js(
@@ -248,7 +249,7 @@ const open = async (localState) => {
   await cdp('Page.reload')
   await sleep(300)
   await until('the editor after reload', () =>
-    js(`!!document.querySelector('button[title="Browse Instruments"]')`),
+    js(`!!document.querySelector('button[title="${TITLE.browse}"]')`),
   )
 }
 await cdp('Page.enable')
@@ -287,7 +288,7 @@ const contrastSweep = async (scope) => {
 }
 await open(null)
 const sweepEditor = await contrastSweep('a, button, select')
-await click(`document.querySelector('button[title="Browse Instruments"]')`)
+await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
 const sweepBrowser = await contrastSweep(
   '#browser a, #browser button, #browser select',
 )
@@ -362,7 +363,7 @@ ok(
 // the instrument area: pictures never reset; each init button resets its own scope and nothing else
 {
   await open(null)
-  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
     `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
   )
@@ -408,7 +409,7 @@ ok(
   )
   assert.ok(
     await js(
-      `!!document.querySelector('nav.section-bar button[title="Browse Instruments"]') && !document.querySelector('.instruments nav button[title="Browse Instruments"]')`,
+      `!!document.querySelector('nav.section-bar button[title="${TITLE.browse}"]') && !document.querySelector('.instruments nav button[title="${TITLE.browse}"]')`,
     ),
     'instrument actions sit in the Instrument bar, not the Patch bar',
   )
@@ -458,7 +459,7 @@ ok(
   await until('dirty', async () => (await cellName()) !== 'DX Piano 01' || null)
   assert.deepEqual(
     await actions(),
-    ['save as…', 'revert'],
+    ['revert', 'save as…'],
     'an edited factory sound can be copied or reverted, never overwritten',
   )
   await click(textButton('revert'))
@@ -487,7 +488,7 @@ ok(
   )
   assert.deepEqual(
     await actions(),
-    ['save', 'save as…', 'revert'],
+    ['save', 'revert', 'save as…'],
     'an edited user sound can be saved over',
   )
   await click(textButton('save'))
@@ -502,13 +503,80 @@ ok(
     'saved back',
     async () => (await cellName()) === 'DX Piano 01 (2)' || null,
   )
-  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
     `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
   )
   await until(
     'back on DX Piano 01',
     async () => (await cellName()) === 'DX Piano 01' || null,
+  )
+  // ✎ ⧉ ✚ sit in the same order and mean the same in the Patch and Instrument bars
+  const glyphs = (panel) =>
+    js(
+      `[...document.querySelectorAll('section.${panel} nav.section-bar .toolbar button')].map((b) => b.textContent.trim()).filter((t) => ${JSON.stringify([GLYPH.rename, GLYPH.copy, GLYPH.create])}.includes(t)).join(' ')`,
+    )
+  const order = [GLYPH.rename, GLYPH.copy, GLYPH.create].join(' ')
+  assert.equal(
+    await glyphs('patch'),
+    order,
+    'Patch bar: rename, duplicate, new',
+  )
+  assert.equal(
+    await glyphs('instrument'),
+    order,
+    'Instrument bar: rename, duplicate, new',
+  )
+  // ✎ on an edited factory sound makes it yours, edits included; the factory one stays as it was
+  const tl4Value = () =>
+    js(
+      `document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2].value`,
+    )
+  const factoryTl = await tl4Value()
+  await setTl4(77)
+  await until(
+    'dirty again',
+    async () => (await cellName()) !== 'DX Piano 01' || null,
+  )
+  await click(
+    `document.querySelector('section.instrument nav.section-bar button[aria-label="rename"]')`,
+  )
+  await until(
+    'renamed into a copy',
+    async () => (await cellName()) === 'DX Piano 01 (3)' || null,
+  )
+  assert.equal(await tl4Value(), '77', 'the copy keeps the edits')
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
+  await click(
+    `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
+  )
+  await until(
+    'back on the factory sound',
+    async () => (await cellName()) === 'DX Piano 01' || null,
+  )
+  assert.equal(await tl4Value(), factoryTl, 'the factory sound is untouched')
+  // ⧉ in the Patch bar duplicates the patch under a free name
+  const patchSelect = `document.querySelector('section.patch nav.section-bar > select')`
+  const firstPid = await js(`${patchSelect}.value`)
+  await click(
+    `document.querySelector('section.patch nav.section-bar button[aria-label="duplicate"]')`,
+  )
+  await until(
+    'patch duplicated',
+    async () => (await js(`${patchSelect}.value`)) !== firstPid || null,
+  )
+  assert.equal(
+    await js(`${patchSelect}.selectedOptions[0].textContent`),
+    'Init (2)',
+    'the duplicate gets a free name',
+  )
+  assert.equal(
+    await cellName(),
+    'DX Piano 01',
+    'the duplicate holds the same cells',
+  )
+  await js(
+    `(() => { const s = ${patchSelect}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(firstPid)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
   )
   // grid selection as in a spreadsheet: shift+click spans a rectangle, ctrl+click takes a cell out
   const cell = (sid, cid) =>
@@ -773,7 +841,7 @@ ok(
     [before[0], before[2], before[3]],
     'the other operators keep their values',
   )
-  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
     `document.querySelector('#browser .instrument-entry a[title="Init"]')`,
   )
@@ -810,7 +878,7 @@ ok(
   await js(
     `(() => { const s = document.querySelector('select.in'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'kbd'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
   )
-  await click(`document.querySelector('button[title="Browse Instruments"]')`)
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
     `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
   )
@@ -903,7 +971,7 @@ ok(
 }
 
 await open(fixtureV15)
-await click(`document.querySelector('button[title="Browse Instruments"]')`)
+await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
 const rows = await js(
   `[...document.querySelectorAll('#browser nav.instrument-entry a')].map((a) => a.textContent)`,
 )
@@ -972,7 +1040,7 @@ const toolbarTip = await (async () => {
     `document.querySelector('#browser .close, #browser button[title="Close"]') ?? [...document.querySelectorAll('#browser button')].find((b) => b.textContent.trim() === 'x')`,
   )
   await hover(
-    `document.querySelector('nav.section-bar button[title="Create New Instrument"]')`,
+    `document.querySelector('nav.section-bar button[title="${TITLE.createInstrument}"]')`,
   )
   assert.equal(
     (await js(
@@ -987,7 +1055,7 @@ const toolbarTip = await (async () => {
     ),
   )
 })()
-assert.equal(toolbarTip[0], 'Create New Instrument')
+assert.equal(toolbarTip[0], TITLE.createInstrument)
 assert.equal(
   toolbarTip[1],
   'none',
@@ -998,7 +1066,7 @@ ok(
 )
 
 // ▶ turns into a steady ■ from the click until its sample ends, moves to the next one played, and a click on ■ stops
-await click(`document.querySelector('button[title="Browse Instruments"]')`)
+await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
 const playing = `[...document.querySelectorAll('#browser button.preview.playing')].map((b) => b.closest('nav').querySelector('a').textContent)`
 const glyph = (name) => js(`${play(name)}.textContent`)
 await click(play('SyncLead'))
@@ -1050,7 +1118,7 @@ const keptV14 = () =>
   js(`localStorage.getItem(${SK.unreadable}) === ${JSON.stringify(v14)}`)
 assert.equal(await keptV14(), true, 'kept byte for byte')
 // any edit saves the fresh state over lastState: open and close the browser
-await click(`document.querySelector('button[title="Browse Instruments"]')`)
+await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
 await click(`document.querySelector('#browser button[title="Close"]')`)
 assert.equal(
   await js(`JSON.parse(localStorage.getItem(${SK.lastState})).version`),
@@ -1990,10 +2058,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   await cdp('Page.reload')
   await until('the editor after reload', () =>
-    js(`!!document.querySelector('button[title="Browse Instruments"]')`),
+    js(`!!document.querySelector('button[title="${TITLE.browse}"]')`),
   )
   if (!(await js(`!!document.querySelector('#browser')`)))
-    await click(`document.querySelector('button[title="Browse Instruments"]')`)
+    await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   const row = `[...document.querySelectorAll('.instruments-list nav')].find((n) => n.textContent.includes(${JSON.stringify(long)}))`
   await until('the saved entry listed', () => js(`!!${row} || null`))
   await click(`${row}.querySelector('button[title="Copy share link"]')`)

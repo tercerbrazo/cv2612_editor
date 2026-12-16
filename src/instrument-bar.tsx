@@ -7,9 +7,11 @@ import {
   assignFromLibrary,
   channelName,
   isChannelDirty,
+  renameInstrument,
   state,
 } from './context'
 import { exportInstruments, importInstruments } from './instrument-files'
+import { GLYPH, TITLE } from './section-actions'
 import { hashInstrument } from './utils/hashing'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { copyName } from './utils/shareLink'
@@ -32,7 +34,6 @@ const InstrumentBar = () => {
     save: !multiEdit && !origin.system && dirty,
     saveAs: !multiEdit,
     revert: !multiEdit && dirty,
-    rename: !multiEdit && !origin.system,
   }
 
   const duplicateAction = () => {
@@ -70,8 +71,9 @@ const InstrumentBar = () => {
   }
 
   const renameAction = () => {
-    const name = prompt('Instrument name:', origin.name)
-    if (name) state.library[ch.origin].name = name
+    const cell = state.patches[state.pid].scenes[sid].channels[cid]
+    const id = renameInstrument(cell.origin, cell)
+    if (id) cell.origin = id
   }
 
   const restoreAction = () => {
@@ -121,16 +123,6 @@ const InstrumentBar = () => {
             save
           </button>
         )}
-        {show.saveAs && (
-          <button
-            type="button"
-            aria-label="save as…"
-            title="Save as: these settings as a new library instrument"
-            onClick={duplicateAction}
-          >
-            💾
-          </button>
-        )}
         {show.revert && (
           <button
             type="button"
@@ -143,28 +135,35 @@ const InstrumentBar = () => {
         )}
         <button
           type="button"
-          disabled={!show.rename}
+          disabled={multiEdit}
           aria-label="rename"
-          title={
-            show.rename
-              ? 'Rename the library instrument'
-              : 'Factory instruments keep their names'
-          }
+          title={origin.system ? TITLE.renameFactory : TITLE.renameInstrument}
           onClick={renameAction}
         >
-          ✎
+          {GLYPH.rename}
         </button>
+        {show.saveAs && (
+          <button
+            type="button"
+            aria-label="save as…"
+            title={TITLE.copyInstrument}
+            onClick={duplicateAction}
+          >
+            {GLYPH.copy}
+          </button>
+        )}
         <button
           type="button"
-          title="Create New Instrument"
+          aria-label="new"
+          title={TITLE.createInstrument}
           onClick={createAction}
         >
-          ✚
+          {GLYPH.create}
         </button>
         <button
           type="button"
           className="text"
-          title="Export the instrument library as .dmp files (DefleMask-compatible zip)"
+          title={TITLE.exportInstruments}
           onClick={exportInstruments}
         >
           export
@@ -177,8 +176,8 @@ const InstrumentBar = () => {
         >
           import
         </button>
-        <button type="button" title="Browse Instruments" onClick={browseAction}>
-          ≡
+        <button type="button" title={TITLE.browse} onClick={browseAction}>
+          {GLYPH.browse}
         </button>
       </div>
     </nav>

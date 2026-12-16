@@ -34,7 +34,7 @@ import {
   INIT_INSTRUMENT_ID,
   restoreState,
 } from './utils/persist'
-import { placeInLibrary } from './utils/shareLink'
+import { copyName, placeInLibrary } from './utils/shareLink'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 import { buildStateMessages, crcMessages } from './utils/syncMessages'
 
@@ -510,6 +510,21 @@ function addToLibrary(name: string, inst?: Instrument) {
   return id
 }
 
+// ✎ everywhere: renames your own; a factory sound is never renamed, it becomes your copy
+// (with `edits` when a cell holds them). Returns the id now named, undefined when cancelled.
+function renameInstrument(id: string, edits?: Instrument): string | undefined {
+  const entry = state.library[id]
+  const taken = Object.values(state.library).map((e) => e.name)
+  const name = prompt(
+    'Instrument name:',
+    entry.system ? copyName(taken, entry.name) : entry.name,
+  )
+  if (!name) return undefined
+  if (entry.system) return addToLibrary(name, edits ?? entry.instrument)
+  entry.name = name
+  return id
+}
+
 function addSharedInstrument(
   name: string,
   inst: Instrument,
@@ -613,6 +628,7 @@ export {
   DEFAULT_BANK_IDS,
   isChannelDirty,
   loadBackup,
+  renameInstrument,
   resetBank,
   resetOperator,
   saveState,

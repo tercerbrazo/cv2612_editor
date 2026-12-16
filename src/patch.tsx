@@ -4,7 +4,9 @@ import { deepClone } from 'valtio/utils'
 import { downloadBackup, restoreBackup } from './backup'
 import { channelName, createPatch, state } from './context'
 import { Browser } from './instrument-browser'
+import { GLYPH, TITLE } from './section-actions'
 import { Stereo } from './stereo'
+import { copyName } from './utils/shareLink'
 
 const NavBar = () => {
   const snap = useSnapshot(state)
@@ -27,6 +29,18 @@ const NavBar = () => {
     state.pid = patch.id
   }
 
+  const copyPatchAction = () => {
+    const source = state.patches[state.pid]
+    const taken = Object.values(state.patches).map((p) => p.name)
+    const name = prompt('Patch name:', copyName(taken, source.name))
+    if (!name) {
+      return
+    }
+    const id = crypto.randomUUID()
+    state.patches[id] = { ...deepClone(source), id, name }
+    state.pid = id
+  }
+
   const renamePatchAction = () => {
     const name = prompt('Patch name:', snap.patches[state.pid].name)
     if (!name) {
@@ -46,31 +60,45 @@ const NavBar = () => {
         ))}
       </select>
       <div className="toolbar">
-        <button type="button" title="Rename Patch" onClick={renamePatchAction}>
-          ✎
+        <button
+          type="button"
+          aria-label="rename"
+          title={TITLE.renamePatch}
+          onClick={renamePatchAction}
+        >
+          {GLYPH.rename}
         </button>
         <button
           type="button"
-          title="Create New Patch"
+          aria-label="duplicate"
+          title={TITLE.copyPatch}
+          onClick={copyPatchAction}
+        >
+          {GLYPH.copy}
+        </button>
+        <button
+          type="button"
+          aria-label="new"
+          title={TITLE.createPatch}
           onClick={createPatchAction}
         >
-          ✚
+          {GLYPH.create}
         </button>
         <button
           type="button"
           className="text"
-          title="Export everything (every patch and the instrument library) to a .json backup"
+          title={TITLE.backup}
           onClick={downloadBackup}
         >
-          export
+          backup
         </button>
         <button
           type="button"
           className="text"
-          title="Import a .json backup: replaces every patch and the library"
+          title={TITLE.restore}
           onClick={restoreBackup}
         >
-          import
+          restore
         </button>
         {/* the slot ≡ takes in the Instrument bar, so both rows line up */}
         <span className="slot" aria-hidden />
