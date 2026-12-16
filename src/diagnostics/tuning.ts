@@ -34,7 +34,7 @@ export const NOTE_NAMES: Record<number, string> = {
   72: 'C5',
   84: 'C6',
 }
-export const OCTAVES_SPANNED = (84 - 36) / 12
+const OCTAVES_SPANNED = (84 - 36) / 12
 
 export const TIMING = {
   // the test sound's attack is instant; this covers MIDI latency and the interface's buffer
@@ -80,11 +80,11 @@ export const CHANNEL_GAP_DB = 20
 // 48 vs 44.1 kHz: a capture at the wrong rate reads every note off by this, sign by direction
 export const RATE_MISMATCH_CENTS = 1200 * Math.log2(48000 / 44100)
 // ATmega328PB datasheet Table 33-4: factory-calibrated 8 MHz RC, ±3.5 % (1.8-5.5 V, 0-70 °C)
-export const RC_TOLERANCE_CENTS = pctCents(3.5)
+const RC_TOLERANCE_CENTS = pctCents(3.5)
 // YM clock is F_CPU / 2: the RC at 8 MHz halves it, the factory CKDIV8 makes 1 MHz
-export const CLOCK_FUSE_CENTS = [-1200, -4800] as const
+const CLOCK_FUSE_CENTS = [-1200, -4800] as const
 // fine tuning by SHIFT + trimmer Y snaps to centre within this many steps (module_config.cpp)
-export const TRIMMER_TUNING_DETENT = 2
+const TRIMMER_TUNING_DETENT = 2
 
 export const fmtC = (c: number, digits = 1) =>
   `${c >= 0 ? '+' : '−'}${Math.abs(c).toFixed(digits)} c`
@@ -249,7 +249,7 @@ export const errorBudget = (clockDev: number): Budget => [
   { label: 'resonator aging', cents: BUDGET.resonatorAgingCents },
 ]
 
-export type Context = {
+type Context = {
   // the editor's copy of what it last sent; the module may hold another if changed on its panel
   transpose: number
   tuning: number
@@ -521,7 +521,7 @@ const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
 const SILENT_TL = 127
 
 // what the instrument's own data shifts against the test tone, and the operators responsible
-export function soundShift(inst: Instrument, lfo: number) {
+function soundShift(inst: Instrument, lfo: number) {
   const carriers = CARRIER_OPS[inst.al] ?? []
   const sounding = inst.operators
     .map((op, i) => ({ op, i }))

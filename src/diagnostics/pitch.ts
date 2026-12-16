@@ -24,7 +24,7 @@ const parabolicOffset = (a: number, b: number, c: number): number => {
 }
 
 // one YIN frame starting at `at`: window w, lags up to maxLag; hz in cycles per sample
-export function yinFrame(
+function yinFrame(
   x: Float32Array,
   at: number,
   w: number,
@@ -84,7 +84,7 @@ const msd = (x: Float32Array, tau: number, n: number): number => {
 }
 
 // period refined at ever larger multiples: the dip at M periods pins the period M times finer
-export function refinePeriod(x: Float32Array, period: number): number {
+function refinePeriod(x: Float32Array, period: number): number {
   let t = period
   for (let m = 2; m * t <= x.length / 2; m *= 2) {
     const centre = Math.round(m * t)
@@ -105,7 +105,7 @@ export function refinePeriod(x: Float32Array, period: number): number {
   return t
 }
 
-export type PitchEstimate =
+type PitchEstimate =
   | {
       ok: true
       hz: number

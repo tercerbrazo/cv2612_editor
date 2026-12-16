@@ -3,7 +3,7 @@
 import { rmsOf } from './pitch'
 
 // Chrome's voice processing changes level and pitch-tracking noise: all three off
-export const RAW_AUDIO: MediaTrackConstraints = {
+const RAW_AUDIO: MediaTrackConstraints = {
   echoCancellation: false,
   noiseSuppression: false,
   autoGainControl: false,
