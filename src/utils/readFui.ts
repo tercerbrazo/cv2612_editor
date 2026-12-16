@@ -26,9 +26,9 @@ const readFuiLegacy = (
   let pos = data.length >= 0x18 ? readU32(data, 0x14) : data.length
   if (!matchBytes(data, pos, MAGIC_INST))
     return r.reject('its instrument block is missing')
-  pos += 4 + 4 // "INST", block size
-  const version = readU16(data, pos)
-  pos += 2
+  // Furnace takes the version from the file header; the block's own is ignored
+  const version = readU16(data, MAGIC_LEGACY.length)
+  pos += 4 + 4 + 2 // "INST", block size, block version
   const type = data[pos]
   if (type !== TYPE_OPN)
     return r.reject(
@@ -87,9 +87,12 @@ const parseFMBlock = (
   const al = (d[1] >> 4) & 0x07
   const fb = d[1] & 0x07
   let fms = d[2] & 0x07
-  const ams = (d[2] >> 3) & 0x03
-  // before version 251 bits 5-7 were a second FMS; Furnace keeps the greater one
-  if (version < 251) fms = Math.max(fms, (d[2] >> 5) & 0x07)
+  let ams = (d[2] >> 3) & 0x03
+  // before version 251 a second FMS (bits 5-7) and AMS (next byte, bits 6-7); Furnace keeps the greater
+  if (version < 251) {
+    fms = Math.max(fms, (d[2] >> 5) & 0x07)
+    ams = Math.max(ams, (d[3] >> 6) & 0x03)
+  }
 
   const operators: Operator[] = OP_NAMES.map((name, i) => {
     const o = base + i * 8
