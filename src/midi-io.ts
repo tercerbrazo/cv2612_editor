@@ -153,6 +153,17 @@ const init = async () => {
 
 const getAccessError = (): string | null => state.accessError
 
+// resolves once every queued CC has gone out: what the module holds then is what the editor sent
+const whenIdle = (): Promise<void> =>
+  new Promise((resolve) => {
+    if (pendingCount === 0) return resolve()
+    const off = sub('midiOutProgress', ({ done }) => {
+      if (!done) return
+      off()
+      resolve()
+    })
+  })
+
 let pendingCount = 0
 const messageQueue = new Map()
 
@@ -233,6 +244,7 @@ export default {
   setSpeedPreset,
   sendCC,
   sendRaw,
+  whenIdle,
   getMidiOutName,
   getMidiOutId,
   getOutputs,

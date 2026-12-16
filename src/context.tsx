@@ -15,7 +15,6 @@ import {
 import { defaultAt } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
-import { calculate_crc32 } from './utils/checksum'
 import { hashInstrument } from './utils/hashing'
 import {
   getParamBindingIndex,
@@ -37,7 +36,7 @@ import {
 } from './utils/persist'
 import { placeInLibrary } from './utils/shareLink'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
-import { buildSyncMessages } from './utils/syncMessages'
+import { buildStateMessages, crcMessages } from './utils/syncMessages'
 
 // valtio v2: subscribe ops are opt-in
 unstable_enableOp()
@@ -404,9 +403,10 @@ const unbindAxis = (modulator: BindingId) => {
 const syncMidi = () => {
   // the message list IS the protocol — see utils/syncMessages.ts, shared
   // with the wire-level tests against the firmware's native suite
-  for (const [ch, cc, val] of buildSyncMessages(state)) {
+  for (const [ch, cc, val] of buildStateMessages(state)) {
     MidiIO.sendCC(ch, cc, val)
   }
+  sendCrc32()
 }
 
 const resetOperator = (op: OperatorId) => {
@@ -415,15 +415,11 @@ const resetOperator = (op: OperatorId) => {
   })
 }
 
-// TODO: send crc32 checks periodically or after certain actions
-const sendCrc32 = () => {
-  const crc32 = calculate_crc32(state)
-
-  for (let index = 0; index < 8; index++) {
-    const chunk = (crc32 >> (index * 4)) & 0x0f
-    const data = (index << 4) | chunk
-    sendMidiCmd(MidiCommands.SEND_CRC32_CHUNK, data)
-  }
+// after the queue drains: a CRC taken while an edit waits would differ from what the module holds
+// (the queue reschedules a replaced CC behind anything queued since, the chunks included)
+const sendCrc32 = async () => {
+  await MidiIO.whenIdle()
+  for (const [ch, cc, val] of crcMessages(state)) MidiIO.sendCC(ch, cc, val)
 }
 
 const saveState = () => {
