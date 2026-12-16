@@ -9,6 +9,7 @@ import {
   sceneLetter,
   state,
 } from './context'
+import { useEscape } from './escape'
 import { Action } from './icons'
 import { exportLibrary } from './instrument-files'
 import { TITLE } from './section-actions'
@@ -167,6 +168,12 @@ export const Browser = () => {
   const closeAction = () => {
     state.browserOn = false
   }
+  const backToLibrary = () => {
+    state.browserType = 'library'
+  }
+  // the browser first: Copy from Patch sits on top of it
+  useEscape(closeAction, snap.browserOn)
+  useEscape(backToLibrary, snap.browserOn && snap.browserType === 'patch')
 
   if (!snap.browserOn) return null
 
@@ -207,9 +214,7 @@ export const Browser = () => {
                 <button
                   type="button"
                   title="Library Browser"
-                  onClick={() => {
-                    state.browserType = 'library'
-                  }}
+                  onClick={backToLibrary}
                 >
                   Pick from Library
                 </button>

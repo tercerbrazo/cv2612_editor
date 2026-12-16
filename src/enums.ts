@@ -58,6 +58,7 @@ enum MidiCommands {
   SET_CALIBRATION_STEP = 113,
   TOGGLE_DEBUG = 114,
   SEND_CRC32_CHUNK = 115,
+  RELEASE_W = 116,
 }
 
 enum PlayModeEnum {

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { watchEscape } from './escape'
 
 // The one tooltip: shows `data-title` and `title` of whatever is hovered or focused, from a
 // layer outside it, so no ancestor's filter, opacity or overflow can dim, tint or clip it.
@@ -70,7 +71,9 @@ export const TooltipLayer = () => {
     document.addEventListener('pointerdown', hide)
     document.addEventListener('scroll', hide, true)
     window.addEventListener('blur', hide)
+    const unwatch = watchEscape(hide)
     return () => {
+      unwatch()
       document.removeEventListener('pointerover', show)
       document.removeEventListener('focusin', show)
       document.removeEventListener('pointerdown', hide)
