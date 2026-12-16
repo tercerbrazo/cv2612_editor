@@ -13,6 +13,7 @@
   <a class="brand" href="/">CV2612</a>
   <div class="part">Firmware</div>
   <ol>
+    <li><a href="#v2.4">v2.4 beta</a></li>
     <li><a href="#v2.3">v2.3</a></li>
     <li><a href="#v2.2">v2.2</a></li>
     <li><a href="#v2.1">v2.1</a></li>
@@ -27,6 +28,33 @@
     <h1>CV<span>2612</span></h1>
     <p class="tag">Qué cambia en cada versión del firmware del módulo y en el editor, de la más nueva a la más vieja. El firmware se actualiza desde la pestaña <b>System</b> del editor, por el jack MIDI IN.</p>
   </div>
+</section>
+
+<section id="v2.4">
+  <h2>v2.4 <span class="silk">f11517d · 16/12/2026 · beta</span></h2>
+  <h3>Módulo</h3>
+  <ul class="prose">
+    <li><b>Cambios al instante</b>: asignar o soltar un parámetro de un eje, cambiar el modo de juego, los modos de eje o la sensibilidad a la velocidad se oye en el momento. Antes el chip esperaba a que se moviera W o el eje, y una nota sostenida no tomaba la nueva sensibilidad.</li>
+    <li><b>LFO desde cualquier canal</b>: el LFO es uno solo para todo el chip. Un cambio de LFO enviado por cualquier canal llega al chip en el momento; antes, según el canal, esperaba a que se moviera W.</li>
+    <li><b>CC5 edita el LFO como CC9</b>: cambia las cuatro escenas y queda en el patch, así ya no se apaga al cargar un instrumento en el modo configuración ni al reiniciar después de guardar. Si el LFO está asignado a un eje, CC5 no hace nada: manda el eje.</li>
+    <li><b>Última nota después del pedal</b>: en MONO, DUO, TRIO y CHORD, una tecla soltada y vuelta a tocar con el pedal apretado pasa a ser la más nueva; al levantar el pedal suena esa y no una anterior.</li>
+    <li><b>Quantize por debajo de la raíz</b>: con transpose positivo, las notas por debajo de la raíz transpuesta sonaban todas en la raíz, una octava arriba; con transpose negativo y el CV de pitch alto, la nota se salía de la escala. Ahora caen en la escala en todo el rango.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>Casilla editada a la vista</b>: en la grilla del patch, la fila de escena de la casilla que editás se tiñe y se encienden su letra de escena y su número de voz.</li>
+    <li>Etiquetas, deslizadores y selectores comparten el centro de la fila, y los valores quedan centrados sobre su deslizador. Botones y selectores tienen el mismo tamaño en todas las vistas.</li>
+    <li>El buscador de instrumentos ya no se desplaza de costado: el botón 🔗 quedaba fuera de la pantalla.</li>
+    <li><b>Ajustes con los rangos del módulo</b>: cada ajuste de <b>System</b> frena donde frena el módulo; los rangos salen del firmware.</li>
+    <li>Restaurar un backup lleva al rango del módulo los ajustes que estén afuera (una opción inválida vuelve a su valor por defecto, un número se acota) y lista cada ajuste que cambió.</li>
+    <li>Links de instrumento: el nombre se limita por caracteres, así un corte nunca parte un emoji.</li>
+    <li>Detune 7 y 3 cuentan como el mismo sonido: reimportar un .dmp propio usa su entrada existente y la casilla no se marca como editada por eso.</li>
+  </ul>
+  <h3>Al actualizar</h3>
+  <ul class="prose">
+    <li>v2.4 es una beta: por ahora sólo aparece en el selector de firmware de <b>System</b> en modo admin, hasta probarla en el módulo. La versión estable sigue siendo v2.3.</li>
+    <li>Si usás CC5 con el LFO asignado a un eje, CC5 deja de tener efecto: el LFO lo maneja el eje.</li>
+  </ul>
 </section>
 
 <section id="v2.3">
