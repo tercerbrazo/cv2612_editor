@@ -58,10 +58,13 @@ export function RunStatus({ run }: { run: DiagnosticRun }) {
 export function VerdictCard({
   verdict,
   budget,
+  budgetNote,
   children,
 }: {
   verdict: Verdict
   budget?: Budget
+  // what the comparison already removes exactly, so it is not in the budget
+  budgetNote?: string
   children?: React.ReactNode
 }) {
   return (
@@ -88,6 +91,7 @@ export function VerdictCard({
         <p className="budget">
           Expected error ±{budget.reduce((s, b) => s + b.cents, 0).toFixed(1)}{' '}
           c: {budget.map((b) => `${b.label} ${b.cents.toFixed(1)}`).join(', ')}.
+          {budgetNote && ` ${budgetNote}.`}
         </p>
       )}
       {children}

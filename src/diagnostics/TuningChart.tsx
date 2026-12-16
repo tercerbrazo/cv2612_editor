@@ -100,9 +100,16 @@ export default function TuningChart({
         ))}
       </svg>
       <figcaption>
-        <span className="key dot" /> measured · <span className="key model" />{' '}
-        firmware, nominal unit · <span className="key band" /> resonator
-        tolerance (±{band.toFixed(1)} c)
+        <span>
+          <span className="key dot" /> measured
+        </span>
+        <span>
+          <span className="key model" /> firmware, nominal unit
+        </span>
+        <span>
+          <span className="key band" /> resonator tolerance (±{band.toFixed(1)}{' '}
+          c)
+        </span>
       </figcaption>
     </figure>
   )

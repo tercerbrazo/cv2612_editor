@@ -16,6 +16,7 @@ import {
   compareRuns,
   errorBudget,
   fitLine,
+  fmtC,
   type NoteResult,
   type Remedy,
   soundVerdict,
@@ -198,7 +199,11 @@ export default function TuningCheck() {
               {change}
             </p>
           )}
-          <VerdictCard verdict={verdict} budget={errorBudget(module.clockDev)}>
+          <VerdictCard
+            verdict={verdict}
+            budget={errorBudget(module.clockDev)}
+            budgetNote={`Not in it, because subtracted exactly: the firmware's fnum rounding (under 0.9 c) and its table trim (${fmtC(BUDGET.tableTrimCents)})`}
+          >
             {verdict.remedies.includes('recalibrate') && (
               <div className="remedy">
                 <label className="choice">

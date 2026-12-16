@@ -2054,7 +2054,13 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     async () => (/bank/.test((await state()).blocker) ? null : true),
   )
   // every System section folds, and stays folded across a reload
-  const PANELS = ['bank', 'firmware', 'calibration', 'editor-data']
+  const PANELS = [
+    'bank',
+    'firmware',
+    'calibration',
+    'tuning-check',
+    'editor-data',
+  ]
   const folded = (which) => PANELS.map((p) => `flasher ${p}:${p !== which}`)
   const shown = () =>
     js(

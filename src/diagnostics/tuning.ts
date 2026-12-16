@@ -244,9 +244,9 @@ export type TuningVerdict = Verdict<Kind, Remedy>
 export const errorBudget = (clockDev: number): Budget => [
   { label: 'estimator', cents: BUDGET.estimatorCents },
   { label: 'interface clock', cents: Math.abs(pctCents(clockDev * 100)) },
-  { label: 'resonator, initial', cents: BUDGET.resonatorInitialCents },
-  { label: 'resonator, temperature', cents: BUDGET.resonatorTempCents },
-  { label: 'resonator, aging', cents: BUDGET.resonatorAgingCents },
+  { label: 'resonator tolerance', cents: BUDGET.resonatorInitialCents },
+  { label: 'resonator over temperature', cents: BUDGET.resonatorTempCents },
+  { label: 'resonator aging', cents: BUDGET.resonatorAgingCents },
 ]
 
 export type Context = {
