@@ -9,8 +9,13 @@ export const TITLE = {
   createPatch: 'New patch',
   exportPatch: 'Export this patch to a .json file',
   importPatch: 'Import a patch .json file as a new patch',
+  sharePatch:
+    'Copy a share link to this patch: its scenes, routing and instruments',
   exportInstrument:
     'Export the sound being edited, unsaved edits included, as a .dmp file (DefleMask)',
+  shareInstrument:
+    'Copy a share link to the sound being edited, unsaved edits included',
+  shareLibraryEntry: 'Copy share link',
   exportLibrary: 'Export the whole library as .dmp files in a .zip',
   renameInstrument: 'Rename the library instrument',
   renameFactory:

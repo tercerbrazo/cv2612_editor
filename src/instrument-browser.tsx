@@ -55,18 +55,13 @@ const LibraryBrowser = () => {
           onClick={() => renameInstrument(inst.id)}
         />
         <PreviewButton id={inst.id} instrument={inst.instrument} />
-        <button
-          type="button"
-          title="Copy share link"
+        <Action
+          icon="link"
+          title={TITLE.shareLibraryEntry}
           onClick={() =>
-            copyShareLink(
-              inst.name,
-              snap.library[inst.id].instrument as Instrument,
-            )
+            copyShareLink(inst.name, state.library[inst.id].instrument)
           }
-        >
-          🔗
-        </button>
+        />
       </div>
     </nav>
   )

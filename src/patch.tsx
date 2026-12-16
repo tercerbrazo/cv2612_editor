@@ -21,7 +21,7 @@ import { Browser } from './instrument-browser'
 import MidiIO from './midi-io'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
-import { say } from './share-notice'
+import { copyPatchLink, say } from './share-notice'
 import { Stereo } from './stereo'
 import { askName } from './utils/askName'
 import { followMessage, releaseMessage } from './utils/follow'
@@ -158,6 +158,14 @@ const NavBar = () => {
             icon="import"
             title={TITLE.importPatch}
             onClick={importPatch}
+          />
+          <Action
+            icon="link"
+            label="share link"
+            title={TITLE.sharePatch}
+            onClick={() =>
+              copyPatchLink(state.patches[state.pid], state.library)
+            }
           />
         </div>
         {/* in the Instrument bar's library column, so both rows line up */}
