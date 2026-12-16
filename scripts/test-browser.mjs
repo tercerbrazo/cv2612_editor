@@ -3929,7 +3929,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
-// Live: off by default; on, each change of the selected scene sends CC1 once, with that scene's W
+// Live: off by default; on, every pick of a cell sends CC1 once, with its scene's W
 {
   const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `(() => {
@@ -3950,6 +3950,15 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `(() => { const b = ${live}; return { disabled: b.disabled, pressed: b.getAttribute('aria-pressed'), title: b.title } })()`,
     )
   const sent = () => js('window.__cc1')
+  const key = async (k) => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: k,
+        code: k,
+        windowsVirtualKeyCode: 27,
+      })
+  }
   // past MidiIO's send throttle, so a CC1 that would go out has gone
   const settle = () => sleep(400)
   const pick = async (sid, cid, modifiers = 0) => {
@@ -4004,12 +4013,65 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [[0xb0, MOD_W_CC, SCENE_W_CC[3]]],
     'switching Live on parks W on the selected scene (D), once',
   )
-  await pick(3, 4)
-  await settle()
+  // switching on says what Live does, once; a LIVE badge stays on every tab while it holds W
+  const notices = () =>
+    js(
+      `[...document.querySelectorAll('.share-notice span')].map((s) => s.textContent)`,
+    )
+  const badge = () =>
+    js(
+      `(() => { const b = document.querySelector('.live-badge'); if (!b) return null; const r = b.getBoundingClientRect(); return { text: b.textContent, title: b.title, inView: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth } })()`,
+    )
+  const toTab = async (name) => {
+    await js(
+      `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+    )
+    await settle()
+  }
+  const LIVE_BADGE = { text: 'LIVE', title: TITLE.liveBadge, inView: true }
+  assert.deepEqual(
+    await notices(),
+    [TITLE.liveOn],
+    'Live switched on: the notice says what it does',
+  )
+  for (const name of ['System', 'Tutorial', 'Editor']) {
+    await toTab(name)
+    await js('window.scrollTo(0, document.documentElement.scrollHeight)')
+    await settle()
+    assert.deepEqual(
+      await badge(),
+      LIVE_BADGE,
+      `${name} tab, scrolled to the bottom: the LIVE badge is in view`,
+    )
+  }
+  await toTab('System')
+  await click(`document.querySelector('.live-badge')`)
+  await until('the Live button focused from the badge', () =>
+    js(`document.activeElement === ${live} || null`),
+  )
   assert.equal(
     (await sent()).length,
     1,
-    'another cell of scene D sends nothing',
+    'a click on the badge sends nothing: it leads to the Live button',
+  )
+  await key('Escape')
+  await until('the Live notice closed by Escape', async () =>
+    (await notices()).length === 0 ? true : null,
+  )
+  assert.equal(
+    await js(
+      `document.querySelectorAll('.instruments-matrix td.cell.active').length`,
+    ),
+    1,
+    'the Escape that closed the notice left the selection alone',
+  )
+  // the PATCH knob may have taken W meanwhile: every pick takes it back, same scene or not
+  await pick(3, 4)
+  await settle()
+  assert.deepEqual(
+    (await sent()).slice(1),
+    [[0xb0, MOD_W_CC, SCENE_W_CC[3]]],
+    'another cell of scene D re-sends D, exactly once',
   )
   for (const [sid, cid] of [
     [0, 1],
@@ -4026,6 +4088,34 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `scene ${'ABCD'[sid]}: exactly one CC1 ${SCENE_W_CC[sid]}`,
     )
   }
+  const once = async (what, sid, act) => {
+    const before = (await sent()).length
+    await act()
+    await settle()
+    assert.deepEqual(
+      (await sent()).slice(before),
+      [[0xb0, MOD_W_CC, SCENE_W_CC[sid]]],
+      `${what}: exactly one CC1 ${SCENE_W_CC[sid]} (scene ${'ABCD'[sid]})`,
+    )
+  }
+  await once('a cell of scene B', 1, () => pick(1, 2))
+  await once('another cell of scene B', 1, () => pick(1, 4))
+  await once('the same cell B5 clicked again', 1, () => pick(1, 4))
+  await until('the library opened by the second click', () =>
+    js(`!!document.querySelector('#browser') || null`),
+  )
+  for (const type of ['keyDown', 'keyUp'])
+    await cdp('Input.dispatchKeyEvent', {
+      type,
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+  await until('the library closed by Escape', () =>
+    js(`!document.querySelector('#browser') || null`),
+  )
+  await once('back to A2', 0, () => pick(0, 1))
+  await once('A4', 0, () => pick(0, 3))
   // the sounding scene's letter carries the ▶; with cells of several scenes, the last one clicked sounds
   const sounding = () =>
     js(
@@ -4078,7 +4168,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `click on letter ${'ABCD'[sid]}: one CC1 ${SCENE_W_CC[sid]}, its ▶ lit, the cells selected as before`,
     )
   }
-  // Escape and shift ranges keep the followed cell, B2: no CC1
+  // Escape and shift ranges re-send the followed cell's scene, B2; VERIFY and SAVE STATE send nothing
   const quiet = async (what, act) => {
     const before = (await sent()).length
     const lit = await sounding()
@@ -4090,16 +4180,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `${what}: no CC1, the same letter lit`,
     )
   }
-  const key = async (k) => {
-    for (const type of ['keyDown', 'keyUp'])
-      await cdp('Input.dispatchKeyEvent', {
-        type,
-        key: k,
-        code: k,
-        windowsVirtualKeyCode: 27,
-      })
-  }
-  await quiet('Escape back to the last cell clicked', () => key('Escape'))
+  await once('Escape back to the last cell clicked', 1, () => key('Escape'))
   assert.equal(
     await js(
       `document.querySelectorAll('.instruments-matrix td.cell.active').length`,
@@ -4107,8 +4188,8 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     1,
     'Escape left one cell',
   )
-  await quiet('shift+click D5: a range from B2', () => pick(3, 4, 8))
-  await quiet('Escape', () => key('Escape'))
+  await once('shift+click D5: a range from B2', 1, () => pick(3, 4, 8))
+  await once('Escape', 1, () => key('Escape'))
   for (const title of ['Verify State Checksum', 'Save state to EEPROM'])
     await quiet(title, () =>
       click(`document.querySelector('a[title="${title}"]')`),
@@ -4147,6 +4228,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [[], [false, false, false, false]],
     'unplugged: a click of scene C sends nothing, no letter filled',
   )
+  assert.equal(await badge(), null, 'unplugged: no LIVE badge')
   await js('window.__plug(true)')
   await until('Live enabled', async () => !(await look()).disabled || null)
   await settle()
@@ -4234,6 +4316,56 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     beforeDrag + 1,
     'releasing the drag sends nothing more',
   )
+  // a drag across cells of the scene already sounding: one CC1, at its start
+  await pick(1, 0)
+  await settle()
+  const beforeB = (await sent()).length
+  const path = [
+    await cellAt(1, 1),
+    await cellAt(1, 2),
+    await cellAt(1, 3),
+    await cellAt(1, 5),
+  ]
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x: path[0][0],
+    y: path[0][1],
+    button: 'none',
+  })
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: path[0][0],
+    y: path[0][1],
+    button: 'left',
+    clickCount: 1,
+  })
+  for (const [x, y] of path.slice(1)) {
+    await cdp('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x,
+      y,
+      button: 'left',
+    })
+    await settle()
+  }
+  await cdp('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: path[3][0],
+    y: path[3][1],
+    button: 'left',
+    clickCount: 1,
+  })
+  await settle()
+  assert.deepEqual(
+    [
+      (await sent()).slice(beforeB),
+      await js(
+        `document.querySelectorAll('.instruments-matrix tbody tr')[1].querySelectorAll('td.cell.active').length`,
+      ),
+    ],
+    [[[0xb0, MOD_W_CC, SCENE_W_CC[1]]], 5],
+    'drag B2 to B6 over four cells, B already sounding: exactly one CC1 for B, five cells selected',
+  )
   // a reload keeps the cell last clicked: B1 and D3 selected, D3 clicked last, D plays after it
   await pick(1, 0)
   await pick(3, 2, 2)
@@ -4300,6 +4432,41 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await pick(2, 1)
   await settle()
   assert.equal((await sent()).length, 1, 'Live switched off sends nothing')
+  for (const name of ['System', 'Tutorial', 'Editor']) {
+    await toTab(name)
+    assert.equal(await badge(), null, `Live off: no LIVE badge on ${name}`)
+  }
+  // each switch-on says it again; × closes it, and switching off drops it
+  await click(live)
+  await until(
+    'Live on again',
+    async () => (await look()).pressed === 'true' || null,
+  )
+  assert.deepEqual(
+    await notices(),
+    [TITLE.liveOn],
+    'Live on again: the notice again',
+  )
+  await click(`document.querySelector('.share-notice button')`)
+  await until('the notice closed by ×', async () =>
+    (await notices()).length === 0 ? true : null,
+  )
+  await click(live)
+  await until(
+    'Live off again',
+    async () => (await look()).pressed === 'false' || null,
+  )
+  await click(live)
+  await until(
+    'Live on a third time',
+    async () => (await look()).pressed === 'true' || null,
+  )
+  await click(live)
+  await until(
+    'Live off a third time',
+    async () => (await look()).pressed === 'false' || null,
+  )
+  assert.deepEqual(await notices(), [], 'switching Live off drops its notice')
   await reloaded(
     () => cdp('Page.reload'),
     'the editor after reload',
@@ -4312,7 +4479,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     identifier: fake.identifier,
   })
   ok(
-    `Live: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene, nor for Escape, shift ranges, VERIFY or SAVE STATE; a letter plays its scene, only with Live on; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; another Out is parked and the old one released; switched off, one RELEASE_W and no ▶; a drag plays its start; a reload keeps the cell last clicked; the choice survives a reload`,
+    `Live: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per pick, also within a scene, for the same cell, Escape and shift ranges, never for VERIFY or SAVE STATE; a drag once, at its start; switched on, a notice (Escape or × closes it) and a LIVE badge in view on every tab that leads to the button; a letter plays its scene, only with Live on; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; another Out is parked and the old one released; switched off, one RELEASE_W and no ▶; a drag plays its start; a reload keeps the cell last clicked; the choice survives a reload`,
   )
 }
 
