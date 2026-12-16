@@ -209,6 +209,15 @@ const click = async (selector, modifiers = 0) => {
   await mouse('mousePressed', at, modifiers)
   await mouse('mouseReleased', at, modifiers)
 }
+// a view tab, and the render that shows its view: clicking into it before then hits a hidden page
+const toView = async (name) => {
+  const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
+  await click(tab)
+  await until(`the ${name} view`, () =>
+    js(`${tab}.classList.contains('active') || null`),
+  )
+  await js('new Promise(requestAnimationFrame)')
+}
 const open = async (localState) => {
   await cdp('Page.navigate', { url: `${ORIGIN}/` })
   await until('the editor', () =>
@@ -265,9 +274,7 @@ const sweepBrowser = await contrastSweep(
   '#browser a, #browser button, #browser select',
 )
 await click(`document.querySelector('#browser button[title="Close"]')`)
-await click(
-  `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'System')`,
-)
+await toView('System')
 await until('the System page', () =>
   js(
     `document.querySelectorAll('.system-page button, .system-page a, .system-page select').length > 0`,
@@ -276,9 +283,7 @@ await until('the System page', () =>
 const sweepSystem = await contrastSweep(
   'main a, main button, main select, .system-page a, .system-page button, .system-page select',
 )
-await click(
-  `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor')`,
-)
+await toView('Editor')
 const bad = [...sweepEditor.bad, ...sweepBrowser.bad, ...sweepSystem.bad]
 assert.deepEqual(
   bad,
@@ -298,9 +303,7 @@ ok(
   await js(
     `(() => { window.__played = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { const u = new Uint8Array(this.buffer.getChannelData(0).slice().buffer); let b = ''; for (let i = 0; i < u.length; i += 8192) b += String.fromCharCode(...u.subarray(i, i + 8192)); window.__played.push({ rate: this.buffer.sampleRate, b64: btoa(b) }); return start.apply(this, a) } })()`,
   )
-  await click(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'System')`,
-  )
+  await toView('System')
   await until('the bank positions', () =>
     js(`document.querySelectorAll('.bank-slot').length > 0`),
   )
@@ -725,9 +728,7 @@ ok(
     'the ? does not reload the page',
   )
   assert.equal(await js(`location.pathname + location.hash`), '/manual#mod')
-  await click(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
-  )
+  await toView('Editor')
   assert.equal(await axisText('y'), 'bind · 0', 'none unbinds that axis')
   assert.ok(await js(`!document.querySelector('.learn-hint')`))
   const before = await ops()
@@ -1557,9 +1558,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
     ),
   )
-  await click(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Monitor')`,
-  )
+  await toView('Monitor')
   await until('the Monitor', () =>
     js(`!!document.querySelector('.monitor nav.monitor-bar') || null`),
   )
