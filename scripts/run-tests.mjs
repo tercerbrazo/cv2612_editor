@@ -27,6 +27,7 @@ const SUITES = [
   ['copy-name', 'node', TS, 'scripts/test-copy-name.mjs'],
   ['patch-file', 'node', TS, 'scripts/test-patch-file.mjs'],
   ['file-fuzz', 'node', TS, 'scripts/test-file-fuzz.mjs'],
+  ['metamorphic', 'node', TS, 'scripts/test-metamorphic.mjs'],
   ['one-x', 'node', 'scripts/test-one-x.mjs'],
   ['midi-io-replay', 'node', TS, 'scripts/test-midi-io-replay.mjs'],
   ['isp-fuses', 'node', 'scripts/test-isp-fuses.mjs'],
