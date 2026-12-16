@@ -1955,6 +1955,154 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
+// layout geometry, measured: rows share a centre, columns share an edge, controls of a kind share
+// a box, nothing scrolls sideways, and toggling a state moves nothing around it
+{
+  const TOL = 1
+  const CONTROL_H = 25
+  // page side: returns every violation as a line; "where" says which checks ran on how many items
+  const GEOMETRY = `(() => {
+    const TOL = ${TOL}, H = ${CONTROL_H}
+    const R = (e) => e.getBoundingClientRect()
+    const shown = (e) => { const r = R(e); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility === 'visible' }
+    const ink = (e) => { const t = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()); if (!t.length || ['BUTTON', 'SELECT', 'INPUT', 'A'].includes(e.tagName)) return R(e); const g = document.createRange(); g.setStartBefore(t[0]); g.setEndAfter(t.at(-1)); return g.getBoundingClientRect() }
+    const mid = (r) => r.top + r.height / 2
+    const name = (e) => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/)[0] : '') + (e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label') + ']' : e.textContent.trim() ? ' "' + e.textContent.trim().slice(0, 14) + '"' : '')
+    const bad = [], seen = {}
+    const count = (k, n = 1) => { seen[k] = (seen[k] || 0) + n }
+    const row = (what, els) => { els = els.filter(shown); if (els.length < 2) return; count('rows'); const c = els.map((e) => mid(ink(e))); const s = Math.max(...c) - Math.min(...c); if (s > TOL) bad.push(what + ': centres ' + s.toFixed(1) + 'px apart: ' + els.map((e, i) => name(e) + '@' + c[i].toFixed(1)).join(' ')) }
+    const column = (what, els, edge = (e) => ink(e).left) => { els = els.filter(shown); if (els.length < 2) return; count('columns'); const x = els.map(edge); const s = Math.max(...x) - Math.min(...x); if (s > TOL) bad.push(what + ': edges ' + s.toFixed(1) + 'px apart: ' + els.map((e, i) => name(e) + '@' + x[i].toFixed(1)).join(' ')) }
+    const box = (what, els, w, h) => { for (const e of els.filter(shown)) { count('boxes'); const r = R(e); if ((w !== undefined && Math.abs(r.width - w) > 0.5) || Math.abs(r.height - h) > 0.5) bad.push(what + ': ' + name(e) + ' is ' + r.width.toFixed(1) + 'x' + r.height.toFixed(1) + ', not ' + (w ?? '*') + 'x' + h) } }
+    const q = (s, root = document) => [...root.querySelectorAll(s)]
+    // Editor
+    for (const n of q('nav.section-bar')) row('section bar', q(':scope > span, :scope > select, .toolbar button', n))
+    for (const c of q('.slider, .dropdown')) { const l = c.querySelector(':scope > label'), k = c.querySelector('select, input'); row('control ' + l.textContent.trim(), [l, k]) }
+    for (const s of q('.slider')) { count('values'); const i = R(s.querySelector('input')), v = ink(s.querySelector('span')); const d = v.left + v.width / 2 - (i.left + i.width / 2); if (Math.abs(d) > TOL) bad.push('slider ' + s.querySelector('label').textContent.trim() + ': value text ' + d.toFixed(1) + 'px off its track centre') }
+    column('section titles, subheads and first-column labels', [...q('section.panel nav.section-bar > span:first-child'), ...q('section.panel h4.subhead'), ...q('section.panel .four-cols > .col:first-child > .slider > label, section.panel .four-cols > .col:first-child > .dropdown > label, .channel-strip > .col > .slider > label')])
+    column('Patch and Instrument pickers', q('nav.section-bar > select'))
+    for (const a of q('.modulation .axis')) column('bind row under its picker', [a.querySelector('.dropdown select'), a.querySelector('.bind-row')], (e) => R(e).left)
+    box('toolbar action', q('.toolbar button:not(.text):not(.x-button)'), H, H)
+    box('picker', q('.slider input, .dropdown select, nav.section-bar > select, nav.midi .field select'), undefined, H)
+    // instrument browser
+    for (const n of q('#browser > nav')) row('browser header', q(':scope > span, :scope > select, :scope > button, .toolbar button', n))
+    for (const n of q('#browser nav.instrument-entry')) row('browser entry', [n.querySelector('a'), ...q('.toolbar button', n)])
+    box('browser picker', q('#browser > nav select'), undefined, H)
+    // System
+    for (const s of q('.bank-slot')) row('bank position', q(':scope > .pos, :scope > select, :scope > button', s))
+    box('bank action', q('.bank-slot > button'), H, H)
+    box('System control', q('.system-page select, .system-page button:not(.bank-slot > button), .system-page label.file'), undefined, H)
+    for (const i of q('.led-item')) row('LED legend', [...q('.led-dot', i), i])
+    column('System labels', [...q('.system-midi > .label'), ...q('details.flasher[open] .grid > .label'), ...q('details.flasher[open] .bank-size > .label')], (e) => R(e).left)
+    column('System values', [...q('.system-midi > .label + *'), ...q('details.flasher[open] .grid > .label + *'), ...q('details.flasher[open] .bank-size > .label + *'), ...q('details.flasher[open] .actions > :first-child:not(.bank .actions > *)')], (e) => R(e).left)
+    // nothing scrolls sideways
+    const sideways = [document.documentElement, ...q('#app *, .modal *')].filter((e) => shown(e) && getComputedStyle(e).overflowX !== 'visible' && getComputedStyle(e).textOverflow !== 'ellipsis' && !['SELECT', 'INPUT', 'TEXTAREA'].includes(e.tagName) && e.scrollWidth > e.clientWidth + TOL)
+    count('scrollers', q('#app *, .modal *').filter((e) => getComputedStyle(e).overflowX !== 'visible').length)
+    for (const e of sideways) bad.push('scrolls sideways: ' + name(e) + ' ' + e.scrollWidth + ' > ' + e.clientWidth)
+    return { bad, seen }
+  })()`
+  // every box inside a scope, relative to the scope: what a state change must leave alone
+  const boxes = (scope, inner) =>
+    js(
+      `(() => { const s = ${scope}, o = R => [Math.round(R.left - s.getBoundingClientRect().left), Math.round(R.top - s.getBoundingClientRect().top), Math.round(R.width), Math.round(R.height)].join(','); return [o(s.getBoundingClientRect()), ...[...s.querySelectorAll(${JSON.stringify(inner)})].map((e) => e.tagName + ' ' + o(e.getBoundingClientRect()))] })()`,
+    )
+  const still = async (what, scope, inner, act) => {
+    const before = await boxes(scope, inner)
+    await act()
+    await sleep(300)
+    assert.deepEqual(await boxes(scope, inner), before, `${what} moves things`)
+  }
+  const measure = async (where) => {
+    const r = await js(GEOMETRY)
+    assert.deepEqual(r.bad, [], `${where}: layout off by more than ${TOL}px`)
+    return r.seen
+  }
+  const tally = {}
+  const WIDTHS = [1400, 1100]
+  for (const width of WIDTHS) {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await open(null)
+    const seen = [await measure(`editor at ${width}`)]
+    await click(
+      `document.querySelectorAll('.instruments-matrix td.cell')[1]`,
+      8,
+    )
+    seen.push(await measure(`two cells selected at ${width}`))
+    await click(`document.querySelectorAll('.instruments-matrix td.cell')[2]`)
+    await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
+    await until('the browser', () =>
+      js(`!!document.querySelector('#browser .instrument-entry')`),
+    )
+    seen.push(await measure(`instrument browser at ${width}`))
+    await click(`document.querySelector('#browser button[title="Close"]')`)
+    await toView('System')
+    await until('the System sections', () =>
+      js(`document.querySelectorAll('details.flasher').length || null`),
+    )
+    seen.push(await measure(`System, folded, at ${width}`))
+    await unfold()
+    seen.push(await measure(`System, open, at ${width}`))
+    await toView('Editor')
+    for (const s of seen)
+      for (const [k, n] of Object.entries(s)) tally[k] = (tally[k] || 0) + n
+  }
+  // a sweep that reads nothing passes: each kind of check ran as often as it did when written
+  for (const [k, min] of Object.entries({
+    rows: 614,
+    columns: 34,
+    boxes: 1080,
+    values: 490,
+    scrollers: 2000,
+  }))
+    assert.ok(
+      (tally[k] ?? 0) >= min,
+      `geometry: only ${tally[k] ?? 0} ${k} measured, expected >= ${min}: a selector stopped matching`,
+    )
+  // states that must not move anything: ▶ and ⟳, one cell or two, a sounding preview
+  const bar = `document.querySelector('section.instrument nav.section-bar')`
+  for (const hold of ['note', 'arpeggio', 'arpeggio'])
+    await still(
+      `pressing ${hold}`,
+      bar,
+      'select, .toolbar button, .cell-ref',
+      () =>
+        click(
+          `document.querySelector('section.instrument button[aria-label="${hold}"]')`,
+        ),
+    )
+  await still(
+    'selecting a second cell',
+    bar,
+    ':scope > select, .toolbar button',
+    () =>
+      click(`document.querySelectorAll('.instruments-matrix td.cell')[1]`, 8),
+  )
+  await click(`document.querySelectorAll('.instruments-matrix td.cell')[4]`)
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
+  const entry = `document.querySelector('#browser nav.instrument-entry')`
+  for (const n of [1, 2])
+    await still(`the browser's ▶ (${n})`, entry, 'a, button', () =>
+      click(`${entry}.querySelector('button.preview')`),
+    )
+  await click(`document.querySelector('#browser button[title="Close"]')`)
+  await toView('System')
+  await unfold()
+  const slot = `document.querySelector('.bank-slot')`
+  for (const n of [1, 2])
+    await still(`the bank's ▶ (${n})`, slot, ':scope > *', () =>
+      click(`${slot}.querySelector('button.preview')`),
+    )
+  await toView('Editor')
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  ok(
+    `geometry at ${WIDTHS.join(' and ')} px, Editor, two cells, browser and System folded/open: ${tally.rows} rows share a centre, ${tally.columns} columns an edge, ${tally.boxes} controls their ${CONTROL_H}px box, ${tally.values} slider values sit on their track, nothing scrolls sideways; ▶, ⟳, a second cell and the previews move nothing`,
+  )
+}
+
 // the admin Monitor, with no serial attached: every panel mounts and waits
 {
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
