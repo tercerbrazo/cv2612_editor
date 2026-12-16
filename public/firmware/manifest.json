@@ -2,6 +2,15 @@
   "bootloader": "bootloader.hex",
   "firmwares": [
     {
+      "id": "v2.5-739e40b",
+      "version": "v2.5",
+      "label": "v2.5 (739e40b)",
+      "file": "cv2612-v2.5-739e40b.hex",
+      "bytes": 29366,
+      "autoEnter": true,
+      "dev": true
+    },
+    {
       "id": "v2.4-f11517d",
       "version": "v2.4",
       "label": "v2.4 (f11517d)",
