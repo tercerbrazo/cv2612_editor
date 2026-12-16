@@ -276,6 +276,15 @@ const getParamMeta = (id: Param): ParamMeta => {
   }
 }
 
+// a value the parameter can hold: what every way in (file, link, saved state) is checked against
+const isParamValue = (id: Param, v: unknown): v is number => {
+  const { min, max } = getParamMeta(id)
+  return Number.isInteger(v) && (v as number) >= min && (v as number) <= max
+}
+
+// a parameter of the sound (an instrument's, a scene's or a voice's routing), not a module setting
+const isSoundParam = (k: string): k is Param => k in paramBitness
+
 const clampParam = (id: Param, v: number) => {
   const { min, max } = getParamMeta(id)
   return v < min ? min : v > max ? max : v
@@ -289,7 +298,9 @@ export {
   getParamOptions,
   isChannelParam,
   isOperatorParam,
+  isParamValue,
   isSceneParam,
   isSettingParam,
+  isSoundParam,
   RESERVED_RECEIVE_CHANNELS,
 }
