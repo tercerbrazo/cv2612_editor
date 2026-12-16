@@ -823,6 +823,17 @@ svg.icon
     align-self: center
     margin: 0 5px
     font-size: 16px
+  .paste-link
+    display: flex
+    align-self: center
+    align-items: center
+    gap: 5px
+    margin: 0 5px
+    input
+      box-sizing: border-box
+      width: 14em
+      height: $control-h
+      font-size: 16px
 
   .instruments-list
     height: 50vh
@@ -879,6 +890,9 @@ svg.icon
 #app
   nav.view-tabs
     margin: 12px auto
+  // a tab that does not own the editor: shown, dimmed, not operable
+  > [inert]
+    opacity: 0.6
 
 @keyframes blinkLed
   from

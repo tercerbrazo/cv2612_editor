@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { PreviewButton } from './audio/PreviewButton'
 import {
@@ -13,7 +13,13 @@ import { useEscape } from './escape'
 import { Action } from './icons'
 import { exportLibrary } from './instrument-files'
 import { TITLE } from './section-actions'
-import { copyShareLink, ShareNotice, shareUi } from './share-notice'
+import {
+  copyShareLink,
+  openPastedLink,
+  PASTE_LINK_HELP,
+  ShareNotice,
+  shareUi,
+} from './share-notice'
 import { XButton } from './x-button'
 
 const LibraryBrowser = () => {
@@ -137,6 +143,32 @@ const PatchBrowser = () => {
   )
 }
 
+// what the address bar does with a shared link: its card opens, nothing is added yet
+const PasteLink = () => {
+  const [link, setLink] = useState('')
+  return (
+    <form
+      className="paste-link"
+      onSubmit={(ev) => {
+        ev.preventDefault()
+        if (openPastedLink(link)) setLink('')
+      }}
+    >
+      <input
+        type="text"
+        aria-label="Shared link"
+        title={PASTE_LINK_HELP}
+        placeholder="Paste a link"
+        value={link}
+        onChange={(ev) => setLink(ev.target.value)}
+      />
+      <button type="submit" disabled={!link.trim()} title={PASTE_LINK_HELP}>
+        Open
+      </button>
+    </form>
+  )
+}
+
 const categories = [
   'ALL',
   'ARP',
@@ -210,6 +242,7 @@ export const Browser = () => {
                 >
                   Copy from Patch
                 </button>
+                <PasteLink />
               </>
             ) : (
               <>

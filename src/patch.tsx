@@ -23,12 +23,15 @@ import MidiIO from './midi-io'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
 import {
+  cellLinkUrl,
   copyPatchOrSceneLink,
+  pasteEventLink,
   say,
   shareUi,
   undoPastedScene,
 } from './share-notice'
 import { Stereo } from './stereo'
+import { ownsEditor } from './tab-owner'
 import { askName } from './utils/askName'
 import { followMessage, releaseMessage } from './utils/follow'
 import { followUi, lastCell, lastSelected } from './utils/lastCell'
@@ -277,18 +280,53 @@ const Patch = () => {
       const key = e.key.toLowerCase()
       if (key === 'c') {
         if (window.getSelection()?.toString()) return
-        const name = copySelected()
-        if (name) say(`Copied ${name}`)
+        const copy = copySelected()
+        if (!copy) return
+        say(`Copied ${copy.name}`)
+        try {
+          cellLink = cellLinkUrl(`${window.location.origin}/`, copy.sound)
+        } catch {
+          cellLink = null // no link for it: the copy still pastes inside the editor
+        }
+        linkDue = cellLink !== null
+        return // its copy event puts the link on the clipboard
       } else if (key === 'v') {
-        const n = pasteSelected()
-        if (n) say(`Pasted into ${n === 1 ? 'the cell' : `${n} cells`}`)
+        // left to the browser: its paste event, next, carries the clipboard
+        linkPasted = false
+        setTimeout(() => {
+          if (linkPasted || !ownsEditor()) return
+          const n = pasteSelected()
+          if (n) say(`Pasted into ${n === 1 ? 'the cell' : `${n} cells`}`)
+        })
+        return
       } else if (key === 'z') {
         if (!undoPastedScene()) return
       } else return
       e.preventDefault()
     }
+    // a link on the clipboard opens its card, unless it is the one this tab's Ctrl+C wrote
+    let linkPasted = false
+    let cellLink: string | null = null
+    let linkDue = false
+    const onCopy = (e: ClipboardEvent) => {
+      if (!linkDue || cellLink === null || !e.clipboardData) return
+      linkDue = false
+      e.clipboardData.setData('text/plain', cellLink)
+      e.preventDefault()
+    }
+    const onPaste = (e: ClipboardEvent) => {
+      if (typesText(e.target) || !pasteEventLink(e, cellLink)) return
+      linkPasted = true
+      e.preventDefault()
+    }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    document.addEventListener('paste', onPaste)
+    document.addEventListener('copy', onCopy)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('paste', onPaste)
+      document.removeEventListener('copy', onCopy)
+    }
   }, [])
 
   // a scene row or a voice column; ctrl adds it to the selection

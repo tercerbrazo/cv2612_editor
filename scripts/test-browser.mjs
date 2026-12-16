@@ -26,6 +26,7 @@ import {
   parseCatalog,
 } from '../src/flasher/firmwareCatalog.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
+import { USE_THIS_TAB } from '../src/tab-owner.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
@@ -5383,6 +5384,559 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   assert.equal(totals.states, 2 * STATES.length)
   ok(
     `UI invariants on ${STATES.length} views, cards, popups and notices at 1400 and 390 px: ${totals.buttons} buttons in ${totals.rows} rows, ${totals.texts} texts (clipping, ${FONT_SCALE.length}-size scale, WCAG contrast), ${totals.controls} controls without overlap, ${totals.dialogs} dialogs closing on Escape, ${totals.actionRows} action rows aligned; ${allowedSeen.size} allowlisted`,
+  )
+}
+
+// A second page of the same origin, on its own DevTools socket; a dialog there fails the run too
+const openPage = async () => {
+  const t = await fetch(`http://127.0.0.1:${devPort}/json/new?about:blank`, {
+    method: 'PUT',
+  }).then((r) => r.json())
+  const sock = new WebSocket(t.webSocketDebuggerUrl)
+  await new Promise((r, j) => {
+    sock.onopen = r
+    sock.onerror = j
+  })
+  let id = 1
+  const waiting = new Map()
+  sock.onmessage = (m) => {
+    const msg = JSON.parse(m.data)
+    if (msg.id && waiting.has(msg.id)) {
+      const { resolve, reject } = waiting.get(msg.id)
+      waiting.delete(msg.id)
+      msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result)
+    } else if (msg.method === 'Page.javascriptDialogOpening') {
+      console.error(
+        `test-browser: page ${t.id} opened a ${msg.params.type} dialog: ${msg.params.message}`,
+      )
+      process.exit(1)
+    } else if (msg.method === 'Runtime.exceptionThrown')
+      errors.push(
+        msg.params.exceptionDetails.exception?.description ??
+          msg.params.exceptionDetails.text,
+      )
+  }
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const n = id++
+      waiting.set(n, { resolve, reject })
+      sock.send(JSON.stringify({ id: n, method, params }))
+    })
+  const run = async (expression) => {
+    const r = await send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    })
+    if (r.exceptionDetails)
+      throw new Error(
+        `page ${t.id} threw: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`,
+      )
+    return r.result.value
+  }
+  await send('Page.enable')
+  await send('Runtime.enable')
+  return {
+    cdp: send,
+    js: run,
+    // resolves once the page is gone, its lock with it
+    close: async () => {
+      sock.close()
+      await fetch(`http://127.0.0.1:${devPort}/json/close/${t.id}`)
+      await until(`page ${t.id} closed`, () =>
+        fetch(`http://127.0.0.1:${devPort}/json/list`)
+          .then((r) => r.json())
+          .then((l) => !l.some((x) => x.id === t.id) || null),
+      )
+    },
+  }
+}
+
+// Two tabs, one editor: only the tab holding the lock saves the state and talks to the module
+{
+  const FAKE_OUT = `(() => {
+    window.__sent = []
+    const out = { id: 'tout', name: 'Tab Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+    const ma = { inputs: new Map(), outputs: new Map([['tout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+    navigator.requestMIDIAccess = async () => ma
+  })()`
+  const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
+  const SLIDER = `document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]`
+  // each tab is a { js, cdp } pair; tab 1 is the suite's own page
+  const tab1 = { js, cdp }
+  const view = (t) =>
+    t.js(
+      `({ banner: document.querySelector('.tab-notice')?.textContent ?? null, inert: !!document.querySelector('.midi-panel').closest('[inert]'), value: ${SLIDER}.value })`,
+    )
+  // synthetic input reaches a slider under inert: a read-only tab must refuse it below the UI
+  const setValue = (t, v) =>
+    t.js(
+      `(() => { const r = ${SLIDER}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+  const saved = () => js(`localStorage.getItem(${SK.lastState})`)
+  // past MidiIO's throttle and valtio's batch: what would be saved or sent has been
+  const settle = () => sleep(500)
+  const takeOverIn = (t) =>
+    t.js(
+      `[...document.querySelectorAll('.tab-notice button, .card-actions button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
+    )
+  const owner = async (t, what) =>
+    until(what, async () => {
+      const v = await view(t)
+      return v.banner === null && !v.inert ? v : null
+    })
+  const readOnly = async (t, what) =>
+    until(what, async () => {
+      const v = await view(t)
+      return v.banner !== null && v.inert ? v : null
+    })
+  const load = async (t, url = `${ORIGIN}/`) => {
+    await t.cdp('Page.navigate', { url })
+    await until('the editor', () => t.js(EDITOR))
+  }
+
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: FAKE_OUT,
+  })
+  await open(null)
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'tout')`,
+  )
+  await reloaded(() => cdp('Page.reload'), 'the editor after reload', EDITOR)
+  await owner(tab1, 'tab 1 to own the editor')
+
+  const tab2 = await openPage()
+  await tab2.cdp('Page.addScriptToEvaluateOnNewDocument', { source: FAKE_OUT })
+  await load(tab2)
+  const ro = await readOnly(tab2, 'tab 2 read-only')
+  assert.match(
+    ro.banner,
+    new RegExp(`^The editor is open in another tab\\..*${USE_THIS_TAB}$`),
+    'tab 2 says why and offers the take-over',
+  )
+
+  // the MIDI Out light shows queue activity: it must not flash for messages that never leave
+  const WATCH_LED = `window.__ledLit = false; new MutationObserver(() => { if (document.querySelector('.midi-panel i.active')) window.__ledLit = true }).observe(document.querySelector('.midi-panel'), { subtree: true, attributes: true, childList: true })`
+  await js(WATCH_LED)
+  await setValue(tab1, 60)
+  await settle()
+  const after1 = await saved()
+  await until('the edit in the owning tab to reach the fake MIDI Out', () =>
+    js('window.__sent.length > 0 || null'),
+  )
+  assert.equal(
+    await js('window.__ledLit'),
+    true,
+    'fixture: the MIDI Out light flashes for what the owner sends',
+  )
+  await setValue(tab2, 20)
+  await settle()
+  assert.equal(
+    await saved(),
+    after1,
+    'an edit in the read-only tab saves nothing',
+  )
+  assert.deepEqual(
+    await tab2.js('window.__sent'),
+    [],
+    'the read-only tab sends the module nothing',
+  )
+  // every other way out, clicked past the inert view: VERIFY (CRC after the queue), Live on and
+  // off (W, then the release), and the Monitor's test note (a raw message)
+  await tab2.js(WATCH_LED)
+  await tab2.js(
+    `document.querySelector('a[title="Verify State Checksum"]').click()`,
+  )
+  const LIVE = `document.querySelector('nav.section-bar button[aria-label="live"]')`
+  await tab2.js(`${LIVE}.click()`)
+  await sleep(200)
+  await tab2.js(`${LIVE}.click()`)
+  await tab2.js(`location.hash = '#admin'`)
+  await until('the Monitor tab in tab 2', () =>
+    tab2.js(
+      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+    ),
+  )
+  await tab2.js(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Monitor').click()`,
+  )
+  const NOTE = `[...document.querySelectorAll('.stimuli button')].find((b) => /Test note|Note off/.test(b.textContent))`
+  await until('the test note button', () =>
+    tab2.js(`(${NOTE} && !${NOTE}.disabled) || null`),
+  )
+  await tab2.js(`${NOTE}.click()`)
+  await settle()
+  assert.deepEqual(
+    await tab2.js('window.__sent'),
+    [],
+    'nor through VERIFY, Live or the test note',
+  )
+  assert.equal(
+    await tab2.js('window.__ledLit'),
+    false,
+    'and its MIDI Out light never shows traffic: nothing was queued',
+  )
+  await tab2.js(`${NOTE}.click()`)
+  await tab2.js(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor').click(); location.hash = ''`,
+  )
+
+  await sleep(2000) // past tab 2's boot-time retries: the reload is what is tested
+  await reloaded(() => cdp('Page.reload'), 'tab 1 reloaded', EDITOR)
+  assert.equal(
+    (await owner(tab1, 'tab 1 still the owner after its reload')).value,
+    '60',
+    'tab 1 reloads with its edit',
+  )
+  await readOnly(tab2, 'tab 2 still read-only: a reload hands nothing over')
+
+  // a SYNC in flight when tab 2 takes over: tab 1 stops at the take-over, what it queued stays queued
+  await js('window.__sent = []')
+  await js(`document.querySelector('a[title="Sync MIDI"]').click()`)
+  await until('the sync under way', () =>
+    js('window.__sent.length > 3 || null'),
+  )
+  await takeOverIn(tab2)
+  assert.equal(
+    (await owner(tab2, 'tab 2 to own the editor')).value,
+    '60',
+    "tab 2 takes over with tab 1's state, not the 20 it showed",
+  )
+  await readOnly(tab1, 'tab 1 read-only after the take-over')
+  await setValue(tab2, 33)
+  await settle()
+  const after2 = await saved()
+  assert.notEqual(after2, after1, 'tab 2 now saves')
+  assert.ok(
+    (await tab2.js('window.__sent.length')) > 0,
+    'tab 2 now talks to the module',
+  )
+  const atHandover = await js('window.__sent.length')
+  await setValue(tab1, 99)
+  await settle()
+  assert.equal(await saved(), after2, 'tab 1 saves nothing once taken over')
+  assert.equal(
+    await js('window.__sent.length'),
+    atHandover,
+    'nor sends anything, its SYNC included',
+  )
+  assert.ok(
+    atHandover < 200,
+    `the SYNC stopped at the take-over (${atHandover} CCs out)`,
+  )
+
+  await tab2.close()
+  const tab3 = await openPage()
+  await tab3.cdp('Page.bringToFront')
+  await load(tab3)
+  assert.equal(
+    (await owner(tab3, 'a new tab to own the editor once tab 2 closed')).value,
+    '33',
+  )
+  await tab3.close()
+  // nobody owns it now: tab 1 takes it back the moment it is focused
+  await cdp('Page.bringToFront')
+  // the closed tab lets go a moment later: each focus tries again, as a user clicking back in would
+  assert.equal(
+    (
+      await until('tab 1 to claim the free editor on focus', async () => {
+        await js(`window.dispatchEvent(new Event('focus'))`)
+        await sleep(100)
+        const v = await view(tab1)
+        return v.banner === null && !v.inert ? v : null
+      }).catch(async (e) => {
+        throw new Error(
+          `${e.message}; locks ${await js('navigator.locks.query().then((q) => JSON.stringify(q))')}, ${JSON.stringify(await view(tab1))}, visibility ${await js('document.visibilityState')}`,
+        )
+      })
+    ).value,
+    '33',
+    'with the last saved state',
+  )
+
+  // the loss this guards against: edit in A, add from a link in B, edit in A again
+  const lib = JSON.parse(
+    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+  )
+  await setValue(tab1, 70)
+  await settle()
+  const tabB = await openPage()
+  // one TL away from the factory sound, which the library would reuse
+  const bell = {
+    ...lib[7],
+    operators: lib[7].operators.map((o, i) =>
+      i ? o : { ...o, tl: (o.tl + 1) % 128 },
+    ),
+  }
+  await load(tabB, instrumentLinkUrl(`${ORIGIN}/`, 'Two Tab Bell', bell))
+  await until('the card in tab B', () =>
+    tabB.js(`!!document.querySelector('.instrument-card') || null`),
+  )
+  assert.deepEqual(
+    await tabB.js(
+      `[...document.querySelectorAll('.instrument-card footer button')].map((b) => b.textContent)`,
+    ),
+    [USE_THIS_TAB, 'Not now'],
+    'a read-only tab offers the take-over before Add',
+  )
+  await takeOverIn(tabB)
+  await until('Add in tab B', () =>
+    tabB.js(
+      `[...document.querySelectorAll('.instrument-card .card-actions button')].some((b) => b.textContent === 'Add to my library') || null`,
+    ),
+  )
+  assert.equal((await view(tabB)).value, '70', "tab B took over with A's edit")
+  await tabB.js(
+    `[...document.querySelectorAll('.instrument-card .card-actions button')].find((b) => b.textContent === 'Add to my library').click()`,
+  )
+  await settle()
+  const names = async () =>
+    Object.values(JSON.parse(await saved()).library).map((e) => e.name)
+  assert.ok((await names()).includes('Two Tab Bell'), 'B added the instrument')
+  await setValue(tab1, 5)
+  await settle()
+  assert.ok(
+    (await names()).includes('Two Tab Bell'),
+    "A's later edit, made read-only, did not erase B's instrument",
+  )
+  await takeOverIn(tab1)
+  await owner(tab1, 'A takes the editor back')
+  await setValue(tab1, 71)
+  await settle()
+  assert.ok(
+    (await names()).includes('Two Tab Bell'),
+    "A's edit after taking over keeps B's instrument",
+  )
+  assert.equal(
+    (await view(tab1)).value,
+    '71',
+    'and A edits on from what B saved',
+  )
+  await tabB.close()
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    'two tabs: the second opens read-only with the banner, saves and sends nothing; a reload keeps the owner; Use this tab takes over with the saved state and turns the other read-only; a closed owner frees it; edit in A + add from a link in B + edit in A loses nothing',
+  )
+}
+
+// Paste link in the library browser opens the card the address bar would; Ctrl+V does too
+{
+  await open(null)
+  const lib = JSON.parse(
+    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+  )
+  // unselected: a click on the selected cell opens the library
+  await click(`document.querySelectorAll('.instruments-matrix td.cell')[4]`)
+  await until('a saved state', () =>
+    js(`localStorage.getItem(${SK.lastState})`),
+  )
+  const st = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  const patchUrl = patchLinkUrl(`${ORIGIN}/`, st.patches[st.pid], st.library)
+  const sceneUrl = sceneLinkUrl(`${ORIGIN}/`, st.patches[st.pid], 1, st.library)
+  const instUrl = instrumentLinkUrl(`${ORIGIN}/`, 'Pasted Pluck', lib[3])
+  const FIELD = `document.querySelector('#browser .paste-link input')`
+  // each open card by its own class: a scene card is also a patch card and an instrument card
+  const CARDS = `[...document.querySelectorAll('.modal-content.instrument-card')].map((c) => '.' + [...c.classList].at(-1))`
+  const notice = () =>
+    js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+  const BROWSE = `document.querySelector('button[title="${TITLE.browse}"]')`
+  const pasteIn = async (text) => {
+    await click(BROWSE)
+    await until('the paste field', () => js(`!!${FIELD} || null`))
+    await js(
+      `(() => { const i = ${FIELD}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+    await click(`document.querySelector('#browser .paste-link button')`)
+  }
+  const notNow = async () => {
+    await js(
+      `[...document.querySelectorAll('.modal footer button')].find((b) => b.textContent === 'Not now').click()`,
+    )
+    await until('the card closed', async () =>
+      (await js(CARDS)).length === 0 ? true : null,
+    )
+  }
+  const query = (url) => new URL(url).search
+  for (const [text, card] of [
+    [instUrl, '.instrument-card'],
+    [patchUrl, '.patch-card'],
+    [sceneUrl, '.scene-card'],
+    [query(instUrl), '.instrument-card'],
+    [query(patchUrl).slice(1), '.patch-card'],
+    [` ${query(sceneUrl)}\n`, '.scene-card'],
+  ]) {
+    await pasteIn(text)
+    assert.deepEqual(
+      await until(`${card} from ${text.slice(0, 40)}`, async () => {
+        const c = await js(CARDS)
+        return c.length ? c : null
+      }),
+      [card],
+      `${text.slice(0, 40)}… opens ${card} and no other`,
+    )
+    assert.equal(
+      await js(`!!document.querySelector('#browser')`),
+      false,
+      'the browser closes so the card is on top',
+    )
+    await notNow()
+  }
+  const pid = st.pid
+  await pasteIn(sceneUrl)
+  await until('the scene card', () =>
+    js(`!!document.querySelector('.scene-card') || null`),
+  )
+  await click(
+    `document.querySelector('.scene-card button[aria-label="Paste into scene C"]')`,
+  )
+  await until('the paste notice with Undo', () =>
+    js(`!!document.querySelector('.share-notice .card-action') || null`),
+  )
+  await click(`document.querySelector('.share-notice .card-action')`)
+  await until(
+    'the scene back',
+    async () => /back as it was/.test(await notice()) || null,
+  )
+  assert.equal(
+    JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)).pid,
+    pid,
+  )
+
+  const libSize = async () =>
+    Object.keys(
+      JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)).library,
+    ).length
+  const n0 = await libSize()
+  for (const [text, reason] of [
+    ['hello there', /^Not an editor link/],
+    ['https://example.com/?q=1', /^Not an editor link/],
+    [`${ORIGIN}/?i=2.garbage`, /^This link is not a valid instrument/],
+    ['?p=1.AAAA', /^This link is not a valid patch/],
+    ['s=9.zz', /^This link is not a valid scene/],
+  ]) {
+    await pasteIn(text)
+    assert.match(
+      await until(`the rejection of ${text}`, async () => {
+        const t = await notice()
+        return reason.test(t) ? t : null
+      }),
+      reason,
+    )
+    assert.deepEqual(await js(CARDS), [], `${text} opens no card`)
+    await click(
+      `document.querySelector('#browser button[title="Close"]')`,
+    ).catch(() => undefined)
+  }
+  assert.equal(await libSize(), n0, 'a rejected link adds nothing')
+
+  // Ctrl+V with no text field focused: the clipboard's link opens its card
+  const clip = (text) =>
+    cdp('Runtime.evaluate', {
+      userGesture: true,
+      awaitPromise: true,
+      expression: `(() => { const t = document.createElement('textarea'); t.value = ${JSON.stringify(text)}; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); document.activeElement?.blur(); return ok })()`,
+    })
+  await clip(patchUrl)
+  await ctrl('v')
+  assert.deepEqual(
+    await until('the patch card from Ctrl+V', async () => {
+      const c = await js(CARDS)
+      return c.length ? c : null
+    }),
+    ['.patch-card'],
+  )
+  await notNow()
+  await clip('just words')
+  await ctrl('v')
+  await sleep(300)
+  assert.deepEqual(await js(CARDS), [], 'Ctrl+V of plain text opens nothing')
+  // Ctrl+C on a cell writes its share link, the Instrument 🔗's, over the link copied before
+  await clip(instUrl)
+  await click(`document.querySelectorAll('.instruments-matrix td.cell')[5]`)
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '44'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await until('the edit saved', async () => {
+    const s = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+    const c = s.patches[s.pid].scenes[0].channels[5]
+    return c.operators.some((o) => Object.values(o).includes(44)) ? s : null
+  })
+  await js('document.activeElement?.blur()')
+  await ctrl('c')
+  await until(
+    'the copy notice',
+    async () => /^Copied .+ \(\*\)/.test(await notice()) || null,
+  )
+  // what the system clipboard holds, read the way a user would: pasted into a text field
+  const clipboardText = async () => {
+    await js(
+      `(() => { const t = document.createElement('textarea'); t.id = 'clip-probe'; document.body.append(t); t.focus() })()`,
+    )
+    await ctrl('v')
+    const v = await until('the clipboard pasted into the probe', () =>
+      js(`document.querySelector('#clip-probe').value || null`),
+    )
+    await js(`document.querySelector('#clip-probe').remove()`)
+    return v
+  }
+  const copiedLink = await clipboardText()
+  const s1 = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  const { origin, ...sound } = s1.patches[s1.pid].scenes[0].channels[5]
+  assert.deepEqual(
+    instrumentLinkFromUrl(copiedLink),
+    { name: s1.library[origin].name, instrument: sound },
+    'the clipboard holds the link of the copied cell, unsaved edit included, bit-exact, named after its instrument',
+  )
+  await js(
+    `window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t) } } })`,
+  )
+  await click(
+    `document.querySelector('section.instrument nav.section-bar button[aria-label="share link"]')`,
+  )
+  assert.equal(
+    await until('the 🔗 link', () => js('window.__copied[0] ?? null')),
+    copiedLink,
+    'the same link the Instrument 🔗 copies for that cell',
+  )
+  // its own link pastes as a cell; any other link opens its card
+  await click(`document.querySelectorAll('.instruments-matrix td.cell')[1]`)
+  await js('document.activeElement?.blur()')
+  await ctrl('v')
+  await until(
+    'the cell paste',
+    async () => /^Pasted into the cell/.test(await notice()) || null,
+  )
+  assert.deepEqual(await js(CARDS), [], 'its own link opens no card')
+  const s2 = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  assert.deepEqual(
+    s2.patches[s2.pid].scenes[0].channels[1],
+    s1.patches[s1.pid].scenes[0].channels[5],
+    'the cell took the copy, origin and edit included',
+  )
+  await clip(
+    `${copiedLink.slice(0, -1)}${copiedLink.endsWith('A') ? 'B' : 'A'}`,
+  )
+  await ctrl('v')
+  await until(
+    'the rejection of a damaged copy of the link',
+    async () =>
+      /^This link is not a valid instrument/.test(await notice()) || null,
+  )
+  await clip(instUrl)
+  await ctrl('v')
+  assert.deepEqual(
+    await until('the card of a foreign link', async () => {
+      const c = await js(CARDS)
+      return c.length ? c : null
+    }),
+    ['.instrument-card'],
+    'another link opens its card even right after a cell copy',
+  )
+  await notNow()
+  ok(
+    "Paste link: the whole link or its query opens the instrument, patch or scene card the address bar would, the scene paste keeps its Undo; text that is no link and broken links are rejected with the address bar's words; Ctrl+V of a link opens its card; Ctrl+C on a cell puts its 🔗 link on the clipboard (bit-exact, edits included), and Ctrl+V of that same link pastes the cell",
   )
 }
 
