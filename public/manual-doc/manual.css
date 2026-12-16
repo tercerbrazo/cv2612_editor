@@ -18,6 +18,7 @@
   --err: var(--red);
   --hot: var(--red);       /* feedback and inharmonic partials */
   --led-off: var(--zebra);
+  --shift: var(--lavender); /* the button held; --black on it 7:1 */
 
   --f-mono: "Inconsolata", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --f-display: var(--f-mono);
@@ -209,6 +210,9 @@ figure > svg + figcaption, figure > div + figcaption { margin: var(--s2) 0 0; }
 .ctl p { margin: 0 0 var(--s1); font-size: var(--step--1); max-width: 70ch; }
 .ctl .ref { color: var(--muted); }
 .ctl .ref b { margin-right: var(--s1); }
+.shift { display: inline-block; padding: 0 var(--s1); background: var(--shift); color: var(--black); font: 700 var(--step--2)/1.4 var(--f-mono); letter-spacing: 0.08em; vertical-align: 0.1em; }
+:is(.sh, .shift-key) > .shift:first-child { margin-right: var(--s2); }
+.shift-key { font-size: var(--step--1); color: var(--muted); margin: 0 0 var(--s5); }
 .ctl li:target .n, .ctl li.hl .n { background: var(--fg); color: var(--bg); }
 #module .diagram { --brand: var(--accent-deep); }
 
