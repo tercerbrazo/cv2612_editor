@@ -80,13 +80,23 @@ p
   .vert
     transform: rotate(270deg)
 
-  pre.algorithm
-    margin: 0
-    padding: 0 0 0 10px
-    font-family: 'Courier New'
-    line-height: 0.65em
-    font-size: 1em
+  svg.algorithm
+    display: block
+    width: 132px
     color: $primary
+    overflow: visible
+    path, rect
+      fill: none
+      stroke: currentColor
+      stroke-width: 1
+      stroke-linecap: square
+    text
+      fill: currentColor
+      stroke: none
+      font-size: 9px
+      font-weight: bold
+      text-anchor: middle
+      dominant-baseline: central
     &.mixed
       color: $grey-40
     .algo-mod
@@ -438,11 +448,10 @@ p
           color: $grey-60
         &.active .n
           color: $primary
-        // drawn at full size and zoomed: the box glyphs only meet at their own size
-        pre.algorithm
-          zoom: 0.62
-          padding: 0
-          text-align: left
+        svg.algorithm
+          width: 100%
+          height: 50px
+          padding: 4px 6px 0
           color: $grey-73
           .algo-mod
             color: $grey-53
@@ -474,8 +483,8 @@ p
     --op: #{$orange}
   .op-badge
     background: var(--op)
-  pre.algorithm.by-op
-    span
+  svg.algorithm.by-op
+    [class^='op']
       color: var(--op)
   // groups by spacing, not labels: pitch+level | envelope | rate scaling+AM
   .operator .envelope
@@ -863,7 +872,7 @@ p
       gap: 24px
       align-items: center
       flex-wrap: wrap
-      pre.algorithm
+      svg.algorithm
         margin: 0
     .card-channel
       display: grid
