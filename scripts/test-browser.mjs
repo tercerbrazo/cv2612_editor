@@ -538,7 +538,7 @@ ok(
   }
   const thumbAt = () =>
     js(
-      `(() => { const i = ${mul1}.querySelector('input'); i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
+      `(() => { const i = ${mul1}.querySelector('input'); i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); if (!r.width || !r.height) throw new Error('the mul slider is not laid out'); return [r.x + 8 + (r.width - 16) * (i.value / i.max), r.y + r.height / 2] })()`,
     )
   const right = await thumbAt()
   await cdp('Input.dispatchMouseEvent', {
