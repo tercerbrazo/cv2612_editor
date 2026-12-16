@@ -1,0 +1,144 @@
+// src/midi-io.ts queue: paced at the speed preset whatever is queued again, and every CC to the device
+// it was queued for, even after the MIDI Out changes.
+import assert from 'node:assert/strict'
+
+const saved = new Map()
+globalThis.localStorage = {
+  getItem: (k) => (saved.has(k) ? saved.get(k) : null),
+  setItem: (k, v) => saved.set(k, String(v)),
+  removeItem: (k) => saved.delete(k),
+}
+const sent = { a: [], b: [] }
+const port = (id) => ({
+  id,
+  name: id,
+  state: 'connected',
+  send: (m) => sent[id].push({ at: performance.now(), m: [...m] }),
+})
+const outputs = new Map([
+  ['a', port('a')],
+  ['b', port('b')],
+])
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: {
+    requestMIDIAccess: async () => ({ outputs, inputs: new Map() }),
+  },
+})
+const { default: MidiIO } = await import('../src/midi-io.ts')
+await new Promise((r) => setTimeout(r, 20))
+
+const NORMAL_MS = 8
+MidiIO.setSpeedPreset('normal')
+MidiIO.setMidiOutId('a')
+
+const gaps = (list) => list.slice(1).map((s, i) => s.at - list[i].at)
+const reset = () => {
+  sent.a = []
+  sent.b = []
+}
+
+// a SYNC sent twice: the second copy replaces every queued CC
+reset()
+const N = 40
+for (let i = 0; i < N; i++) MidiIO.sendCC(0, 10 + i, 1)
+await new Promise((r) => setTimeout(r, 30))
+for (let i = 0; i < N; i++) MidiIO.sendCC(0, 10 + i, 2)
+await MidiIO.whenIdle()
+const g = gaps(sent.a)
+const values = sent.a.filter((s) => s.m[2] === 2).map((s) => s.m[1])
+assert.deepEqual(
+  values,
+  Array.from({ length: N }, (_, i) => 10 + i),
+  'every CC queued again goes out with its newest value, in the order queued',
+)
+assert.ok(
+  Math.max(...g) < NORMAL_MS * 4,
+  `a CC queued again waits behind the whole queue: a ${Math.round(Math.max(...g))} ms silence at ${NORMAL_MS} ms per CC`,
+)
+assert.ok(
+  Math.min(...g) > NORMAL_MS / 2,
+  `CCs queued again go out together: ${sent.a.length} CCs, the closest ${Math.min(...g).toFixed(1)} ms apart at ${NORMAL_MS} ms per CC`,
+)
+console.log(
+  `ok - a SYNC sent twice keeps its pace: ${sent.a.length} CCs, ${Math.min(...g).toFixed(1)}..${Math.max(...g).toFixed(1)} ms apart`,
+)
+
+// the MIDI Out changes while CCs wait: they still go to the device they were queued for
+reset()
+for (let i = 0; i < 20; i++) MidiIO.sendCC(0, 10 + i, 3)
+MidiIO.setMidiOutId('b')
+for (let i = 0; i < 5; i++) MidiIO.sendCC(0, 10 + i, 4)
+await MidiIO.whenIdle()
+assert.equal(
+  sent.a.length,
+  20,
+  `the device the CCs were queued for got ${sent.a.length} of 20`,
+)
+assert.ok(
+  sent.a.every((s) => s.m[2] === 3),
+  'a CC queued for the other device reached this one',
+)
+assert.equal(
+  sent.b.length,
+  5,
+  `the newly picked device got ${sent.b.length} CCs, not its 5`,
+)
+console.log(
+  'ok - CCs queued before a MIDI Out change reach the device they were queued for',
+)
+
+// a command queued again moves behind what was queued since: a clear then a step stays in order
+reset()
+MidiIO.setMidiOutId('a')
+const CLEAR = [15, 111, 127]
+const STEP = [15, 108, 5]
+MidiIO.sendCC(...CLEAR)
+MidiIO.sendCC(...STEP)
+MidiIO.sendCC(...CLEAR)
+await MidiIO.whenIdle()
+assert.deepEqual(
+  sent.a.map((s) => s.m.slice(1)),
+  [STEP.slice(1), CLEAR.slice(1)],
+  'a command queued again keeps its place instead of moving behind the step queued after it',
+)
+console.log('ok - a command queued again goes behind what was queued since')
+
+// a device queued for, with its own CC1, then released: the release goes behind it
+reset()
+MidiIO.sendCCTo('a', 0, 1, 64)
+MidiIO.setMidiOutId('b')
+MidiIO.sendCCTo('a', 15, 116, 0)
+await MidiIO.whenIdle()
+assert.deepEqual(
+  sent.a.map((s) => s.m.slice(1)),
+  [
+    [1, 64],
+    [116, 0],
+  ],
+  'a release overtook the CC1 queued before it',
+)
+assert.equal(sent.b.length, 0, 'the release went to the newly picked device')
+console.log('ok - a release to the previous device goes behind its queued CC1')
+// a VERIFY waits for the queue, then its CRC goes where the state went, not to a device picked meanwhile
+reset()
+MidiIO.setMidiOutId('a')
+for (let i = 0; i < 10; i++) MidiIO.sendCC(0, 10 + i, 5)
+const verify = MidiIO.sendWhenIdle(() => [[15, 115, 0x70]])
+MidiIO.setMidiOutId('b')
+await verify
+await MidiIO.whenIdle()
+assert.deepEqual(
+  sent.a.at(-1)?.m,
+  [0xbf, 115, 0x70],
+  'the CRC did not follow the state it checks to its device',
+)
+assert.equal(
+  sent.b.length,
+  0,
+  'the CRC went to the device picked while it waited',
+)
+console.log(
+  'ok - a CRC sent once the queue drains goes to the device the state went to',
+)
+process.exit(0)

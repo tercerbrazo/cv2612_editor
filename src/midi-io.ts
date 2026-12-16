@@ -157,7 +157,7 @@ const getAccessError = (): string | null => state.accessError
 // resolves once every queued CC has gone out: what the module holds then is what the editor sent
 const whenIdle = (): Promise<void> =>
   new Promise((resolve) => {
-    if (pendingCount === 0) return resolve()
+    if (queue.size === 0) return resolve()
     const off = sub('midiOutProgress', ({ done }) => {
       if (!done) return
       off()
@@ -165,48 +165,53 @@ const whenIdle = (): Promise<void> =>
     })
   })
 
-let pendingCount = 0
-const messageQueue = new Map()
+// One line, one message per tick, each bound to the device it was meant for: a CC queued again
+// moves to the back with its new value (an on/off command after a clear must not jump ahead of it)
+const queue = new Map<string, { out: string; msg: number[] }>()
+let pump: ReturnType<typeof setTimeout> | undefined
 
-const sendCC = async (channel: number, number: number, value: number) => {
-  if (!state.ma) return
-  if (!state.ma.outputs.get(state.midiOutId)) return
-
-  // Create a unique key for each channel-number combination
-  let key = `${channel}-${number}`
-  if (channel === COMMANDS_CHANNEL) {
-    // a command's values are distinct commands, not overrides of one another
-    key += `-${value}`
+const tick = () => {
+  pump = undefined
+  const head = queue.entries().next()
+  if (head.done) return
+  const [key, { out: id, msg }] = head.value
+  queue.delete(key)
+  if (queue.size) pump = setTimeout(tick, getInterval())
+  try {
+    const out = state.ma?.outputs.get(id)
+    if (out && out.state === 'connected') out.send(msg)
+  } finally {
+    pub('midiOutProgress', { done: queue.size === 0 })
   }
+}
 
-  // If there's a pending message for the same channel-number, replace it
-  if (messageQueue.has(key)) {
-    clearTimeout(messageQueue.get(key))
-    pendingCount--
-  }
-
-  // Create a new message and add it to the queue. Data bytes are hard-capped
-  // to 7 bits: a value with the high bit set would be read as a status byte
-  // and corrupt the whole stream downstream.
+// to a device other than the selected one: Live lets go of the module it held before a switch
+// false when that device is not there: nothing queued
+const sendCCTo = (
+  id: string,
+  channel: number,
+  number: number,
+  value: number,
+): boolean => {
+  if (!state.ma?.outputs.get(id)) return false
+  // commands on channel 16 differ by value, so a value is not a newer copy of another
+  const key = `${id}-${channel}-${number}${channel === COMMANDS_CHANNEL ? `-${value}` : ''}`
+  // data bytes capped to 7 bits: a high bit would read as a status byte downstream
   const msg = [0xb0 + (channel & 0x0f), number & 0x7f, value & 0x7f]
-  const timeoutId = setTimeout(
-    async () => {
-      // look up the output when the timer fires; the finally{} keeps a failed
-      // send from wedging pendingCount
-      try {
-        const out = state.ma?.outputs.get(state.midiOutId)
-        if (out && out.state === 'connected') out.send(msg)
-      } finally {
-        messageQueue.delete(key)
-        pendingCount--
-        pub('midiOutProgress', { done: pendingCount === 0 })
-      }
-    },
-    getInterval() * pendingCount + MINIMUM_THROTTLE,
-  )
+  queue.delete(key)
+  queue.set(key, { out: id, msg })
+  if (!pump) pump = setTimeout(tick, MINIMUM_THROTTLE)
+  return true
+}
 
-  messageQueue.set(key, timeoutId)
-  pendingCount++
+const sendCC = (channel: number, number: number, value: number) =>
+  sendCCTo(state.midiOutId, channel, number, value)
+
+// built once the queue is empty, for the device selected now: a VERIFY outlives a MIDI Out change
+const sendWhenIdle = async (build: () => [number, number, number][]) => {
+  const id = state.midiOutId
+  await whenIdle()
+  for (const [ch, cc, val] of build()) sendCCTo(id, ch, cc, val)
 }
 
 /*
@@ -214,11 +219,8 @@ const sendCC = async (channel: number, number: number, value: number) => {
  * bypassing the CC throttle queue — stimuli timing must not be affected
  * by pending CC traffic. Uses the same selected output as sendCC.
  */
-const sendRaw = (msg: number[]) => sendRawTo(state.midiOutId, msg)
-
-// a device other than the selected one: the module that was on it before a switch
-const sendRawTo = (id: string, msg: number[]) => {
-  const midiOut = state.ma?.outputs.get(id)
+const sendRaw = (msg: number[]) => {
+  const midiOut = state.ma?.outputs.get(state.midiOutId)
   if (!midiOut || midiOut.state !== 'connected') return
   // same 7-bit cap as sendCC, status byte untouched
   midiOut.send(msg.map((b, i) => (i === 0 ? b : b & 0x7f)))
@@ -246,8 +248,9 @@ export default {
   setMidiInId,
   setSpeedPreset,
   sendCC,
+  sendCCTo,
+  sendWhenIdle,
   sendRaw,
-  sendRawTo,
   whenIdle,
   getMidiOutName,
   getMidiOutId,
