@@ -1,7 +1,17 @@
 import React from 'react'
 import { proxy, useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
-import { addSharedInstrument, importPatchFile, state } from './context'
+import {
+  addSharedInstrument,
+  importPatchFile,
+  pasteSharedScene,
+  sceneCells,
+  sceneLetter,
+  sceneUndo,
+  selectedScene,
+  state,
+  undoScenePaste,
+} from './context'
 import { useEscape } from './escape'
 import { TITLE } from './section-actions'
 import type { PatchFile } from './utils/patchFile'
@@ -12,8 +22,12 @@ import {
   PATCH_PARAM,
   patchLinkFromUrl,
   patchLinkUrl,
+  SCENE_PARAM,
   SHARE_PARAM,
   type SharedInstrument,
+  type SharedScene,
+  sceneLinkFromUrl,
+  sceneLinkUrl,
 } from './utils/shareLink'
 import { XButton } from './x-button'
 
@@ -24,22 +38,28 @@ export const shareUi = proxy<{
   highlight: string
   pending: SharedInstrument | null
   pendingPatch: PatchFile | null
+  pendingScene: SharedScene | null
+  // the notice offers Undo for the scene paste it reports
+  offersUndo: boolean
 }>({
   text: '',
   error: false,
   highlight: '',
   pending: null,
   pendingPatch: null,
+  pendingScene: null,
+  offersUndo: false,
 })
 
 export const say = (text: string, error = false) => {
+  shareUi.offersUndo = false
   shareUi.text = text
   shareUi.error = error
 }
 
 let handled = false
 
-// Reads ?i= and ?p= once per page load (React dev runs effects twice) and drops them from the
+// Reads ?i=, ?p= and ?s= once per page load (React dev runs effects twice) and drops them from the
 // address bar first, so a reload never shows them again. A valid link opens its card; nothing
 // joins the library or the patches until the user asks.
 export function openSharedLinkOnce() {
@@ -47,10 +67,9 @@ export function openSharedLinkOnce() {
   handled = true
   const href = window.location.href
   const url = new URL(href)
-  if (!url.searchParams.has(SHARE_PARAM) && !url.searchParams.has(PATCH_PARAM))
-    return
-  url.searchParams.delete(SHARE_PARAM)
-  url.searchParams.delete(PATCH_PARAM)
+  const params = [SHARE_PARAM, PATCH_PARAM, SCENE_PARAM]
+  if (!params.some((p) => url.searchParams.has(p))) return
+  for (const p of params) url.searchParams.delete(p)
   history.replaceState(null, '', url.pathname + url.search + url.hash)
   try {
     shareUi.pending = instrumentLinkFromUrl(href)
@@ -61,6 +80,11 @@ export function openSharedLinkOnce() {
     shareUi.pendingPatch = patchLinkFromUrl(href)
   } catch (e) {
     say(`This link is not a valid patch: ${(e as Error).message}`, true)
+  }
+  try {
+    shareUi.pendingScene = sceneLinkFromUrl(href)
+  } catch (e) {
+    say(`This link is not a valid scene: ${(e as Error).message}`, true)
   }
 }
 
@@ -115,6 +139,35 @@ export const dismissPendingPatch = () => {
   shareUi.pendingPatch = null
 }
 
+export function pastePendingScene(sid: SceneId) {
+  const shared = shareUi.pendingScene
+  if (!shared) return
+  const done = pasteSharedScene(shared, sid)
+  if (!done) return
+  shareUi.pendingScene = null
+  state.selection = sceneCells(sid)
+  say(
+    [
+      `Pasted into scene ${sceneLetter(sid)} of ${state.patches[state.pid].name}`,
+      done.added.length && `added to your library: ${done.added.join(', ')}`,
+    ]
+      .filter(Boolean)
+      .join('; '),
+  )
+  shareUi.offersUndo = true
+}
+
+export const dismissPendingScene = () => {
+  shareUi.pendingScene = null
+}
+
+export function undoPastedScene() {
+  const at = sceneUndo.pending
+  if (!at || !undoScenePaste()) return false
+  say(`Scene ${sceneLetter(at.sid)} is back as it was before the paste`)
+  return true
+}
+
 async function copyLink(name: string, make: (base: string) => string) {
   let link: string
   try {
@@ -134,8 +187,19 @@ async function copyLink(name: string, make: (base: string) => string) {
 export const copyShareLink = (name: string, inst: Instrument) =>
   copyLink(name, (base) => instrumentLinkUrl(base, name, inst))
 
-export const copyPatchLink = (patch: Patch, library: Library) =>
-  copyLink(`patch ${patch.name}`, (base) => patchLinkUrl(base, patch, library))
+// the selected scene when the selection is one whole scene, else the whole patch
+export function copyPatchOrSceneLink() {
+  const patch = state.patches[state.pid]
+  const sid = selectedScene(state.selection)
+  if (sid === null)
+    copyLink(`patch ${patch.name}`, (base) =>
+      patchLinkUrl(base, patch, state.library),
+    )
+  else
+    copyLink(`scene ${sceneLetter(sid)} of ${patch.name}`, (base) =>
+      sceneLinkUrl(base, patch, sid, state.library),
+    )
+}
 
 // shown inside the library browser while it is open (the modal would cover it), above the app otherwise
 // one notice on screen: the browser's while it is showing, else the page's
@@ -147,6 +211,7 @@ export const ShareNotice = ({
   editorShown?: boolean
 }) => {
   const ui = useSnapshot(shareUi)
+  const undo = useSnapshot(sceneUndo)
   const snap = useSnapshot(state)
   // only the Live notice takes Escape: the others leave it to the grid
   useEscape(() => say(''), !inBrowser && ui.text === TITLE.liveOn)
@@ -154,6 +219,11 @@ export const ShareNotice = ({
   return (
     <div className={`share-notice${ui.error ? ' error' : ''}`} role="status">
       <span>{ui.text}</span>
+      {ui.offersUndo && undo.pending && (
+        <button type="button" className="notice-undo" onClick={undoPastedScene}>
+          Undo
+        </button>
+      )}
       <XButton title="Dismiss" onClick={() => say('')} />
     </div>
   )

@@ -34,6 +34,8 @@ import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import {
   instrumentLinkFromUrl,
   instrumentLinkUrl,
+  patchLinkFromUrl,
+  sceneLinkFromUrl,
 } from '../src/utils/shareLink.ts'
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
@@ -263,6 +265,34 @@ const click = async (selector, modifiers = 0) => {
   await mouse('mouseMoved', at, modifiers)
   await mouse('mousePressed', at, modifiers)
   await mouse('mouseReleased', at, modifiers)
+}
+// Ctrl + a letter key
+const ctrl = async (key) => {
+  for (const type of ['keyDown', 'keyUp'])
+    await cdp('Input.dispatchKeyEvent', {
+      type,
+      key,
+      code: `Key${key.toUpperCase()}`,
+      windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0),
+      modifiers: 2,
+    })
+}
+const doubleClick = async (el, modifiers = 0) => {
+  const { x, y } = await js(
+    `(() => { const r = ${el}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
+  )
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+  for (const clickCount of [1, 2])
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await cdp('Input.dispatchMouseEvent', {
+        type,
+        x,
+        y,
+        button: 'left',
+        clickCount,
+        modifiers,
+      })
+  await sleep(100)
 }
 // a view tab, and the render that shows its view. A click the browser drops (it does while the
 // tutorial frame loads) reaches no listener and is sent again; one that arrived must switch the view
@@ -2868,6 +2898,282 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
+// Patch 🔗 with one whole scene selected copies that scene; opened in a fresh page, its card pastes
+// it over a scene of the open patch, and Undo / Ctrl+Z bring that scene back until it is edited
+{
+  await open(null)
+  await js(
+    `window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t) } } })`,
+  )
+  const saved = () => js(`JSON.parse(localStorage.getItem(${SK.lastState}))`)
+  const copied = (n) =>
+    until(`link ${n} copied`, () =>
+      js(`window.__copied.length >= ${n} ? window.__copied[${n - 1}] : null`),
+    )
+  const noticeText = () =>
+    js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+  const gridCell = (sid, cid) =>
+    `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
+  const letter = (sid) =>
+    `document.querySelectorAll('.instruments-matrix td.scene')[${sid}].querySelector('button')`
+  const share = `document.querySelector('section.patch nav.section-bar button[aria-label="share link"]')`
+  const shareTitle = () => js(`${share}.title`)
+  const setTl = (v) =>
+    js(
+      `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+  const sound = ({ origin: _o, ...inst }) => inst
+  // a scene by what it plays: LFO, and each voice as [instrument name, exact sound]
+  const sceneOf = (s, sid) => ({
+    lfo: s.patches[s.pid].scenes[sid].lfo,
+    voices: s.patches[s.pid].scenes[sid].channels.map((c) => [
+      s.library[c.origin].name,
+      sound(c),
+    ]),
+  })
+  const scenesOf = (s) => [0, 1, 2, 3].map((sid) => sceneOf(s, sid))
+
+  // an unsaved edit on B2, and B's LFO away from the others
+  await click(gridCell(1, 1))
+  await setTl(57)
+  const edited = await until('B2 edited and saved', async () => {
+    const s = await saved()
+    return s?.patches[s.pid].scenes[1].channels[1].operators[3].tl === 57
+      ? s
+      : null
+  })
+  assert.ok(
+    (await js(`${gridCell(1, 1)}.textContent`)).endsWith('(*)'),
+    'fixture: B2 carries an unsaved edit',
+  )
+
+  assert.equal(await shareTitle(), TITLE.sharePatch, 'one cell: the patch')
+  await click(share)
+  const one = await copied(1)
+  assert.ok(patchLinkFromUrl(one), 'one cell selected copies a patch link')
+  assert.equal(sceneLinkFromUrl(one), null)
+
+  await doubleClick(letter(1))
+  await until('scene B selected', async () =>
+    (await saved()).selection.length === 6 ? true : null,
+  )
+  assert.equal(
+    await shareTitle(),
+    TITLE.shareScene('B'),
+    'scene B selected: the title says scene B',
+  )
+  await click(share)
+  const sceneLink = await copied(2)
+  assert.match(await noticeText(), /Link copied: scene B of /)
+  const shared = sceneLinkFromUrl(sceneLink)
+  assert.ok(shared, 'scene B selected copies a scene link')
+  assert.equal(patchLinkFromUrl(sceneLink), null)
+  const sourceB = sceneOf(edited, 1)
+  assert.deepEqual(
+    {
+      lfo: shared.scene.lfo,
+      voices: shared.scene.channels.map((c) => [
+        shared.sources[c.origin].name,
+        sound(c),
+      ]),
+    },
+    sourceB,
+    'the scene link is scene B, the unsaved edit on B2 included',
+  )
+
+  await doubleClick(letter(2), 2)
+  await until('scenes B and C selected', async () =>
+    (await saved()).selection.length === 12 ? true : null,
+  )
+  assert.equal(await shareTitle(), TITLE.sharePatch, 'two scenes: the patch')
+  await click(share)
+  assert.ok(
+    patchLinkFromUrl(await copied(3)),
+    'a two-scene selection copies a patch link',
+  )
+
+  // a fresh profile: the default patch, one click to have it saved
+  await open(null)
+  await click(gridCell(3, 5))
+  const base = await until('the fresh state saved', saved)
+  assert.notDeepEqual(
+    sceneOf(base, 2),
+    sourceB,
+    'fixture: the fresh scene C differs from the shared B',
+  )
+  const openCard = async () => {
+    await cdp('Page.navigate', { url: sceneLink })
+    await until('the scene card', () =>
+      js(`!!document.querySelector('.scene-card') || null`),
+    )
+    assert.equal(await js(`location.search`), '', 'the link leaves at once')
+  }
+  const pasteInto = async (sid) => {
+    const before = JSON.stringify(await saved())
+    await click(
+      `document.querySelector('.scene-card button[aria-label="Paste into scene ${'ABCD'[sid]}"]')`,
+    )
+    await until('the card closed', () =>
+      js(`!document.querySelector('.scene-card') || null`),
+    )
+    return until('the paste saved', async () => {
+      const s = await saved()
+      return JSON.stringify(s) !== before ? s : null
+    })
+  }
+  await openCard()
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('.scene-card tbody td')].map((td) => td.textContent)`,
+    ),
+    sourceB.voices.map(([name], cid) => (cid === 1 ? `${name} (*)` : name)),
+    'the card lists the six voices, the edited one marked',
+  )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('.scene-card footer button')].map((b) => b.textContent)`,
+    ),
+    ['A', 'B', 'C', 'D', 'Not now'],
+  )
+  const pasted = await pasteInto(2)
+  const scenes = scenesOf(pasted)
+  assert.deepEqual(scenes[2], sourceB, 'scene C is now the shared scene B')
+  assert.deepEqual(
+    [scenes[0], scenes[1], scenes[3]],
+    [0, 1, 3].map((sid) => sceneOf(base, sid)),
+    'A, B and D are untouched',
+  )
+  assert.deepEqual(
+    pasted.patches[pasted.pid].routing,
+    base.patches[base.pid].routing,
+    'the routing is untouched',
+  )
+  assert.equal(
+    Object.keys(pasted.library).length,
+    Object.keys(base.library).length,
+    'factory instruments are reused, none added',
+  )
+  assert.match(await noticeText(), /^Pasted into scene C of /)
+  assert.ok(
+    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    'the notice offers Undo',
+  )
+
+  // Ctrl+Z puts C back; a second one has nothing to undo
+  const backToBase = (what) =>
+    until(what, async () => {
+      const s = await saved()
+      return JSON.stringify(scenesOf(s)) === JSON.stringify(scenesOf(base))
+        ? s
+        : null
+    })
+  await ctrl('z')
+  await backToBase('Ctrl+Z restores scene C')
+  assert.match(await noticeText(), /Scene C is back as it was before the paste/)
+  await ctrl('z')
+  await sleep(200)
+  assert.deepEqual(
+    scenesOf(await saved()),
+    scenesOf(base),
+    'nothing more to undo',
+  )
+
+  // the notice's Undo button does the same
+  await openCard()
+  await pasteInto(2)
+  await click(`document.querySelector('.share-notice .notice-undo')`)
+  await backToBase('Undo restores scene C')
+  assert.equal(
+    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    false,
+    'Undo is gone once used',
+  )
+
+  // an edit to another scene keeps the undo; Ctrl+Z in a text field stays the field's
+  await openCard()
+  await pasteInto(3)
+  await click(gridCell(0, 2))
+  await setTl(11)
+  const otherEdit = await until('A3 edited', async () => {
+    const s = await saved()
+    return s.patches[s.pid].scenes[0].channels[2].operators[3].tl === 11
+      ? s
+      : null
+  })
+  await js(
+    `(() => { const i = document.createElement('input'); i.id = 'scratch-text'; document.body.append(i); i.focus() })()`,
+  )
+  await ctrl('z')
+  await sleep(200)
+  assert.deepEqual(
+    sceneOf(await saved(), 3),
+    sourceB,
+    'Ctrl+Z inside a text field does not undo the paste',
+  )
+  await js(`document.getElementById('scratch-text').remove()`)
+  await ctrl('z')
+  const undone = await until('D restored after an edit to A', async () => {
+    const s = await saved()
+    return JSON.stringify(sceneOf(s, 3)) === JSON.stringify(sceneOf(base, 3))
+      ? s
+      : null
+  })
+  assert.deepEqual(
+    sceneOf(undone, 0),
+    sceneOf(otherEdit, 0),
+    'the undo leaves the A3 edit alone',
+  )
+
+  // an edit to the pasted scene drops the undo
+  await openCard()
+  await pasteInto(2)
+  // a click on a selected cell opens the browser: leave scene C first
+  await click(gridCell(1, 0))
+  await click(gridCell(2, 4))
+  await setTl(33)
+  const editedC = await until('C5 edited', async () => {
+    const s = await saved()
+    return s.patches[s.pid].scenes[2].channels[4].operators[3].tl === 33
+      ? s
+      : null
+  })
+  assert.equal(
+    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    false,
+    'an edit to C takes the Undo away',
+  )
+  await ctrl('z')
+  await sleep(200)
+  assert.deepEqual(
+    scenesOf(await saved()),
+    scenesOf(editedC),
+    'Ctrl+Z after an edit to C changes nothing',
+  )
+
+  // unsaved edits on the target are asked about, as a cell paste does; keeping them keeps the card
+  await openCard()
+  await js(
+    `window.__asked = []; window.confirm = (m) => { window.__asked.push(m); return false }`,
+  )
+  await click(
+    `document.querySelector('.scene-card button[aria-label="Paste into scene C"]')`,
+  )
+  assert.deepEqual(await js(`window.__asked`), [
+    'Discard the unsaved edits in scene C?',
+  ])
+  assert.ok(
+    await js(`!!document.querySelector('.scene-card')`),
+    'keeping the edits keeps the card open',
+  )
+  assert.deepEqual(scenesOf(await saved()), scenesOf(editedC), 'nothing pasted')
+  await click(
+    `[...document.querySelectorAll('.scene-card footer button')].at(-1)`,
+  )
+  ok(
+    'Patch 🔗 copies scene B (unsaved edits included) when B alone is selected, else the patch; the scene card pastes it over C leaving A/B/D and routing alone; Undo and Ctrl+Z restore C, not after an edit to C, not from a text field',
+  )
+}
+
 // every file the editor writes, measured on disk, then read back in through the page
 {
   await open(null)
@@ -3372,16 +3678,6 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   assert.equal(await pickerText(), '—', 'a mix of instruments shows —')
   await pickCell(0, 0, 0)
   // Ctrl+C copies the edited cell, unsaved edits included; Ctrl+V fills every selected cell
-  const ctrl = async (key) => {
-    for (const type of ['keyDown', 'keyUp'])
-      await cdp('Input.dispatchKeyEvent', {
-        type,
-        key,
-        code: `Key${key.toUpperCase()}`,
-        windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0),
-        modifiers: 2,
-      })
-  }
   const cell = (s, sid, cid) => s.patches[s.pid].scenes[sid].channels[cid]
   await pickCell(1, 1, 0)
   await dismiss()
@@ -3455,23 +3751,6 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     `document.querySelectorAll('.instruments-matrix td.scene')[${sid}]`
   const voiceNumber = (cid) =>
     `document.querySelectorAll('.instruments-matrix thead button.voice')[${cid}]`
-  const doubleClick = async (el, modifiers) => {
-    const { x, y } = await js(
-      `(() => { const r = ${el}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
-    )
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
-    for (const clickCount of [1, 2])
-      for (const type of ['mousePressed', 'mouseReleased'])
-        await cdp('Input.dispatchMouseEvent', {
-          type,
-          x,
-          y,
-          button: 'left',
-          clickCount,
-          modifiers,
-        })
-    await sleep(100)
-  }
   const clickLetter = (sid, modifiers) =>
     doubleClick(`${letter(sid)}.querySelector('button')`, modifiers)
   const row = (sid) => [0, 1, 2, 3, 4, 5].map((cid) => ({ sid, cid }))
