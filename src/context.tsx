@@ -547,26 +547,37 @@ function isChannelDirty(ch: Snapshot<Channel>, lib: Snapshot<Library>) {
 const channelName = (ch: Snapshot<Channel>, lib: Snapshot<Library>) =>
   `${lib[ch.origin].name}${isChannelDirty(ch, lib) ? ' (*)' : ''}`
 
-// false when the user keeps unsaved edits in the selected cells
-const discardEditsOk = () =>
-  !state.selection.some((s) =>
-    isChannelDirty(
-      state.patches[state.pid].scenes[s.sid].channels[s.cid],
-      state.library,
-    ),
-  ) || window.confirm('Discard the unsaved edits in the selected cells?')
-
-const assignFromLibrary = (id: string): boolean => {
-  if (!discardEditsOk()) return false
-  const inst = state.library[id].instrument
-  state.selection.forEach((s) => {
-    state.patches[state.pid].scenes[s.sid].channels[s.cid] = {
-      ...deepClone(inst),
-      origin: id,
-    }
-  })
+// false when the user keeps unsaved edits in one of the cells
+const fillCells = (
+  cells: readonly ChannelRef[],
+  sound: Channel,
+  where = 'the selected cells',
+): boolean => {
+  const scenes = state.patches[state.pid].scenes
+  if (
+    cells.some((s) =>
+      isChannelDirty(scenes[s.sid].channels[s.cid], state.library),
+    ) &&
+    !window.confirm(`Discard the unsaved edits in ${where}?`)
+  )
+    return false
+  const copy = deepClone(sound)
+  for (const s of cells) scenes[s.sid].channels[s.cid] = deepClone(copy)
   return true
 }
+
+const sceneLetter = (sid: number) => 'ABCD'[sid]
+
+const sceneCells = (sid: number): ChannelRef[] =>
+  state.patches[state.pid].scenes[sid].channels.map(
+    (_, cid) => ({ sid, cid }) as ChannelRef,
+  )
+
+const assignFromLibrary = (id: string): boolean =>
+  fillCells(state.selection, {
+    ...deepClone(state.library[id].instrument),
+    origin: id,
+  })
 
 const setBankSlot = (slot: number, id: string) => {
   if (id === shippedAt(slot)) delete state.bank.overrides[slot]
@@ -582,20 +593,21 @@ const resetBank = () => {
 }
 
 // one cell's sound, unsaved edits included, into another; asks before dropping edits there
-const copyCell = (from: ChannelRef, to: ChannelRef): boolean => {
-  if (from.sid === to.sid && from.cid === to.cid) return false
-  const scenes = state.patches[state.pid].scenes
-  const target = scenes[to.sid].channels[to.cid]
-  if (
-    isChannelDirty(target, state.library) &&
-    !window.confirm('Discard the unsaved edits in that cell?')
+const copyCell = (from: ChannelRef, to: ChannelRef): boolean =>
+  !(from.sid === to.sid && from.cid === to.cid) &&
+  fillCells(
+    [to],
+    state.patches[state.pid].scenes[from.sid].channels[from.cid],
+    'that cell',
   )
-    return false
-  scenes[to.sid].channels[to.cid] = deepClone(
-    scenes[from.sid].channels[from.cid],
+
+// the source cell, if in that scene, is left out of the edits check
+const fillScene = (from: ChannelRef, sid: number): boolean =>
+  fillCells(
+    sceneCells(sid).filter((s) => s.sid !== from.sid || s.cid !== from.cid),
+    state.patches[state.pid].scenes[from.sid].channels[from.cid],
+    `scene ${sceneLetter(sid)}`,
   )
-  return true
-}
 
 // Ctrl+C / Ctrl+V between cells: the copy keeps unsaved edits
 let copied: Channel | null = null
@@ -610,21 +622,12 @@ const copySelected = (): string | null => {
 // how many cells took the copy; 0 = nothing copied yet or the user kept their edits
 const pasteSelected = (): number => {
   const from = copied
-  if (!from || !state.library[from.origin] || !discardEditsOk()) return 0
-  state.selection.forEach((s) => {
-    state.patches[state.pid].scenes[s.sid].channels[s.cid] = deepClone(from)
-  })
-  return state.selection.length
+  if (!from || !state.library[from.origin]) return 0
+  return fillCells(state.selection, from) ? state.selection.length : 0
 }
 
-const assignFromChannel = (sid: number, cid: number): boolean => {
-  if (!discardEditsOk()) return false
-  const ch = state.patches[state.pid].scenes[sid].channels[cid]
-  state.selection.forEach((s) => {
-    state.patches[state.pid].scenes[s.sid].channels[s.cid] = deepClone(ch)
-  })
-  return true
-}
+const assignFromChannel = (sid: number, cid: number): boolean =>
+  fillCells(state.selection, state.patches[state.pid].scenes[sid].channels[cid])
 
 // restore a Save-Backup json: reject a wrong-version or malformed file (returns
 // the reason), else persist it and reboot through the same localStorage path
@@ -700,6 +703,7 @@ export {
   copySelected,
   createPatch,
   DEFAULT_BANK_IDS,
+  fillScene,
   importPatchFile,
   isChannelDirty,
   loadBackup,
@@ -708,6 +712,8 @@ export {
   resetBank,
   resetOperator,
   saveState,
+  sceneCells,
+  sceneLetter,
   sendCrc32,
   setBankSize,
   setBankSlot,

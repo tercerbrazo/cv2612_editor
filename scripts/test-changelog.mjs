@@ -50,6 +50,7 @@ const toc = [
 assert.deepEqual(toc, ids, 'the index lists every version section, in order')
 
 let shas = 0
+let betas = 0
 for (const f of catalog.firmwares) {
   const s = sections.find((x) => x.id === f.version)
   assert.ok(
@@ -57,7 +58,8 @@ for (const f of catalog.firmwares) {
     `${f.label} is in public/firmware/manifest.json but ${CHANGELOG_FILE} has no <section id="${f.version}">`,
   )
   assert.equal(changelogUrl(f.version), `${CHANGELOG_FILE}#${f.version}`)
-  if (f.dev) continue
+  // a dev-<sha> build has no release commit; a beta release (dev, id <version>-<sha>) does
+  if (f.dev && !f.id.startsWith(`${f.version}-`)) continue
   const sha = f.id.slice(f.version.length + 1)
   assert.ok(
     f.id.startsWith(`${f.version}-`) && sha,
@@ -67,14 +69,28 @@ for (const f of catalog.firmwares) {
     s.heading.includes(sha),
     `${f.version}'s heading names ${s.heading}, the catalog ships ${sha}`,
   )
+  if (f.dev) {
+    assert.ok(
+      s.heading.includes('beta'),
+      `${f.version} ships admin-only (dev) but its heading does not say beta: ${s.heading}`,
+    )
+    betas++
+  }
   shas++
 }
+const newest = (fws) =>
+  fws.map((f) => f.version).sort((a, b) => versionKey(b) - versionKey(a))[0]
 assert.equal(
   ids[0],
+  newest(catalog.firmwares),
+  `the newest section is ${ids[0]}, the newest catalog firmware ${newest(catalog.firmwares)}`,
+)
+assert.equal(
+  newest(catalog.firmwares.filter((f) => !f.dev)),
   FW_VERSION_LATEST,
-  `the newest section is ${ids[0]}, the newest release ${FW_VERSION_LATEST}`,
+  `the newest stable catalog entry must be FW_VERSION_LATEST ${FW_VERSION_LATEST}`,
 )
 
 console.log(
-  `ok - changelog: ${ids.length} version sections, newest ${ids[0]}; all ${catalog.firmwares.length} catalog firmwares covered, ${shas} release commits match`,
+  `ok - changelog: ${ids.length} version sections, newest ${ids[0]}; all ${catalog.firmwares.length} catalog firmwares covered, ${shas} release commits match, ${betas} beta`,
 )

@@ -7,7 +7,10 @@ import {
   copyCell,
   copySelected,
   createPatch,
+  fillScene,
   pasteSelected,
+  sceneCells,
+  sceneLetter,
   state,
 } from './context'
 import { carriesCell, dragFrom, Grip } from './grip'
@@ -188,6 +191,13 @@ const Patch = () => {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
+  const selectScene = (sid: number, add: boolean) => {
+    const row = sceneCells(sid)
+    const keep = add ? state.selection.filter((s) => s.sid !== sid) : []
+    state.selection = [...keep, ...row]
+    lastClickRef.current = row[0]
+  }
+
   return (
     <div className="instruments">
       <Browser />
@@ -220,10 +230,29 @@ const Patch = () => {
               }
             >
               <td
-                className="scene"
-                title={`Scene ${'ABCD'[sid]}: one instrument per voice, the six that play together`}
+                className={`scene ${dropAt === `${sid}` ? 'drop' : ''}`}
+                title={TITLE.scene(sceneLetter(sid))}
+                onDragOver={(ev) => {
+                  if (!carriesCell(ev)) return
+                  ev.preventDefault()
+                  ev.dataTransfer.dropEffect = 'copy'
+                  setDropAt(`${sid}`)
+                }}
+                onDragLeave={() => setDropAt(null)}
+                onDrop={(ev) => {
+                  setDropAt(null)
+                  const from = dragFrom(ev)
+                  if (!from) return
+                  ev.preventDefault()
+                  if (fillScene(from, sid)) state.selection = sceneCells(sid)
+                }}
               >
-                {'ABCD'[sid]}
+                <button
+                  type="button"
+                  onClick={(ev) => selectScene(sid, ev.ctrlKey || ev.metaKey)}
+                >
+                  {sceneLetter(sid)}
+                </button>
               </td>
               {p.channels.map((ch, cid) => {
                 const active = snap.selection.some(
