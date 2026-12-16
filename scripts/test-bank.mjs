@@ -228,7 +228,6 @@ function user(size, overrides = {}) {
       id: 'mine',
       name: 'Mine',
       system: false,
-      hash: 0,
       instrument: shipped[5],
     },
   }

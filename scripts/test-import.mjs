@@ -14,6 +14,7 @@
  *     stay in 0..6 — the firmware remaps to the chip's DT1 register.
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { ImportReport } from '../src/utils/importReport.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readFui } from '../src/utils/readFui.ts'
@@ -24,6 +25,15 @@ import {
 import { readTfi } from '../src/utils/readTfi.ts'
 import { readVGI } from '../src/utils/readVgi.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
+import {
+  dmpOp,
+  fins,
+  legacyFui,
+  legacyOp,
+  tfiOp,
+  u16,
+  vgiOp,
+} from './instrument-fixtures.mjs'
 
 let passed = 0
 const ok = (name) => {
@@ -61,19 +71,6 @@ const ok = (name) => {
 // ---------------------------------------------------------------------------
 // TFI
 // ---------------------------------------------------------------------------
-const tfiOp = (i) => [
-  // mul, dt, tl, rs, ar, dr, d2r, rr, sl, ssg — distinct per op
-  1 + i,
-  3 + (i === 1 ? 2 : 0),
-  10 * i,
-  i % 4,
-  31 - i,
-  5 + i,
-  2 + i,
-  15 - i,
-  i,
-  0,
-]
 {
   const bytes = new Uint8Array([
     2,
@@ -113,11 +110,6 @@ const tfiOp = (i) => [
 // ---------------------------------------------------------------------------
 {
   // TFI-style ops but DR byte carries AM in bit 7; byte 2 is %00AA0FFF
-  const vgiOp = (i, am) => {
-    const o = tfiOp(i)
-    const dr = o[5] | (am ? 0x80 : 0)
-    return [o[0], o[1], o[2], o[3], o[4], dr, o[6], o[7], o[8], o[9]]
-  }
   const fmsAms = (2 << 4) | 5 // AMS=2 (bits 4-5), FMS=5 (bits 0-2)
   const bytes = new Uint8Array([
     4,
@@ -143,20 +135,6 @@ const tfiOp = (i) => [
 // ---------------------------------------------------------------------------
 // DMP v11 and v9
 // ---------------------------------------------------------------------------
-const dmpOp = (i) => [
-  // mul, tl, ar, dr, sl, rr, am, rs, dt, d2r, ssg
-  1 + i,
-  20 + i,
-  31 - i,
-  6 + i,
-  7 + i,
-  15 - i,
-  i % 2,
-  i % 4,
-  i === 2 ? 1 : 3,
-  4 + i,
-  0,
-]
 {
   const body = [7, 6, 5, 1, ...dmpOp(0), ...dmpOp(1), ...dmpOp(2), ...dmpOp(3)]
   const v11 = new Uint8Array([0x0b, 0x02, 0x01, ...body])
@@ -333,6 +311,19 @@ const dmpOp = (i) => [
 // ---------------------------------------------------------------------------
 {
   assert.equal(INSTRUMENT_FILE_ACCEPT, '.dmp,.fui,.tfi,.vgi')
+  const legend = readFileSync(
+    new URL('../public/manual-doc.html', import.meta.url),
+    'utf8',
+  ).match(/import trae ([^<]*?) a tu biblioteca/)
+  assert.ok(
+    legend,
+    'the manual legend says which files instrument import takes',
+  )
+  assert.deepEqual(
+    legend[1].match(/\.\w+/g).sort(),
+    INSTRUMENT_FILE_ACCEPT.split(',').sort(),
+    'the manual names exactly the formats the import reads',
+  )
   const tfi = new Uint8Array([
     2,
     5,
@@ -422,65 +413,6 @@ const dmpOp = (i) => [
 // ---------------------------------------------------------------------------
 // FUI: old (-Furnace instr.-) and new (FINS) layouts
 // ---------------------------------------------------------------------------
-const u16 = (v) => [v & 0xff, v >> 8]
-const u32 = (v) => [
-  v & 0xff,
-  (v >> 8) & 0xff,
-  (v >> 16) & 0xff,
-  (v >> 24) & 0xff,
-]
-const legacyOp = (i, { enable = 1, ssg = 0, dt2 = 0 } = {}) => {
-  const o = new Array(32).fill(0)
-  // am, ar, dr, mult, rr, sl, tl, dt2, rs, dt, d2r, ssg ... enable at 20
-  Object.assign(o, {
-    0: i % 2,
-    1: 31 - i,
-    2: 6 + i,
-    3: 1 + i,
-    4: 15 - i,
-    5: 7 + i,
-    6: 20 + i,
-    7: dt2,
-    8: i % 4,
-    9: i === 2 ? 7 : 3,
-    10: 4 + i,
-    11: ssg,
-    20: enable,
-  })
-  return o
-}
-const legacyFui = (
-  ops,
-  { version = 120, type = 1, opCount = 4, cut = 0 } = {},
-) => {
-  const head = [
-    ...new TextEncoder().encode('-Furnace instr.-'),
-    ...u16(version),
-    0,
-    0,
-    ...u32(0x18),
-  ]
-  const inst = [
-    ...new TextEncoder().encode('INST'),
-    ...u32(0),
-    ...u16(version),
-    type,
-    0,
-    ...new TextEncoder().encode('Bell'),
-    0,
-    5,
-    6,
-    7,
-    1,
-    opCount,
-    0,
-    0,
-    0,
-    ...ops.flat(),
-  ]
-  const all = [...head, ...inst]
-  return new Uint8Array(all.slice(0, all.length - cut))
-}
 {
   const r = new ImportReport()
   const inst = readFui(
@@ -539,44 +471,6 @@ const legacyFui = (
   ok(
     'FUI legacy: fields, a disabled operator muted, DT2/SSG-EG noted; truncation, type and 2-op refused',
   )
-}
-const finsOp = (i) => [
-  ((i === 1 ? 7 : 3) << 4) | (1 + i),
-  20 + i,
-  ((i % 4) << 6) | (31 - i),
-  ((i % 2) << 7) | (6 + i),
-  4 + i,
-  ((7 + i) << 4) | (15 - i),
-  i === 3 ? 4 : 0,
-  0,
-]
-const fins = ({
-  version = 230,
-  flags = 0xf4,
-  b2 = (1 << 3) | 5,
-  ops = [0, 1, 2, 3].map(finsOp),
-  extra = [],
-} = {}) => {
-  const fm = [
-    flags,
-    (5 << 4) | 6,
-    b2,
-    0,
-    ...(version >= 224 ? [0] : []),
-    ...ops.flat(),
-  ]
-  return new Uint8Array([
-    ...new TextEncoder().encode('FINS'),
-    ...u16(version),
-    ...u16(1),
-    ...extra,
-    0x46,
-    0x4d,
-    ...u16(fm.length),
-    ...fm,
-    0x45,
-    0x4e,
-  ])
 }
 {
   const r = new ImportReport()

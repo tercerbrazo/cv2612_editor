@@ -1,16 +1,21 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import { PreviewButton } from './audio/PreviewButton'
 import {
   addToLibrary,
+  assignFromChannel,
   assignFromLibrary,
   channelName,
   isChannelDirty,
+  renameInstrument,
   state,
 } from './context'
-import { exportInstruments, importInstruments } from './instrument-files'
-import { hashInstrument } from './utils/hashing'
+import { carriesCell, dragFrom, Grip } from './grip'
+import { Action } from './icons'
+import { exportInstrument, importInstruments } from './instrument-files'
+import { TITLE } from './section-actions'
+import { askName } from './utils/askName'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { copyName } from './utils/shareLink'
 
@@ -22,24 +27,29 @@ const InstrumentBar = () => {
   const origin = snap.library[ch.origin]
 
   const dirty = isChannelDirty(ch, snap.library)
+  const [dropping, setDropping] = useState(false)
   const multiEdit = snap.selection.length !== 1
+  const cells = snap.selection.map(
+    (c) => snap.patches[snap.pid].scenes[c.sid].channels[c.cid],
+  )
+  // several cells that all come from one instrument show it; a mix shows —
+  const shared = cells.every((c) => c.origin === ch.origin) ? ch.origin : ''
   const libraryByName = Object.values(snap.library).sort((a, b) =>
     a.name.localeCompare(b.name),
   )
 
-  // an action shows only when it applies; a factory sound is never overwritten, only copied
-  const show = {
+  // a factory sound is never overwritten, only copied
+  const applies = {
     save: !multiEdit && !origin.system && dirty,
     saveAs: !multiEdit,
     revert: !multiEdit && dirty,
-    rename: !multiEdit && !origin.system,
   }
 
   const duplicateAction = () => {
     const ch = state.patches[state.pid].scenes[sid].channels[cid]
 
     const taken = Object.values(state.library).map((e) => e.name)
-    const name = prompt(
+    const name = askName(
       'Instrument name:',
       copyName(taken, snap.library[ch.origin].name),
     )
@@ -52,7 +62,7 @@ const InstrumentBar = () => {
   }
 
   const createAction = () => {
-    const name = prompt('Instrument name:')
+    const name = askName('Instrument name:')
     if (!name) {
       return
     }
@@ -64,14 +74,16 @@ const InstrumentBar = () => {
   }
 
   const saveAction = () => {
-    const copy = deepClone(state.patches[state.pid].scenes[sid].channels[cid])
-    state.library[ch.origin].instrument = copy
-    state.library[ch.origin].hash = hashInstrument(copy)
+    const { origin: _, ...sound } = deepClone(
+      state.patches[state.pid].scenes[sid].channels[cid],
+    )
+    state.library[ch.origin].instrument = sound
   }
 
   const renameAction = () => {
-    const name = prompt('Instrument name:', origin.name)
-    if (name) state.library[ch.origin].name = name
+    const cell = state.patches[state.pid].scenes[sid].channels[cid]
+    const id = renameInstrument(cell.origin, cell)
+    if (id) cell.origin = id
   }
 
   const restoreAction = () => {
@@ -91,15 +103,34 @@ const InstrumentBar = () => {
     : `scene ${'ABCD'[sid]} · voice ${cid + 1}`
 
   return (
-    <nav className="section-bar">
-      <span>Instrument</span>
+    <nav
+      className={`section-bar ${dropping ? 'drop' : ''}`}
+      onDragOver={(ev) => {
+        if (!carriesCell(ev)) return
+        ev.preventDefault()
+        ev.dataTransfer.dropEffect = 'copy'
+        setDropping(true)
+      }}
+      onDragLeave={() => setDropping(false)}
+      onDrop={(ev) => {
+        setDropping(false)
+        const from = dragFrom(ev)
+        if (!from) return
+        ev.preventDefault()
+        assignFromChannel(from.sid, from.cid)
+      }}
+    >
+      <span>
+        Instrument
+        {!multiEdit && <Grip sid={sid} cid={cid} />}
+      </span>
       <select
         title="Load a library instrument into the selected cells"
         aria-label="instrument"
-        value={multiEdit ? '' : ch.origin}
+        value={shared}
         onChange={(ev) => assignFromLibrary(ev.target.value)}
       >
-        {multiEdit && <option value="">—</option>}
+        {!shared && <option value="">—</option>}
         {libraryByName.map((e) => (
           <option key={e.id} value={e.id}>
             {e.id === ch.origin && !multiEdit
@@ -110,76 +141,65 @@ const InstrumentBar = () => {
       </select>
       <span className="cell-ref">{where}</span>
       <div className="toolbar">
-        <PreviewButton id="editing" instrument={ch} />
-        {show.save && (
-          <button
-            type="button"
-            className="text"
-            title="Overwrite the library instrument with these edits"
+        <div className="group">
+          <PreviewButton id="editing" instrument={ch} />
+        </div>
+        <div className="group">
+          <Action
+            icon="save"
+            title={TITLE.save}
+            disabled={!applies.save}
             onClick={saveAction}
-          >
-            save
-          </button>
-        )}
-        {show.saveAs && (
-          <button
-            type="button"
-            aria-label="save as…"
-            title="Save as: these settings as a new library instrument"
-            onClick={duplicateAction}
-          >
-            💾
-          </button>
-        )}
-        {show.revert && (
-          <button
-            type="button"
-            className="text"
-            title="Discard the edits: back to the library instrument"
+          />
+          <Action
+            icon="revert"
+            title={TITLE.revert}
+            disabled={!applies.revert}
             onClick={restoreAction}
-          >
-            revert
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={!show.rename}
-          aria-label="rename"
-          title={
-            show.rename
-              ? 'Rename the library instrument'
-              : 'Factory instruments keep their names'
-          }
-          onClick={renameAction}
-        >
-          ✎
-        </button>
-        <button
-          type="button"
-          title="Create New Instrument"
-          onClick={createAction}
-        >
-          ✚
-        </button>
-        <button
-          type="button"
-          className="text"
-          title="Export the instrument library as .dmp files (DefleMask-compatible zip)"
-          onClick={exportInstruments}
-        >
-          export
-        </button>
-        <button
-          type="button"
-          className="text"
-          title={`Import instruments into the library: ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}
-          onClick={importInstruments}
-        >
-          import
-        </button>
-        <button type="button" title="Browse Instruments" onClick={browseAction}>
-          ≡
-        </button>
+          />
+        </div>
+        <div className="group">
+          <Action
+            icon="rename"
+            title={origin.system ? TITLE.renameFactory : TITLE.renameInstrument}
+            disabled={multiEdit}
+            onClick={renameAction}
+          />
+          <Action
+            icon="copy"
+            label="save as…"
+            title={TITLE.copyInstrument}
+            disabled={!applies.saveAs}
+            onClick={duplicateAction}
+          />
+          <Action
+            icon="create"
+            label="new"
+            title={TITLE.createInstrument}
+            onClick={createAction}
+          />
+        </div>
+        <div className="group">
+          <Action
+            icon="export"
+            title={TITLE.exportInstrument}
+            disabled={multiEdit}
+            onClick={() =>
+              exportInstrument(
+                state.patches[state.pid].scenes[sid].channels[cid],
+                channelName(ch, snap.library),
+              )
+            }
+          />
+          <Action
+            icon="import"
+            title={`Import instruments into the library: ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}
+            onClick={importInstruments}
+          />
+        </div>
+        <div className="group">
+          <Action icon="browse" title={TITLE.browse} onClick={browseAction} />
+        </div>
       </div>
     </nav>
   )

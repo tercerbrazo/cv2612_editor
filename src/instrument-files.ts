@@ -2,7 +2,7 @@ import * as zip from '@zip.js/zip.js'
 import { BlobWriter, Uint8ArrayReader } from '@zip.js/zip.js'
 import { state } from './context'
 import { importInstrumentFiles } from './import-instruments'
-import { downloadBlob } from './utils/download'
+import { downloadBlob, fileName } from './utils/download'
 import { INSTRUMENT_FILE_ACCEPT } from './utils/readInstrumentFile'
 import { writeDmp } from './utils/writeDmp'
 
@@ -18,7 +18,16 @@ export const importInstruments = () => {
   fileInput.click()
 }
 
-export const exportInstruments = async () => {
+// the sound being edited, unsaved edits included, as one DefleMask file
+export const exportInstrument = (inst: Instrument, name: string) =>
+  downloadBlob(
+    new Blob([new Uint8Array(writeDmp(inst))], {
+      type: 'application/octet-stream',
+    }),
+    `${fileName(name, 'instrument')}.dmp`,
+  )
+
+export const exportLibrary = async () => {
   // create zip
   const zipWriter = new zip.ZipWriter(new BlobWriter('application/zip'))
 
@@ -30,7 +39,7 @@ export const exportInstruments = async () => {
   for (const index of indices) {
     const libEntry = state.library[index]
     const inst = libEntry.instrument
-    const base = (libEntry.name || 'instrument').replaceAll('/', '-')
+    const base = fileName(libEntry.name, 'instrument')
     let name = base
     for (let n = 2; used.has(name); n++) name = `${base} (${n})`
     used.add(name)

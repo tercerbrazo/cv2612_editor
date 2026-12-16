@@ -1,7 +1,6 @@
 // A saved editor state survives editor updates: migrations, factory bank refresh, and no silent wipe.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { hashInstrument } from '../src/utils/hashing.ts'
 import { getParamMeta } from '../src/utils/paramsHelpers.ts'
 import {
   bootFrom,
@@ -13,6 +12,7 @@ import {
   OLDEST_READABLE,
   restoreState,
 } from '../src/utils/persist.ts'
+import { sameInstrument } from '../src/utils/sameInstrument.ts'
 import {
   SEQ_STEPS_MAX,
   TRANSPOSE_MAX,
@@ -127,9 +127,8 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
   })
   const chimes = after.find((ch) => ch.origin === factoryId('Chimes B'))
   assert.ok(chimes, 'the Chimes B channel now points to the stable factory id')
-  assert.equal(
-    hashInstrument(chimes),
-    s.library[chimes.origin].hash,
+  assert.ok(
+    sameInstrument(chimes, s.library[chimes.origin].instrument),
     'Chimes B is not shown as edited',
   )
   assert.equal(s.settings.newSetting, 7, 'settings added later are backfilled')
@@ -249,6 +248,28 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
     }),
     'a setting of the wrong type': broken((x) => {
       x.settings.pm = 'POLY'
+    }),
+    // each of these loaded, showed the value, and sent the module a clamped other one
+    'an algorithm past 7': broken((x) => {
+      x.patches[x.pid].scenes[0].channels[0].al = 50
+    }),
+    'a level past 127': broken((x) => {
+      x.patches[x.pid].scenes[0].channels[0].operators[0].tl = 999
+    }),
+    'a negative multiplier': broken((x) => {
+      x.patches[x.pid].scenes[1].channels[3].operators[2].mul = -3
+    }),
+    'a fractional attack': broken((x) => {
+      x.patches[x.pid].scenes[2].channels[5].operators[3].ar = 2.5
+    }),
+    'a routing past both outputs': broken((x) => {
+      x.patches[x.pid].routing[2] = 7
+    }),
+    'a scene lfo past 7': broken((x) => {
+      x.patches[x.pid].scenes[3].lfo = 9
+    }),
+    'a library entry with feedback past 7': broken((x) => {
+      userEntry(x).instrument.fb = 8
     }),
   }
   for (const [label, saved] of Object.entries(cases)) {

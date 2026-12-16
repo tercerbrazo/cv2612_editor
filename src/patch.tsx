@@ -1,10 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
-import { downloadBackup, restoreBackup } from './backup'
-import { channelName, createPatch, state } from './context'
+import {
+  channelName,
+  copyCell,
+  copySelected,
+  createPatch,
+  pasteSelected,
+  state,
+} from './context'
+import { carriesCell, dragFrom, Grip } from './grip'
+import { Action } from './icons'
 import { Browser } from './instrument-browser'
+import { exportPatch, importPatch } from './patch-files'
+import { TITLE } from './section-actions'
+import { say } from './share-notice'
 import { Stereo } from './stereo'
+import { askName } from './utils/askName'
+import { copyName } from './utils/shareLink'
 
 const NavBar = () => {
   const snap = useSnapshot(state)
@@ -16,7 +29,7 @@ const NavBar = () => {
   }
 
   const createPatchAction = () => {
-    const name = prompt('Patch name:')
+    const name = askName('Patch name:')
     if (!name) {
       return
     }
@@ -27,8 +40,20 @@ const NavBar = () => {
     state.pid = patch.id
   }
 
+  const copyPatchAction = () => {
+    const source = state.patches[state.pid]
+    const taken = Object.values(state.patches).map((p) => p.name)
+    const name = askName('Patch name:', copyName(taken, source.name))
+    if (!name) {
+      return
+    }
+    const id = crypto.randomUUID()
+    state.patches[id] = { ...deepClone(source), id, name }
+    state.pid = id
+  }
+
   const renamePatchAction = () => {
-    const name = prompt('Patch name:', snap.patches[state.pid].name)
+    const name = askName('Patch name:', snap.patches[state.pid].name)
     if (!name) {
       return
     }
@@ -46,38 +71,54 @@ const NavBar = () => {
         ))}
       </select>
       <div className="toolbar">
-        <button type="button" title="Rename Patch" onClick={renamePatchAction}>
-          ✎
-        </button>
-        <button
-          type="button"
-          title="Create New Patch"
-          onClick={createPatchAction}
-        >
-          ✚
-        </button>
-        <button
-          type="button"
-          className="text"
-          title="Export everything (every patch and the instrument library) to a .json backup"
-          onClick={downloadBackup}
-        >
-          export
-        </button>
-        <button
-          type="button"
-          className="text"
-          title="Import a .json backup: replaces every patch and the library"
-          onClick={restoreBackup}
-        >
-          import
-        </button>
-        {/* the slot ≡ takes in the Instrument bar, so both rows line up */}
-        <span className="slot" aria-hidden />
+        <div className="group">
+          <Action
+            icon="rename"
+            title={TITLE.renamePatch}
+            onClick={renamePatchAction}
+          />
+          <Action
+            icon="copy"
+            label="duplicate"
+            title={TITLE.copyPatch}
+            onClick={copyPatchAction}
+          />
+          <Action
+            icon="create"
+            label="new"
+            title={TITLE.createPatch}
+            onClick={createPatchAction}
+          />
+        </div>
+        <div className="group">
+          <Action
+            icon="export"
+            title={TITLE.exportPatch}
+            onClick={exportPatch}
+          />
+          <Action
+            icon="import"
+            title={TITLE.importPatch}
+            onClick={importPatch}
+          />
+        </div>
+        {/* the Instrument bar's library column, kept empty so both rows line up */}
+        <div className="group" aria-hidden>
+          <span className="slot" />
+        </div>
       </div>
     </nav>
   )
 }
+
+// a field where Ctrl+C / Ctrl+V edit text; sliders and buttons leave the keys to the cells
+const typesText = (t: EventTarget | null) =>
+  t instanceof HTMLElement &&
+  (t.isContentEditable ||
+    t instanceof HTMLTextAreaElement ||
+    t instanceof HTMLSelectElement ||
+    (t instanceof HTMLInputElement &&
+      !['range', 'checkbox', 'radio', 'button'].includes(t.type)))
 
 function getRange(a: ChannelRef, b: ChannelRef) {
   const res: ChannelRef[] = []
@@ -100,6 +141,7 @@ const Patch = () => {
   const snap = useSnapshot(state)
 
   const [anchor, setAnchor] = useState<ChannelRef | null>(null)
+  const [dropAt, setDropAt] = useState<string | null>(null)
   const didMoveRef = useRef(false)
   // shift+click spans from the last plain or ctrl click, as in a spreadsheet
   const lastClickRef = useRef<ChannelRef | null>(null)
@@ -108,6 +150,25 @@ const Patch = () => {
     const handleUp = () => setAnchor(null)
     window.addEventListener('mouseup', handleUp)
     return () => window.removeEventListener('mouseup', handleUp)
+  }, [])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      if (typesText(e.target)) return
+      const key = e.key.toLowerCase()
+      if (key === 'c') {
+        if (window.getSelection()?.toString()) return
+        const name = copySelected()
+        if (name) say(`Copied ${name}`)
+      } else if (key === 'v') {
+        const n = pasteSelected()
+        if (n) say(`Pasted into ${n === 1 ? 'the cell' : `${n} cells`}`)
+      } else return
+      e.preventDefault()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
   }, [])
 
   return (
@@ -141,7 +202,23 @@ const Patch = () => {
                   <td
                     // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
                     key={cid}
-                    className={`cell ${active ? 'active' : ''}`}
+                    className={`cell ${active ? 'active' : ''} ${dropAt === `${sid}:${cid}` ? 'drop' : ''}`}
+                    onDragOver={(ev) => {
+                      if (!carriesCell(ev)) return
+                      ev.preventDefault()
+                      ev.dataTransfer.dropEffect = 'copy'
+                      setDropAt(`${sid}:${cid}`)
+                    }}
+                    onDragLeave={() => setDropAt(null)}
+                    onDrop={(ev) => {
+                      setDropAt(null)
+                      const from = dragFrom(ev)
+                      if (!from) return
+                      ev.preventDefault()
+                      const to = { sid, cid } as ChannelRef
+                      // the dropped-on cell becomes the one being edited
+                      if (copyCell(from, to)) state.selection = [to]
+                    }}
                     onMouseEnter={(ev) => {
                       if (!anchor) return
                       const isExtend = ev.ctrlKey || ev.metaKey
@@ -223,6 +300,7 @@ const Patch = () => {
                     }}
                   >
                     {channelName(ch, snap.library)}
+                    <Grip sid={sid as SceneId} cid={cid as ChannelId} />
                   </td>
                 )
               })}

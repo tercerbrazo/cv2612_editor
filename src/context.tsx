@@ -15,7 +15,7 @@ import {
 import { defaultAt } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
-import { hashInstrument } from './utils/hashing'
+import { askName } from './utils/askName'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -25,6 +25,7 @@ import {
   isSceneParam,
   isSettingParam,
 } from './utils/paramsHelpers'
+import { type PatchFile, placeOrigins } from './utils/patchFile'
 import {
   blankPatch,
   bootFrom,
@@ -34,7 +35,8 @@ import {
   INIT_INSTRUMENT_ID,
   restoreState,
 } from './utils/persist'
-import { placeInLibrary } from './utils/shareLink'
+import { sameInstrument } from './utils/sameInstrument'
+import { copyName, freeName, placeInLibrary } from './utils/shareLink'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 import { buildStateMessages, crcMessages } from './utils/syncMessages'
 
@@ -502,11 +504,25 @@ function addToLibrary(name: string, inst?: Instrument) {
   state.library[id] = {
     id,
     instrument,
-    hash: hashInstrument(instrument),
     system: false,
     name,
   }
 
+  return id
+}
+
+// ✎ everywhere: renames your own; a factory sound is never renamed, it becomes your copy
+// (with `edits` when a cell holds them). Returns the id now named, undefined when cancelled.
+function renameInstrument(id: string, edits?: Instrument): string | undefined {
+  const entry = state.library[id]
+  const taken = Object.values(state.library).map((e) => e.name)
+  const name = askName(
+    'Instrument name:',
+    entry.system ? copyName(taken, entry.name) : entry.name,
+  )
+  if (!name) return undefined
+  if (entry.system) return addToLibrary(name, edits ?? entry.instrument)
+  entry.name = name
   return id
 }
 
@@ -521,7 +537,7 @@ function addSharedInstrument(
 }
 
 function isChannelDirty(ch: Snapshot<Channel>, lib: Snapshot<Library>) {
-  return hashInstrument(ch) !== lib[ch.origin].hash
+  return !sameInstrument(ch, lib[ch.origin].instrument)
 }
 
 const channelName = (ch: Snapshot<Channel>, lib: Snapshot<Library>) =>
@@ -561,6 +577,42 @@ const resetBank = () => {
   state.bank = { size: DEFAULT_BANK_IDS.length, overrides: {} }
 }
 
+// one cell's sound, unsaved edits included, into another; asks before dropping edits there
+const copyCell = (from: ChannelRef, to: ChannelRef): boolean => {
+  if (from.sid === to.sid && from.cid === to.cid) return false
+  const scenes = state.patches[state.pid].scenes
+  const target = scenes[to.sid].channels[to.cid]
+  if (
+    isChannelDirty(target, state.library) &&
+    !window.confirm('Discard the unsaved edits in that cell?')
+  )
+    return false
+  scenes[to.sid].channels[to.cid] = deepClone(
+    scenes[from.sid].channels[from.cid],
+  )
+  return true
+}
+
+// Ctrl+C / Ctrl+V between cells: the copy keeps unsaved edits
+let copied: Channel | null = null
+
+const copySelected = (): string | null => {
+  const s = state.selection[0]
+  if (!s) return null
+  copied = deepClone(state.patches[state.pid].scenes[s.sid].channels[s.cid])
+  return channelName(copied, state.library)
+}
+
+// how many cells took the copy; 0 = nothing copied yet or the user kept their edits
+const pasteSelected = (): number => {
+  const from = copied
+  if (!from || !state.library[from.origin] || !discardEditsOk()) return 0
+  state.selection.forEach((s) => {
+    state.patches[state.pid].scenes[s.sid].channels[s.cid] = deepClone(from)
+  })
+  return state.selection.length
+}
+
 const assignFromChannel = (sid: number, cid: number): boolean => {
   if (!discardEditsOk()) return false
   const ch = state.patches[state.pid].scenes[sid].channels[cid]
@@ -573,6 +625,28 @@ const assignFromChannel = (sid: number, cid: number): boolean => {
 // restore a Save-Backup json: reject a wrong-version or malformed file (returns
 // the reason), else persist it and reboot through the same localStorage path
 // getInitialState uses, so the reload gets the version-check and settings backfill
+// a patch file's patch, added under a free name and selected; its cells keep their sound
+const importPatchFile = (
+  file: PatchFile,
+): { patch: string; added: string[] } => {
+  const added: string[] = []
+  const patch = placeOrigins(
+    deepClone(file) as PatchFile,
+    (id) => id in state.library,
+    (name, inst) => {
+      const r = addSharedInstrument(name, inst)
+      if (!r.reused) added.push(state.library[r.id].name)
+      return r.id
+    },
+  )
+  const id = crypto.randomUUID()
+  const taken = Object.values(state.patches).map((p) => p.name)
+  const name = freeName(taken, patch.name)
+  state.patches[id] = { ...patch, id, name }
+  state.pid = id
+  return { patch: name, added }
+}
+
 const loadBackup = (raw: string): string | null => {
   let parsed: unknown
   try {
@@ -609,10 +683,15 @@ export {
   bindAll,
   channelName,
   clearSequence,
+  copyCell,
+  copySelected,
   createPatch,
   DEFAULT_BANK_IDS,
+  importPatchFile,
   isChannelDirty,
   loadBackup,
+  pasteSelected,
+  renameInstrument,
   resetBank,
   resetOperator,
   saveState,

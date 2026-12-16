@@ -1,0 +1,56 @@
+import React from 'react'
+
+// every action icon, drawn on one 14px grid with one stroke: a typed glyph's size and
+// baseline change with each font
+const PATH = {
+  play: 'M4 2.5v9l7.5-4.5z',
+  stop: 'M3.5 3.5h7v7h-7z',
+  save: 'M2.5 2.5h7l2 2v7h-9zM4.5 2.5v3h4v-3M4.5 11.5v-3h5v3',
+  revert: 'M5 2.5 2 5.5 5 8.5M2 5.5h7a3 3 0 0 1 0 6H6',
+  rename: 'M9 2.5l2.5 2.5L5 11.5H2.5V9zM7.5 4l2.5 2.5',
+  copy: 'M5 5h6.5v6.5H5zM9 5V2.5H2.5V9H5',
+  create: 'M7 2.5v9M2.5 7h9',
+  export: 'M7 2v6.5M4.5 6 7 8.5 9.5 6M2.5 9.5v2h9v-2',
+  import: 'M7 8.5V2M4.5 4.5 7 2l2.5 2.5M2.5 9.5v2h9v-2',
+  browse: 'M2.5 3.5h9M2.5 7h9M2.5 10.5h9',
+} as const
+
+export type IconName = keyof typeof PATH
+
+export const Icon = ({ name }: { name: IconName }) => (
+  <svg
+    className="icon"
+    viewBox="0 0 14 14"
+    width="14"
+    height="14"
+    aria-hidden="true"
+  >
+    <path d={PATH[name]} />
+  </svg>
+)
+
+// one toolbar button: same box, same icon grid; it disables instead of disappearing,
+// so each action keeps its column in every bar
+export const Action = ({
+  icon,
+  label = icon,
+  title,
+  onClick,
+  disabled = false,
+}: {
+  icon: IconName
+  label?: string
+  title: string
+  onClick: () => void
+  disabled?: boolean
+}) => (
+  <button
+    type="button"
+    aria-label={label}
+    title={title}
+    disabled={disabled}
+    onClick={onClick}
+  >
+    <Icon name={icon} />
+  </button>
+)

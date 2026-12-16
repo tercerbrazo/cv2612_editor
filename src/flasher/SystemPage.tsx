@@ -1,10 +1,11 @@
 import React from 'react'
 import BankPanel from './BankPanel'
 import CalibrationPanel from './CalibrationPanel'
+import EditorDataPanel from './EditorDataPanel'
 import FirmwareFlasher from './FirmwareFlasher'
 import MidiOutputSelect from './MidiOutputSelect'
 
-// /system: what the user does to the module itself, not to its sound.
+// /system: the module itself, and the editor's data as a whole
 export default function SystemPage({ admin }: { admin: boolean }) {
   return (
     <div className="system-page">
@@ -19,6 +20,7 @@ export default function SystemPage({ admin }: { admin: boolean }) {
       <FirmwareFlasher admin={admin} ownMidiOutput={false} />
       {/* factory step: a capture with a cable plugged detunes the unit */}
       {admin && <CalibrationPanel />}
+      <EditorDataPanel />
     </div>
   )
 }
