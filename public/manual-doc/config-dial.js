@@ -31,13 +31,13 @@ import { bipolarKnob } from './knob.js'
     clearInterval(blink)
     if (z === 0) {
       name.textContent = 'Volver a lo guardado'
-      pos.textContent = `posición 0 de ${n} · el LED parpadea en rojo, verde, azul o gris según la escena (A, B, C, D)`
+      pos.textContent = `posición 0 (de 0 a ${n}) · el LED parpadea en rojo, verde, azul o gris según la escena (A, B, C, D)`
       let on = true; led.style.setProperty('--c', 'var(--scene-a)')
       blink = setInterval(() => { on = !on; led.style.setProperty('--c', on ? 'var(--scene-a)' : 'var(--led-off)') }, 256)
     } else {
       const it = fw.instruments[z - 1]
       name.textContent = it.name
-      pos.textContent = `posición ${z} de ${n}`
+      pos.textContent = `posición ${z} (de 0 a ${n})`
       led.style.setProperty('--c', it.led)
     }
   }

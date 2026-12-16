@@ -1,3 +1,4 @@
+import { num } from './num.js'
 import { isSounding, live, play, register, stop } from './audio.js'
 import { REDRAW, reserveText } from './draw.js'
 import { fwData } from './fw.js'
@@ -40,7 +41,7 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
     return { el, out, get: k.get, set: k.set }
   }
   const ty = trimmer('trim-y', (v) => eng.setY(v)), tz = trimmer('trim-z', (v) => eng.setZ(v))
-  const semis = (x) => { const r = Math.round(x * 100) / 100; return r === 0 ? 'unísono' : (r > 0 ? '+' : '−') + Math.abs(r).toFixed(Math.abs(r) % 1 ? 2 : 0) + ' st' }
+  const semis = (x) => { const r = Math.round(x * 100) / 100; return r === 0 ? 'unísono' : (r > 0 ? '+' : '−') + num(Math.abs(r), Math.abs(r) % 1 ? 2 : 0) + ' st' }
   // --- keyboard: two octaves, C3..B4
   const LOW = 48, HIGH = 71
   const kbd = $('mode-kbd'), whites = []

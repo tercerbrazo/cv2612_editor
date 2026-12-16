@@ -1,3 +1,4 @@
+import { num } from './num.js'
 import { isSounding, register, toggleSound, update } from './audio.js'
 import { css, cssColor, fillLines, fitCanvas, MIN_TEXT_PX, REDRAW, reserveText, wrapLines } from './draw.js'
 import { fwData } from './fw.js'
@@ -189,8 +190,8 @@ import { carriersOf, noteScene } from './opn2.js'
       where = `<small>asignados</small><b><i class="sw" style="--c:${COL[seg]}"></i>${'ABCD'[seg]} ${Math.round((1 - share) * 100)}% · <i class="sw" style="--c:${COL[seg + 1]}"></i>${'ABCD'[seg + 1]} ${Math.round(share * 100)}%</b><i>cuánto de cada escena</i>`
     }
     $('mod-read').innerHTML =
-      `<div class="c${patched ? '' : ' off'}"><small>CV en X</small><b>${patched ? (volts >= 0 ? '+' : '−') + Math.abs(volts).toFixed(1) + ' V' : 'sin cable'}</b><i>${patched ? 'LFO ' + hz.toFixed(2) + ' Hz' : ' '}</i></div>` +
-      `<div class="c"><small>CV tras el trimmer X</small><b>${sg(c.x)}</b><i>${patched ? (a ? (a > 0 ? 'escala ×' : 'invierte ×') + (Math.abs(a) / 128).toFixed(2) : 'anula el CV') : 'sin cable: valor fijo'}</i></div>` +
+      `<div class="c${patched ? '' : ' off'}"><small>CV en X</small><b>${patched ? (volts >= 0 ? '+' : '−') + num(Math.abs(volts), 1) + ' V' : 'sin cable'}</b><i>${patched ? 'LFO ' + num(hz, 2) + ' Hz' : ' '}</i></div>` +
+      `<div class="c"><small>CV tras el trimmer X</small><b>${sg(c.x)}</b><i>${patched ? (a ? (a > 0 ? 'ganancia ×' : 'invierte ×') + num(Math.abs(a) / 128, 2) : 'anula el CV') : 'sin cable: valor fijo'}</i></div>` +
       (bind === 'none' ? `<div class="c off">${mix}</div><div class="c"><small>asignados</small><b>ninguno</b><i>el CV no llega a nada</i></div>` : `<div class="c">${mix}</div><div class="c">${where}</div>`)
   }
   function show() {
@@ -198,9 +199,9 @@ import { carriersOf, noteScene } from './opn2.js'
     $('mod-cable').setAttribute('aria-pressed', patched)
     $('mod-cable').textContent = patched ? 'Cable en X: LFO ±5 V' : 'Sin cable en X'
     $('mod-rate').disabled = !patched
-    $('mod-rate-out').textContent = hz.toFixed(2) + ' Hz'
+    $('mod-rate-out').textContent = num(hz, 2) + ' Hz'
     const a = MOD.deadband(att)
-    $('mod-att').querySelector('output').textContent = patched ? (a === 0 ? 'anula el CV' : a > 0 ? 'escala ×' + (a / 128).toFixed(2) : 'invierte ×' + (-a / 128).toFixed(2)) : a === 0 ? 'al centro: 0' : 'fijo en ' + (a > 0 ? '+' : '') + a
+    $('mod-att').querySelector('output').textContent = patched ? (a === 0 ? 'anula el CV' : a > 0 ? 'ganancia ×' + num(a / 128, 2) : 'invierte ×' + num(-a / 128, 2)) : a === 0 ? 'al centro: 0' : 'fijo en ' + (a > 0 ? '+' : '') + a
     const bi = Math.min(3, Math.round((w + 128) / 85)), base = 'ABCD'[bi]
     const knobIdle = bind === 'all' && mode !== 'PATCH_CV'
     $('mod-w').querySelector('output').textContent = knobIdle ? 'no cuenta' : bind === 'none' ? 'todo en ' + base : mode !== 'PATCH_CV' ? 'lo demás en ' + base : 'en ' + base + ' + el CV'

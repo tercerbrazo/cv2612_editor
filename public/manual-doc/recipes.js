@@ -10,6 +10,11 @@ import { ENV_VIEW, envelopeCurve, kcodeOf, midiToHz, pitchWrites, keyWrite, ymPi
   const cards = document.querySelectorAll('.recipe'); if (!cards.length) return
   const fw = fwData()
   if (!fw.recipes) throw new Error('recipes: #fw-data has no recipes: run gen_manual_data.py --inject')
+  // the knob face as a clock: zone z of `zones` equal ones over a 300-degree travel, to the half hour
+  const dialClock = (z, zones) => {
+    const halves = Math.round((((-150 + (300 * (z + 0.5)) / zones) / 30) + 12) * 2), h = Math.floor(halves / 2) % 12 || 12
+    return `${h === 1 ? 'la 1' : `las ${h}`}${halves % 2 ? ' y media' : ''} en la perilla`
+  }
   const NOTE = 57, PITCH = ymPitch(midiToHz(NOTE)), { gateS: GATE, totalS: SECONDS, dbRange } = ENV_VIEW
   // the envelope of each operator over one note, in dB with its TL, from the same EG the chip runs
   const curves = (inst) => inst.operators.map((op) => envelopeCurve(op, { kcode: kcodeOf(PITCH.fnum, PITCH.block) }).db)
@@ -40,6 +45,7 @@ import { ENV_VIEW, envelopeCurve, kcodeOf, midiToHz, pitchWrites, keyWrite, ymPi
       const r = fw.recipes[card.dataset.recipe]
       if (!r) throw new Error(`recipes: no data for ${card.dataset.recipe}`)
       card.querySelectorAll('[data-dial]').forEach((b) => (b.textContent = r.dial))
+      card.querySelectorAll('[data-dial-clock]').forEach((b) => (b.textContent = dialClock(r.dial, fw.instruments.length + 1)))
       card.querySelector('.rc-open').href = r.link
       const arp = card.id === 'rc-arp', NOTES = [0, 4, 7, 12, 7, 4], STEP_S = 0.26, ARP_GATE = 0.18
       // the arpeggio: one note every STEP_S, each its own key-on, looping
