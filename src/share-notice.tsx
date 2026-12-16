@@ -129,8 +129,9 @@ export function openPastedLink(text: string): boolean {
 }
 
 // Ctrl+V outside a text field: a link on the clipboard opens its card; other text is left alone
-export function pasteEventLink(e: ClipboardEvent): boolean {
+export function pasteEventLink(e: ClipboardEvent, own: string | null): boolean {
   const text = e.clipboardData?.getData('text/plain') ?? ''
+  if (text === own) return false // the cell this tab copied: pasted as a cell, no card
   const url = pastedLinkUrl(text)
   return url !== null && linkParamsIn(url) && openPastedLink(text)
 }
@@ -236,6 +237,13 @@ async function copyLink(name: string, make: (base: string) => string) {
 
 export const copyShareLink = (name: string, inst: Instrument) =>
   copyLink(name, (base) => instrumentLinkUrl(base, name, inst))
+
+// a cell's sound, unsaved edits included, named after its library instrument: the Instrument 🔗 and Ctrl+C
+export const cellLinkUrl = (base: string, cell: Channel): string =>
+  instrumentLinkUrl(base, state.library[cell.origin].name, cell)
+
+export const copyCellLink = (cell: Channel) =>
+  copyLink(state.library[cell.origin].name, (base) => cellLinkUrl(base, cell))
 
 // the selected scene when the selection is one whole scene, else the whole patch
 export function copyPatchOrSceneLink() {

@@ -23,6 +23,7 @@ import MidiIO from './midi-io'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
 import {
+  cellLinkUrl,
   copyPatchOrSceneLink,
   pasteEventLink,
   say,
@@ -283,9 +284,16 @@ const Patch = () => {
       const key = e.key.toLowerCase()
       if (key === 'c') {
         if (window.getSelection()?.toString()) return
-        cellCopied = copySelected()
-        if (cellCopied) say(`Copied ${cellCopied}`)
-        return // its copy event puts the name on the clipboard, over an older link
+        const copy = copySelected()
+        if (!copy) return
+        say(`Copied ${copy.name}`)
+        try {
+          cellLink = cellLinkUrl(`${window.location.origin}/`, copy.sound)
+        } catch {
+          cellLink = null // no link for it: the copy still pastes inside the editor
+        }
+        linkDue = cellLink !== null
+        return // its copy event puts the link on the clipboard
       } else if (key === 'v') {
         // left to the browser: its paste event, next, carries the clipboard
         linkPasted = false
@@ -300,17 +308,18 @@ const Patch = () => {
       } else return
       e.preventDefault()
     }
-    // a link on the clipboard opens its card instead of pasting the copied cell
+    // a link on the clipboard opens its card, unless it is the one this tab's Ctrl+C wrote
     let linkPasted = false
-    let cellCopied: string | null = null
+    let cellLink: string | null = null
+    let linkDue = false
     const onCopy = (e: ClipboardEvent) => {
-      if (cellCopied === null || !e.clipboardData) return
-      e.clipboardData.setData('text/plain', cellCopied)
+      if (!linkDue || cellLink === null || !e.clipboardData) return
+      linkDue = false
+      e.clipboardData.setData('text/plain', cellLink)
       e.preventDefault()
-      cellCopied = null
     }
     const onPaste = (e: ClipboardEvent) => {
-      if (typesText(e.target) || !pasteEventLink(e)) return
+      if (typesText(e.target) || !pasteEventLink(e, cellLink)) return
       linkPasted = true
       e.preventDefault()
     }

@@ -5450,22 +5450,91 @@ const openPage = async () => {
   await ctrl('v')
   await sleep(300)
   assert.deepEqual(await js(CARDS), [], 'Ctrl+V of plain text opens nothing')
-  // the newer copy wins: a cell copied after the link is what Ctrl+V pastes
+  // Ctrl+C on a cell writes its share link, the Instrument 🔗's, over the link copied before
   await clip(instUrl)
   await click(`document.querySelectorAll('.instruments-matrix td.cell')[5]`)
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '44'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await until('the edit saved', async () => {
+    const s = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+    const c = s.patches[s.pid].scenes[0].channels[5]
+    return c.operators.some((o) => Object.values(o).includes(44)) ? s : null
+  })
+  await js('document.activeElement?.blur()')
   await ctrl('c')
   await until(
     'the copy notice',
-    async () => /^Copied /.test(await notice()) || null,
+    async () => /^Copied .+ \(\*\)/.test(await notice()) || null,
   )
+  // what the system clipboard holds, read the way a user would: pasted into a text field
+  const clipboardText = async () => {
+    await js(
+      `(() => { const t = document.createElement('textarea'); t.id = 'clip-probe'; document.body.append(t); t.focus() })()`,
+    )
+    await ctrl('v')
+    const v = await until('the clipboard pasted into the probe', () =>
+      js(`document.querySelector('#clip-probe').value || null`),
+    )
+    await js(`document.querySelector('#clip-probe').remove()`)
+    return v
+  }
+  const copiedLink = await clipboardText()
+  const s1 = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  const { origin, ...sound } = s1.patches[s1.pid].scenes[0].channels[5]
+  assert.deepEqual(
+    instrumentLinkFromUrl(copiedLink),
+    { name: s1.library[origin].name, instrument: sound },
+    'the clipboard holds the link of the copied cell, unsaved edit included, bit-exact, named after its instrument',
+  )
+  await js(
+    `window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t) } } })`,
+  )
+  await click(
+    `document.querySelector('section.instrument nav.section-bar button[aria-label="share link"]')`,
+  )
+  assert.equal(
+    await until('the 🔗 link', () => js('window.__copied[0] ?? null')),
+    copiedLink,
+    'the same link the Instrument 🔗 copies for that cell',
+  )
+  // its own link pastes as a cell; any other link opens its card
+  await click(`document.querySelectorAll('.instruments-matrix td.cell')[1]`)
+  await js('document.activeElement?.blur()')
   await ctrl('v')
   await until(
     'the cell paste',
     async () => /^Pasted into the cell/.test(await notice()) || null,
   )
-  assert.deepEqual(await js(CARDS), [], 'and opens no card')
+  assert.deepEqual(await js(CARDS), [], 'its own link opens no card')
+  const s2 = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  assert.deepEqual(
+    s2.patches[s2.pid].scenes[0].channels[1],
+    s1.patches[s1.pid].scenes[0].channels[5],
+    'the cell took the copy, origin and edit included',
+  )
+  await clip(
+    `${copiedLink.slice(0, -1)}${copiedLink.endsWith('A') ? 'B' : 'A'}`,
+  )
+  await ctrl('v')
+  await until(
+    'the rejection of a damaged copy of the link',
+    async () =>
+      /^This link is not a valid instrument/.test(await notice()) || null,
+  )
+  await clip(instUrl)
+  await ctrl('v')
+  assert.deepEqual(
+    await until('the card of a foreign link', async () => {
+      const c = await js(CARDS)
+      return c.length ? c : null
+    }),
+    ['.instrument-card'],
+    'another link opens its card even right after a cell copy',
+  )
+  await notNow()
   ok(
-    "Paste link: the whole link or its query opens the instrument, patch or scene card the address bar would, the scene paste keeps its Undo; text that is no link and broken links are rejected with the address bar's words; Ctrl+V of a link opens its card, of a cell copied since then pastes the cell",
+    "Paste link: the whole link or its query opens the instrument, patch or scene card the address bar would, the scene paste keeps its Undo; text that is no link and broken links are rejected with the address bar's words; Ctrl+V of a link opens its card; Ctrl+C on a cell puts its 🔗 link on the clipboard (bit-exact, edits included), and Ctrl+V of that same link pastes the cell",
   )
 }
 

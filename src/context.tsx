@@ -662,11 +662,12 @@ const fillScene = (from: ChannelRef, sid: number): boolean =>
 // Ctrl+C / Ctrl+V between cells: the copy keeps unsaved edits
 let copied: Channel | null = null
 
-const copySelected = (): string | null => {
+// the first selected cell; its name and the copy, for the clipboard link
+const copySelected = (): { name: string; sound: Channel } | null => {
   const s = state.selection[0]
   if (!s) return null
   copied = deepClone(state.patches[state.pid].scenes[s.sid].channels[s.cid])
-  return channelName(copied, state.library)
+  return { name: channelName(copied, state.library), sound: copied }
 }
 
 // how many cells took the copy; 0 = nothing copied yet or the user kept their edits
