@@ -278,7 +278,11 @@ export const ShareNotice = ({
     <div className={`share-notice${ui.error ? ' error' : ''}`} role="status">
       <span>{ui.text}</span>
       {ui.offersUndo && undo.pending && (
-        <button type="button" className="notice-undo" onClick={undoPastedScene}>
+        <button
+          type="button"
+          className="card-action primary"
+          onClick={undoPastedScene}
+        >
           Undo
         </button>
       )}

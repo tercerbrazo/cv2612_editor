@@ -344,7 +344,7 @@ p
       outline: 2px dashed $primary
       outline-offset: -2px
     .cell-ref
-      color: $grey-60
+      color: $grey-73
       white-space: nowrap
       font-size: 14px
       padding-left: 12px
@@ -449,7 +449,7 @@ p
           padding: 4px 6px 0
           color: $grey-73
           .algo-mod
-            color: $grey-53
+            color: $grey-60
   .op-head
     display: flex
     align-items: center
@@ -947,16 +947,32 @@ svg.icon
   white-space: pre-line
   &.error
     border-color: $vermilion
+  // its buttons in the control box, the size of a card action
   button
     flex: none
-  .notice-undo, .notice-action
+    height: $control-h
+    font-size: 16px
+  .card-action
     margin-left: auto
+
+// a card's or a notice's action: one box everywhere, primary filled, secondary framed
+#app .card-action
+  height: $control-h
+  min-width: 2.5em
+  box-sizing: border-box
+  padding: 0 1em
+  font-size: 16px
+  font-weight: bold
+  background: transparent
+  color: $white
+  border: 1px solid $grey-40
+  cursor: pointer
+  &:hover
+    border-color: $white
+  &.primary
     background: $primary
     color: $black
-    border: 0
-    padding: 0.3em 1em
-    font-weight: bold
-    cursor: pointer
+    border-color: $primary
 
 @keyframes sharedPulse
   50%
@@ -990,13 +1006,6 @@ svg.icon
       text-transform: uppercase
       letter-spacing: 0.12em
       opacity: 0.7
-    .card-play, .card-add, .card-take
-      background: $primary
-      color: $black
-      border: 0
-      padding: 0.5em 1.2em
-      font-weight: bold
-      cursor: pointer
     .card-top
       display: flex
       gap: 24px
@@ -1038,16 +1047,14 @@ svg.icon
           width: 150px
           height: 40px
           stroke-width: 6px
-    footer
+    .card-actions
       display: flex
+      flex-wrap: wrap
       gap: 12px
       justify-content: flex-end
-      button
-        cursor: pointer
       align-items: center
-      .card-paste
+      .card-actions-lead
         opacity: 0.7
-        font-size: 0.85em
 
 // the manual tab: the manual page, full width under the tab bar
 .manual-frame

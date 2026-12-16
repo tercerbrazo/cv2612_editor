@@ -41,6 +41,9 @@ import {
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import {
+  encodeInstrumentLink,
+  encodePatchLink,
+  encodeSceneLink,
   instrumentLinkFromUrl,
   instrumentLinkUrl,
   patchLinkFromUrl,
@@ -62,6 +65,14 @@ import {
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 import { syxToFlash } from './syx-decode.mjs'
+import {
+  ALLOW,
+  auditPage,
+  CONTROL_H,
+  FONT_SCALE,
+  OVERLAYS,
+  recountPage,
+} from './ui-audit.mjs'
 
 // BROWSER_TEST_PORT: run beside another checkout's test
 const PORT = Number(process.env.BROWSER_TEST_PORT) || 4612
@@ -600,7 +611,7 @@ ok(
     url: instrumentLinkUrl(`${ORIGIN}/`, 'Escaped Harp', lib[5]),
   })
   await until('the shared card', () =>
-    js(`!!document.querySelector('.card-add') || null`),
+    js(`!!document.querySelector('.card-actions .primary') || null`),
   )
   await esc()
   assert.equal(
@@ -2923,9 +2934,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     url: instrumentLinkUrl(`${ORIGIN}/`, 'Linked Harp', harp),
   })
   await until('the shared card', () =>
-    js(`!!document.querySelector('.card-add') || null`),
+    js(`!!document.querySelector('.card-actions .primary') || null`),
   )
-  await click(`document.querySelector('.card-add')`)
+  await click(`document.querySelector('.card-actions .primary')`)
   await until(
     'the instrument in the library',
     async () =>
@@ -3043,10 +3054,12 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const addFromLink = async () => {
     await cdp('Page.navigate', { url: patchLink })
     await until('the patch card', () =>
-      js(`!!document.querySelector('.patch-card .card-add') || null`),
+      js(
+        `!!document.querySelector('.patch-card .card-actions .primary') || null`,
+      ),
     )
     const label = await js(
-      `document.querySelector('.patch-card .card-add').textContent`,
+      `document.querySelector('.patch-card .card-actions .primary').textContent`,
     )
     assert.match(label, /^Add patch .+ with its \d+ instruments?$/)
     assert.equal(
@@ -3057,7 +3070,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     const before = await js(
       `document.querySelector('section.patch nav.section-bar > select').options.length`,
     )
-    await click(`document.querySelector('.patch-card .card-add')`)
+    await click(`document.querySelector('.patch-card .card-actions .primary')`)
     await until('the card closed', () =>
       js(`!document.querySelector('.patch-card') || null`),
     )
@@ -3232,7 +3245,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('.scene-card footer button')].map((b) => b.textContent)`,
+      `[...document.querySelectorAll('.scene-card .card-actions button')].map((b) => b.textContent)`,
     ),
     ['A', 'B', 'C', 'D', 'Not now'],
   )
@@ -3256,7 +3269,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.match(await noticeText(), /^Pasted into scene C of /)
   assert.ok(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     'the notice offers Undo',
   )
 
@@ -3282,10 +3295,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   // the notice's Undo button does the same
   await openCard()
   await pasteInto(2)
-  await click(`document.querySelector('.share-notice .notice-undo')`)
+  await click(`document.querySelector('.share-notice .card-action')`)
   await backToBase('Undo restores scene C')
   assert.equal(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     false,
     'Undo is gone once used',
   )
@@ -3339,7 +3352,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       : null
   })
   assert.equal(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     false,
     'an edit to C takes the Undo away',
   )
@@ -3368,7 +3381,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.deepEqual(scenesOf(await saved()), scenesOf(editedC), 'nothing pasted')
   await click(
-    `[...document.querySelectorAll('.scene-card footer button')].at(-1)`,
+    `[...document.querySelectorAll('.scene-card .card-actions button')].at(-1)`,
   )
   ok(
     'Patch 🔗 copies scene B (unsaved edits included) when B alone is selected, else the patch; the scene card pastes it over C leaving A/B/D and routing alone; Undo and Ctrl+Z restore C, not after an edit to C, not from a text field',
@@ -4477,6 +4490,27 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ],
     'back on the first Out: the other is released and the first parked on C again',
   )
+  // Live switched off while its device is unplugged: that device hears the release once it is back
+  const allBack = await js('window.__all.length')
+  await js('window.__plug(false)')
+  await until('Live disabled', async () => (await look()).disabled || null)
+  await pickOut('fother')
+  await until(
+    'Live on the other Out',
+    async () => !(await look()).disabled || null,
+  )
+  await js(`${live}.click()`)
+  await settle()
+  await js('window.__plug(true)')
+  await settle()
+  assert.deepEqual(
+    (await js('window.__all')).slice(allBack),
+    [RELEASE_W],
+    'Live went off while its device was unplugged: back, it gets one RELEASE_W, or its W stays parked on C',
+  )
+  await pickOut('fout')
+  await js(`${live}.click()`)
+  await settle()
   // a drag plays its start from the first move: no scene that nobody picked
   await pick(3, 1)
   await settle()
@@ -5056,6 +5090,303 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
+// UI invariants on every view, card, popup and notice the editor opens, at 1400 and 390 px:
+// button rows, clipped text, the font scale, contrast, overlaps, dialogs' way out, action rows
+{
+  const lib = Object.fromEntries(
+    JSON.parse(
+      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+    ).map(({ name, ...instrument }, i) => [
+      `f${i}`,
+      { id: `f${i}`, name, system: true, instrument },
+    ]),
+  )
+  const auditPatch = {
+    name: 'Audit',
+    routing: [3, 3, 3, 3, 3, 3],
+    scenes: [0, 1, 2, 3].map((sid) => ({
+      lfo: sid,
+      channels: [0, 1, 2, 3, 4, 5].map((cid) => ({
+        ...lib[`f${sid * 6 + cid}`].instrument,
+        origin: `f${sid * 6 + cid}`,
+      })),
+    })),
+  }
+  const link = (q) => `${ORIGIN}/?${q}`
+  const fresh = async (path = '/') => {
+    await cdp('Page.navigate', { url: `${ORIGIN}${path}` })
+    await until('the editor', () =>
+      js(`!!document.querySelector('nav.view-tabs') || null`),
+    )
+    await js('localStorage.clear()')
+    await reloaded(
+      () => cdp('Page.reload'),
+      'the editor on a fresh profile',
+      `!!document.querySelector('nav.view-tabs')`,
+    )
+  }
+  const card = async (q, sel) => {
+    await open(null)
+    await cdp('Page.navigate', { url: link(q) })
+    await until(sel, () => js(`!!document.querySelector('${sel}') || null`))
+  }
+  const unfoldAll = async () => {
+    await until('the sections', () =>
+      js(
+        `document.querySelectorAll('main details, #app details').length || null`,
+      ),
+    )
+    // a section can render closed sections of its own once open: click until none is left
+    await until('every section open', () =>
+      js(
+        `(() => { const shut = document.querySelectorAll('details:not([open])'); shut.forEach((d) => { d.open = true }); return shut.length === 0 || null })()`,
+      ),
+    )
+  }
+
+  // name, how to reach it, and for a dialog the selector Escape must remove
+  const STATES = [
+    ['Editor', () => fresh()],
+    [
+      'library browser',
+      async () => {
+        await fresh()
+        await js(
+          `document.querySelector('button[title="${TITLE.browse}"]').click()`,
+        )
+        await until('the browser', () =>
+          js(`!!document.querySelector('#browser') || null`),
+        )
+      },
+      '#browser',
+    ],
+    [
+      'Copy from Patch',
+      async () => {
+        await fresh()
+        await js(
+          `document.querySelector('button[title="${TITLE.browse}"]').click()`,
+        )
+        await until('the browser', () =>
+          js(
+            `!!document.querySelector('button[title="Patch Browser"]') || null`,
+          ),
+        )
+        await js(
+          `document.querySelector('button[title="Patch Browser"]').click()`,
+        )
+        await until('Copy from Patch', () =>
+          js(
+            `!!document.querySelector('[aria-label="Copy from Patch"]') || null`,
+          ),
+        )
+      },
+      '[aria-label="Copy from Patch"]',
+    ],
+    [
+      'System, every section open',
+      async () => {
+        await fresh('/#admin')
+        await toView('System')
+        await unfoldAll()
+      },
+    ],
+    [
+      'bank «+»',
+      async () => {
+        await fresh('/#admin')
+        await toView('System')
+        await unfoldAll()
+        await js(
+          `document.querySelectorAll('.bank-slot button.add')[2].click()`,
+        )
+        await until('the bank popup', () =>
+          js(`!!document.querySelector('.bank-add') || null`),
+        )
+      },
+      '.bank-add',
+    ],
+    [
+      'Monitor, every section open',
+      async () => {
+        await fresh('/#admin')
+        await toView('Monitor')
+        await unfoldAll()
+      },
+    ],
+    [
+      'Tutorial',
+      async () => {
+        await fresh()
+        await toView('Tutorial')
+        await until('the tutorial', () =>
+          js(
+            `document.querySelector('iframe')?.contentDocument?.querySelectorAll('section').length || null`,
+          ),
+        )
+      },
+    ],
+    [
+      'instrument card',
+      () =>
+        card(
+          `i=${encodeInstrumentLink(lib.f5.name, lib.f5.instrument)}`,
+          '.instrument-card',
+        ),
+      '.instrument-card',
+    ],
+    [
+      'patch card',
+      () => card(`p=${encodePatchLink(auditPatch, lib)}`, '.patch-card'),
+      '.patch-card',
+    ],
+    [
+      'scene card',
+      () => card(`s=${encodeSceneLink(auditPatch, 1, lib)}`, '.scene-card'),
+      '.scene-card',
+    ],
+    [
+      'Undo notice',
+      async () => {
+        await card(`s=${encodeSceneLink(auditPatch, 1, lib)}`, '.scene-card')
+        await js(
+          `document.querySelector('.scene-card button[aria-label="Paste into scene C"]').click()`,
+        )
+        await until('the Undo notice', () =>
+          js(`!!document.querySelector('.share-notice .card-action') || null`),
+        )
+      },
+    ],
+    [
+      'error notice',
+      async () => {
+        await open(null)
+        await cdp('Page.navigate', { url: link('p=1.AAAA') })
+        await until('the error notice', () =>
+          js(`!!document.querySelector('.share-notice.error') || null`),
+        )
+      },
+    ],
+  ]
+  const opts = JSON.stringify({
+    allow: ALLOW,
+    fontScale: FONT_SCALE,
+    controlH: CONTROL_H,
+    overlays: OVERLAYS,
+  })
+  const pressEscape = async () => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+      })
+  }
+  const inPage = (frame, fn) => js(`${frame}eval(${JSON.stringify(fn)})`)
+  const totals = {
+    states: 0,
+    buttons: 0,
+    rows: 0,
+    texts: 0,
+    controls: 0,
+    dialogs: 0,
+    actionRows: 0,
+  }
+  const allowedSeen = new Map()
+  const bad = []
+  for (const width of [1400, 390]) {
+    for (const [name, reach, dialog] of STATES) {
+      const size = (height) =>
+        cdp('Emulation.setDeviceMetricsOverride', {
+          width,
+          height,
+          deviceScaleFactor: 1,
+          mobile: width < 500,
+        })
+      await size(900)
+      await reach()
+      await sleep(300)
+      const tutorial = name === 'Tutorial'
+      if (tutorial)
+        await js(
+          `(() => { const f = document.querySelector('iframe'); f.style.height = f.contentDocument.documentElement.scrollHeight + 'px' })()`,
+        )
+      // every point on screen, so contrast reads what is really painted under each text
+      await size(
+        Math.min(await js('document.documentElement.scrollHeight'), 16000),
+      )
+      await js(
+        'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))',
+      )
+      const frame = tutorial
+        ? "document.querySelector('iframe').contentWindow."
+        : ''
+      const r = await inPage(frame, `(${auditPage})(${opts})`)
+      const re = await inPage(frame, `(${recountPage})()`)
+      const where = `${name} at ${width} px`
+      assert.deepEqual(
+        {
+          buttons: r.counts.buttons + r.counts.buttonsCovered,
+          texts: r.counts.texts + r.counts.textsCovered,
+          dialogs: r.counts.dialogs,
+          actionRows: r.counts.actionRows + r.counts.actionRowsCovered,
+        },
+        re,
+        `${where}: the audit read other elements than a plain recount`,
+      )
+      assert.equal(
+        r.counts.buttons,
+        r.counts.buttonsInRows,
+        `${where}: a button fell out of the rows`,
+      )
+      assert.ok(r.counts.texts > 0, `${where}: no text examined`)
+      assert.equal(
+        r.counts.pageOverflow <= 0,
+        true,
+        `${where}: the page scrolls sideways by ${r.counts.pageOverflow} px`,
+      )
+      assert.equal(
+        r.counts.unhit,
+        0,
+        `${where}: ${r.counts.unhit} texts off screen, contrast unmeasured`,
+      )
+      if (dialog)
+        assert.ok(r.counts.dialogs >= 1, `${where}: the dialog is not open`)
+      for (const f of r.findings)
+        bad.push(`${where}: check ${f.check} ${f.el}: ${f.what}`)
+      for (const a of r.allowedHits)
+        allowedSeen.set(`check ${a.check} ${a.el.replace(/ «.*»/, '')}`, a.why)
+      totals.states++
+      for (const k of [
+        'buttons',
+        'rows',
+        'texts',
+        'controls',
+        'dialogs',
+        'actionRows',
+      ])
+        totals[k] += r.counts[k]
+      if (dialog) {
+        await size(900)
+        await pressEscape()
+        await until(`${where}: Escape closes it`, () =>
+          js(`!document.querySelector('${dialog}') || null`),
+        )
+      }
+    }
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  console.log(
+    `browser: UI audit allowlisted, with reasons:\n${[...allowedSeen].map(([k, why]) => `  ${k} — ${why}`).join('\n')}`,
+  )
+  assert.deepEqual(bad, [], `UI invariants broken:\n${bad.join('\n')}`)
+  assert.equal(totals.states, 2 * STATES.length)
+  ok(
+    `UI invariants on ${STATES.length} views, cards, popups and notices at 1400 and 390 px: ${totals.buttons} buttons in ${totals.rows} rows, ${totals.texts} texts (clipping, ${FONT_SCALE.length}-size scale, WCAG contrast), ${totals.controls} controls without overlap, ${totals.dialogs} dialogs closing on Escape, ${totals.actionRows} action rows aligned; ${allowedSeen.size} allowlisted`,
+  )
+}
+
 // A second page of the same origin, on its own DevTools socket; a dialog there fails the run too
 const openPage = async () => {
   const t = await fetch(`http://127.0.0.1:${devPort}/json/new?about:blank`, {
@@ -5147,7 +5478,7 @@ const openPage = async () => {
   const settle = () => sleep(500)
   const takeOverIn = (t) =>
     t.js(
-      `[...document.querySelectorAll('.tab-notice button, .card-take')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
+      `[...document.querySelectorAll('.tab-notice button, .card-actions button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
     )
   const owner = async (t, what) =>
     until(what, async () => {
@@ -5184,11 +5515,19 @@ const openPage = async () => {
     'tab 2 says why and offers the take-over',
   )
 
+  // the MIDI Out light shows queue activity: it must not flash for messages that never leave
+  const WATCH_LED = `window.__ledLit = false; new MutationObserver(() => { if (document.querySelector('.midi-panel i.active')) window.__ledLit = true }).observe(document.querySelector('.midi-panel'), { subtree: true, attributes: true, childList: true })`
+  await js(WATCH_LED)
   await setValue(tab1, 60)
   await settle()
   const after1 = await saved()
   await until('the edit in the owning tab to reach the fake MIDI Out', () =>
     js('window.__sent.length > 0 || null'),
+  )
+  assert.equal(
+    await js('window.__ledLit'),
+    true,
+    'fixture: the MIDI Out light flashes for what the owner sends',
   )
   await setValue(tab2, 20)
   await settle()
@@ -5202,6 +5541,45 @@ const openPage = async () => {
     [],
     'the read-only tab sends the module nothing',
   )
+  // every other way out, clicked past the inert view: VERIFY (CRC after the queue), Live on and
+  // off (W, then the release), and the Monitor's test note (a raw message)
+  await tab2.js(WATCH_LED)
+  await tab2.js(
+    `document.querySelector('a[title="Verify State Checksum"]').click()`,
+  )
+  const LIVE = `document.querySelector('nav.section-bar button[aria-label="live"]')`
+  await tab2.js(`${LIVE}.click()`)
+  await sleep(200)
+  await tab2.js(`${LIVE}.click()`)
+  await tab2.js(`location.hash = '#admin'`)
+  await until('the Monitor tab in tab 2', () =>
+    tab2.js(
+      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+    ),
+  )
+  await tab2.js(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Monitor').click()`,
+  )
+  const NOTE = `[...document.querySelectorAll('.stimuli button')].find((b) => /Test note|Note off/.test(b.textContent))`
+  await until('the test note button', () =>
+    tab2.js(`(${NOTE} && !${NOTE}.disabled) || null`),
+  )
+  await tab2.js(`${NOTE}.click()`)
+  await settle()
+  assert.deepEqual(
+    await tab2.js('window.__sent'),
+    [],
+    'nor through VERIFY, Live or the test note',
+  )
+  assert.equal(
+    await tab2.js('window.__ledLit'),
+    false,
+    'and its MIDI Out light never shows traffic: nothing was queued',
+  )
+  await tab2.js(`${NOTE}.click()`)
+  await tab2.js(
+    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor').click(); location.hash = ''`,
+  )
 
   await reloaded(() => cdp('Page.reload'), 'tab 1 reloaded', EDITOR)
   assert.equal(
@@ -5211,7 +5589,12 @@ const openPage = async () => {
   )
   await readOnly(tab2, 'tab 2 still read-only: a reload hands nothing over')
 
+  // a SYNC in flight when tab 2 takes over: tab 1 stops at the take-over, what it queued stays queued
   await js('window.__sent = []')
+  await js(`document.querySelector('a[title="Sync MIDI"]').click()`)
+  await until('the sync under way', () =>
+    js('window.__sent.length > 3 || null'),
+  )
   await takeOverIn(tab2)
   assert.equal(
     (await owner(tab2, 'tab 2 to own the editor')).value,
@@ -5227,10 +5610,19 @@ const openPage = async () => {
     (await tab2.js('window.__sent.length')) > 0,
     'tab 2 now talks to the module',
   )
+  const atHandover = await js('window.__sent.length')
   await setValue(tab1, 99)
   await settle()
   assert.equal(await saved(), after2, 'tab 1 saves nothing once taken over')
-  assert.deepEqual(await js('window.__sent'), [], 'nor sends anything')
+  assert.equal(
+    await js('window.__sent.length'),
+    atHandover,
+    'nor sends anything, its SYNC included',
+  )
+  assert.ok(
+    atHandover < 200,
+    `the SYNC stopped at the take-over (${atHandover} CCs out)`,
+  )
 
   await tab2.close()
   const tab3 = await openPage()
@@ -5283,10 +5675,14 @@ const openPage = async () => {
   )
   await takeOverIn(tabB)
   await until('Add in tab B', () =>
-    tabB.js(`!!document.querySelector('.instrument-card .card-add') || null`),
+    tabB.js(
+      `[...document.querySelectorAll('.instrument-card .card-actions button')].some((b) => b.textContent === 'Add to my library') || null`,
+    ),
   )
   assert.equal((await view(tabB)).value, '70', "tab B took over with A's edit")
-  await tabB.js(`document.querySelector('.instrument-card .card-add').click()`)
+  await tabB.js(
+    `[...document.querySelectorAll('.instrument-card .card-actions button')].find((b) => b.textContent === 'Add to my library').click()`,
+  )
   await settle()
   const names = async () =>
     Object.values(JSON.parse(await saved()).library).map((e) => e.name)
@@ -5390,9 +5786,9 @@ const openPage = async () => {
     `document.querySelector('.scene-card button[aria-label="Paste into scene C"]')`,
   )
   await until('the paste notice with Undo', () =>
-    js(`!!document.querySelector('.share-notice .notice-undo') || null`),
+    js(`!!document.querySelector('.share-notice .card-action') || null`),
   )
-  await click(`document.querySelector('.share-notice .notice-undo')`)
+  await click(`document.querySelector('.share-notice .card-action')`)
   await until(
     'the scene back',
     async () => /back as it was/.test(await notice()) || null,

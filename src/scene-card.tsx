@@ -1,8 +1,8 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
+import { CardActions } from './card-actions'
 import { sceneLetter, state } from './context'
 import { dismissPendingScene, pastePendingScene, shareUi } from './share-notice'
-import { OwnerOnly } from './tab-notice'
 import { sameInstrument } from './utils/sameInstrument'
 
 const SCENE_IDS = [0, 1, 2, 3] as const
@@ -65,25 +65,15 @@ const SceneCard = () => {
             : 'Its instruments join your library; one you already have, same name and sound, is reused.'}
         </p>
 
-        <footer>
-          <OwnerOnly>
-            <span className="card-paste">Paste into scene</span>
-            {SCENE_IDS.map((sid) => (
-              <button
-                key={sid}
-                type="button"
-                className="card-add"
-                aria-label={`Paste into scene ${sceneLetter(sid)}`}
-                onClick={() => pastePendingScene(sid)}
-              >
-                {sceneLetter(sid)}
-              </button>
-            ))}
-          </OwnerOnly>
-          <button type="button" onClick={dismissPendingScene}>
-            Not now
-          </button>
-        </footer>
+        <CardActions
+          lead="Paste into scene"
+          actions={SCENE_IDS.map((sid) => ({
+            label: sceneLetter(sid),
+            ariaLabel: `Paste into scene ${sceneLetter(sid)}`,
+            onClick: () => pastePendingScene(sid),
+          }))}
+          onDismiss={dismissPendingScene}
+        />
       </div>
     </div>
   )

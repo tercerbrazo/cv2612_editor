@@ -2,10 +2,9 @@ import React from 'react'
 import { useSnapshot } from 'valtio'
 import { AlgorithmView } from './algorithm'
 import { PreviewButton } from './audio/PreviewButton'
+import { CardActions } from './card-actions'
 import { EnvelopeView } from './envelope'
-import { useEscape } from './escape'
 import { addPending, dismissPending, shareUi } from './share-notice'
-import { OwnerOnly } from './tab-notice'
 import {
   CARRIER_OPS,
   OP_TO_DIGIT,
@@ -30,7 +29,6 @@ const COLS = [
 const InstrumentCard = () => {
   const ui = useSnapshot(shareUi)
   const shared = ui.pending
-  useEscape(dismissPending, !!shared)
   if (!shared) return null
   const inst = shared.instrument as Instrument
   const carriers = new Set(CARRIER_OPS[inst.al] ?? [])
@@ -50,7 +48,7 @@ const InstrumentCard = () => {
           <PreviewButton
             id={CARD_PREVIEW}
             instrument={inst}
-            className="card-play"
+            className="card-action primary"
             label="Play"
           />
         </header>
@@ -104,16 +102,10 @@ const InstrumentCard = () => {
           </tbody>
         </table>
 
-        <footer>
-          <OwnerOnly>
-            <button type="button" className="card-add" onClick={addPending}>
-              Add to my library
-            </button>
-          </OwnerOnly>
-          <button type="button" onClick={dismissPending}>
-            Not now
-          </button>
-        </footer>
+        <CardActions
+          actions={[{ label: 'Add to my library', onClick: addPending }]}
+          onDismiss={dismissPending}
+        />
       </div>
     </div>
   )

@@ -206,7 +206,15 @@ export const Browser = () => {
 
   return (
     <div className="modal">
-      <div className="modal-content">
+      <div
+        className="modal-content"
+        role="dialog"
+        aria-label={
+          snap.browserType === 'library'
+            ? 'Instrument library'
+            : 'Copy from Patch'
+        }
+      >
         <div id="browser">
           <ShareNotice inBrowser />
           <nav>
