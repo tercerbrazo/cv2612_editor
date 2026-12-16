@@ -8,7 +8,7 @@ import MidiIO from './midi-io'
 import { say } from './share-notice'
 
 // the instrument being edited, as the preview plays it
-const edited = () => {
+export const edited = () => {
   const { sid, cid } = state.selection[0]
   return deepClone(state.patches[state.pid].scenes[sid].channels[cid])
 }
