@@ -335,6 +335,9 @@ p
       flex: none
       text-align: left
       white-space: nowrap
+      // the grip centres on the title, not on its baseline
+      display: inline-flex
+      align-items: center
     .grip
       margin-left: 2px
     &.drop
@@ -694,6 +697,12 @@ p
       &.drop
         outline: 2px dashed $primary
         outline-offset: -2px
+    // where the edited cell sits: its scene row tinted, the scene letter and voice number lit
+    tr.current td.cell:not(.active)
+      background: color.change($primary, $alpha: 0.08)
+    tr.current td.scene, th.current > span
+      color: $primary
+      font-weight: bold
     td.cell
       position: relative
       .grip

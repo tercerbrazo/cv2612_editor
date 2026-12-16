@@ -225,8 +225,13 @@ const Patch = () => {
           <tr>
             <th></th>
             {snap.patches[snap.pid].scenes[0].channels.map((_ch, cid) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
-              <th key={cid}>
+              <th
+                // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
+                key={cid}
+                className={
+                  snap.selection.some((s) => s.cid === cid) ? 'current' : ''
+                }
+              >
                 <span>{cid + 1}</span>
                 <Stereo cid={cid as ChannelId} />
               </th>
@@ -235,9 +240,19 @@ const Patch = () => {
         </thead>
         <tbody>
           {snap.patches[snap.pid].scenes.map((p, sid) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
-            <tr key={sid}>
-              <td>{'ABCD'[sid]}</td>
+            <tr
+              // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
+              key={sid}
+              className={
+                snap.selection.some((s) => s.sid === sid) ? 'current' : ''
+              }
+            >
+              <td
+                className="scene"
+                title={`Scene ${'ABCD'[sid]}: one instrument per voice, the six that play together`}
+              >
+                {'ABCD'[sid]}
+              </td>
               {p.channels.map((ch, cid) => {
                 const active = snap.selection.some(
                   (s) => s.sid === sid && s.cid === cid,
