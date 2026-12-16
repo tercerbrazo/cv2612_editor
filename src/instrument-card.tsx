@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio'
 import { AlgorithmView } from './algorithm'
 import { PreviewButton } from './audio/PreviewButton'
 import { EnvelopeView } from './envelope'
+import { useEscape } from './escape'
 import { addPending, dismissPending, shareUi } from './share-notice'
 import {
   CARRIER_OPS,
@@ -28,6 +29,7 @@ const COLS = [
 const InstrumentCard = () => {
   const ui = useSnapshot(shareUi)
   const shared = ui.pending
+  useEscape(dismissPending, !!shared)
   if (!shared) return null
   const inst = shared.instrument as Instrument
   const carriers = new Set(CARRIER_OPS[inst.al] ?? [])

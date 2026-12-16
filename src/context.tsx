@@ -16,6 +16,7 @@ import { defaultAt } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
 import { askName } from './utils/askName'
+import { followUi, lastCell, restoreLastCell } from './utils/lastCell'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -146,6 +147,13 @@ const state = proxy(getInitialState())
 
 subscribe(state, () => {
   writeItem(STORAGE_KEY.lastState, JSON.stringify(state))
+})
+
+// a reload keeps Live and the cell it plays, the last one clicked
+followUi.live = readItem(STORAGE_KEY.live) === '1'
+lastCell.ref = restoreLastCell(readItem(STORAGE_KEY.lastCell), state.selection)
+subscribe(lastCell, () => {
+  writeItem(STORAGE_KEY.lastCell, JSON.stringify(lastCell.ref))
 })
 
 const syncInstrument = (
@@ -573,6 +581,9 @@ const sceneCells = (sid: number): ChannelRef[] =>
     (_, cid) => ({ sid, cid }) as ChannelRef,
   )
 
+const voiceCells = (cid: number): ChannelRef[] =>
+  state.patches[state.pid].scenes.map((_, sid) => ({ sid, cid }) as ChannelRef)
+
 const assignFromLibrary = (id: string): boolean =>
   fillCells(state.selection, {
     ...deepClone(state.library[id].instrument),
@@ -726,4 +737,5 @@ export {
   updateParam,
   useBinding,
   useParam,
+  voiceCells,
 }

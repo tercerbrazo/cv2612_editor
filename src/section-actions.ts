@@ -23,9 +23,13 @@ export const TITLE = {
   copyInstrument: 'Save as: these settings as a new library instrument',
   createInstrument: 'New instrument',
   browse: 'Browse the instrument library',
+  live: "Live: when you select a cell, the module jumps to that cell's scene (A–D), so you hear what you're editing. Turning the W knob takes back control; switching Live off hands it back.",
+  liveNoOut: 'Live needs a MIDI Out: pick one in the MIDI bar',
   revert: 'Discard the edits: back to the library instrument',
   dragSound:
     'Drag this sound, unsaved edits included, onto a cell, a scene letter or the Instrument bar',
-  scene: (letter: string) =>
-    `Scene ${letter}: click to select its six voices; drop a sound here to put it in all six`,
+  voice: (n: number) =>
+    `Voice ${n}: double-click to select it in the four scenes, ctrl to add`,
+  scene: (letter: string, out: boolean, live: boolean) =>
+    `Scene ${letter}: ${!out ? 'pick a MIDI Out to play it on the module' : live ? 'click to play it on the module (the selection stays)' : 'switch Live on to hear it on the module'}; double-click to select its six voices, ctrl to add; drop a sound here to put it in all six`,
 } as const

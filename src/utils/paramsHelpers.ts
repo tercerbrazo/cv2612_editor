@@ -293,6 +293,10 @@ const getParamMeta = (id: Param): ParamMeta => {
 }
 
 // a value the parameter can hold: what every way in (file, link, saved state) is checked against
+// a value the setting's menu offers on its own: a reserved receive channel only shows while current
+const isOfferedSetting = (id: SettingParam, v: number): boolean =>
+  getParamOptions(id).some((o) => o.value === v)
+
 const isParamValue = (id: Param, v: unknown): v is number => {
   const { min, max } = getParamMeta(id)
   return Number.isInteger(v) && (v as number) >= min && (v as number) <= max
@@ -314,6 +318,7 @@ export {
   getParamMidiCc,
   getParamOptions,
   isChannelParam,
+  isOfferedSetting,
   isOperatorParam,
   isParamValue,
   isSceneParam,

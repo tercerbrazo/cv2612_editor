@@ -15,6 +15,7 @@ const PATH = {
   browse: 'M2.5 3.5h9M2.5 7h9M2.5 10.5h9',
   link: 'M6 8a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 8 2.5l-1 1M8 6a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 6 11.5l1-1',
   hold: 'M3 9.5a4 4 0 0 1 0-5h6.5M8 2.5l1.5 2-1.5 2M11 4.5a4 4 0 0 1 0 5H4.5M6 11.5l-1.5-2 1.5-2',
+  live: 'M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 1 1 0-9M7 7 4.9 4.9',
 } as const
 
 export type IconName = keyof typeof PATH
@@ -39,16 +40,19 @@ export const Action = ({
   title,
   onClick,
   disabled = false,
+  pressed,
 }: {
   icon: IconName
   label?: string
   title: string
   onClick: () => void
   disabled?: boolean
+  pressed?: boolean // a toggle; undefined for a one-shot action
 }) => (
   <button
     type="button"
     aria-label={label}
+    aria-pressed={pressed}
     title={title}
     disabled={disabled}
     onClick={onClick}

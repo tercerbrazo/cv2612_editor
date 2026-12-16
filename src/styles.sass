@@ -355,11 +355,6 @@ p
     .group
       display: flex
       gap: 6px
-    .slot
-      width: $control-h
-      padding: 0
-      margin: 0
-      flex: none
     button
       @extend %icon-button
       &.text
@@ -690,7 +685,7 @@ p
   .instruments-matrix
     .cell
       cursor: pointer
-    td.scene button
+    td.scene button, th > button.voice
       width: 100%
       height: 100%
       padding: 0
@@ -714,9 +709,28 @@ p
     // where the edited cell sits: its scene row tinted, the scene letter and voice number lit
     tr.current td.cell:not(.active)
       background: color.change($primary, $alpha: 0.08)
-    tr.current td.scene, th.current > span
+    tr.current td.scene, th.current > button.voice
       color: $primary
       font-weight: bold
+    // the scene the module plays: a breathing ▶ beside its letter, as a playing clip in a DAW
+    td.scene
+      position: relative
+      // the letter moves right so the ▶ has air
+      button
+        padding-left: 8px
+      button.sounding::before
+        content: ''
+        position: absolute
+        left: 3px
+        top: 50%
+        width: 7px
+        height: 9px
+        margin-top: -4.5px
+        background: $primary
+        clip-path: polygon(0 0, 100% 50%, 0 100%)
+        animation: breath 2.4s ease-in-out infinite
+        @media (prefers-reduced-motion: reduce)
+          animation: none
     td.cell
       position: relative
       .grip
@@ -1022,3 +1036,9 @@ button.playing
   cursor: pointer
   &:hover
     color: $white
+
+@keyframes breath
+  0%, 100%
+    opacity: 0.4
+  50%
+    opacity: 1
