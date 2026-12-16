@@ -10,7 +10,9 @@ export const TITLE = {
   exportPatch: 'Export this patch to a .json file',
   importPatch: 'Import a patch .json file as a new patch',
   sharePatch:
-    'Copy a share link to this patch: its scenes, routing and instruments',
+    'Copy a share link to this patch: its scenes, routing and instruments. Double-click a scene letter first to link that scene alone',
+  shareScene: (letter: string) =>
+    `Copy a share link to scene ${letter}: its six instruments, unsaved edits included, and its LFO. Select anything else to link the whole patch`,
   exportInstrument:
     'Export the sound being edited, unsaved edits included, as a .dmp file (DefleMask)',
   shareInstrument:
