@@ -18,6 +18,9 @@ export const TITLE = {
   copyInstrument: 'Save as: these settings as a new library instrument',
   createInstrument: 'New instrument',
   browse: 'Browse the instrument library',
+  follow:
+    'Follow: the module plays the scene you select (until you move W; X/Y/Z still modulate)',
+  followNoOut: 'Follow needs a MIDI Out: pick one in the MIDI bar',
   revert: 'Discard the edits: back to the library instrument',
   dragSound:
     'Drag this sound, unsaved edits included, onto a cell or onto the Instrument bar',

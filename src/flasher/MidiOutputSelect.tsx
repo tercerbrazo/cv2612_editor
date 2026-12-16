@@ -51,3 +51,18 @@ export default function MidiOutputSelect({
 
 export const hasMidiOutput = (): boolean =>
   MidiIO.getOutputs().some((o) => o.id === MidiIO.getMidiOutId())
+
+// hasMidiOutput, re-rendered when a device comes or goes or the selection changes
+export const useHasMidiOutput = (): boolean => {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const refresh = () => setTick((v) => v + 1)
+    const offState = MidiIO.sub('midiStateChanged', refresh)
+    const offSelected = MidiIO.sub('midiOutSelected', refresh)
+    return () => {
+      offState()
+      offSelected()
+    }
+  }, [])
+  return hasMidiOutput()
+}

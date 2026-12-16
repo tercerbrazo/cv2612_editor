@@ -26,6 +26,7 @@ const SUITES = [
   ['settings-options', 'node', TS, 'scripts/test-settings-options.mjs'],
   ['param-display', 'node', TS, 'scripts/test-param-display.mjs'],
   ['copy-name', 'node', TS, 'scripts/test-copy-name.mjs'],
+  ['follow', 'node', TS, 'scripts/test-follow.mjs'],
   ['patch-file', 'node', TS, 'scripts/test-patch-file.mjs'],
   ['file-fuzz', 'node', TS, 'scripts/test-file-fuzz.mjs'],
   ['metamorphic', 'node', TS, 'scripts/test-metamorphic.mjs'],

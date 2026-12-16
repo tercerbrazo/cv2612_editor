@@ -10,15 +10,43 @@ import {
   pasteSelected,
   state,
 } from './context'
+import { useHasMidiOutput } from './flasher/MidiOutputSelect'
 import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
 import { Browser } from './instrument-browser'
+import MidiIO from './midi-io'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
 import { say } from './share-notice'
 import { Stereo } from './stereo'
 import { askName } from './utils/askName'
+import { followMessage } from './utils/follow'
 import { copyName } from './utils/shareLink'
+import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
+
+// sends once per scene change, not per click: the module keeps W until its knob moves
+const FollowButton = () => {
+  const snap = useSnapshot(state)
+  const [on, setOn] = useState(() => readItem(STORAGE_KEY.follow) === '1')
+  const out = useHasMidiOutput()
+  const sid = snap.selection[0].sid
+  const rc = snap.settings.rc
+  useEffect(() => {
+    if (on && out) MidiIO.sendCC(...followMessage(sid, rc))
+  }, [on, out, sid, rc])
+  return (
+    <Action
+      icon="follow"
+      title={out ? TITLE.follow : TITLE.followNoOut}
+      disabled={!out}
+      pressed={on}
+      onClick={() => {
+        writeItem(STORAGE_KEY.follow, on ? '0' : '1')
+        setOn(!on)
+      }}
+    />
+  )
+}
 
 const NavBar = () => {
   const snap = useSnapshot(state)
@@ -103,9 +131,9 @@ const NavBar = () => {
             onClick={importPatch}
           />
         </div>
-        {/* the Instrument bar's library column, kept empty so both rows line up */}
-        <div className="group" aria-hidden>
-          <span className="slot" />
+        {/* in the Instrument bar's library column, so both rows line up */}
+        <div className="group">
+          <FollowButton />
         </div>
       </div>
     </nav>

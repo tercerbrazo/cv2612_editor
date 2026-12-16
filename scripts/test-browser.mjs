@@ -24,6 +24,7 @@ import {
 } from '../src/flasher/firmwareCatalog.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
+import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
@@ -3147,6 +3148,146 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   ok(
     'files round trip: 4 import formats, one .dmp, a patch, the library zip, backup and restore; Ctrl+C/Ctrl+V between cells, Escape back to one cell',
+  )
+}
+
+// Follow: off by default; on, each change of the selected scene sends CC1 once, with that scene's W
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__cc1 = []
+      const out = { id: 'fout', name: 'Follow Out', state: 'connected', connection: 'open', type: 'output', send(d) { if ((d[0] & 0xf0) === 0xb0 && d[1] === ${MOD_W_CC}) window.__cc1.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const ma = { inputs: new Map(), outputs: new Map([['fout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      navigator.requestMIDIAccess = async () => ma
+    })()`,
+  })
+  await open(null)
+  const follow = `document.querySelector('nav.section-bar button[aria-label="follow"]')`
+  const look = () =>
+    js(
+      `(() => { const b = ${follow}; return { disabled: b.disabled, pressed: b.getAttribute('aria-pressed'), title: b.title } })()`,
+    )
+  const sent = () => js('window.__cc1')
+  // past MidiIO's send throttle, so a CC1 that would go out has gone
+  const settle = () => sleep(400)
+  const pick = async (sid, cid) => {
+    const { x, y } = await js(
+      `(() => { const c = document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]; c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 } })()`,
+    )
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+      await cdp('Input.dispatchMouseEvent', {
+        type,
+        x,
+        y,
+        button: 'left',
+        clickCount: type === 'mouseMoved' ? 0 : 1,
+      })
+    await until(`cell ${'ABCD'[sid]}${cid + 1} selected`, () =>
+      js(
+        `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}].classList.contains('active') || null`,
+      ),
+    )
+  }
+  assert.deepEqual(
+    await look(),
+    { disabled: true, pressed: 'false', title: TITLE.followNoOut },
+    'no MIDI Out: Follow is there, off and disabled, and says why',
+  )
+  await js(
+    `(() => { const s = document.querySelector('nav.midi select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'fout'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await until(
+    'Follow enabled by the MIDI Out',
+    async () => (await look()).disabled === false || null,
+  )
+  assert.deepEqual(
+    await look(),
+    { disabled: false, pressed: 'false', title: TITLE.follow },
+    'a fresh profile starts with Follow off',
+  )
+  for (const [sid, cid] of [
+    [1, 1],
+    [2, 2],
+    [3, 0],
+  ])
+    await pick(sid, cid)
+  await settle()
+  assert.deepEqual(await sent(), [], 'Follow off: cell clicks send no CC1')
+  await click(follow)
+  await until(
+    'Follow on',
+    async () => (await look()).pressed === 'true' || null,
+  )
+  await settle()
+  assert.deepEqual(
+    await sent(),
+    [[0xb0, MOD_W_CC, SCENE_W_CC[3]]],
+    'switching Follow on parks W on the selected scene (D), once',
+  )
+  await pick(3, 4)
+  await settle()
+  assert.equal(
+    (await sent()).length,
+    1,
+    'another cell of scene D sends nothing',
+  )
+  for (const [sid, cid] of [
+    [0, 1],
+    [1, 5],
+    [2, 0],
+    [0, 3],
+  ]) {
+    const before = (await sent()).length
+    await pick(sid, cid)
+    await settle()
+    assert.deepEqual(
+      (await sent()).slice(before),
+      [[0xb0, MOD_W_CC, SCENE_W_CC[sid]]],
+      `scene ${'ABCD'[sid]}: exactly one CC1 ${SCENE_W_CC[sid]}`,
+    )
+  }
+  assert.equal(
+    await js(`localStorage.getItem(${JSON.stringify(STORAGE_KEY.follow)})`),
+    '1',
+  )
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor after reload',
+    `!!${follow} && !${follow}.disabled`,
+  )
+  assert.equal((await look()).pressed, 'true', 'Follow on survives a reload')
+  await settle()
+  assert.deepEqual(
+    await sent(),
+    [[0xb0, MOD_W_CC, SCENE_W_CC[0]]],
+    'after the reload, W goes once to the scene still selected (A)',
+  )
+  // in the Instrument bar's library column, like the button above it
+  const [fx, bx] = await js(
+    `[${follow}.getBoundingClientRect().left, document.querySelector('button[title="${TITLE.browse}"]').getBoundingClientRect().left]`,
+  )
+  assert.ok(Math.abs(fx - bx) <= 1, `Follow at x=${fx}, browse at x=${bx}`)
+  await click(follow)
+  await until(
+    'Follow off',
+    async () => (await look()).pressed === 'false' || null,
+  )
+  await pick(2, 1)
+  await settle()
+  assert.equal((await sent()).length, 1, 'Follow switched off sends nothing')
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor after reload',
+    `!!${follow} && !${follow}.disabled`,
+  )
+  assert.equal((await look()).pressed, 'false', 'Follow off survives a reload')
+  await settle()
+  assert.deepEqual(await sent(), [], 'Follow off: a reload sends no CC1')
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    `Follow: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene; the choice survives a reload`,
   )
 }
 
