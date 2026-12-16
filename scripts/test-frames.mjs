@@ -591,7 +591,7 @@ const opBytes = (op) => [
 ]
 const channelBytes = (ch) => [
   ch.al | (ch.fb << 3), // ch_fb_alg_t
-  ch.fms | (ch.ams << 3) | (ch.lr << 6), // ch_lr_ams_fms_t
+  ch.fms | (ch.ams << 4) | (ch.lr << 6), // ch_lr_ams_fms_t
   ...ch.ops.flatMap(opBytes),
 ]
 

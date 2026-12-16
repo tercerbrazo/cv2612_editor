@@ -191,7 +191,7 @@ export type PatchFrame = {
  * Decode a 26-byte channel_t. Byte layout mirrors the editor's CRC32
  * encoder (src/utils/checksum.ts) — this is its exact inverse:
  *   [0]      ch_fb_alg_t:     ALG bits 0-2 | FB bits 3-5
- *   [1]      ch_lr_ams_fms_t: FMS bits 0-2 | AMS bits 3-4 | LR bits 6-7
+ *   [1]      ch_lr_ams_fms_t: FMS bits 0-2 | AMS bits 4-5 | LR bits 6-7
  *   [2+6i+0] op_dt1_mul_t:    MUL bits 0-3 | DT1 bits 4-6
  *   [2+6i+1] op_tl_t:         TL bits 0-6
  *   [2+6i+2] op_rs_ar_t:      AR bits 0-4 | RS bits 6-7
@@ -205,7 +205,7 @@ export const decodePatchChannel = (b: Uint8Array): PatchChannelState => ({
   al: b[0] & 7,
   fb: (b[0] >> 3) & 7,
   fms: b[1] & 7,
-  ams: (b[1] >> 3) & 3,
+  ams: (b[1] >> 4) & 3,
   lr: (b[1] >> 6) & 3,
   ops: Array.from({ length: 4 }, (_, i) => {
     const o = 2 + i * 6

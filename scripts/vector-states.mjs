@@ -104,6 +104,6 @@ const state = (rich) => ({
 
 // Golden CRC32 of each vector, pinned on both sides. The firmware suite
 // (test_eeprom_crc.cpp) asserts the same numbers.
-const EXPECTED = { default: 0x4cf61413, rich: 0x6e577108 }
+const EXPECTED = { default: 0x4cf61413, rich: 0x7475a9fb }
 
 export { EXPECTED, state }
