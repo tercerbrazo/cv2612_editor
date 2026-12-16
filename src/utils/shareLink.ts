@@ -3,7 +3,10 @@
 // v1 = JSON (read only). v2 = the parameters bit-packed in LAYOUT_V2 order, the
 // UTF-8 name, then a CRC-8 of everything before it.
 import { ChannelParamEnum, OperatorParamEnum } from '../enums.ts'
+import { crc32_push } from './checksum.ts'
 import { getParamMeta, isParamValue } from './paramsHelpers.ts'
+import { PATCH_FILE_KIND, type PatchFile } from './patchFile.ts'
+import { CURRENT_VERSION } from './persist.ts'
 import { sameInstrument } from './sameInstrument.ts'
 
 export const SHARE_PARAM = 'i'
@@ -55,43 +58,71 @@ export function crc8(bytes: Uint8Array): number {
   return c
 }
 
-function packV2(name: string, inst: Instrument): Uint8Array {
-  const nameBytes = new TextEncoder().encode(name)
-  const out = new Uint8Array(V2_PARAM_BYTES + nameBytes.length + 1)
-  let bit = 0
-  const put = (v: number, width: number) => {
-    for (let i = width - 1; i >= 0; i--, bit++)
-      if ((v >> i) & 1) out[bit >> 3] |= 0x80 >> (bit & 7)
+// MSB-first bit stream over a byte array
+function bitWriter(out: Uint8Array, start = 0) {
+  let bit = start * 8
+  return {
+    put(v: number, width: number) {
+      for (let i = width - 1; i >= 0; i--, bit++)
+        if ((v >> i) & 1) out[bit >> 3] |= 0x80 >> (bit & 7)
+    },
+    bits: () => bit,
   }
+}
+
+function bitReader(bytes: Uint8Array, start = 0) {
+  let bit = start * 8
+  return {
+    get(width: number) {
+      if (bit + width > bytes.length * 8) throw new Error('too short')
+      let v = 0
+      for (let i = 0; i < width; i++, bit++)
+        v = (v << 1) | ((bytes[bit >> 3] >> (7 - (bit & 7))) & 1)
+      return v
+    },
+    bits: () => bit,
+  }
+}
+
+const putInstrument = (
+  put: (v: number, w: number) => void,
+  inst: Instrument,
+) => {
   for (const [k, w] of LAYOUT_V2.channel) put(inst[k], w)
   for (const op of inst.operators)
     for (const [k, w] of LAYOUT_V2.operator) put(op[k], w)
-  out.set(nameBytes, V2_PARAM_BYTES)
-  out[out.length - 1] = crc8(out.subarray(0, out.length - 1))
-  return out
 }
 
-function unpackV2(bytes: Uint8Array): unknown {
-  if (bytes.length < V2_PARAM_BYTES + 2) throw new Error('too short')
-  if (crc8(bytes.subarray(0, bytes.length - 1)) !== bytes[bytes.length - 1])
-    throw new Error('checksum mismatch')
-  let bit = 0
-  const get = (width: number) => {
-    let v = 0
-    for (let i = 0; i < width; i++, bit++)
-      v = (v << 1) | ((bytes[bit >> 3] >> (7 - (bit & 7))) & 1)
-    return v
-  }
+const getInstrument = (get: (w: number) => number) => {
   const obj: Record<string, unknown> = {}
   for (const [k, w] of LAYOUT_V2.channel) obj[k] = get(w)
   obj.operators = [0, 1, 2, 3].map(() =>
     Object.fromEntries(LAYOUT_V2.operator.map(([k, w]) => [k, get(w)])),
   )
+  return obj
+}
+
+function packV2(name: string, inst: Instrument): Uint8Array {
+  const nameBytes = new TextEncoder().encode(name)
+  const out = new Uint8Array(V2_PARAM_BYTES + nameBytes.length + 1)
+  putInstrument(bitWriter(out).put, inst)
+  out.set(nameBytes, V2_PARAM_BYTES)
+  out[out.length - 1] = crc8(out.subarray(0, out.length - 1))
+  return out
+}
+
+const utf8 = (bytes: Uint8Array) =>
+  new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+
+function unpackV2(bytes: Uint8Array): unknown {
+  if (bytes.length < V2_PARAM_BYTES + 2) throw new Error('too short')
+  if (crc8(bytes.subarray(0, bytes.length - 1)) !== bytes[bytes.length - 1])
+    throw new Error('checksum mismatch')
+  const { get } = bitReader(bytes)
+  const obj = getInstrument(get)
   if (get(V2_PARAM_BYTES * 8 - V2_BITS) !== 0)
     throw new Error('padding bits set')
-  obj.name = new TextDecoder('utf-8', { fatal: true }).decode(
-    bytes.subarray(V2_PARAM_BYTES, bytes.length - 1),
-  )
+  obj.name = utf8(bytes.subarray(V2_PARAM_BYTES, bytes.length - 1))
   return obj
 }
 
@@ -161,38 +192,50 @@ const fromB64url = (s: string): Uint8Array => {
 }
 
 const READERS: Record<string, (bytes: Uint8Array) => unknown> = {
-  '1': (bytes) =>
-    JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
+  '1': (bytes) => JSON.parse(utf8(bytes)),
   '2': unpackV2,
 }
 
-// a library entry carries more than the link (its origin), and its name may be longer
-export function encodeInstrumentLink(name: string, inst: Instrument): string {
-  const pick = (o: object, keys: readonly string[]) =>
-    Object.fromEntries(keys.map((k) => [k, (o as Record<string, unknown>)[k]]))
-  const shared = checkInstrument({
-    name: codePoints(name.trim()).slice(0, NAME_MAX).join(''),
+const pick = (o: object, keys: readonly string[]) =>
+  Object.fromEntries(keys.map((k) => [k, (o as Record<string, unknown>)[k]]))
+
+const cutName = (name: string) =>
+  codePoints(name.trim()).slice(0, NAME_MAX).join('')
+
+// a library entry carries more than the link (its origin, a cell's routing), and its name may be longer
+const toShared = (name: string, inst: Instrument): SharedInstrument =>
+  checkInstrument({
+    name: cutName(name),
     ...pick(inst, CHANNEL_KEYS),
     operators: inst.operators.map((op) => pick(op, OPERATOR_KEYS)),
   })
+
+export function encodeInstrumentLink(name: string, inst: Instrument): string {
+  const shared = toShared(name, inst)
   return `${VERSION}.${toB64url(packV2(shared.name, shared.instrument))}`
 }
 
-export function decodeInstrumentLink(token: string): SharedInstrument {
+// a token is <version>.<base64url>; the reader for its version, or why there is none
+function readToken<T>(
+  token: string,
+  readers: Record<string, (bytes: Uint8Array) => T>,
+): T {
   const dot = token.indexOf('.')
   if (dot < 0) throw new Error('this link has no version')
-  const read = READERS[token.slice(0, dot)]
+  const read = readers[token.slice(0, dot)]
   if (!read)
     throw new Error(
-      `this link is version ${token.slice(0, dot)}; this editor reads ${Object.keys(READERS).join(', ')}`,
+      `this link is version ${token.slice(0, dot)}; this editor reads ${Object.keys(readers).join(', ')}`,
     )
-  let raw: unknown
   try {
-    raw = read(fromB64url(token.slice(dot + 1)))
+    return read(fromB64url(token.slice(dot + 1)))
   } catch {
     throw new Error('this link is damaged (it does not decode)')
   }
-  return checkInstrument(raw)
+}
+
+export function decodeInstrumentLink(token: string): SharedInstrument {
+  return checkInstrument(readToken(token, READERS))
 }
 
 // null when the URL carries no instrument; throws when it carries a broken one
@@ -251,5 +294,227 @@ export function instrumentLinkUrl(
   url.search = ''
   url.hash = ''
   url.searchParams.set(SHARE_PARAM, encodeInstrumentLink(name, inst))
+  return url.toString()
+}
+
+// Patch link: ?p=<version>.<base64url>, the Patch bar's 🔗. It carries what a patch file
+// carries: name, scene LFOs, voice routing, the 24 cells and the name of each cell's origin.
+// v1 = [sound count][origin count], then bit-packed: the distinct sounds (exact bits, LAYOUT_V2),
+// 4 LFOs, 6 routings, each origin's sound, each cell's origin + edited flag (+ its own sound),
+// zero padding; then length-prefixed UTF-8 names (patch, then origins); then a CRC-32.
+export const PATCH_PARAM = 'p'
+const PATCH_VERSION = '1'
+export const PATCH_LAYOUT_V1 = { lfo: 3, routing: 2 } as const
+const SCENES = 4
+const VOICES = 6
+const CELLS = SCENES * VOICES
+// every cell edited away from its own origin
+export const PATCH_MAX_SOUNDS = 2 * CELLS
+const CRC_BYTES = 4
+// the id a link's origin carries until the library places it
+export const linkOriginId = (i: number) => `link:${i}`
+
+const indexBits = (n: number) => (n > 1 ? Math.ceil(Math.log2(n)) : 0)
+
+const soundBytes = (inst: Instrument) => {
+  const out = new Uint8Array(V2_PARAM_BYTES)
+  putInstrument(bitWriter(out).put, inst)
+  return out
+}
+
+const crc32 = (bytes: Uint8Array) => crc32_push(0xffffffff, bytes)
+
+function packPatchV1(
+  name: string,
+  lfo: number[],
+  routing: number[],
+  sounds: Instrument[],
+  origins: { name: string; sound: number }[],
+  cells: { origin: number; sound: number | null }[],
+): Uint8Array {
+  const ws = indexBits(sounds.length)
+  const wo = indexBits(origins.length)
+  const bits =
+    sounds.length * V2_BITS +
+    SCENES * PATCH_LAYOUT_V1.lfo +
+    VOICES * PATCH_LAYOUT_V1.routing +
+    origins.length * ws +
+    cells.reduce((n, c) => n + wo + 1 + (c.sound === null ? 0 : ws), 0)
+  const enc = new TextEncoder()
+  const names = [name, ...origins.map((o) => o.name)].map((n) => enc.encode(n))
+  const head = 2 + Math.ceil(bits / 8)
+  const out = new Uint8Array(
+    head + names.reduce((n, b) => n + 1 + b.length, 0) + CRC_BYTES,
+  )
+  out[0] = sounds.length
+  out[1] = origins.length
+  const { put } = bitWriter(out, 2)
+  for (const s of sounds) putInstrument(put, s)
+  for (const v of lfo) put(v, PATCH_LAYOUT_V1.lfo)
+  for (const v of routing) put(v, PATCH_LAYOUT_V1.routing)
+  for (const o of origins) put(o.sound, ws)
+  for (const c of cells) {
+    put(c.origin, wo)
+    put(c.sound === null ? 0 : 1, 1)
+    if (c.sound !== null) put(c.sound, ws)
+  }
+  let at = head
+  for (const b of names) {
+    out[at++] = b.length
+    out.set(b, at)
+    at += b.length
+  }
+  new DataView(out.buffer).setUint32(at, crc32(out.subarray(0, at)))
+  return out
+}
+
+const copySound = (i: Instrument): Instrument => ({
+  ...i,
+  operators: i.operators.map((o) => ({ ...o })) as Instrument['operators'],
+})
+
+function unpackPatchV1(bytes: Uint8Array): PatchFile {
+  if (bytes.length < 2 + CRC_BYTES) throw new Error('too short')
+  const end = bytes.length - CRC_BYTES
+  const body = bytes.subarray(0, end)
+  if (
+    crc32(body) !== new DataView(bytes.buffer, bytes.byteOffset).getUint32(end)
+  )
+    throw new Error('checksum mismatch')
+  const [nSounds, nOrigins] = body
+  if (nSounds < 1 || nSounds > PATCH_MAX_SOUNDS)
+    throw new Error('sound count out of range')
+  if (nOrigins < 1 || nOrigins > CELLS)
+    throw new Error('origin count out of range')
+  const ws = indexBits(nSounds)
+  const wo = indexBits(nOrigins)
+  const r = bitReader(body, 2)
+  const index = (w: number, n: number) => {
+    const i = r.get(w)
+    if (i >= n) throw new Error('index out of range')
+    return i
+  }
+  const sounds = Array.from(
+    { length: nSounds },
+    () => checkInstrument({ ...getInstrument(r.get), name: '-' }).instrument,
+  )
+  const lfo = Array.from({ length: SCENES }, () => r.get(PATCH_LAYOUT_V1.lfo))
+  const routing = Array.from({ length: VOICES }, () =>
+    r.get(PATCH_LAYOUT_V1.routing),
+  )
+  const originSound = Array.from({ length: nOrigins }, () => index(ws, nSounds))
+  const usedSounds = new Set(originSound)
+  const usedOrigins = new Set<number>()
+  const cells = Array.from({ length: CELLS }, () => {
+    const origin = index(wo, nOrigins)
+    usedOrigins.add(origin)
+    if (!r.get(1)) return { origin, sound: originSound[origin] }
+    const sound = index(ws, nSounds)
+    if (sound === originSound[origin])
+      throw new Error('an edited cell repeats its origin')
+    usedSounds.add(sound)
+    return { origin, sound }
+  })
+  if (usedSounds.size !== nSounds || usedOrigins.size !== nOrigins)
+    throw new Error('unused entries')
+  const pad = (8 - (r.bits() % 8)) % 8
+  if (r.get(pad) !== 0) throw new Error('padding bits set')
+  let at = r.bits() / 8
+  const names = Array.from({ length: 1 + nOrigins }, () => {
+    const len = body[at++]
+    if (len === undefined || at + len > end) throw new Error('too short')
+    const name = checkName(utf8(body.subarray(at, at + len)))
+    at += len
+    return name
+  })
+  if (at !== end) throw new Error('trailing bytes')
+  return {
+    kind: PATCH_FILE_KIND,
+    version: CURRENT_VERSION,
+    patch: {
+      id: '',
+      name: names[0],
+      routing: routing as Patch['routing'],
+      scenes: lfo.map((l, sid) => ({
+        lfo: l,
+        channels: cells.slice(sid * VOICES, (sid + 1) * VOICES).map((c) => ({
+          ...copySound(sounds[c.sound]),
+          origin: linkOriginId(c.origin),
+        })),
+      })) as Patch['scenes'],
+    },
+    sources: Object.fromEntries(
+      originSound.map((s, i) => [
+        linkOriginId(i),
+        { name: names[i + 1], instrument: copySound(sounds[s]) },
+      ]),
+    ),
+  }
+}
+
+const PATCH_READERS: Record<string, (bytes: Uint8Array) => PatchFile> = {
+  '1': unpackPatchV1,
+}
+
+// the sounds deduplicated by their exact bits (detune 7 and 3 sound alike but stay apart)
+export function encodePatchLink(patch: Patch, library: Library): string {
+  const sounds: Instrument[] = []
+  const soundAt = new Map<string, number>()
+  const sound = (inst: Instrument) => {
+    const key = soundBytes(inst).join()
+    if (!soundAt.has(key)) {
+      soundAt.set(key, sounds.length)
+      sounds.push(inst)
+    }
+    return soundAt.get(key) as number
+  }
+  const origins: { name: string; sound: number }[] = []
+  const originAt = new Map<string, number>()
+  const cells = patch.scenes.flatMap((scene, sid) =>
+    scene.channels.map((ch, cid) => {
+      const entry = library[ch.origin]
+      if (!entry)
+        throw new Error(
+          `scene ${'ABCD'[sid]} voice ${cid + 1}: its instrument is not in the library`,
+        )
+      if (!originAt.has(ch.origin)) {
+        const shared = toShared(entry.name, entry.instrument)
+        originAt.set(ch.origin, origins.length)
+        origins.push({ name: shared.name, sound: sound(shared.instrument) })
+      }
+      const origin = originAt.get(ch.origin) as number
+      const own = sound(toShared(entry.name, ch).instrument)
+      return { origin, sound: own === origins[origin].sound ? null : own }
+    }),
+  )
+  const bytes = packPatchV1(
+    checkName(cutName(patch.name)),
+    patch.scenes.map((s) => s.lfo),
+    [...patch.routing],
+    sounds,
+    origins,
+    cells,
+  )
+  return `${PATCH_VERSION}.${toB64url(bytes)}`
+}
+
+export const decodePatchLink = (token: string): PatchFile =>
+  readToken(token, PATCH_READERS)
+
+// null when the URL carries no patch; throws when it carries a broken one
+export function patchLinkFromUrl(url: string): PatchFile | null {
+  const token = new URL(url).searchParams.get(PATCH_PARAM)
+  return token === null ? null : decodePatchLink(token)
+}
+
+export function patchLinkUrl(
+  base: string,
+  patch: Patch,
+  library: Library,
+): string {
+  const url = new URL(base)
+  url.search = ''
+  url.hash = ''
+  url.searchParams.set(PATCH_PARAM, encodePatchLink(patch, library))
   return url.toString()
 }

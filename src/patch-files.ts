@@ -1,5 +1,5 @@
 import { importPatchFile, state } from './context'
-import { say } from './share-notice'
+import { say, sayPatchAdded } from './share-notice'
 import { downloadBlob, fileName } from './utils/download'
 import { encodePatchFile, readPatchFile } from './utils/patchFile'
 import { INIT_INSTRUMENT_ID } from './utils/persist'
@@ -25,13 +25,5 @@ export const importPatch = () =>
       say(`${name}: ${read.reason}`, true)
       return
     }
-    const { patch, added } = importPatchFile(read.file)
-    say(
-      [
-        `Imported patch: ${patch}`,
-        added.length && `added to your library: ${added.join(', ')}`,
-      ]
-        .filter(Boolean)
-        .join('; '),
-    )
+    sayPatchAdded(importPatchFile(read.file))
   })

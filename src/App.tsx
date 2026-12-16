@@ -10,6 +10,7 @@ import logo from './logo.png'
 import Midi from './midi'
 import Modulation from './modulation'
 import Patch from './patch'
+import PatchCard from './patch-card'
 import { RescueNotice } from './rescue-notice'
 import Sequencer from './sequencer'
 import { openSharedLinkOnce, ShareNotice } from './share-notice'
@@ -179,6 +180,7 @@ const App = () => {
       <ShareNotice editorShown={activeView === 'editor'} />
       <TooltipLayer />
       <InstrumentCard />
+      <PatchCard />
       <nav className="view-tabs">
         {tabs.map((v) => (
           <a

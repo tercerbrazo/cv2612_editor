@@ -18,9 +18,10 @@ import { Action } from './icons'
 import { Browser } from './instrument-browser'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
-import { say } from './share-notice'
+import { copyPatchLink, say } from './share-notice'
 import { Stereo } from './stereo'
 import { askName } from './utils/askName'
+import { lastCell, lastSelected } from './utils/lastCell'
 import { copyName } from './utils/shareLink'
 
 const NavBar = () => {
@@ -105,6 +106,14 @@ const NavBar = () => {
             title={TITLE.importPatch}
             onClick={importPatch}
           />
+          <Action
+            icon="link"
+            label="share link"
+            title={TITLE.sharePatch}
+            onClick={() =>
+              copyPatchLink(state.patches[state.pid], state.library)
+            }
+          />
         </div>
         {/* the Instrument bar's library column, kept empty so both rows line up */}
         <div className="group" aria-hidden>
@@ -147,8 +156,6 @@ const Patch = () => {
   const [anchor, setAnchor] = useState<ChannelRef | null>(null)
   const [dropAt, setDropAt] = useState<string | null>(null)
   const didMoveRef = useRef(false)
-  // shift+click spans from the last plain or ctrl click, as in a spreadsheet
-  const lastClickRef = useRef<ChannelRef | null>(null)
 
   useEffect(() => {
     const handleUp = () => setAnchor(null)
@@ -166,12 +173,7 @@ const Patch = () => {
       }
       if (e.key === 'Escape' && state.selection.length > 1) {
         // back to one cell: the last one clicked, if it is still selected
-        const last = lastClickRef.current
-        const keep =
-          state.selection.find(
-            (s) => last && s.sid === last.sid && s.cid === last.cid,
-          ) ?? state.selection[0]
-        state.selection = [keep]
+        state.selection = [lastSelected(state.selection)]
         e.preventDefault()
         return
       }
@@ -195,7 +197,7 @@ const Patch = () => {
     const row = sceneCells(sid)
     const keep = add ? state.selection.filter((s) => s.sid !== sid) : []
     state.selection = [...keep, ...row]
-    lastClickRef.current = row[0]
+    lastCell.ref = row[0]
   }
 
   return (
@@ -313,12 +315,12 @@ const Patch = () => {
 
                       const isClick = !didMoveRef.current
                       // a drag's start is where the next shift+click spans from
-                      if (!isClick) lastClickRef.current = anchor
+                      if (!isClick) lastCell.ref = anchor
                       const here = { sid, cid } as ChannelRef
 
                       if (isClick && ev.shiftKey) {
                         // no click yet: span from the cell being edited
-                        const from = lastClickRef.current ?? snap.selection[0]
+                        const from = lastCell.ref ?? snap.selection[0]
                         const next: Map<string, ChannelRef> = isExtend
                           ? new Map(
                               snap.selection.map((s) => [
@@ -331,7 +333,7 @@ const Patch = () => {
                           next.set(`${s.sid}:${s.cid}`, s)
                         state.selection = Array.from(next.values())
                       } else if (isClick) {
-                        lastClickRef.current = here
+                        lastCell.ref = here
                         if (active && !isExtend) {
                           state.browserOn = true
                         } else if (active && snap.selection.length > 1) {
