@@ -17,6 +17,11 @@ import { join, relative } from 'node:path'
 import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
+import {
+  CHANGELOG_FILE,
+  changelogUrl,
+  parseCatalog,
+} from '../src/flasher/firmwareCatalog.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
@@ -255,6 +260,20 @@ const click = async (selector, modifiers = 0) => {
 }
 // a view tab, and the render that shows its view. A click the browser drops (it does while the
 // tutorial frame loads) reaches no listener and is sent again; one that arrived must switch the view
+// System sections start folded; a test that uses one opens it, as a user would
+const unfold = async () => {
+  await until('the System sections', () =>
+    js(`document.querySelectorAll('details.flasher').length || null`),
+  )
+  await js(
+    `document.querySelectorAll('details.flasher:not([open]) > summary').forEach((s) => s.click())`,
+  )
+  await until('every System section open', () =>
+    js(
+      `document.querySelectorAll('details.flasher:not([open])').length === 0 || null`,
+    ),
+  )
+}
 const toView = async (name) => {
   const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
   for (let attempt = 1; ; attempt++) {
@@ -337,6 +356,15 @@ const sweepBrowser = await contrastSweep(
 )
 await click(`document.querySelector('#browser button[title="Close"]')`)
 await toView('System')
+await until('the System sections', () =>
+  js(`document.querySelectorAll('details.flasher').length || null`),
+)
+assert.equal(
+  await js(`document.querySelectorAll('details.flasher[open]').length`),
+  0,
+  'on a fresh profile every System section starts folded',
+)
+await unfold()
 await until('the System page', () =>
   js(
     `document.querySelectorAll('.system-page button, .system-page a, .system-page select').length > 0`,
@@ -360,12 +388,75 @@ ok(
   `${sweepEditor.n} editor, ${sweepBrowser.n} instrument-browser and ${sweepSystem.n} System controls readable under the pointer (>= ${MIN_CONTRAST}:1)`,
 )
 
+// System > Flash firmware: beside the release select, a link to that release's changelog section
+{
+  const releases = parseCatalog(
+    JSON.parse(
+      readFileSync(
+        new URL('../public/firmware/manifest.json', import.meta.url),
+        'utf8',
+      ),
+    ),
+  ).firmwares.filter((f) => !f.dev && f.autoEnter)
+  const select = `document.querySelector('.flasher.firmware select')`
+  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await until('the release select', () =>
+    js(`(${select}?.options.length ?? 0) > 0 || null`),
+  )
+  const offered = await js(`[...${select}.options].map((o) => o.value)`)
+  assert.deepEqual(
+    offered,
+    releases.map((f) => f.id),
+    'the public select offers every released firmware',
+  )
+  const link = `${select}.nextElementSibling?.querySelector('a.changelog')`
+  for (const f of [...releases].reverse()) {
+    await js(
+      `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(f.id)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+    const want = changelogUrl(f.version)
+    const got = await until(`the changelog link for ${f.id}`, () =>
+      js(`${link}?.getAttribute('href') === ${JSON.stringify(want)} || null`),
+    ).catch(() => null)
+    assert.ok(
+      got,
+      `the link beside the select reads ${await js(`JSON.stringify([${link}?.getAttribute('href'), ${link}?.target])`)} for ${f.id}, want ${want} in a new tab`,
+    )
+    assert.equal(await js(`${link}.target`), '_blank')
+  }
+  const res = await fetch(`${ORIGIN}${CHANGELOG_FILE}`)
+  assert.equal(res.status, 200, `GET ${CHANGELOG_FILE}`)
+  const page = await res.text()
+  for (const f of releases)
+    assert.ok(
+      page.includes(`<section id="${f.version}">`),
+      `the served page has no section ${f.version}`,
+    )
+  await cdp('Page.navigate', {
+    url: `${ORIGIN}${changelogUrl(releases[0].version)}`,
+  })
+  const styled = await until('the changelog page', () =>
+    js(
+      `(document.getElementById(${JSON.stringify(releases[0].version)}) && getComputedStyle(document.body).fontFamily.includes('Inconsolata')) || null`,
+    ),
+  ).catch(() => null)
+  assert.ok(
+    styled,
+    'the changelog page loads with its section and the manual stylesheet',
+  )
+  await open()
+  ok(
+    `Changelog link beside the release select follows ${releases.length} releases to ${CHANGELOG_FILE}#<version>; the page serves 200 with their sections`,
+  )
+}
+
 // System > Instrument bank ▶: the buffer it plays is the C3 D3 E3 phrase, levelled like every other
 {
   await js(
     `(() => { window.__played = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { const u = new Uint8Array(this.buffer.getChannelData(0).slice().buffer); let b = ''; for (let i = 0; i < u.length; i += 8192) b += String.fromCharCode(...u.subarray(i, i + 8192)); window.__played.push({ rate: this.buffer.sampleRate, b64: btoa(b) }); return start.apply(this, a) } })()`,
   )
   await toView('System')
+  await unfold()
   await until('the bank positions', () =>
     js(`document.querySelectorAll('.bank-slot').length > 0`),
   )
@@ -463,25 +554,34 @@ ok(
     ),
     'instrument actions sit in the Instrument bar, not the Patch bar',
   )
-  // ▶ in the Instrument bar plays what is being edited, unsaved changes included
+  // ▶ in the Instrument bar holds a note on the live chip; an unsaved edit reaches it while it sounds
   await js(
-    `(() => { window.__edit = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { const d = this.buffer.getChannelData(0); let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + Math.round(d[i] * 1e4)) | 0; window.__edit.push({ n: d.length, h, peak: Math.max(...d.slice(0, 48000).map(Math.abs)) }); return start.apply(this, a) } })()`,
+    `(() => { window.__chip = []; const post = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...r) { if (m && (m.scene || m.live)) window.__chip.push(JSON.parse(JSON.stringify(m))); return post.call(this, m, ...r) } })()`,
   )
-  const play = async (n) => {
-    await click(`document.querySelector('nav.section-bar button.preview')`)
-    await until(`preview ${n}`, () =>
-      js(`window.__edit.length === ${n} || null`),
-    )
-    await click(`document.querySelector('nav.section-bar button.preview')`)
-  }
-  await play(1)
+  const noteButton = `document.querySelector('section.instrument nav.section-bar button[aria-label="note"]')`
+  await click(noteButton)
+  const keyed = await until('the note keyed on the chip', () =>
+    js(`window.__chip.find((m) => m.live && m.scene) ?? null`),
+  )
+  assert.ok(keyed.gain > 0, `the held note is levelled: gain ${keyed.gain}`)
   await js(
     `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '60'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
   )
-  await play(2)
-  const [heard, edited] = await js('window.__edit')
-  assert.ok(heard.peak > 0.01, `▶ is audible: peak ${heard.peak}`)
-  assert.notEqual(edited.h, heard.h, 'an unsaved edit changes what ▶ plays')
+  const live = await until('the edit reaches the held note', () =>
+    js(`window.__chip.find((m) => m.scene && !m.live) ?? null`),
+  )
+  assert.notDeepEqual(
+    live.scene,
+    keyed.scene,
+    'an unsaved edit changes what ▶ is playing',
+  )
+  await click(noteButton)
+  await until(
+    '▶ stops',
+    async () =>
+      (await js(`${noteButton}.getAttribute('aria-pressed')`)) === 'false' ||
+      null,
+  )
   await js(
     `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '10'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
   )
@@ -564,7 +664,7 @@ ok(
   // both bars: the same actions in the same columns, every one a drawn icon of the same size
   const bar = (panel) =>
     js(
-      `[...document.querySelectorAll('section.${panel} nav.section-bar .toolbar > .group')].map((g) => [...g.children].map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector('svg.icon')?.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), icon: i && [Math.round(i.width), Math.round(i.height), Math.round(i.x + i.width / 2 - r.x - r.width / 2), Math.round(i.y + i.height / 2 - r.y - r.height / 2)], text: b.textContent.trim() } }))`,
+      `[...document.querySelectorAll('section.${panel} nav.section-bar .toolbar > .group')].map((g) => [...g.children].map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector('svg.icon')?.getBoundingClientRect(); return { tag: b.tagName, label: b.getAttribute('aria-label'), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), icon: i && [Math.round(i.width), Math.round(i.height), Math.round(i.x + i.width / 2 - r.x - r.width / 2), Math.round(i.y + i.height / 2 - r.y - r.height / 2)], text: b.textContent.trim() } }))`,
     )
   const [patchBar, instBar] = [await bar('patch'), await bar('instrument')]
   assert.deepEqual(
@@ -577,7 +677,7 @@ ok(
   assert.deepEqual(
     instBar.map((g) => g.map((b) => b.label)),
     [
-      ['play'],
+      ['note', 'arpeggio'],
       ['save', 'revert'],
       ['rename', 'save as…', 'new'],
       ['export', 'import'],
@@ -598,6 +698,49 @@ ok(
       [25, 25, [14, 14, 0, 0], ''],
       `${b.label}: a 25px box with a centred 14px drawn icon, no typed glyph`,
     )
+  // ▶ holds one note and ⟳ loops an arpeggio; Escape, the button again, or another cell stops them
+  const holdBtn = `document.querySelector('section.instrument button[aria-label="arpeggio"]')`
+  const noteBtn = `document.querySelector('section.instrument button[aria-label="note"]')`
+  const pressed = (b = holdBtn) => js(`${b}.getAttribute('aria-pressed')`)
+  await click(noteBtn)
+  await until('the note holds', async () =>
+    (await pressed(noteBtn)) === 'true' ? true : null,
+  )
+  await click(holdBtn)
+  await until('the arpeggio takes over', async () =>
+    (await pressed()) === 'true' && (await pressed(noteBtn)) === 'false'
+      ? true
+      : null,
+  )
+  await click(holdBtn)
+  await until('the arpeggio stops', async () =>
+    (await pressed()) === 'false' ? true : null,
+  )
+  await click(holdBtn)
+  await until('hold on', async () =>
+    (await pressed()) === 'true' ? true : null,
+  )
+  await sleep(600)
+  assert.equal(await pressed(), 'true', 'still holding after a few notes')
+  await js(`document.activeElement.blur()`)
+  for (const type of ['keyDown', 'keyUp'])
+    await cdp('Input.dispatchKeyEvent', {
+      type,
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+  await until('Escape stops it', async () =>
+    (await pressed()) === 'false' ? true : null,
+  )
+  await click(holdBtn)
+  await until('hold on again', async () =>
+    (await pressed()) === 'true' ? true : null,
+  )
+  await click(holdBtn)
+  await until('the button stops it', async () =>
+    (await pressed()) === 'false' ? true : null,
+  )
   // ✎ on an edited factory sound makes it yours, edits included; the factory one stays as it was
   const tl4Value = () =>
     js(
@@ -1331,6 +1474,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await until('the bank panel', () =>
     js(`document.querySelectorAll('.bank-slot').length || null`),
   )
+  await unfold()
   const slots = await js(
     `[...document.querySelectorAll('.bank-slot .pos')].map((s) => s.textContent)`,
   )
@@ -1674,7 +1818,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     js(
       `[...document.querySelectorAll('details.flasher')].map((d) => d.className + ':' + (d.querySelector('summary').nextElementSibling.checkVisibility()))`,
     )
-  assert.deepEqual(await shown(), folded(null), 'all sections open by default')
+  assert.deepEqual(await shown(), folded(null), 'all sections open once opened')
   await click(`document.querySelector('details.bank > summary')`)
   await until('the bank to fold', async () =>
     (await shown())[0] === 'flasher bank:false' ? true : null,
@@ -2108,6 +2252,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
     ),
   )
+  await unfold()
   await setSel('.system-midi select', 'out1')
   await setSel('select[aria-label="Bank position 1"]', 'sys_slap_bass')
   await until('Flash enabled', () =>
@@ -2175,6 +2320,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
     ),
   )
+  await unfold()
   await setSel('.system-midi select', 'out1')
   await until('the load failure shown', () =>
     js(
@@ -2486,6 +2632,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await click(
       `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'System')`,
     )
+    await unfold()
     await until('the Editor backup panel', () =>
       js(`!!document.querySelector('.editor-data button') || null`),
     )
@@ -2797,6 +2944,31 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       ) || null
     )
   })
+  // Escape goes back to one cell, the last one clicked
+  const press = async (k) => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: k,
+        code: k,
+        windowsVirtualKeyCode: 27,
+      })
+  }
+  await pickCell(1, 1, 0)
+  await pickCell(2, 2, 2)
+  await pickCell(0, 4, 2)
+  await until('three cells selected', async () =>
+    (await saved()).selection.length === 3 ? true : null,
+  )
+  await press('Escape')
+  assert.deepEqual(
+    await until('one cell after Escape', async () => {
+      const sel = (await saved()).selection
+      return sel.length === 1 ? sel : null
+    }),
+    [{ sid: 0, cid: 4 }],
+    'Escape keeps the last cell clicked',
+  )
   // in a field that takes text, Ctrl+V is the field's
   await pickCell(0, 0, 0)
   const a1Before = JSON.stringify(cell(await saved(), 0, 0))
@@ -2826,7 +2998,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     `hovered grip ${dots} on the selected cell's ${cellBg}: they must differ`,
   )
   ok(
-    'files round trip: 4 import formats, one .dmp, a patch, the library zip, backup and restore; Ctrl+C/Ctrl+V between cells',
+    'files round trip: 4 import formats, one .dmp, a patch, the library zip, backup and restore; Ctrl+C/Ctrl+V between cells, Escape back to one cell',
   )
 }
 

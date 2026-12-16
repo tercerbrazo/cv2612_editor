@@ -19,6 +19,7 @@ const SUITES = [
   ['midiflasher', 'node', 'scripts/test-midiflasher.mjs'],
   ['loopback', 'node', 'scripts/test-loopback.mjs'],
   ['catalog', 'node', 'scripts/test-catalog.mjs'],
+  ['changelog', 'node', 'scripts/test-changelog.mjs'],
   ['share-link', 'node', TS, 'scripts/test-share-link.mjs'],
   ['algorithm-drawing', 'node', TS, 'scripts/test-algorithm-drawing.mjs'],
   ['voice-alloc', 'node', TS, 'scripts/test-voice-alloc.mjs'],

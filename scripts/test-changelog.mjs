@@ -1,0 +1,80 @@
+// The changelog page has a section for every firmware the catalog ships, newest first, so a
+// release without notes fails here; the flasher links to it at changelogUrl(version).
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import {
+  CHANGELOG_FILE,
+  changelogUrl,
+  parseCatalog,
+  versionKey,
+} from '../src/flasher/firmwareCatalog.ts'
+import { FW_VERSION_LATEST } from '../src/utils/firmwareVersion.gen.ts'
+
+const pub = (f) => new URL(`../public/${f}`, import.meta.url)
+const page = pub(CHANGELOG_FILE.slice(1))
+assert.ok(existsSync(page), `${CHANGELOG_FILE} is missing from public/`)
+const html = readFileSync(page, 'utf8')
+const catalog = parseCatalog(
+  JSON.parse(readFileSync(pub('firmware/manifest.json'), 'utf8')),
+)
+
+const sections = [
+  ...html.matchAll(/<section id="(v[^"]*)">([\s\S]*?)<\/section>/g),
+].map(([, id, body]) => ({
+  id,
+  heading: body.match(/<h2>([\s\S]*?)<\/h2>/)?.[1] ?? '',
+}))
+const opened = (html.match(/<section id="v/g) ?? []).length
+assert.equal(
+  sections.length,
+  opened,
+  `${opened} version sections open but ${sections.length} parse`,
+)
+const ids = sections.map((s) => s.id)
+for (const id of ids) versionKey(id)
+const ordered = [...ids].sort((a, b) => versionKey(b) - versionKey(a))
+assert.deepEqual(ids, ordered, 'version sections must run newest first')
+assert.equal(new Set(ids).size, ids.length, `a version twice: ${ids}`)
+
+for (const s of sections)
+  assert.ok(
+    s.heading.startsWith(`${s.id} `),
+    `section ${s.id} heading must start with its version: ${s.heading}`,
+  )
+
+const toc = [
+  ...(html.match(/<nav class="toc"[\s\S]*?<\/nav>/)?.[0] ?? '').matchAll(
+    /href="#(v[^"]+)"/g,
+  ),
+].map((m) => m[1])
+assert.deepEqual(toc, ids, 'the index lists every version section, in order')
+
+let shas = 0
+for (const f of catalog.firmwares) {
+  const s = sections.find((x) => x.id === f.version)
+  assert.ok(
+    s,
+    `${f.label} is in public/firmware/manifest.json but ${CHANGELOG_FILE} has no <section id="${f.version}">`,
+  )
+  assert.equal(changelogUrl(f.version), `${CHANGELOG_FILE}#${f.version}`)
+  if (f.dev) continue
+  const sha = f.id.slice(f.version.length + 1)
+  assert.ok(
+    f.id.startsWith(`${f.version}-`) && sha,
+    `release id ${f.id} is not <version>-<sha>`,
+  )
+  assert.ok(
+    s.heading.includes(sha),
+    `${f.version}'s heading names ${s.heading}, the catalog ships ${sha}`,
+  )
+  shas++
+}
+assert.equal(
+  ids[0],
+  FW_VERSION_LATEST,
+  `the newest section is ${ids[0]}, the newest release ${FW_VERSION_LATEST}`,
+)
+
+console.log(
+  `ok - changelog: ${ids.length} version sections, newest ${ids[0]}; all ${catalog.firmwares.length} catalog firmwares covered, ${shas} release commits match`,
+)

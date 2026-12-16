@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
-import { PreviewButton } from './audio/PreviewButton'
+import { HoldButton, useStopHoldOnCellChange } from './audio/HoldButton'
 import {
   addToLibrary,
   assignFromChannel,
@@ -29,6 +29,7 @@ const InstrumentBar = () => {
   const dirty = isChannelDirty(ch, snap.library)
   const [dropping, setDropping] = useState(false)
   const multiEdit = snap.selection.length !== 1
+  useStopHoldOnCellChange()
   const cells = snap.selection.map(
     (c) => snap.patches[snap.pid].scenes[c.sid].channels[c.cid],
   )
@@ -142,7 +143,8 @@ const InstrumentBar = () => {
       <span className="cell-ref">{where}</span>
       <div className="toolbar">
         <div className="group">
-          <PreviewButton id="editing" instrument={ch} />
+          <HoldButton hold="note" />
+          <HoldButton hold="arpeggio" />
         </div>
         <div className="group">
           <Action

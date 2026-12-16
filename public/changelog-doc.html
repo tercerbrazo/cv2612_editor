@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Novedades CV2612</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@400;700&display=swap">
+<link rel="stylesheet" href="manual-doc/manual.css">
+<style id="theme-tokens">:root { --black: #222; --white: #ddd; --primary: #3ed107; --red: #ff5252; --amber: #e8b23a; --cyan: #81e5ff; --blue: #7b9bff; --orange: #ff9800; --green: #4caf50; --sky: #42a5f5; --yellow: #e8e15a; --teal: #4dd0e1; --vermilion: #e5533d; --salmon: #ff8a80; --lavender: #c39bff; --wine: #6d3a36; --rust: #7a3500; --mint: #2f9e68; --led-blue: #4d84ff; --knob-hw: #1f8a4c; --knob-hw-2: #25995a; --hw-panel: #dfe1de; --hw-edge: #b9bdb7; --hw-paper: #f3f4f1; --hw-ink: #141614; --hw-jack: #1a1c1b; --hw-jack-ring: #2b2e2c; --hw-grey: #8d918c; --hw-nut: #c9ccc8; --hw-shaft: #e8e8e8; --hw-led: #f6f6ef; --grey-9: #161616; --grey-16: #282828; --grey-20: #333; --grey-27: #444; --grey-29: #4a4a4a; --grey-33: #555; --grey-40: #666; --grey-47: #777; --grey-53: #888; --grey-60: #999; --grey-73: #bbb; --grey-80: #ccc; --pure-white: #fff; --pure-black: #000; }</style>
+
+<div class="shell">
+<nav class="toc" aria-label="Versiones">
+  <a class="brand" href="/">CV2612</a>
+  <div class="part">Firmware</div>
+  <ol>
+    <li><a href="#v2.3">v2.3</a></li>
+    <li><a href="#v2.2">v2.2</a></li>
+    <li><a href="#v2.1">v2.1</a></li>
+    <li><a href="#v2.0">v2.0</a></li>
+  </ol>
+</nav>
+<main>
+
+<section class="cover" id="top">
+  <div>
+    <span class="silk">Novedades</span>
+    <h1>CV<span>2612</span></h1>
+    <p class="tag">Qué cambia en cada versión del firmware del módulo y en el editor, de la más nueva a la más vieja. El firmware se actualiza desde la pestaña <b>System</b> del editor, por el jack MIDI IN.</p>
+  </div>
+</section>
+
+<section id="v2.3">
+  <h2>v2.3 <span class="silk">2f31a60 · 16/12/2026</span></h2>
+  <h3>Módulo</h3>
+  <ul class="prose">
+    <li><b>Cada operador en su lugar</b>: en el módulo, OP2 y OP3 sonaban con los ajustes del otro respecto de lo que muestra el editor, su vista previa y los archivos de instrumento. Ahora el módulo suena como el editor.</li>
+    <li><b>AMS completo</b>: AMS 1 no daba trémolo y AMS 2 y 3 sonaban como 1. Ahora los cuatro valores llegan al chip.</li>
+    <li><b>LFO al instante</b>: un LFO enviado desde el editor o alcanzado por morph no llegaba al chip hasta reiniciar el módulo o pasar por el modo configuración. Ahora suena en el momento.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>Barras Patch e Instrument nuevas</b>: un solo juego de íconos, las mismas acciones en el mismo orden y en las mismas columnas.</li>
+    <li><b>Copiar y pegar entre casillas</b>: Ctrl+C copia el sonido de una casilla y Ctrl+V lo pega en las casillas elegidas. También se puede arrastrar el ⠿ de una casilla, o de la barra Instrument, sobre otra casilla.</li>
+    <li><b>Archivos de patch e instrumento</b>: exportar e importar un patch entero, un archivo .dmp por casilla. El backup completo del editor está en <b>System</b>.</li>
+    <li>Los diagramas de los ocho algoritmos se dibujan como gráficos nítidos a cualquier tamaño.</li>
+    <li>Los nombres se guardan sin espacios al principio ni al final; un nombre vacío no se acepta.</li>
+    <li>Restaurar un backup rechaza un sonido con valores fuera de rango en lugar de cargarlo.</li>
+    <li><b>MIDI In</b>: con las seis voces ocupadas, la nota nueva toma la voz de la nota más vieja, como hace el módulo.</li>
+    <li>El chequeo de sync y la vista previa usan el mismo orden de operadores y la misma posición del AMS que el chip.</li>
+    <li><b>Probar mientras editás</b>: el ▶ de la barra Instrument deja sonando una nota y el ⟳ un arpegio en loop; cada cambio se oye al instante. Se cortan con el mismo botón, con Escape o al cambiar de casilla.</li>
+    <li>Escape con varias casillas elegidas deja sólo la última que tocaste.</li>
+    <li>Las secciones de <b>System</b> arrancan cerradas; las que abras quedan abiertas.</li>
+    <li>Esta página, enlazada desde el selector de firmware en <b>System</b>.</li>
+  </ul>
+  <h3>Al actualizar</h3>
+  <ul class="prose">
+    <li>Actualizá el módulo a v2.3 desde <b>System</b>. Hasta actualizarlo, un módulo con v2.2 marca error de sync en los patches que usan AMS.</li>
+    <li>Un patch guardado antes conserva el AMS que ya sonaba.</li>
+    <li>Un sonido guardado en el módulo antes de v2.3 pasa a sonar con OP2 y OP3 como los muestra el editor. Si lo ajustaste de oído en el módulo, revisalo.</li>
+  </ul>
+</section>
+
+<section id="v2.2">
+  <h2>v2.2 <span class="silk">03b529c · 15/12/2026</span></h2>
+  <h3>Módulo</h3>
+  <ul class="prose">
+    <li><b>Actualización por MIDI</b>: el firmware se actualiza por el jack MIDI IN, desde el editor en Chrome. No hace falta programador ni abrir el rack. El LED marca cada etapa; al terminar parpadea verde tres veces.</li>
+    <li><b>Banco de instrumentos editable</b>: el dial del modo configuración lleva de 0 a 42 instrumentos, elegidos en el editor. El banco viaja dentro de la misma actualización.</li>
+    <li><b>La calibración se conserva</b> a través de actualizaciones y del reset de fábrica.</li>
+    <li><b>Valores fuera de rango</b>: el módulo los acota en todos los caminos de entrada (MIDI y memoria), así un valor inválido no deja el teclado en una sola nota.</li>
+    <li><b>Detune 7</b> llega al chip como lo escriben los archivos de instrumento y Furnace.</li>
+    <li>El LED de actividad también parpadea con mensajes SysEx.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>Pestaña System</b>: actualizar el firmware por MIDI, elegir el banco del dial y probar la interfaz MIDI.</li>
+    <li><b>Tutorial</b> dentro del editor, con laboratorios que suenan como el módulo.</li>
+    <li><b>MIDI In</b>: un teclado conectado a la compu toca el instrumento que estás editando, sin módulo.</li>
+    <li><b>Links de instrumento</b>: compartir un instrumento con un link.</li>
+    <li><b>Edición de varias casillas a la vez</b>: shift+clic elige un rectángulo, ctrl+clic suma o saca; un control en gris (valores distintos) se unifica al tocarlo.</li>
+    <li>Pantalla reordenada: Module, Patch e Instrument con barras de título; los 8 algoritmos como diagramas para elegir con un clic.</li>
+    <li>Los modos de eje se llaman OVERRIDE, MORPH y PATCH+CV.</li>
+  </ul>
+</section>
+
+<section id="v2.1">
+  <h2>v2.1 <span class="silk">a85ddd6 · 26/08/2026</span></h2>
+  <h3>Módulo</h3>
+  <ul class="prose">
+    <li><b>Detune del banco de fábrica como fue escrito</b>: el detune va de 0 a 6 (3 = sin detune) y el módulo lo traduce al formato del chip al escribirlo. Los instrumentos de fábrica suenan con el detune que se diseñó.</li>
+    <li><b>Slap Bass y Solid Bass</b> normalizados a la misma escala de detune que el resto.</li>
+  </ul>
+</section>
+
+<section id="v2.0">
+  <h2>v2.0 <span class="silk">ad9cb64 · 24/08/2026</span></h2>
+  <h3>Módulo</h3>
+  <ul class="prose">
+    <li><b>Afinación de instrumento</b>: motor de pitch nuevo, 1V/oct real, A4 = 440 Hz verificado, ±1.3 cents en ~8.7 octavas. MIDI y CV convergen en el mismo modelo.</li>
+    <li><b>Quantizer con escalas</b>: off, cromática, mayor, menor natural, menor armónica, dórica, pentatónica mayor y pentatónica menor. Dial en el trimmer Z (modo configuración); transpose elige la tónica.</li>
+    <li><b>43 instrumentos de fábrica</b>: dial en la perilla (modo configuración) con preview por la escena A; la posición 0 deshace.</li>
+    <li><b>CV bipolar de verdad</b>: los attenuverters cruzan el cero, así un LFO patcheado recorre el morph completo de A a D.</li>
+    <li><b>Modulación por eje</b>: modo propio por eje; holds independientes de CC por eje.</li>
+    <li>Pedal de sustain que respeta las teclas que seguís tocando; CC120/123 (pánico y stop del DAW); CC120 re-sincroniza el secuenciador al downbeat.</li>
+    <li>El pitch bend funciona junto con el quantizer (dobla desde la nota cuantizada).</li>
+    <li>Guardado sin cortes de audio; confirmación de sync no bloqueante (verde/rojo).</li>
+    <li>Cambiar de modo repinta el timbre al instante.</li>
+    <li><b>Aviso de jack por LED</b>: triple parpadeo verde al enchufar y rojo al desenchufar X/Y/Z. Un CV quieto cerca de 0 V por más de medio segundo se lee como desconectado.</li>
+    <li>Calibración por unidad (reposos y centros de attenuverter) con captura instantánea.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li>Importa instrumentos .tfi, .dmp, .vgi y .fui (DefleMask, TFM, Furnace) con preview en el navegador; exporta a .dmp.</li>
+    <li>Restaurar un backup valida versión y forma del archivo y pide confirmación; un backup dañado ya no deja la app en blanco.</li>
+    <li>Calibración de reposos en <b>System</b>.</li>
+  </ul>
+  <h3>Al actualizar</h3>
+  <ul class="prose">
+    <li>v2 resetea la memoria del módulo (formato nuevo, una sola vez): hacé un backup desde el editor antes, recalibrá después y actualizá editor y firmware juntos.</li>
+  </ul>
+</section>
+
+</main>
+</div>
+</html>

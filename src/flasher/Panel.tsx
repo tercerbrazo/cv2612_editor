@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { panelOpenKey, readItem, writeItem } from '../utils/storage'
 
-// A System section the user folds; the choice survives reloads, per section.
+// A System section, folded until the user opens it; the choice survives reloads, per section.
 export default function Panel({
   id,
   title,
@@ -11,7 +11,7 @@ export default function Panel({
   title: string
   children: React.ReactNode
 }) {
-  const [open, setOpen] = useState(() => readItem(panelOpenKey(id)) !== '0')
+  const [open, setOpen] = useState(() => readItem(panelOpenKey(id)) === '1')
   return (
     <details
       className={`flasher ${id}`}
