@@ -41,8 +41,11 @@
   <h3>Editor</h3>
   <ul class="prose">
     <li><b>Live</b> en la barra Patch: al elegir una casilla, el módulo pasa a la escena de esa casilla (manda CC1, el eje W), así oís la escena que estás editando; un clic en la letra de una escena la toca. Mover la perilla W le devuelve el control, y apagar Live también: el módulo vuelve a lo que marca su perilla. Arranca apagado y necesita una salida MIDI.</li>
+    <li><b>Live retoma la escena en cada clic</b>: cualquier casilla que elijas, aunque sea de la misma escena o la misma casilla, vuelve a mandar su escena, así que después de mover la perilla PATCH un clic la recupera. El ▶ marca la última escena que mandó el editor; al prender Live un aviso lo explica, y un cartel <b>LIVE</b> arriba queda a la vista en todas las pestañas.</li>
     <li><b>🔗 en las barras</b>: la barra Instrument copia el link del sonido que editás, con los cambios sin guardar; la barra Patch copia el patch entero (4 escenas × 6 instrumentos). Abrir un link de patch lo agrega como patch nuevo, sin pisar nada.</li>
+    <li><b>Link de escena</b>: con una escena entera elegida (doble clic en su letra), el 🔗 de la barra Patch copia sólo esa escena: sus 6 instrumentos y su LFO, sin el ruteo. Abrir el link muestra la escena y la pega en la A, B, C o D del patch abierto; <b>Undo</b> o Ctrl+Z la devuelven a como estaba hasta que la edites.</li>
     <li><b>Escape cierra cualquier ventana</b> sin aplicar nada, como cancelar: el buscador de instrumentos, <b>Copy from Patch</b> (vuelve a la biblioteca), la tarjeta de un link compartido y el <b>+</b> del banco. Con una abierta, Escape la cierra a ella antes de cortar la nota o soltar casillas.</li>
+    <li>Al agregar un instrumento de un link, de un archivo o del «+» del banco, se reusa uno de tu librería sólo si coinciden el nombre y el sonido: un instrumento con otro nombre ya no vuelve con el nombre de uno igual que tengas.</li>
   </ul>
   <h3>Al actualizar</h3>
   <ul class="prose">

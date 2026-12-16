@@ -269,13 +269,22 @@ export function freeName(taken: Iterable<string>, name: string): string {
 export const copyName = (taken: Iterable<string>, name: string): string =>
   freeName(taken, name.replace(/ \(\d+\)$/, ''))
 
-// where a shared instrument lands: an identical entry is reused, a taken name gets " (2)", " (3)"...
+// an entry named `name`, or the " (2)", " (3)"... placeInLibrary gave it on a clash
+const sameName = (entry: string, name: string) => {
+  const [e, n] = [cutName(entry), cutName(name)]
+  return e === n || (e.startsWith(n) && /^ \(\d+\)$/.test(e.slice(n.length)))
+}
+
+// where a shared instrument lands: an entry with its name and sound is reused, else it is added
+// under its name, " (2)", " (3)"... when taken; a link cuts names, so they compare cut
 export function placeInLibrary(
   entries: { id: string; name: string; instrument: Instrument }[],
   name: string,
   inst: Instrument,
 ): { reuse: string } | { name: string } {
-  const same = entries.find((e) => sameInstrument(e.instrument, inst))
+  const same = entries.find(
+    (e) => sameName(e.name, name) && sameInstrument(e.instrument, inst),
+  )
   if (same) return { reuse: same.id }
   return {
     name: freeName(
@@ -302,17 +311,34 @@ export function instrumentLinkUrl(
 // v1 = [sound count][origin count], then bit-packed: the distinct sounds (exact bits, LAYOUT_V2),
 // 4 LFOs, 6 routings, each origin's sound, each cell's origin + edited flag (+ its own sound),
 // zero padding; then length-prefixed UTF-8 names (patch, then origins); then a CRC-32.
+// Scene link: ?s=<version>.<base64url>, the same v1 packing for one scene: no routing, no name.
 export const PATCH_PARAM = 'p'
+export const SCENE_PARAM = 's'
 const PATCH_VERSION = '1'
+const SCENE_VERSION = '1'
 export const PATCH_LAYOUT_V1 = { lfo: 3, routing: 2 } as const
 const SCENES = 4
 const VOICES = 6
-const CELLS = SCENES * VOICES
 // every cell edited away from its own origin
-export const PATCH_MAX_SOUNDS = 2 * CELLS
+export const PATCH_MAX_SOUNDS = 2 * SCENES * VOICES
+export const SCENE_MAX_SOUNDS = 2 * VOICES
 const CRC_BYTES = 4
 // the id a link's origin carries until the library places it
 export const linkOriginId = (i: number) => `link:${i}`
+
+// what a link packs; the shape says which fields a kind of link has
+type Shape = { scenes: number; routing: boolean; named: boolean }
+const PATCH_SHAPE: Shape = { scenes: SCENES, routing: true, named: true }
+const SCENE_SHAPE: Shape = { scenes: 1, routing: false, named: false }
+
+type Cells = {
+  name: string | null
+  lfo: number[]
+  routing: number[]
+  sounds: Instrument[]
+  origins: { name: string; sound: number }[]
+  cells: { origin: number; sound: number | null }[]
+}
 
 const indexBits = (n: number) => (n > 1 ? Math.ceil(Math.log2(n)) : 0)
 
@@ -324,39 +350,35 @@ const soundBytes = (inst: Instrument) => {
 
 const crc32 = (bytes: Uint8Array) => crc32_push(0xffffffff, bytes)
 
-function packPatchV1(
-  name: string,
-  lfo: number[],
-  routing: number[],
-  sounds: Instrument[],
-  origins: { name: string; sound: number }[],
-  cells: { origin: number; sound: number | null }[],
-): Uint8Array {
-  const ws = indexBits(sounds.length)
-  const wo = indexBits(origins.length)
+function packCells(c: Cells): Uint8Array {
+  const ws = indexBits(c.sounds.length)
+  const wo = indexBits(c.origins.length)
   const bits =
-    sounds.length * V2_BITS +
-    SCENES * PATCH_LAYOUT_V1.lfo +
-    VOICES * PATCH_LAYOUT_V1.routing +
-    origins.length * ws +
-    cells.reduce((n, c) => n + wo + 1 + (c.sound === null ? 0 : ws), 0)
+    c.sounds.length * V2_BITS +
+    c.lfo.length * PATCH_LAYOUT_V1.lfo +
+    c.routing.length * PATCH_LAYOUT_V1.routing +
+    c.origins.length * ws +
+    c.cells.reduce((n, x) => n + wo + 1 + (x.sound === null ? 0 : ws), 0)
   const enc = new TextEncoder()
-  const names = [name, ...origins.map((o) => o.name)].map((n) => enc.encode(n))
+  const names = [
+    ...(c.name === null ? [] : [c.name]),
+    ...c.origins.map((o) => o.name),
+  ].map((n) => enc.encode(n))
   const head = 2 + Math.ceil(bits / 8)
   const out = new Uint8Array(
     head + names.reduce((n, b) => n + 1 + b.length, 0) + CRC_BYTES,
   )
-  out[0] = sounds.length
-  out[1] = origins.length
+  out[0] = c.sounds.length
+  out[1] = c.origins.length
   const { put } = bitWriter(out, 2)
-  for (const s of sounds) putInstrument(put, s)
-  for (const v of lfo) put(v, PATCH_LAYOUT_V1.lfo)
-  for (const v of routing) put(v, PATCH_LAYOUT_V1.routing)
-  for (const o of origins) put(o.sound, ws)
-  for (const c of cells) {
-    put(c.origin, wo)
-    put(c.sound === null ? 0 : 1, 1)
-    if (c.sound !== null) put(c.sound, ws)
+  for (const s of c.sounds) putInstrument(put, s)
+  for (const v of c.lfo) put(v, PATCH_LAYOUT_V1.lfo)
+  for (const v of c.routing) put(v, PATCH_LAYOUT_V1.routing)
+  for (const o of c.origins) put(o.sound, ws)
+  for (const x of c.cells) {
+    put(x.origin, wo)
+    put(x.sound === null ? 0 : 1, 1)
+    if (x.sound !== null) put(x.sound, ws)
   }
   let at = head
   for (const b of names) {
@@ -373,7 +395,16 @@ const copySound = (i: Instrument): Instrument => ({
   operators: i.operators.map((o) => ({ ...o })) as Instrument['operators'],
 })
 
-function unpackPatchV1(bytes: Uint8Array): PatchFile {
+type Unpacked = {
+  name: string
+  lfo: number[]
+  routing: number[]
+  // one row of channels per scene, each pointing at its origin by linkOriginId
+  scenes: Channel[][]
+  sources: Record<string, { name: string; instrument: Instrument }>
+}
+
+function unpackCells(bytes: Uint8Array, shape: Shape): Unpacked {
   if (bytes.length < 2 + CRC_BYTES) throw new Error('too short')
   const end = bytes.length - CRC_BYTES
   const body = bytes.subarray(0, end)
@@ -381,10 +412,11 @@ function unpackPatchV1(bytes: Uint8Array): PatchFile {
     crc32(body) !== new DataView(bytes.buffer, bytes.byteOffset).getUint32(end)
   )
     throw new Error('checksum mismatch')
+  const nCells = shape.scenes * VOICES
   const [nSounds, nOrigins] = body
-  if (nSounds < 1 || nSounds > PATCH_MAX_SOUNDS)
+  if (nSounds < 1 || nSounds > 2 * nCells)
     throw new Error('sound count out of range')
-  if (nOrigins < 1 || nOrigins > CELLS)
+  if (nOrigins < 1 || nOrigins > nCells)
     throw new Error('origin count out of range')
   const ws = indexBits(nSounds)
   const wo = indexBits(nOrigins)
@@ -398,14 +430,16 @@ function unpackPatchV1(bytes: Uint8Array): PatchFile {
     { length: nSounds },
     () => checkInstrument({ ...getInstrument(r.get), name: '-' }).instrument,
   )
-  const lfo = Array.from({ length: SCENES }, () => r.get(PATCH_LAYOUT_V1.lfo))
-  const routing = Array.from({ length: VOICES }, () =>
+  const lfo = Array.from({ length: shape.scenes }, () =>
+    r.get(PATCH_LAYOUT_V1.lfo),
+  )
+  const routing = Array.from({ length: shape.routing ? VOICES : 0 }, () =>
     r.get(PATCH_LAYOUT_V1.routing),
   )
   const originSound = Array.from({ length: nOrigins }, () => index(ws, nSounds))
   const usedSounds = new Set(originSound)
   const usedOrigins = new Set<number>()
-  const cells = Array.from({ length: CELLS }, () => {
+  const cells = Array.from({ length: nCells }, () => {
     const origin = index(wo, nOrigins)
     usedOrigins.add(origin)
     if (!r.get(1)) return { origin, sound: originSound[origin] }
@@ -420,7 +454,7 @@ function unpackPatchV1(bytes: Uint8Array): PatchFile {
   const pad = (8 - (r.bits() % 8)) % 8
   if (r.get(pad) !== 0) throw new Error('padding bits set')
   let at = r.bits() / 8
-  const names = Array.from({ length: 1 + nOrigins }, () => {
+  const names = Array.from({ length: (shape.named ? 1 : 0) + nOrigins }, () => {
     const len = body[at++]
     if (len === undefined || at + len > end) throw new Error('too short')
     const name = checkName(utf8(body.subarray(at, at + len)))
@@ -428,36 +462,71 @@ function unpackPatchV1(bytes: Uint8Array): PatchFile {
     return name
   })
   if (at !== end) throw new Error('trailing bytes')
+  const originNames = shape.named ? names.slice(1) : names
+  return {
+    name: shape.named ? names[0] : '',
+    lfo,
+    routing,
+    scenes: lfo.map((_, sid) =>
+      cells.slice(sid * VOICES, (sid + 1) * VOICES).map((c) => ({
+        ...copySound(sounds[c.sound]),
+        origin: linkOriginId(c.origin),
+      })),
+    ),
+    sources: Object.fromEntries(
+      originSound.map((s, i) => [
+        linkOriginId(i),
+        { name: originNames[i], instrument: copySound(sounds[s]) },
+      ]),
+    ),
+  }
+}
+
+function unpackPatchV1(bytes: Uint8Array): PatchFile {
+  const u = unpackCells(bytes, PATCH_SHAPE)
   return {
     kind: PATCH_FILE_KIND,
     version: CURRENT_VERSION,
     patch: {
       id: '',
-      name: names[0],
-      routing: routing as Patch['routing'],
-      scenes: lfo.map((l, sid) => ({
-        lfo: l,
-        channels: cells.slice(sid * VOICES, (sid + 1) * VOICES).map((c) => ({
-          ...copySound(sounds[c.sound]),
-          origin: linkOriginId(c.origin),
-        })),
+      name: u.name,
+      routing: u.routing as Patch['routing'],
+      scenes: u.lfo.map((lfo, sid) => ({
+        lfo,
+        channels: u.scenes[sid],
       })) as Patch['scenes'],
     },
-    sources: Object.fromEntries(
-      originSound.map((s, i) => [
-        linkOriginId(i),
-        { name: names[i + 1], instrument: copySound(sounds[s]) },
-      ]),
-    ),
+    sources: u.sources,
+  }
+}
+
+// one scene off a link: its cells point at `sources` until the library places them
+export type SharedScene = {
+  scene: Scene
+  sources: Record<string, { name: string; instrument: Instrument }>
+}
+
+function unpackSceneV1(bytes: Uint8Array): SharedScene {
+  const u = unpackCells(bytes, SCENE_SHAPE)
+  return {
+    scene: { lfo: u.lfo[0], channels: u.scenes[0] as Scene['channels'] },
+    sources: u.sources,
   }
 }
 
 const PATCH_READERS: Record<string, (bytes: Uint8Array) => PatchFile> = {
   '1': unpackPatchV1,
 }
+const SCENE_READERS: Record<string, (bytes: Uint8Array) => SharedScene> = {
+  '1': unpackSceneV1,
+}
 
 // the sounds deduplicated by their exact bits (detune 7 and 3 sound alike but stay apart)
-export function encodePatchLink(patch: Patch, library: Library): string {
+function collectCells(
+  scenes: readonly Scene[],
+  firstScene: number,
+  library: Library,
+): Pick<Cells, 'sounds' | 'origins' | 'cells' | 'lfo'> {
   const sounds: Instrument[] = []
   const soundAt = new Map<string, number>()
   const sound = (inst: Instrument) => {
@@ -470,12 +539,12 @@ export function encodePatchLink(patch: Patch, library: Library): string {
   }
   const origins: { name: string; sound: number }[] = []
   const originAt = new Map<string, number>()
-  const cells = patch.scenes.flatMap((scene, sid) =>
+  const cells = scenes.flatMap((scene, i) =>
     scene.channels.map((ch, cid) => {
       const entry = library[ch.origin]
       if (!entry)
         throw new Error(
-          `scene ${'ABCD'[sid]} voice ${cid + 1}: its instrument is not in the library`,
+          `scene ${'ABCD'[firstScene + i]} voice ${cid + 1}: its instrument is not in the library`,
         )
       if (!originAt.has(ch.origin)) {
         const shared = toShared(entry.name, entry.instrument)
@@ -487,19 +556,36 @@ export function encodePatchLink(patch: Patch, library: Library): string {
       return { origin, sound: own === origins[origin].sound ? null : own }
     }),
   )
-  const bytes = packPatchV1(
-    checkName(cutName(patch.name)),
-    patch.scenes.map((s) => s.lfo),
-    [...patch.routing],
-    sounds,
-    origins,
-    cells,
-  )
+  return { sounds, origins, cells, lfo: scenes.map((s) => s.lfo) }
+}
+
+export function encodePatchLink(patch: Patch, library: Library): string {
+  const bytes = packCells({
+    ...collectCells(patch.scenes, 0, library),
+    name: checkName(cutName(patch.name)),
+    routing: [...patch.routing],
+  })
   return `${PATCH_VERSION}.${toB64url(bytes)}`
+}
+
+export function encodeSceneLink(
+  patch: Patch,
+  sid: SceneId,
+  library: Library,
+): string {
+  const bytes = packCells({
+    ...collectCells([patch.scenes[sid]], sid, library),
+    name: null,
+    routing: [],
+  })
+  return `${SCENE_VERSION}.${toB64url(bytes)}`
 }
 
 export const decodePatchLink = (token: string): PatchFile =>
   readToken(token, PATCH_READERS)
+
+export const decodeSceneLink = (token: string): SharedScene =>
+  readToken(token, SCENE_READERS)
 
 // null when the URL carries no patch; throws when it carries a broken one
 export function patchLinkFromUrl(url: string): PatchFile | null {
@@ -507,14 +593,26 @@ export function patchLinkFromUrl(url: string): PatchFile | null {
   return token === null ? null : decodePatchLink(token)
 }
 
-export function patchLinkUrl(
-  base: string,
-  patch: Patch,
-  library: Library,
-): string {
+// null when the URL carries no scene; throws when it carries a broken one
+export function sceneLinkFromUrl(url: string): SharedScene | null {
+  const token = new URL(url).searchParams.get(SCENE_PARAM)
+  return token === null ? null : decodeSceneLink(token)
+}
+
+const linkUrl = (base: string, param: string, token: string) => {
   const url = new URL(base)
   url.search = ''
   url.hash = ''
-  url.searchParams.set(PATCH_PARAM, encodePatchLink(patch, library))
+  url.searchParams.set(param, token)
   return url.toString()
 }
+
+export const patchLinkUrl = (base: string, patch: Patch, library: Library) =>
+  linkUrl(base, PATCH_PARAM, encodePatchLink(patch, library))
+
+export const sceneLinkUrl = (
+  base: string,
+  patch: Patch,
+  sid: SceneId,
+  library: Library,
+) => linkUrl(base, SCENE_PARAM, encodeSceneLink(patch, sid, library))
