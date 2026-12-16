@@ -2,7 +2,7 @@ import { proxy } from 'valtio'
 
 // Web Locks: the browser frees the lock when its tab closes, crashes or reloads; no lease to time out
 const LOCK = 'cv2612-editor-owner'
-const RECLAIM_MS = 1000
+const RECLAIM_MS = [500, 1500]
 
 // null until the browser answers; only the owner saves the editor's work and talks to the module
 export const tabOwner = proxy<{ owns: boolean | null }>({ owns: null })
@@ -52,7 +52,8 @@ export const claimEditor = (): Promise<void> =>
     }
     // a tab closed just before this one opened may still hold it for a moment
     request({ ifAvailable: true }, false, resolve).then(() => {
-      if (tabOwner.owns === false) setTimeout(claimIfFree, RECLAIM_MS)
+      if (tabOwner.owns === false)
+        for (const ms of RECLAIM_MS) setTimeout(claimIfFree, ms)
     })
     window.addEventListener('focus', claimIfFree)
     document.addEventListener('visibilitychange', claimIfFree)

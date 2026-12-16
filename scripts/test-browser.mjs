@@ -5581,6 +5581,7 @@ const openPage = async () => {
     `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor').click(); location.hash = ''`,
   )
 
+  await sleep(2000) // past tab 2's boot-time retries: the reload is what is tested
   await reloaded(() => cdp('Page.reload'), 'tab 1 reloaded', EDITOR)
   assert.equal(
     (await owner(tab1, 'tab 1 still the owner after its reload')).value,
@@ -5626,6 +5627,7 @@ const openPage = async () => {
 
   await tab2.close()
   const tab3 = await openPage()
+  await tab3.cdp('Page.bringToFront')
   await load(tab3)
   assert.equal(
     (await owner(tab3, 'a new tab to own the editor once tab 2 closed')).value,
@@ -5642,6 +5644,10 @@ const openPage = async () => {
         await sleep(100)
         const v = await view(tab1)
         return v.banner === null && !v.inert ? v : null
+      }).catch(async (e) => {
+        throw new Error(
+          `${e.message}; locks ${await js('navigator.locks.query().then((q) => JSON.stringify(q))')}, ${JSON.stringify(await view(tab1))}, visibility ${await js('document.visibilityState')}`,
+        )
       })
     ).value,
     '33',
