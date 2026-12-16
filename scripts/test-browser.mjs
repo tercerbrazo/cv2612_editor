@@ -32,6 +32,9 @@ import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import {
+  encodeInstrumentLink,
+  encodePatchLink,
+  encodeSceneLink,
   instrumentLinkFromUrl,
   instrumentLinkUrl,
   patchLinkFromUrl,
@@ -41,6 +44,14 @@ import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
+import {
+  ALLOW,
+  auditPage,
+  CONTROL_H,
+  FONT_SCALE,
+  OVERLAYS,
+  recountPage,
+} from './ui-audit.mjs'
 
 // BROWSER_TEST_PORT: run beside another checkout's test
 const PORT = Number(process.env.BROWSER_TEST_PORT) || 4612
@@ -579,7 +590,7 @@ ok(
     url: instrumentLinkUrl(`${ORIGIN}/`, 'Escaped Harp', lib[5]),
   })
   await until('the shared card', () =>
-    js(`!!document.querySelector('.card-add') || null`),
+    js(`!!document.querySelector('.card-actions .primary') || null`),
   )
   await esc()
   assert.equal(
@@ -2722,9 +2733,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     url: instrumentLinkUrl(`${ORIGIN}/`, 'Linked Harp', harp),
   })
   await until('the shared card', () =>
-    js(`!!document.querySelector('.card-add') || null`),
+    js(`!!document.querySelector('.card-actions .primary') || null`),
   )
-  await click(`document.querySelector('.card-add')`)
+  await click(`document.querySelector('.card-actions .primary')`)
   await until(
     'the instrument in the library',
     async () =>
@@ -2842,10 +2853,12 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const addFromLink = async () => {
     await cdp('Page.navigate', { url: patchLink })
     await until('the patch card', () =>
-      js(`!!document.querySelector('.patch-card .card-add') || null`),
+      js(
+        `!!document.querySelector('.patch-card .card-actions .primary') || null`,
+      ),
     )
     const label = await js(
-      `document.querySelector('.patch-card .card-add').textContent`,
+      `document.querySelector('.patch-card .card-actions .primary').textContent`,
     )
     assert.match(label, /^Add patch .+ with its \d+ instruments?$/)
     assert.equal(
@@ -2856,7 +2869,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     const before = await js(
       `document.querySelector('section.patch nav.section-bar > select').options.length`,
     )
-    await click(`document.querySelector('.patch-card .card-add')`)
+    await click(`document.querySelector('.patch-card .card-actions .primary')`)
     await until('the card closed', () =>
       js(`!document.querySelector('.patch-card') || null`),
     )
@@ -3031,7 +3044,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('.scene-card footer button')].map((b) => b.textContent)`,
+      `[...document.querySelectorAll('.scene-card .card-actions button')].map((b) => b.textContent)`,
     ),
     ['A', 'B', 'C', 'D', 'Not now'],
   )
@@ -3055,7 +3068,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.match(await noticeText(), /^Pasted into scene C of /)
   assert.ok(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     'the notice offers Undo',
   )
 
@@ -3081,10 +3094,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   // the notice's Undo button does the same
   await openCard()
   await pasteInto(2)
-  await click(`document.querySelector('.share-notice .notice-undo')`)
+  await click(`document.querySelector('.share-notice .card-action')`)
   await backToBase('Undo restores scene C')
   assert.equal(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     false,
     'Undo is gone once used',
   )
@@ -3138,7 +3151,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       : null
   })
   assert.equal(
-    await js(`!!document.querySelector('.share-notice .notice-undo')`),
+    await js(`!!document.querySelector('.share-notice .card-action')`),
     false,
     'an edit to C takes the Undo away',
   )
@@ -3167,7 +3180,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.deepEqual(scenesOf(await saved()), scenesOf(editedC), 'nothing pasted')
   await click(
-    `[...document.querySelectorAll('.scene-card footer button')].at(-1)`,
+    `[...document.querySelectorAll('.scene-card .card-actions button')].at(-1)`,
   )
   ok(
     'Patch 🔗 copies scene B (unsaved edits included) when B alone is selected, else the patch; the scene card pastes it over C leaving A/B/D and routing alone; Undo and Ctrl+Z restore C, not after an edit to C, not from a text field',
@@ -4313,6 +4326,303 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   })
   ok(
     `Live: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene, nor for Escape, shift ranges, VERIFY or SAVE STATE; a letter plays its scene, only with Live on; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; another Out is parked and the old one released; switched off, one RELEASE_W and no ▶; a drag plays its start; a reload keeps the cell last clicked; the choice survives a reload`,
+  )
+}
+
+// UI invariants on every view, card, popup and notice the editor opens, at 1400 and 390 px:
+// button rows, clipped text, the font scale, contrast, overlaps, dialogs' way out, action rows
+{
+  const lib = Object.fromEntries(
+    JSON.parse(
+      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+    ).map(({ name, ...instrument }, i) => [
+      `f${i}`,
+      { id: `f${i}`, name, system: true, instrument },
+    ]),
+  )
+  const auditPatch = {
+    name: 'Audit',
+    routing: [3, 3, 3, 3, 3, 3],
+    scenes: [0, 1, 2, 3].map((sid) => ({
+      lfo: sid,
+      channels: [0, 1, 2, 3, 4, 5].map((cid) => ({
+        ...lib[`f${sid * 6 + cid}`].instrument,
+        origin: `f${sid * 6 + cid}`,
+      })),
+    })),
+  }
+  const link = (q) => `${ORIGIN}/?${q}`
+  const fresh = async (path = '/') => {
+    await cdp('Page.navigate', { url: `${ORIGIN}${path}` })
+    await until('the editor', () =>
+      js(`!!document.querySelector('nav.view-tabs') || null`),
+    )
+    await js('localStorage.clear()')
+    await reloaded(
+      () => cdp('Page.reload'),
+      'the editor on a fresh profile',
+      `!!document.querySelector('nav.view-tabs')`,
+    )
+  }
+  const card = async (q, sel) => {
+    await open(null)
+    await cdp('Page.navigate', { url: link(q) })
+    await until(sel, () => js(`!!document.querySelector('${sel}') || null`))
+  }
+  const unfoldAll = async () => {
+    await until('the sections', () =>
+      js(
+        `document.querySelectorAll('main details, #app details').length || null`,
+      ),
+    )
+    // a section can render closed sections of its own once open: click until none is left
+    await until('every section open', () =>
+      js(
+        `(() => { const shut = document.querySelectorAll('details:not([open])'); shut.forEach((d) => { d.open = true }); return shut.length === 0 || null })()`,
+      ),
+    )
+  }
+
+  // name, how to reach it, and for a dialog the selector Escape must remove
+  const STATES = [
+    ['Editor', () => fresh()],
+    [
+      'library browser',
+      async () => {
+        await fresh()
+        await js(
+          `document.querySelector('button[title="${TITLE.browse}"]').click()`,
+        )
+        await until('the browser', () =>
+          js(`!!document.querySelector('#browser') || null`),
+        )
+      },
+      '#browser',
+    ],
+    [
+      'Copy from Patch',
+      async () => {
+        await fresh()
+        await js(
+          `document.querySelector('button[title="${TITLE.browse}"]').click()`,
+        )
+        await until('the browser', () =>
+          js(
+            `!!document.querySelector('button[title="Patch Browser"]') || null`,
+          ),
+        )
+        await js(
+          `document.querySelector('button[title="Patch Browser"]').click()`,
+        )
+        await until('Copy from Patch', () =>
+          js(
+            `!!document.querySelector('[aria-label="Copy from Patch"]') || null`,
+          ),
+        )
+      },
+      '[aria-label="Copy from Patch"]',
+    ],
+    [
+      'System, every section open',
+      async () => {
+        await fresh('/#admin')
+        await toView('System')
+        await unfoldAll()
+      },
+    ],
+    [
+      'bank «+»',
+      async () => {
+        await fresh('/#admin')
+        await toView('System')
+        await unfoldAll()
+        await js(
+          `document.querySelectorAll('.bank-slot button.add')[2].click()`,
+        )
+        await until('the bank popup', () =>
+          js(`!!document.querySelector('.bank-add') || null`),
+        )
+      },
+      '.bank-add',
+    ],
+    [
+      'Monitor, every section open',
+      async () => {
+        await fresh('/#admin')
+        await toView('Monitor')
+        await unfoldAll()
+      },
+    ],
+    [
+      'Tutorial',
+      async () => {
+        await fresh()
+        await toView('Tutorial')
+        await until('the tutorial', () =>
+          js(
+            `document.querySelector('iframe')?.contentDocument?.querySelectorAll('section').length || null`,
+          ),
+        )
+      },
+    ],
+    [
+      'instrument card',
+      () =>
+        card(
+          `i=${encodeInstrumentLink(lib.f5.name, lib.f5.instrument)}`,
+          '.instrument-card',
+        ),
+      '.instrument-card',
+    ],
+    [
+      'patch card',
+      () => card(`p=${encodePatchLink(auditPatch, lib)}`, '.patch-card'),
+      '.patch-card',
+    ],
+    [
+      'scene card',
+      () => card(`s=${encodeSceneLink(auditPatch, 1, lib)}`, '.scene-card'),
+      '.scene-card',
+    ],
+    [
+      'Undo notice',
+      async () => {
+        await card(`s=${encodeSceneLink(auditPatch, 1, lib)}`, '.scene-card')
+        await js(
+          `document.querySelector('.scene-card button[aria-label="Paste into scene C"]').click()`,
+        )
+        await until('the Undo notice', () =>
+          js(`!!document.querySelector('.share-notice .card-action') || null`),
+        )
+      },
+    ],
+    [
+      'error notice',
+      async () => {
+        await open(null)
+        await cdp('Page.navigate', { url: link('p=1.AAAA') })
+        await until('the error notice', () =>
+          js(`!!document.querySelector('.share-notice.error') || null`),
+        )
+      },
+    ],
+  ]
+  const opts = JSON.stringify({
+    allow: ALLOW,
+    fontScale: FONT_SCALE,
+    controlH: CONTROL_H,
+    overlays: OVERLAYS,
+  })
+  const pressEscape = async () => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+      })
+  }
+  const inPage = (frame, fn) => js(`${frame}eval(${JSON.stringify(fn)})`)
+  const totals = {
+    states: 0,
+    buttons: 0,
+    rows: 0,
+    texts: 0,
+    controls: 0,
+    dialogs: 0,
+    actionRows: 0,
+  }
+  const allowedSeen = new Map()
+  const bad = []
+  for (const width of [1400, 390]) {
+    for (const [name, reach, dialog] of STATES) {
+      const size = (height) =>
+        cdp('Emulation.setDeviceMetricsOverride', {
+          width,
+          height,
+          deviceScaleFactor: 1,
+          mobile: width < 500,
+        })
+      await size(900)
+      await reach()
+      await sleep(300)
+      const tutorial = name === 'Tutorial'
+      if (tutorial)
+        await js(
+          `(() => { const f = document.querySelector('iframe'); f.style.height = f.contentDocument.documentElement.scrollHeight + 'px' })()`,
+        )
+      // every point on screen, so contrast reads what is really painted under each text
+      await size(
+        Math.min(await js('document.documentElement.scrollHeight'), 16000),
+      )
+      await js(
+        'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))',
+      )
+      const frame = tutorial
+        ? "document.querySelector('iframe').contentWindow."
+        : ''
+      const r = await inPage(frame, `(${auditPage})(${opts})`)
+      const re = await inPage(frame, `(${recountPage})()`)
+      const where = `${name} at ${width} px`
+      assert.deepEqual(
+        {
+          buttons: r.counts.buttons + r.counts.buttonsCovered,
+          texts: r.counts.texts + r.counts.textsCovered,
+          dialogs: r.counts.dialogs,
+          actionRows: r.counts.actionRows + r.counts.actionRowsCovered,
+        },
+        re,
+        `${where}: the audit read other elements than a plain recount`,
+      )
+      assert.equal(
+        r.counts.buttons,
+        r.counts.buttonsInRows,
+        `${where}: a button fell out of the rows`,
+      )
+      assert.ok(r.counts.texts > 0, `${where}: no text examined`)
+      assert.equal(
+        r.counts.pageOverflow <= 0,
+        true,
+        `${where}: the page scrolls sideways by ${r.counts.pageOverflow} px`,
+      )
+      assert.equal(
+        r.counts.unhit,
+        0,
+        `${where}: ${r.counts.unhit} texts off screen, contrast unmeasured`,
+      )
+      if (dialog)
+        assert.ok(r.counts.dialogs >= 1, `${where}: the dialog is not open`)
+      for (const f of r.findings)
+        bad.push(`${where}: check ${f.check} ${f.el}: ${f.what}`)
+      for (const a of r.allowedHits)
+        allowedSeen.set(`check ${a.check} ${a.el.replace(/ «.*»/, '')}`, a.why)
+      totals.states++
+      for (const k of [
+        'buttons',
+        'rows',
+        'texts',
+        'controls',
+        'dialogs',
+        'actionRows',
+      ])
+        totals[k] += r.counts[k]
+      if (dialog) {
+        await size(900)
+        await pressEscape()
+        await until(`${where}: Escape closes it`, () =>
+          js(`!document.querySelector('${dialog}') || null`),
+        )
+      }
+    }
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  console.log(
+    `browser: UI audit allowlisted, with reasons:\n${[...allowedSeen].map(([k, why]) => `  ${k} — ${why}`).join('\n')}`,
+  )
+  assert.deepEqual(bad, [], `UI invariants broken:\n${bad.join('\n')}`)
+  assert.equal(totals.states, 2 * STATES.length)
+  ok(
+    `UI invariants on ${STATES.length} views, cards, popups and notices at 1400 and 390 px: ${totals.buttons} buttons in ${totals.rows} rows, ${totals.texts} texts (clipping, ${FONT_SCALE.length}-size scale, WCAG contrast), ${totals.controls} controls without overlap, ${totals.dialogs} dialogs closing on Escape, ${totals.actionRows} action rows aligned; ${allowedSeen.size} allowlisted`,
   )
 }
 

@@ -20,6 +20,7 @@ import {
   INSTRUMENT_FILE_ACCEPT,
   INSTRUMENT_FORMATS,
 } from '../utils/readInstrumentFile'
+import { XButton } from '../x-button'
 import {
   bankBytes,
   bankSummary,
@@ -55,7 +56,10 @@ function AddToSlot({ slot, onDone }: { slot: number; onDone: () => void }) {
       role="dialog"
       aria-label={`Add an instrument to position ${slot + 1}`}
     >
-      <div className="title">Load an instrument into position {slot + 1}</div>
+      <div className="title">
+        Load an instrument into position {slot + 1}
+        <XButton title="Close" onClick={onDone} />
+      </div>
       <label className="file">
         Open file…
         <input

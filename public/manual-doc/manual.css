@@ -179,7 +179,7 @@ figure > svg + figcaption, figure > div + figcaption { margin: var(--s2) 0 0; }
 .lab canvas { width: 100%; height: 130px; background: var(--bg); border: 1px solid var(--line); display: block; }
 .lab label { display: grid; gap: var(--s1); font-size: var(--step--1); }
 .lab label output { font-family: var(--f-mono); color: var(--fg); }
-.lab input[type=range] { width: 100%; accent-color: var(--accent); }
+.lab input[type=range] { width: 100%; margin-inline: 0; accent-color: var(--accent); }
 .lab .presets { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .btn { white-space: nowrap; }
 .btn, .mode-tabs button, .mod-steps button, .led-presets button { font: 700 var(--step--1)/1.2 var(--f-mono); border: 1px solid var(--fg); background: var(--bg); color: var(--fg); border-radius: 0; padding: var(--s2) var(--s3); cursor: pointer; }
