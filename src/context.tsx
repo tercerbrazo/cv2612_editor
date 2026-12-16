@@ -25,7 +25,7 @@ import {
   isSceneParam,
   isSettingParam,
 } from './utils/paramsHelpers'
-import { type PatchFile, placeOrigins } from './utils/patchFile'
+import { originPlacer, type PatchFile, placeOrigins } from './utils/patchFile'
 import {
   blankPatch,
   bootFrom,
@@ -36,7 +36,12 @@ import {
   restoreState,
 } from './utils/persist'
 import { sameInstrument } from './utils/sameInstrument'
-import { copyName, freeName, placeInLibrary } from './utils/shareLink'
+import {
+  copyName,
+  freeName,
+  placeInLibrary,
+  type SharedScene,
+} from './utils/shareLink'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 import {
   buildStateMessages,
@@ -571,6 +576,16 @@ const sceneCells = (sid: number): ChannelRef[] =>
     (_, cid) => ({ sid, cid }) as ChannelRef,
   )
 
+// the scene whose six cells are exactly the selection, as a double-click on its letter selects
+const selectedScene = (sel: readonly ChannelRef[]): SceneId | null => {
+  const sid = sel[0]?.sid
+  return sid !== undefined &&
+    sel.length === CH_IDXS.length &&
+    CH_IDXS.every((cid) => sel.some((s) => s.sid === sid && s.cid === cid))
+    ? sid
+    : null
+}
+
 const voiceCells = (cid: number): ChannelRef[] =>
   state.patches[state.pid].scenes.map((_, sid) => ({ sid, cid }) as ChannelRef)
 
@@ -656,6 +671,95 @@ const importPatchFile = (
   return { patch: name, added }
 }
 
+// lfo and each channel written apart: the MIDI sync reads a whole-scene write as routing
+const writeScene = (pid: string, sid: SceneId, scene: Scene) => {
+  const target = state.patches[pid].scenes[sid]
+  target.lfo = scene.lfo
+  for (const cid of CH_IDXS)
+    target.channels[cid] = deepClone(scene.channels[cid])
+}
+
+// One step back for a scene paste; the next paste or any other edit to that scene drops it.
+const sceneUndo = proxy<{ pending: { pid: string; sid: SceneId } | null }>({
+  pending: null,
+})
+let undoScene: Scene | null = null
+let stopWatching: (() => void) | null = null
+
+const dropSceneUndo = () => {
+  stopWatching?.()
+  stopWatching = null
+  undoScene = null
+  sceneUndo.pending = null
+}
+
+const watchScene = (pid: string, sid: SceneId) => {
+  const at = ['patches', pid, 'scenes', String(sid)]
+  stopWatching = subscribe(
+    state,
+    (ops) => {
+      const touches = ops.some(([, path]) =>
+        at.every((k, i) => i >= path.length || String(path[i]) === k),
+      )
+      if (touches) dropSceneUndo()
+    },
+    true,
+  )
+}
+
+// a shared scene over scene `sid` of the open patch; null when the user keeps their edits
+const pasteSharedScene = (
+  shared: SharedScene,
+  sid: SceneId,
+): { added: string[] } | null => {
+  const pid = state.pid
+  if (
+    sceneCells(sid).some((s) =>
+      isChannelDirty(
+        state.patches[pid].scenes[s.sid].channels[s.cid],
+        state.library,
+      ),
+    ) &&
+    !window.confirm(`Discard the unsaved edits in scene ${sceneLetter(sid)}?`)
+  )
+    return null
+  dropSceneUndo()
+  const added: string[] = []
+  const origin = originPlacer(
+    shared.sources,
+    (id) => id in state.library,
+    (name, inst) => {
+      const r = addSharedInstrument(name, deepClone(inst))
+      if (!r.reused) added.push(state.library[r.id].name)
+      return r.id
+    },
+  )
+  const before = deepClone(state.patches[pid].scenes[sid])
+  writeScene(pid, sid, {
+    lfo: shared.scene.lfo,
+    channels: shared.scene.channels.map((c) => ({
+      ...c,
+      origin: origin(c.origin),
+    })) as Scene['channels'],
+  })
+  undoScene = before
+  sceneUndo.pending = { pid, sid }
+  watchScene(pid, sid)
+  return { added }
+}
+
+// the scene as it was before the paste, on its patch; false when there is nothing to undo
+const undoScenePaste = (): boolean => {
+  const at = sceneUndo.pending
+  const scene = undoScene
+  if (!at || !scene || !state.patches[at.pid]) return false
+  dropSceneUndo()
+  state.pid = at.pid
+  writeScene(at.pid, at.sid, scene)
+  state.selection = sceneCells(at.sid)
+  return true
+}
+
 const loadBackup = (raw: string): string | null => {
   let parsed: unknown
   try {
@@ -710,12 +814,15 @@ export {
   isChannelDirty,
   loadBackup,
   pasteSelected,
+  pasteSharedScene,
   renameInstrument,
   resetBank,
   resetOperator,
   saveState,
   sceneCells,
   sceneLetter,
+  sceneUndo,
+  selectedScene,
   sendCrc32,
   setBankSize,
   setBankSlot,
@@ -724,6 +831,7 @@ export {
   syncMidi,
   toggleParamBinding,
   unbindAxis,
+  undoScenePaste,
   updateParam,
   useBinding,
   useParam,

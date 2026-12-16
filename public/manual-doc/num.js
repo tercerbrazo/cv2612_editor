@@ -9,3 +9,5 @@ export function num(x, digits = 0) {
 export const ratio = (r) => '×' + num(r, Number.isInteger(r) ? 0 : 1)
 // the chip's MUL register: 0 is ×0,5
 export const mulRatio = (raw) => ratio(raw === 0 ? 0.5 : raw)
+// "1, 2 y 3"
+export const list = (items) => (items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' y ' + items.at(-1))

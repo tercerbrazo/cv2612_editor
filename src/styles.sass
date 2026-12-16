@@ -808,6 +808,9 @@ svg.icon
   justify-content: center
   z-index: 9999
   display: flex
+  // a shared-link card opens over the library, which a save can bring back open
+  &.card
+    z-index: 10000
   .modal-content
     background: $black
     padding: 10px
@@ -894,6 +897,26 @@ svg.icon
   font-size: 0.6em
   vertical-align: middle
 
+// hangs from the top edge at the 1000px column's right, above the title
+.live-badge
+  position: fixed
+  top: 0
+  right: max(8px, calc(50vw - 500px))
+  z-index: 9000
+  padding: 2px 8px
+  border: 1px solid $primary
+  border-top: 0
+  border-radius: 0 0 3px 3px
+  background: $black
+  color: $primary
+  font: inherit
+  font-size: 13px
+  font-weight: bold
+  letter-spacing: 1px
+  cursor: pointer
+  &:hover
+    background: $grey-27
+
 .midi-access-error
   color: $amber
 
@@ -912,6 +935,14 @@ svg.icon
     border-color: $vermilion
   button
     flex: none
+  .notice-undo
+    margin-left: auto
+    background: $primary
+    color: $black
+    border: 0
+    padding: 0.3em 1em
+    font-weight: bold
+    cursor: pointer
 
 @keyframes sharedPulse
   50%
@@ -999,6 +1030,10 @@ svg.icon
       justify-content: flex-end
       button
         cursor: pointer
+      align-items: center
+      .card-paste
+        opacity: 0.7
+        font-size: 0.85em
 
 // the manual tab: the manual page, full width under the tab bar
 .manual-frame

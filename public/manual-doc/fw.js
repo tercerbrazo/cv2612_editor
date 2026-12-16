@@ -14,3 +14,7 @@ export function scenePositions(segment) {
 }
 // the scene a knob position is closest to (not SHIFT's pick, which goes by quarters)
 export const nearestScene = (pos, at) => at.reduce((b, p, i) => (Math.abs(pos - p) < Math.abs(pos - at[b]) ? i : b), 0)
+// the firmware's even_zone (utils.h): one of n equal zones of a bipolar control; the dial adds n = slots
+export const evenZone = (v, n) => Math.min(n - 1, Math.max(0, ((Math.round(v) + 128) * n) >> 8))
+// a knob value in the middle of zone z of n
+export const zoneCentre = (z, n) => ((z + 0.5) * 256) / n - 128
