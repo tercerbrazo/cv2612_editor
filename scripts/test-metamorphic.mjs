@@ -11,6 +11,7 @@ import {
 } from '../src/enums.ts'
 import { calculate_crc32 } from '../src/utils/checksum.ts'
 import { DEFAULT_BANK } from '../src/utils/defaultBank.gen.ts'
+import { heardDetune } from '../src/utils/detune.ts'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -68,7 +69,7 @@ const dt73 = (inst) => ({
   ...inst,
   operators: inst.operators.map((o) => ({
     ...o,
-    det: o.det === 7 ? 3 : o.det,
+    det: heardDetune(o.det),
   })),
 })
 
@@ -163,8 +164,9 @@ const randomState = (user = 'u') => {
       [],
       `.dmp export of ${JSON.stringify(inst)} reads with losses`,
     )
-    assert.ok(
-      sameInstrument(dmp.instrument, dt73(inst)),
+    assert.deepEqual(
+      dmp.instrument,
+      dt73(inst),
       `.dmp round trip differs:\n wrote ${JSON.stringify(inst)}\n read  ${JSON.stringify(dmp.instrument)}`,
     )
     for (const [fmt, ext] of [
@@ -189,14 +191,56 @@ const randomState = (user = 'u') => {
               operators: inst.operators.map((o) => ({ ...o, am: 0 })),
             }
           : inst
-      assert.ok(
-        sameInstrument(got.instrument, dt73(want)),
+      assert.deepEqual(
+        got.instrument,
+        dt73(want),
         `${fmt} reads another sound than .dmp:\n file ${JSON.stringify(want)}\n read ${JSON.stringify(got.instrument)}`,
       )
     }
   }
+  // my own export, imported again, is the entry it came from (7 and 3 are one sound)
+  let reused = 0
+  for (let n = 0; n < 500; n++) {
+    const inst = randomInstrument()
+    const op = inst.operators[int(4)]
+    op.det = rnd() < 0.5 ? 7 : op.det
+    const back = readInstrumentFile('Mine.dmp', new Uint8Array(writeDmp(inst)))
+    assert.deepEqual(
+      placeInLibrary(
+        [{ id: 'mine', name: 'Mine', instrument: inst }],
+        back.name,
+        back.instrument,
+      ),
+      { reuse: 'mine' },
+      `re-importing my .dmp of ${JSON.stringify(inst)} adds a copy`,
+    )
+    reused++
+  }
+  // sameInstrument: detune 3 and 7 are one sound; any other change is another sound
+  for (let n = 0; n < 500; n++) {
+    const inst = randomInstrument()
+    const o = int(4)
+    const swapped = structuredClone(inst)
+    const d = swapped.operators[o].det
+    swapped.operators[o].det = d === 3 ? 7 : d === 7 ? 3 : d
+    assert.ok(
+      sameInstrument(inst, swapped),
+      `detune 3/7 on op ${o} reads as another sound`,
+    )
+    const k = OPERATOR_PARAMS[int(OPERATOR_PARAMS.length)]
+    const other = structuredClone(inst)
+    const was = other.operators[o][k]
+    other.operators[o][k] =
+      (was + 1 + int(getParamMeta(k).max)) % (getParamMeta(k).max + 1)
+    if (k === 'det' && heardDetune(other.operators[o][k]) === heardDetune(was))
+      continue
+    assert.ok(
+      !sameInstrument(inst, other),
+      `op ${o} ${k} ${was} → ${other.operators[o][k]} reads as the same sound`,
+    )
+  }
   ok(
-    `instrument files: ${ROUNDS} random instruments survive .dmp write → read, and .vgi/.fui/old .fui/.tfi read the same sound`,
+    `instrument files: ${reused} re-imports of an own .dmp export reuse the entry; ${ROUNDS} random instruments survive .dmp write → read, and .vgi/.fui/old .fui/.tfi read the same sound`,
   )
 }
 

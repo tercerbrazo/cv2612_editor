@@ -1,5 +1,10 @@
 import type { Snapshot } from 'valtio'
 import { ChannelParamEnum, OperatorParamEnum } from '../enums.ts'
+import { heardDetune } from './detune.ts'
+
+// the same sound: detune 7 (-0) equals 3
+const opValue = (k: OperatorParamEnum, v: number) =>
+  k === OperatorParamEnum.DET ? heardDetune(v) : v
 
 function sameInstrument(
   a: Instrument | Snapshot<Instrument>,
@@ -10,7 +15,7 @@ function sameInstrument(
     ch &&
     [0, 1, 2, 3].every((o) =>
       Object.values(OperatorParamEnum).every(
-        (k) => a.operators[o][k] === b.operators[o][k],
+        (k) => opValue(k, a.operators[o][k]) === opValue(k, b.operators[o][k]),
       ),
     )
   )
