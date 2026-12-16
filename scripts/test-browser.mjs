@@ -4489,6 +4489,27 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ],
     'back on the first Out: the other is released and the first parked on C again',
   )
+  // Live switched off while its device is unplugged: that device hears the release once it is back
+  const allBack = await js('window.__all.length')
+  await js('window.__plug(false)')
+  await until('Live disabled', async () => (await look()).disabled || null)
+  await pickOut('fother')
+  await until(
+    'Live on the other Out',
+    async () => !(await look()).disabled || null,
+  )
+  await js(`${live}.click()`)
+  await settle()
+  await js('window.__plug(true)')
+  await settle()
+  assert.deepEqual(
+    (await js('window.__all')).slice(allBack),
+    [RELEASE_W],
+    'Live went off while its device was unplugged: back, it gets one RELEASE_W, or its W stays parked on C',
+  )
+  await pickOut('fout')
+  await js(`${live}.click()`)
+  await settle()
   // a drag plays its start from the first move: no scene that nobody picked
   await pick(3, 1)
   await settle()

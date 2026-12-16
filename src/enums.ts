@@ -1,5 +1,6 @@
 import { MidiCommands } from './utils/midiCommands.gen.ts'
 import {
+  COMMANDS_CHANNEL,
   SETTINGS_CHANNEL,
   TRANSPOSE_CENTER,
   TUNING_CENTER,
@@ -76,9 +77,6 @@ enum MidiChannelEnum {
   CH16 = 15,
   OMNI = 16,
 }
-
-// the module listens for settings and commands on these channels (firmware module.h)
-const COMMANDS_CHANNEL = MidiChannelEnum.CH16
 
 // every channel / operator param, typed as the string ids the state paths carry
 const CHANNEL_PARAMS: readonly `${ChannelParamEnum}`[] =
