@@ -4,7 +4,7 @@
 // UTF-8 name, then a CRC-8 of everything before it.
 import { ChannelParamEnum, OperatorParamEnum } from '../enums.ts'
 import { sameInstrument } from './hashing.ts'
-import { getParamMeta } from './paramsHelpers.ts'
+import { getParamMeta, isParamValue } from './paramsHelpers.ts'
 
 export const SHARE_PARAM = 'i'
 const VERSION = '2'
@@ -99,10 +99,9 @@ function value(
   where: string,
 ): number {
   const v = obj[key]
-  const max = getParamMeta(key as Param).max
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max)
+  if (!isParamValue(key as Param, v))
     throw new Error(
-      `${where}${key} must be an integer 0-${max}, got ${JSON.stringify(v)}`,
+      `${where}${key} must be an integer 0-${getParamMeta(key as Param).max}, got ${JSON.stringify(v)}`,
     )
   return v
 }

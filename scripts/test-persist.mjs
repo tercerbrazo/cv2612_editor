@@ -250,6 +250,28 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
     'a setting of the wrong type': broken((x) => {
       x.settings.pm = 'POLY'
     }),
+    // each of these loaded, showed the value, and sent the module a clamped other one
+    'an algorithm past 7': broken((x) => {
+      x.patches[x.pid].scenes[0].channels[0].al = 50
+    }),
+    'a level past 127': broken((x) => {
+      x.patches[x.pid].scenes[0].channels[0].operators[0].tl = 999
+    }),
+    'a negative multiplier': broken((x) => {
+      x.patches[x.pid].scenes[1].channels[3].operators[2].mul = -3
+    }),
+    'a fractional attack': broken((x) => {
+      x.patches[x.pid].scenes[2].channels[5].operators[3].ar = 2.5
+    }),
+    'a routing past both outputs': broken((x) => {
+      x.patches[x.pid].routing[2] = 7
+    }),
+    'a scene lfo past 7': broken((x) => {
+      x.patches[x.pid].scenes[3].lfo = 9
+    }),
+    'a library entry with feedback past 7': broken((x) => {
+      userEntry(x).instrument.fb = 8
+    }),
   }
   for (const [label, saved] of Object.entries(cases)) {
     const r = restoreState(saved, factory, defaults)
