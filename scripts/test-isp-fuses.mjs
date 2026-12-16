@@ -5,7 +5,11 @@
  * unless hfuse EESAVE (bit 3) is programmed (0).
  */
 import assert from 'node:assert/strict'
-import { BOOT_LOCK_BITS, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
+import {
+  BOARD_HFUSE_EESAVE,
+  BOOT_LOCK_BITS,
+  BOOT_START,
+} from '../src/utils/bootProtocol.gen.ts'
 import {
   CAL_MAGIC,
   CAL_MAGIC_ADDRESS,
@@ -16,10 +20,10 @@ import {
   MAGIC_ADDRESS,
 } from '../src/utils/eepromLayout.gen.ts'
 import {
-  eraseEeprom,
   FLASH_SIZE,
   flashFirmware,
-  HFUSE_EESAVE,
+  IspError,
+  resetEeprom,
 } from '../src/utils/ispFlasher.ts'
 
 let passed = 0
@@ -73,7 +77,7 @@ function fakeTarget({
           if (a === 0xac && b === 0x80) {
             chip.flash.fill(0xff)
             chip.lock = 0xff
-            if (chip.hfuse & HFUSE_EESAVE) chip.eeprom.fill(0xff)
+            if (chip.hfuse & BOARD_HFUSE_EESAVE) chip.eeprom.fill(0xff)
             return reply(0)
           }
           if (a === 0x50 && b === 0x00) return reply(chip.lfuse)
@@ -138,8 +142,7 @@ const noop = () => {}
 
 {
   const { port, chip } = fakeTarget({ hfuse: 0xde })
-  const r = await flashFirmware(port, image(true), noop, 'keep')
-  assert.equal(r.verifyBad, 0)
+  const _r = await flashFirmware(port, image(true), noop, 'keep')
   assert.equal(chip.hfuse, 0xdc, 'boot bits set, EESAVE back to unprogrammed')
   assert.equal(chip.lock & 0x3f, BOOT_LOCK_BITS & 0x3f)
   assert.ok(
@@ -152,7 +155,7 @@ const noop = () => {}
 
 {
   const { port, chip } = fakeTarget({ hfuse: 0xdc })
-  const r = await flashFirmware(port, image(false), noop, 'factory')
+  const r = await flashFirmware(port, image(false), noop, 'reset')
   assert.equal(r.bootloader, false)
   assert.equal(chip.hfuse, 0xdd, 'BOOTRST off for an app-only image')
   assert.equal(chip.lock, 0xff, 'no lock without bootloader')
@@ -177,21 +180,24 @@ const noop = () => {}
 
 {
   const { port, chip } = fakeTarget({ hfuse: 0xd6 }) // EESAVE already programmed
-  await flashFirmware(port, image(false), noop, 'factory')
+  await flashFirmware(port, image(false), noop, 'reset')
   assert.ok(
     chip.eeprom
       .slice(MAGIC_ADDRESS, MAGIC_ADDRESS + 2)
       .every((b) => b === 0xff),
     'magic clobbered: factory bank reseeds',
   )
-  assert.equal(chip.hfuse & HFUSE_EESAVE, 0, "the unit's own EESAVE is kept")
+  assert.equal(
+    chip.hfuse & BOARD_HFUSE_EESAVE,
+    0,
+    "the unit's own EESAVE is kept",
+  )
   ok('factory on an EESAVE unit: magic clobbered, fuse respected')
 }
 
 {
   const { port, chip } = fakeTarget({ hfuse: 0xde, lfuse: 0x62 }) // virgin chip: internal 1 MHz
-  const r = await flashFirmware(port, image(true), noop, 'factory')
-  assert.equal(r.verifyBad, 0, 'flash verifies against the fake')
+  const r = await flashFirmware(port, image(true), noop, 'reset')
   assert.equal(r.lfuseBefore, 0x62, 'read the virgin lfuse before erase')
   assert.equal(r.lfuseAfter, 0xff, 'lfuse set to the crystal value')
   assert.equal(chip.lfuse, 0xff, 'the chip actually received the write')
@@ -218,38 +224,48 @@ const noop = () => {}
     lfuse: 0x62,
     corruptPage: 3,
   })
-  const r = await flashFirmware(port, image(true), noop, 'keep')
-  assert.ok(r.verifyBad > 0)
-  assert.equal(
-    chip.wroteLfuse,
-    false,
-    'a failed flash does not touch the clock fuse',
+  await assert.rejects(
+    () => flashFirmware(port, image(true), noop, 'keep'),
+    (e) => e instanceof IspError && e.chip === 'bootloader',
+    'an app page that does not verify leaves a module that starts in its bootloader',
   )
   assert.equal(
-    r.lfuseAfter,
-    0x62,
-    'lfuse unchanged when the flash did not verify',
+    chip.lfuse,
+    0xff,
+    'the bootloader verified: the clock is set so it can run',
   )
   assert.equal(
     chip.hfuse,
-    0xde,
-    'verify failed: hfuse back to its original value',
+    0xdc,
+    'boot bits set over the verified bootloader, EESAVE restored',
+  )
+  assert.ok(
+    chip.flash.subarray(0, 128).every((b) => b === 0xff),
+    'page 0 never written: the bootloader waits',
   )
   assert.equal(chip.lock, 0xff, 'verify failed: no lock')
-  ok('verify failure: lfuse, boot bits and lock untouched, EESAVE restored')
+  ok(
+    'app verify failure: bootloader, clock and boot bits in place, page 0 erased, no lock',
+  )
 }
 
 {
   const { port, chip } = fakeTarget({ hfuse: 0xde, dieAfterPages: 5 })
-  await assert.rejects(() => flashFirmware(port, image(true), noop, 'keep'))
+  await assert.rejects(
+    () => flashFirmware(port, image(true), noop, 'keep'),
+    (e) =>
+      e instanceof IspError &&
+      e.chip === 'needs-icsp' &&
+      /hfuse left at 0x[0-9a-f]+/.test(e.message),
+  )
   assert.equal(
     chip.hfuse,
-    0xde & ~HFUSE_EESAVE,
+    0xde & ~BOARD_HFUSE_EESAVE,
     'dead link: restore impossible, only EESAVE left programmed',
   )
   assert.equal(chip.lock, 0xff)
   ok(
-    'link dies mid-flash: throws; residue is EESAVE only (EEPROM kept, boot bits untouched)',
+    'link dies inside the bootloader: needs ICSP, says which hfuse it left (EESAVE programmed, boot bits untouched)',
   )
 }
 
@@ -278,9 +294,9 @@ const noop = () => {}
   for (const [how, run] of [
     [
       'flash + factory',
-      (port) => flashFirmware(port, image(true), noop, 'factory'),
+      (port) => flashFirmware(port, image(true), noop, 'reset'),
     ],
-    ['Erase EEPROM', (port) => eraseEeprom(port, noop)],
+    ['Erase EEPROM', (port) => resetEeprom(port, noop)],
   ]) {
     const { port, chip } = fakeTarget({ hfuse: 0xd6 })
     v21(chip)
@@ -311,7 +327,7 @@ const noop = () => {}
     const migrated = cal.map((b) => b ^ 0x5a)
     chip.eeprom.set(migrated, CALIBRATION_ADDRESS)
     chip.eeprom.set(le16(CAL_MAGIC), CAL_MAGIC_ADDRESS)
-    await eraseEeprom(port, noop)
+    await resetEeprom(port, noop)
     assert.deepEqual(
       slot(chip),
       migrated,
@@ -325,7 +341,7 @@ const noop = () => {}
     chip.eeprom.set(cal, LEGACY_CALIBRATION_ADDRESS)
     chip.eeprom.set([0x12, 0x34], MAGIC_ADDRESS) // not the legacy layout: 672 is not a calibration
     const before = slot(chip)
-    await eraseEeprom(port, noop)
+    await resetEeprom(port, noop)
     assert.deepEqual(
       slot(chip),
       before,

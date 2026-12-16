@@ -34,6 +34,7 @@ const SUITES = [
   ['one-escape', 'node', 'scripts/test-one-escape.mjs'],
   ['midi-io-replay', 'node', TS, 'scripts/test-midi-io-replay.mjs'],
   ['isp-fuses', 'node', 'scripts/test-isp-fuses.mjs'],
+  ['flash-scenarios', 'node', 'scripts/test-flash-scenarios.mjs'],
   ['system', 'node', 'scripts/test-system.mjs'],
   ['licenses', 'node', 'scripts/test-licenses.mjs'],
   ['names', 'node', TS, 'scripts/test-names.mjs'],
@@ -55,8 +56,11 @@ const SUITES = [
   ['colours', 'node', 'scripts/test-colours.mjs'],
   ['internal-refs', 'node', 'scripts/test-internal-refs.mjs'],
 ]
-// needs a built app and Chrome: npm run test:browser
-const ELSEWHERE = new Set(['scripts/test-browser.mjs'])
+// need a built app and Chrome: npm run test:browser, npm run test:browser-flash
+const ELSEWHERE = new Set([
+  'scripts/test-browser.mjs',
+  'scripts/test-browser-flash.mjs',
+])
 const TIMEOUT_MS = 300_000
 
 const wired = new Set(SUITES.flatMap(([, ...cmd]) => cmd))

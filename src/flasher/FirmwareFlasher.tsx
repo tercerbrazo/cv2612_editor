@@ -5,9 +5,13 @@ import MidiIO from '../midi-io'
 import { holdReload } from '../utils/appUpdate'
 import { errorText } from '../utils/errorText'
 import {
+  type ChipState,
   type EepromMode,
-  eraseEeprom,
   flashFirmware,
+  IspError,
+  type ModuleReport,
+  readModule,
+  resetEeprom,
 } from '../utils/ispFlasher'
 import {
   enterBootloader,
@@ -27,7 +31,9 @@ import {
   openBridgePort,
   releaseBridge,
   type SerialPortLike,
+  UNO_BOOT_BAUD,
 } from '../utils/serialBridge'
+import { flashUno } from '../utils/unoLoader'
 import {
   BankError,
   bankIds,
@@ -45,6 +51,7 @@ import {
   loadBootloader,
   loadCatalog,
   loadImage,
+  loadUnoSketch,
   withBootloader,
 } from './firmwareCatalog'
 import InterfaceTest from './InterfaceTest'
@@ -70,13 +77,37 @@ type Status = {
 }
 
 const ROUTE_LABEL: Record<Route, string> = { icsp: 'ICSP', midi: 'MIDI' }
+const ROUTE_TITLE: Record<Route, string> = {
+  midi: 'Module in use — update over MIDI',
+  icsp: 'New module or recovery — program over ICSP',
+}
+const ROUTE_WHEN: Record<Route, string> = {
+  midi: 'The module already runs CV2612 firmware and lights up when powered. Keeps patches, settings and calibration.',
+  icsp: 'A module that was never programmed, or one MIDI no longer reaches. Needs an Arduino Uno on the ICSP header.',
+}
 const ROUTE_INFO: Record<Route, string> = {
-  icsp: `Uno running ArduinoISP on the module's ICSP header · ${BRIDGE_BAUD} baud`,
+  icsp: `Uno with the programmer sketch on the module's ICSP header · ${BRIDGE_BAUD} baud`,
   midi: "MIDI interface into the module's MIDI IN · 31250 baud",
 }
+const EEPROM_LABEL: Record<EepromMode, string> = {
+  keep: 'Keep everything',
+  reset: 'Reset patches and settings to factory',
+}
+export const CALIBRATION_KEPT =
+  'Calibration is always kept. To change it, recalibrate (Calibrate rests).'
 
-// admin (#admin): every route and option. public (/system): MIDI + releases,
-// with the MIDI output chosen once for the whole page (ownMidiOutput = false).
+// what a failed ICSP run left in the module, as the user can act on it
+const AFTER_FAILURE: Record<ChipState, string> = {
+  untouched: 'Nothing on the module changed.',
+  bootloader:
+    'The MIDI bootloader is in place: the module powers up blue. Finish with "Module in use — update over MIDI", or flash again here.',
+  app: 'The new firmware runs; a last step did not finish: flash again here to complete it.',
+  'needs-icsp':
+    'The module has no working firmware now: flash again here (MIDI cannot reach it).',
+}
+
+// admin (#admin): .hex files, dev builds, the no-bootloader option. Public (/system):
+// releases on both paths, with the MIDI output chosen once for the page (ownMidiOutput = false).
 export default function FirmwareFlasher({
   admin,
   ownMidiOutput = true,
@@ -84,16 +115,18 @@ export default function FirmwareFlasher({
   admin: boolean
   ownMidiOutput?: boolean
 }) {
-  const routes: Route[] = admin ? ['icsp', 'midi'] : ['midi']
-  // users only get releases that reach the bootloader by themselves: an older one
-  // would be a downgrade that then needs the button at power-up
-  const offered = (f: FirmwareEntry) => admin || (!f.dev && f.autoEnter)
+  const routes: Route[] = ['midi', 'icsp']
+  const [route, setRoute] = useState<Route>('midi')
+  // over MIDI users only get releases that reach the bootloader by themselves: an older
+  // one would be a downgrade that then needs the button at power-up
+  const offered = (f: FirmwareEntry) =>
+    admin || (!f.dev && (route === 'icsp' || f.autoEnter))
   const [catalog, setCatalog] = useState<Catalog | null>(null)
-  const [route, setRoute] = useState<Route>(routes[0])
   const [source, setSource] = useState<Source | null>(null)
   const [withBoot, setWithBoot] = useState(true)
   const [eeprom, setEeprom] = useState<EepromMode>('keep')
   const [status, setStatus] = useState<Status | null>(null)
+  const [report, setReport] = useState<ModuleReport | null>(null)
   const [, setTick] = useState(0)
   const [midiSeconds, setMidiSeconds] = useState<number | null>(null)
   const [midiStep, setMidiStep] = useState<MidiStep | null>(null)
@@ -113,16 +146,23 @@ export default function FirmwareFlasher({
   useEffect(() => MidiIO.sub('midiOutSelected', refresh), [])
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh only bumps a counter; subscribe once
   useEffect(() => onBridgeChange(refresh), [])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: offered depends only on admin
   useEffect(() => {
     loadCatalog()
-      .then((c) => {
-        setCatalog(c)
-        const first = c.firmwares.find(offered)
-        if (first) setSource({ kind: 'release', id: first.id })
-      })
+      .then(setCatalog)
       .catch((e) => setStatus({ kind: 'error', text: errorText(e) }))
-  }, [admin])
+  }, [])
+  // the newest release this path offers, unless the pick is still offered
+  // biome-ignore lint/correctness/useExhaustiveDependencies: offered depends on admin and route
+  useEffect(() => {
+    const list = (catalog?.firmwares ?? []).filter(offered)
+    setSource((s) =>
+      s?.kind === 'file' || (s && list.some((f) => f.id === s.id))
+        ? s
+        : list[0]
+          ? { kind: 'release', id: list[0].id }
+          : null,
+    )
+  }, [catalog, route, admin])
 
   const releases = (catalog?.firmwares ?? []).filter(offered)
   const entry: FirmwareEntry | undefined =
@@ -135,7 +175,7 @@ export default function FirmwareFlasher({
 
   const blocker =
     !releases.length && !admin
-      ? 'no firmware for MIDI updates has been released yet'
+      ? `no firmware for ${ROUTE_LABEL[route]} has been released yet`
       : !source
         ? 'pick a firmware'
         : route === 'icsp' && !getSerial()
@@ -232,11 +272,12 @@ export default function FirmwareFlasher({
 
   const withUno = async <T,>(
     fn: (port: SerialPortLike) => Promise<T>,
+    baud = BRIDGE_BAUD,
   ): Promise<T> => {
     if (!claimBridge('programmer'))
       throw new Error('the Monitor holds the Uno: disconnect it first')
     try {
-      const port = await openBridgePort()
+      const port = await openBridgePort(baud)
       try {
         return await fn(port)
       } finally {
@@ -266,10 +307,17 @@ export default function FirmwareFlasher({
         total,
       })
     setStatus({ kind: 'busy', text: label })
+    setReport(null)
     try {
       setStatus({ kind: 'ok', text: await fn(progress) })
     } catch (e) {
-      setStatus({ kind: 'error', text: errorText(e) })
+      setStatus({
+        kind: 'error',
+        text:
+          e instanceof IspError
+            ? `${errorText(e)} ${AFTER_FAILURE[e.chip]}`
+            : errorText(e),
+      })
     }
   }
 
@@ -305,9 +353,11 @@ export default function FirmwareFlasher({
           if (!source || !catalog) throw new Error('pick a firmware')
           const flashable = await currentFlash()
           const { image } = flashable
-          const img = withBoot
-            ? withBootloader(image, await loadBootloader(catalog))
-            : appOnly(image)
+          const boot = await loadBootloader(catalog)
+          const img =
+            withBoot || !admin
+              ? withBootloader(image, boot)
+              : appOnly(image, boot)
           const r = await withUno((port) =>
             flashFirmware(
               port,
@@ -317,22 +367,42 @@ export default function FirmwareFlasher({
             ),
           )
           const fuse = `lfuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)}, hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}`
-          if (r.verifyBad)
-            throw new Error(
-              `verify failed on ${r.verifyBad} pages (${fuse}): flash again`,
-            )
           saveOnModule(recordOf(flashable))
+          const calibrate = r.calibrated
+            ? ''
+            : ' This module has no calibration yet: run Calibrate rests below.'
           return `Firmware flashed over ICSP (${r.pages} pages, ${r.seconds.toFixed(0)} s, ${
             r.bootloader ? 'with MIDI bootloader' : 'no bootloader'
-          }, EEPROM ${eeprom === 'keep' ? 'kept' : 'reset to factory'}, ${fuse}).`
+          }, ${eeprom === 'keep' ? 'patches and settings kept' : 'patches and settings reset to factory'}, calibration kept, ${fuse}).${calibrate}`
         })
 
-  const wipeEeprom = () =>
-    run('Erasing EEPROM over ICSP', async (progress) => {
+  const resetOnly = () =>
+    run('Resetting patches and settings over ICSP', async (progress) => {
       await withUno((port) =>
-        eraseEeprom(port, (ph, d, t) => progress(d, t, ph)),
+        resetEeprom(port, (ph, d, t) => progress(d, t, ph)),
       )
-      return 'EEPROM reset: the factory bank reloads on the next power-up (firmware 2.2 keeps the calibration).'
+      return 'Patches and settings reset: the factory bank loads at the next power-up. Calibration kept.'
+    })
+
+  const inspect = () =>
+    run('Reading the module over ICSP', async (progress) => {
+      setReport(null)
+      const r = await withUno((port) =>
+        readModule(port, (ph, d, t) => progress(d, t, ph)),
+      )
+      setReport(r)
+      return 'Module read: see the report below. Nothing was written.'
+    })
+
+  const loadSketch = () =>
+    run('Loading the programmer sketch onto the Uno', async (progress) => {
+      if (!catalog) throw new Error('the firmware catalog is not loaded')
+      const sketch = await loadUnoSketch(catalog)
+      const r = await withUno(
+        (port) => flashUno(port, sketch, (ph, d, t) => progress(d, t, ph)),
+        UNO_BOOT_BAUD,
+      )
+      return `Programmer sketch loaded (${r.pages} pages): the Uno is ready to program the module.`
     })
 
   const sourceInfo =
@@ -343,41 +413,36 @@ export default function FirmwareFlasher({
   return (
     <Panel id="firmware" title="Flash firmware">
       <div className="grid">
-        {routes.length > 1 && (
-          <>
-            <span className="label">Route</span>
-            <div className="field">
-              {routes.map((r) => (
-                <label key={r} className="choice">
-                  <input
-                    type="radio"
-                    checked={route === r}
-                    disabled={busy}
-                    onChange={() => setRoute(r)}
-                  />
-                  {ROUTE_LABEL[r]}
-                </label>
-              ))}
-              <span className="info">
-                {ROUTE_INFO[route]}
-                {route === 'midi' &&
-                  midiSeconds !== null &&
-                  ` · ~${Math.round(midiSeconds)} s`}
-              </span>
-            </div>
-          </>
-        )}
-        {routes.length === 1 && (
-          <>
-            <span className="label">Route</span>
-            <div className="field">
-              <span className="info">
-                {ROUTE_INFO[route]}
-                {midiSeconds !== null && ` · ~${Math.round(midiSeconds)} s`}
-              </span>
-            </div>
-          </>
-        )}
+        <span className="label">Module</span>
+        <div className="field paths" role="radiogroup" data-ui="flash-path">
+          {routes.map((r) => (
+            <label key={r} className={`path${route === r ? ' on' : ''}`}>
+              <input
+                type="radio"
+                name="flash-path"
+                checked={route === r}
+                disabled={flashing}
+                onChange={() => {
+                  setRoute(r)
+                  setMidiStep(null)
+                  setReport(null)
+                  setStatus(null)
+                }}
+              />
+              <span className="path-title">{ROUTE_TITLE[r]}</span>
+              <span className="info">{ROUTE_WHEN[r]}</span>
+            </label>
+          ))}
+        </div>
+        <span className="label">Route</span>
+        <div className="field">
+          <span className="info">
+            {ROUTE_INFO[route]}
+            {route === 'midi' &&
+              midiSeconds !== null &&
+              ` · ~${Math.round(midiSeconds)} s`}
+          </span>
+        </div>
 
         <span className="label">Firmware</span>
         <div className="field">
@@ -440,38 +505,58 @@ export default function FirmwareFlasher({
 
         {route === 'icsp' && (
           <>
-            <span className="label">Bootloader</span>
-            <div className="field">
-              <label className="choice">
-                <input
-                  type="checkbox"
-                  checked={withBoot}
-                  disabled={busy}
-                  onChange={(ev) => setWithBoot(ev.target.checked)}
-                />
-                Include the MIDI bootloader
-              </label>
+            {admin && (
+              <>
+                <span className="label">Bootloader</span>
+                <div className="field">
+                  <label className="choice">
+                    <input
+                      type="checkbox"
+                      checked={withBoot}
+                      disabled={busy}
+                      onChange={(ev) => setWithBoot(ev.target.checked)}
+                    />
+                    Include the MIDI bootloader
+                  </label>
+                  {!withBoot && (
+                    <span className="warn">
+                      without it the module can only be updated over ICSP
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+            <span className="label">Memory</span>
+            <div className="field" data-ui="flash-eeprom">
+              {(['keep', 'reset'] as const).map((m) => (
+                <label key={m} className="choice">
+                  <input
+                    type="radio"
+                    name="flash-eeprom"
+                    checked={eeprom === m}
+                    disabled={busy}
+                    onChange={() => setEeprom(m)}
+                  />
+                  {EEPROM_LABEL[m]}
+                </label>
+              ))}
+              <span className="info">{CALIBRATION_KEPT}</span>
             </div>
-            <span className="label">EEPROM</span>
+            <span className="label">Uno</span>
             <div className="field">
-              <label className="choice">
-                <input
-                  type="radio"
-                  checked={eeprom === 'keep'}
-                  disabled={busy}
-                  onChange={() => setEeprom('keep')}
-                />
-                Keep patches
-              </label>
-              <label className="choice">
-                <input
-                  type="radio"
-                  checked={eeprom === 'factory'}
-                  disabled={busy}
-                  onChange={() => setEeprom('factory')}
-                />
-                Reset to factory
-              </label>
+              <button
+                type="button"
+                className="plain"
+                data-ui="load-uno-sketch"
+                disabled={busy || !getSerial() || monitorHoldsUno || !catalog}
+                onClick={() => void loadSketch()}
+              >
+                Load the programmer sketch onto the Uno
+              </button>
+              <span className="info">
+                once per Uno: plug it in alone (USB, nothing on its pins), then
+                wire it to the module's ICSP header
+              </span>
             </div>
           </>
         )}
@@ -513,14 +598,26 @@ export default function FirmwareFlasher({
         </button>
         {blocker && !busy && <span className="info">{blocker}</span>}
         {route === 'icsp' && (
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || !getSerial() || monitorHoldsUno}
-            onClick={() => void wipeEeprom()}
-          >
-            Erase EEPROM
-          </button>
+          <>
+            <button
+              type="button"
+              className="plain"
+              data-ui="read-module"
+              disabled={busy || !getSerial() || monitorHoldsUno}
+              onClick={() => void inspect()}
+            >
+              Read module
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              data-ui="reset-eeprom-icsp"
+              disabled={busy || !getSerial() || monitorHoldsUno}
+              onClick={() => void resetOnly()}
+            >
+              Reset patches and settings only (no firmware)
+            </button>
+          </>
         )}
       </div>
 
@@ -553,6 +650,7 @@ export default function FirmwareFlasher({
           ) : null}
         </div>
       )}
+      {report && route === 'icsp' && <ModuleReportView r={report} />}
       {midiStep && route === 'midi' && !busy && (
         <MidiFlashGuide
           step={midiStep}
@@ -568,5 +666,56 @@ export default function FirmwareFlasher({
         />
       )}
     </Panel>
+  )
+}
+
+const hex2 = (v: number) => `0x${v.toString(16).padStart(2, '0')}`
+
+// what Read module found, each line with what it means for the user
+function ModuleReportView({ r }: { r: ModuleReport }) {
+  const rows: [string, string, boolean][] = [
+    ['Chip', `ATmega328PB (${r.signature})`, true],
+    [
+      'Clock',
+      r.clockOk
+        ? `16 MHz crystal (lfuse ${hex2(r.lfuse)})`
+        : `not the crystal (lfuse ${hex2(r.lfuse)}): the firmware cannot run; flash over ICSP`,
+      r.clockOk,
+    ],
+    ['Firmware', r.app ?? 'none: flash over ICSP', r.app !== null],
+    [
+      'MIDI bootloader',
+      r.bootloader
+        ? `${r.bootloader}${r.bootFuses ? '' : ' (not started at reset: flash over ICSP)'}`
+        : 'none: updates need ICSP until it is flashed',
+      r.bootloader !== null && r.bootFuses,
+    ],
+    [
+      'Calibration',
+      r.calibrated ? 'stored' : 'none: run Calibrate rests',
+      r.calibrated,
+    ],
+    [
+      'Patches and settings',
+      r.patchesValid
+        ? 'stored'
+        : "not in this firmware's layout: the factory bank loads at power-up",
+      r.patchesValid,
+    ],
+    [
+      'Fuses',
+      `hfuse ${hex2(r.hfuse)} · lock ${hex2(r.lock)} · chip erase ${r.eepromKept ? 'keeps' : 'clears'} the memory`,
+      true,
+    ],
+  ]
+  return (
+    <dl className="module-report" data-ui="module-report">
+      {rows.map(([k, v, good]) => (
+        <React.Fragment key={k}>
+          <dt>{k}</dt>
+          <dd className={good ? 'ok' : 'warn'}>{v}</dd>
+        </React.Fragment>
+      ))}
+    </dl>
   )
 }

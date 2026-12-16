@@ -37,6 +37,7 @@ const bootHex = pub(catalog.bootloader)
 {
   const listed = new Set([
     catalog.bootloader,
+    catalog.uno,
     'manifest.json',
     ...catalog.firmwares.map((f) => f.file),
   ])
@@ -91,7 +92,8 @@ const bootHex = pub(catalog.bootloader)
 
 {
   const app = imageFromHex(pub(catalog.firmwares[0].file))
-  const merged = withBootloader(app, bootloaderFromHex(bootHex))
+  const boot = bootloaderFromHex(bootHex)
+  const merged = withBootloader(app, boot)
   assert.ok(merged.hasBootloader)
   assert.deepEqual(
     merged.mem.subarray(0, BOOT_START),
@@ -102,28 +104,34 @@ const bootHex = pub(catalog.bootloader)
     merged.mem.subarray(BOOT_START).some((b) => b !== 0xff),
     'boot section filled',
   )
-  const back = appOnly(merged)
+  const back = appOnly(merged, boot)
   assert.equal(back.hasBootloader, false)
   assert.ok(
     back.mem.subarray(BOOT_START).every((b) => b === 0xff),
     'appOnly blanks the boot section',
   )
-  assert.equal(
-    withBootloader(merged, merged),
-    merged,
-    'an image with its own bootloader is kept',
+  assert.deepEqual(
+    withBootloader(merged, boot).mem,
+    merged.mem,
+    'an image carrying this bootloader is kept as it is',
   )
-  ok('withBootloader adds only the boot section; appOnly removes it')
+  const reaching = { ...app, mem: app.mem.slice() }
+  reaching.mem[BOOT_START + 5] = 0x00
+  assert.throws(() => withBootloader(reaching, boot), /not the MIDI bootloader/)
+  assert.throws(() => appOnly(reaching, boot), /not the MIDI bootloader/)
+  ok(
+    'withBootloader adds only the boot section; appOnly removes it; an app reaching into it is refused',
+  )
 }
 
 {
   assert.throws(() => parseCatalog({}), /invalid or empty/)
   assert.throws(
-    () => parseCatalog({ bootloader: 'b', firmwares: [] }),
+    () => parseCatalog({ bootloader: 'b', uno: 'u', firmwares: [] }),
     /invalid or empty/,
   )
   assert.throws(
-    () => parseCatalog({ bootloader: 'b', firmwares: [{ id: 'x' }] }),
+    () => parseCatalog({ bootloader: 'b', uno: 'u', firmwares: [{ id: 'x' }] }),
     /invalid catalog entry/,
   )
   const entry = {
@@ -133,15 +141,25 @@ const bootHex = pub(catalog.bootloader)
     version: 'v2.2',
   }
   assert.equal(
-    parseCatalog({ bootloader: 'b', firmwares: [entry] }).firmwares[0].version,
+    parseCatalog({ bootloader: 'b', uno: 'u', firmwares: [entry] }).firmwares[0]
+      .version,
     'v2.2',
   )
   for (const version of [undefined, '2.2', 'v2', 'dev'])
     assert.throws(
       () =>
-        parseCatalog({ bootloader: 'b', firmwares: [{ ...entry, version }] }),
+        parseCatalog({
+          bootloader: 'b',
+          uno: 'u',
+          firmwares: [{ ...entry, version }],
+        }),
       /invalid catalog entry/,
     )
+  assert.throws(
+    () => parseCatalog({ bootloader: 'b', firmwares: [entry] }),
+    /invalid or empty/,
+    'a manifest without the Uno sketch',
+  )
   ok('parseCatalog rejects malformed manifests')
 }
 

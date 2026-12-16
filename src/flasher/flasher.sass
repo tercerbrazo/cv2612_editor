@@ -27,13 +27,11 @@ $frame-pad: 10px
       min-width: 200px
     .info
       color: $grey-53
-  .flasher.calibration
+  .flasher.calibration, .flasher.factory-reset
     p
       margin: 0 0 10px
-    .actions
-      margin-left: 0
-    .status
-      margin-left: 0
+    > label.choice
+      margin-left: $value-x
   .flasher.bank
     > p
       margin: 0 0 10px
@@ -185,6 +183,37 @@ $frame-pad: 10px
       align-items: center
       gap: 6px
       cursor: pointer
+    .paths
+      align-items: stretch
+    label.path
+      flex: 1 1 240px
+      display: grid
+      grid-template-columns: auto 1fr
+      gap: 4px 8px
+      padding: 8px 10px
+      border: 1px solid $grey-27
+      cursor: pointer
+      input
+        margin: 2px 0 0
+      .info
+        grid-column: 2
+      &.on
+        border-color: $primary
+    .path-title
+      font-weight: bold
+    .module-report
+      display: grid
+      grid-template-columns: max-content 1fr
+      gap: 4px $col-gap
+      margin: 12px 0 0 $value-x
+      dt
+        color: $grey-60
+      dd
+        margin: 0
+      dd.ok
+        color: $primary
+      dd.warn
+        color: $amber
     select
       min-width: 200px
     .actions

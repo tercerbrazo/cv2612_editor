@@ -29,7 +29,12 @@ const BRIDGE_USB_VENDORS = [0x2a03, 0x2341, 0x1a86]
 export const BRIDGE_BAUD = 38400
 
 // reuse the single paired port (skip the picker), else prompt
-export async function openBridgePort(): Promise<SerialPortLike> {
+// the Uno's own bootloader (optiboot) listens at this rate for a second after a reset
+export const UNO_BOOT_BAUD = 115200
+
+export async function openBridgePort(
+  baudRate = BRIDGE_BAUD,
+): Promise<SerialPortLike> {
   const serial = getSerial()
   if (!serial) throw new Error('Web Serial not supported')
   const granted = await serial.getPorts()
@@ -48,10 +53,10 @@ export async function openBridgePort(): Promise<SerialPortLike> {
     }))
   // reuse an already-open port (a fast reconnect can race the previous close)
   if (!p.readable) {
-    console.log(`[serial] opening port @${BRIDGE_BAUD}`)
+    console.log(`[serial] opening port @${baudRate}`)
     // start reading immediately, default buffer: the demux resyncs past the
     // reset-boot garbage on its own frame headers
-    await p.open({ baudRate: BRIDGE_BAUD })
+    await p.open({ baudRate })
   } else {
     console.log('[serial] reusing an already-open port')
   }

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { initialSettings } from '../src/utils/defaultSettings.ts'
 import { MOD_MODE_MENU, MOD_MODE_NAMES } from '../src/utils/modModes.ts'
 import { manualSources } from './manual-sources.mjs'
 
@@ -13,17 +14,13 @@ for (const name of MOD_MODE_NAMES)
     `the manual's mode table must have a ${name} row`,
   )
 // the order is anchored outside the list: the editor's default mode is the one the manual calls factory
-const defaultMode = Number(
-  readFileSync(new URL('../src/context.tsx', import.meta.url), 'utf8').match(
-    /^\s*mmx: (\d),/m,
-  )?.[1],
-)
+const defaultMode = initialSettings.mmx
 const factoryRow = manual.match(
   /<tr><td><b>([^<]+)<\/b><br><small>de fábrica<\/small>/,
 )?.[1]
 assert.ok(
   Number.isInteger(defaultMode) && factoryRow,
-  'need the default mmx in context.tsx and the factory row in the manual',
+  'need the default mmx in defaultSettings.ts and the factory row in the manual',
 )
 assert.equal(
   MOD_MODE_NAMES[defaultMode],

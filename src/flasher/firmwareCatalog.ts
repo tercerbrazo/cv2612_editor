@@ -21,6 +21,7 @@ export interface FirmwareEntry {
 
 export interface Catalog {
   bootloader: string
+  uno: string // the programmer Uno's sketch: ArduinoISP + telemetry bridge
   firmwares: FirmwareEntry[]
 }
 
@@ -57,16 +58,29 @@ export function bootloaderFromHex(text: string): Image {
   return { mem, appBytes: 0, hasBootloader: true }
 }
 
-export function appOnly(img: Image): Image {
+const sameBoot = (a: Image, b: Image): boolean =>
+  a.mem.subarray(BOOT_START).every((v, i) => v === b.mem[BOOT_START + i])
+
+// Data at BOOT_START or above is either this bootloader or an app that does not fit:
+// anything else is refused rather than flashed over the boot section or cut off.
+const ownBootOrRefuse = (img: Image, boot: Image) => {
+  if (!boot.hasBootloader) throw new Error('bootloader.hex has no bootloader')
+  const touches = img.mem.subarray(BOOT_START).some((v) => v !== 0xff)
+  if (touches && !sameBoot(img, boot))
+    throw new Error(
+      `the .hex has data at 0x${BOOT_START.toString(16)} or above that is not the MIDI bootloader: an app that big overlaps it`,
+    )
+}
+
+export function appOnly(img: Image, boot: Image): Image {
+  ownBootOrRefuse(img, boot)
   const mem = img.mem.slice()
   mem.fill(0xff, BOOT_START)
   return { mem, appBytes: img.appBytes, hasBootloader: false }
 }
 
-// An image that already carries a bootloader keeps its own.
 export function withBootloader(app: Image, boot: Image): Image {
-  if (app.hasBootloader) return app
-  if (!boot.hasBootloader) throw new Error('bootloader.hex has no bootloader')
+  ownBootOrRefuse(app, boot)
   const mem = app.mem.slice()
   mem.set(boot.mem.subarray(BOOT_START), BOOT_START)
   return { mem, appBytes: app.appBytes, hasBootloader: true }
@@ -86,6 +100,7 @@ export function parseCatalog(json: unknown): Catalog {
   if (
     !c ||
     typeof c.bootloader !== 'string' ||
+    typeof c.uno !== 'string' ||
     !Array.isArray(c.firmwares) ||
     c.firmwares.length === 0
   )
@@ -116,3 +131,6 @@ export const loadImage = async (file: string): Promise<Image> =>
 
 export const loadBootloader = async (catalog: Catalog): Promise<Image> =>
   bootloaderFromHex(await fetchText(catalog.bootloader))
+
+export const loadUnoSketch = async (catalog: Catalog): Promise<Uint8Array> =>
+  parseIntelHex(await fetchText(catalog.uno)).mem

@@ -1997,6 +1997,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     .toUpperCase()
   lines[hit] = `:${body}${cks}`
   writeFileSync(noHeader, lines.join('\n'))
+  // the ICSP path: over MIDI, "pick a MIDI output" would be the blocker shown first
+  await click(
+    `document.querySelectorAll('[data-ui="flash-path"] label.path input')[1]`,
+  )
   const { root } = await cdp('DOM.getDocument')
   const { nodeId } = await cdp('DOM.querySelector', {
     nodeId: root.nodeId,
@@ -2030,7 +2034,13 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     async () => (/bank/.test((await state()).blocker) ? null : true),
   )
   // every System section folds, and stays folded across a reload
-  const PANELS = ['bank', 'firmware', 'calibration', 'editor-data']
+  const PANELS = [
+    'bank',
+    'firmware',
+    'calibration',
+    'factory-reset',
+    'editor-data',
+  ]
   const folded = (which) => PANELS.map((p) => `flasher ${p}:${p !== which}`)
   const shown = () =>
     js(

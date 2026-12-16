@@ -16,7 +16,9 @@
     "typecheck": "tsc --noEmit -p .",
     "lint": "biome check --error-on-warnings src scripts",
     "test": "node scripts/run-tests.mjs",
-    "test:browser": "node --experimental-transform-types scripts/test-browser.mjs"
+    "test:browser": "node --experimental-transform-types scripts/test-browser.mjs",
+    "test:mutate-flash": "node scripts/mutate-flash.mjs",
+    "test:browser-flash": "node --experimental-transform-types scripts/test-browser-flash.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.8",
