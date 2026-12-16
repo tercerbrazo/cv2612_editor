@@ -31,6 +31,7 @@ const SUITES = [
   ['file-fuzz', 'node', TS, 'scripts/test-file-fuzz.mjs'],
   ['metamorphic', 'node', TS, 'scripts/test-metamorphic.mjs'],
   ['one-x', 'node', 'scripts/test-one-x.mjs'],
+  ['one-escape', 'node', 'scripts/test-one-escape.mjs'],
   ['midi-io-replay', 'node', TS, 'scripts/test-midi-io-replay.mjs'],
   ['isp-fuses', 'node', 'scripts/test-isp-fuses.mjs'],
   ['system', 'node', 'scripts/test-system.mjs'],

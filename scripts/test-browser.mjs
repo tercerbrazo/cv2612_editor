@@ -391,6 +391,183 @@ ok(
   `${sweepEditor.n} editor, ${sweepBrowser.n} instrument-browser and ${sweepSystem.n} System controls readable under the pointer (>= ${MIN_CONTRAST}:1)`,
 )
 
+// Escape cancels the innermost popup only, before the patch grid's own Escape (hold, selection)
+{
+  await open(null)
+  const esc = async () => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+      })
+    await js('new Promise(requestAnimationFrame)')
+  }
+  const content = () =>
+    js(
+      `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState}) ?? 'null'); return s && JSON.stringify([s.patches, s.library, s.selection, s.settings]) })()`,
+    )
+  // a hovered control's title moves to data-tip-title while its tooltip shows
+  const BROWSE = `document.querySelector('button[title="${TITLE.browse}"], button[data-tip-title="${TITLE.browse}"]')`
+  const BROWSER = `document.querySelector('#browser')`
+  const browserView = () =>
+    js(
+      `!${BROWSER} ? 'closed' : document.querySelector('#browser td.cell') ? 'patch' : 'library'`,
+    )
+  const openBrowser = async () => {
+    await click(BROWSE)
+    await until('the browser', async () =>
+      (await browserView()) === 'library' ? true : null,
+    )
+  }
+  const toPatchView = async () => {
+    await click(
+      `document.querySelector('#browser button[title="Patch Browser"]')`,
+    )
+    await until('Copy from Patch', async () =>
+      (await browserView()) === 'patch' ? true : null,
+    )
+  }
+  await openBrowser()
+  const before = await until('a saved state', content)
+  await esc()
+  assert.equal(await browserView(), 'closed', 'Escape closes the browser')
+  // nested: Copy from Patch goes first, the browser stays
+  await openBrowser()
+  await toPatchView()
+  await esc()
+  assert.equal(
+    await browserView(),
+    'library',
+    'Escape on Copy from Patch closes it and leaves the browser open',
+  )
+  await esc()
+  assert.equal(
+    await browserView(),
+    'closed',
+    'a second Escape closes the browser',
+  )
+  // opened straight into Copy from Patch, the stack is the same
+  await openBrowser()
+  await toPatchView()
+  await click(`document.querySelector('#browser button[title="Close"]')`)
+  await until('the browser closed', async () =>
+    (await browserView()) === 'closed' ? true : null,
+  )
+  await click(BROWSE)
+  await until('the browser back on Copy from Patch', async () =>
+    (await browserView()) === 'patch' ? true : null,
+  )
+  await esc()
+  assert.equal(
+    await browserView(),
+    'library',
+    'reopened on Copy from Patch: Escape still closes Copy from Patch first',
+  )
+  // focus in the browser's own field: Escape is still a cancel
+  await js(`document.querySelector('#browser nav select').focus()`)
+  await esc()
+  assert.equal(
+    await browserView(),
+    'closed',
+    'Escape from the category field closes the browser',
+  )
+  await sleep(300)
+  assert.equal(
+    await content(),
+    before,
+    'no Escape changed the patch, library or selection',
+  )
+
+  // over a live hold: the popup closes, the note keeps playing; the next Escape stops it
+  const noteBtn = `document.querySelector('section.instrument button[aria-label="note"]')`
+  const holding = () => js(`${noteBtn}.getAttribute('aria-pressed') === 'true'`)
+  await click(noteBtn)
+  await until('the note holds', async () => ((await holding()) ? true : null))
+  await openBrowser()
+  await esc()
+  assert.equal(
+    await browserView(),
+    'closed',
+    'Escape closes the browser over a hold',
+  )
+  assert.equal(await holding(), true, 'and leaves the hold playing')
+  await esc()
+  await until('the next Escape stops the hold', async () =>
+    (await holding()) ? null : true,
+  )
+
+  // over a multi-cell selection: the popup closes, the selection stays; the next Escape trims it
+  const selection = async () =>
+    JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)).selection
+  const cellAt = (sid, cid) =>
+    `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
+  await click(cellAt(1, 1), 2)
+  await click(cellAt(2, 2), 2)
+  await until('three cells selected', async () =>
+    (await selection()).length === 3 ? true : null,
+  )
+  await openBrowser()
+  await esc()
+  assert.equal(
+    await browserView(),
+    'closed',
+    'Escape closes the browser over a selection',
+  )
+  await sleep(300)
+  assert.equal((await selection()).length, 3, 'and keeps all three cells')
+  await esc()
+  await until('the next Escape trims the selection', async () =>
+    (await selection()).length === 1 ? true : null,
+  )
+
+  // the tooltip goes with any Escape
+  await mouse('mouseMoved', [2, 2])
+  await hover(BROWSE)
+  await until('the tooltip', () =>
+    js(`!!document.querySelector('.tooltip-layer') || null`),
+  )
+  await esc()
+  assert.equal(
+    await js(`!!document.querySelector('.tooltip-layer')`),
+    false,
+    'Escape hides the tooltip',
+  )
+
+  // a shared-link card: Escape is «Not now», nothing joins the library
+  const lib = JSON.parse(
+    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+  )
+  const libBefore = await js(
+    `JSON.stringify(JSON.parse(localStorage.getItem(${SK.lastState})).library)`,
+  )
+  await cdp('Page.navigate', {
+    url: instrumentLinkUrl(`${ORIGIN}/`, 'Escaped Harp', lib[5]),
+  })
+  await until('the shared card', () =>
+    js(`!!document.querySelector('.card-add') || null`),
+  )
+  await esc()
+  assert.equal(
+    await js(`!!document.querySelector('.instrument-card')`),
+    false,
+    'Escape closes the shared card',
+  )
+  assert.equal(await browserView(), 'closed', 'and opens no browser')
+  await sleep(300)
+  assert.equal(
+    await js(
+      `JSON.stringify(JSON.parse(localStorage.getItem(${SK.lastState})).library)`,
+    ),
+    libBefore,
+    'Escape on the card adds nothing',
+  )
+  ok(
+    'Escape cancels the innermost popup: browser, Copy from Patch, shared card, tooltip; a popup takes it before a hold or a selection',
+  )
+}
+
 // System > Flash firmware: beside the release select, a link to that release's changelog section
 {
   const releases = parseCatalog(
@@ -1649,6 +1826,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       windowsVirtualKeyCode: 27,
     })
     await until('Esc to close it', () => js(`${POP} ? null : true`))
+    assert.equal(
+      await js(`${SLOT(9)}.querySelector('select').value`),
+      before,
+      'Esc leaves the position as it was',
+    )
     await openAdd(9)
     await click(`document.querySelector('.bank .info')`)
     await until('a click outside to close it', () => js(`${POP} ? null : true`))
