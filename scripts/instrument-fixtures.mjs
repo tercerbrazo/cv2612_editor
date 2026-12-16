@@ -61,7 +61,13 @@ export const legacyOp = (i, { enable = 1, ssg = 0, dt2 = 0 } = {}) => {
 }
 export const legacyFui = (
   ops,
-  { version = 120, type = 1, opCount = 4, cut = 0 } = {},
+  {
+    version = 120,
+    type = 1,
+    opCount = 4,
+    cut = 0,
+    channel = [5, 6, 7, 1],
+  } = {},
 ) => {
   const head = [
     ...new TextEncoder().encode('-Furnace instr.-'),
@@ -78,10 +84,7 @@ export const legacyFui = (
     0,
     ...new TextEncoder().encode('Bell'),
     0,
-    5,
-    6,
-    7,
-    1,
+    ...channel,
     opCount,
     0,
     0,
@@ -104,18 +107,12 @@ export const finsOp = (i) => [
 export const fins = ({
   version = 230,
   flags = 0xf4,
+  alFb = (5 << 4) | 6,
   b2 = (1 << 3) | 5,
   ops = [0, 1, 2, 3].map(finsOp),
   extra = [],
 } = {}) => {
-  const fm = [
-    flags,
-    (5 << 4) | 6,
-    b2,
-    0,
-    ...(version >= 224 ? [0] : []),
-    ...ops.flat(),
-  ]
+  const fm = [flags, alFb, b2, 0, ...(version >= 224 ? [0] : []), ...ops.flat()]
   return new Uint8Array([
     ...new TextEncoder().encode('FINS'),
     ...u16(version),
@@ -154,4 +151,60 @@ export const SAMPLE_FILES = {
     1,
     ...[0, 1, 2, 3].flatMap(dmpOp),
   ]),
+}
+
+// any instrument (editor operator order = file order) in each layout above
+export const ENCODE = {
+  tfi: (inst) =>
+    new Uint8Array([inst.al, inst.fb, ...inst.operators.flatMap(tfiOpOf)]),
+  vgi: (inst) =>
+    new Uint8Array([
+      inst.al,
+      inst.fb,
+      (inst.ams << 4) | inst.fms,
+      ...inst.operators.flatMap((o) => {
+        const t = tfiOpOf(o)
+        t[5] |= o.am << 7
+        return t
+      }),
+    ]),
+  fui: (inst) =>
+    fins({
+      alFb: (inst.al << 4) | inst.fb,
+      b2: (inst.ams << 3) | inst.fms,
+      ops: inst.operators.map((o) => [
+        (o.det << 4) | o.mul,
+        o.tl,
+        (o.rs << 6) | o.ar,
+        (o.am << 7) | o.d1,
+        o.d2,
+        (o.sl << 4) | o.rr,
+        0,
+        0,
+      ]),
+    }),
+  fuiLegacy: (inst) =>
+    legacyFui(
+      inst.operators.map((o) => {
+        const b = new Array(32).fill(0)
+        Object.assign(b, {
+          0: o.am,
+          1: o.ar,
+          2: o.d1,
+          3: o.mul,
+          4: o.rr,
+          5: o.sl,
+          6: o.tl,
+          8: o.rs,
+          9: o.det,
+          10: o.d2,
+          20: 1,
+        })
+        return b
+      }),
+      { channel: [inst.al, inst.fb, inst.fms, inst.ams] },
+    ),
+}
+function tfiOpOf(o) {
+  return [o.mul, o.det, o.tl, o.rs, o.ar, o.d1, o.d2, o.rr, o.sl, 0]
 }

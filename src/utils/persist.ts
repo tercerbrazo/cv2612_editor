@@ -6,6 +6,7 @@ import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
 import {
   BINDING_INDEX_COUNT,
   clampParam,
+  ENUM_SETTINGS,
   isParamValue,
   isSettingParam,
   isSoundParam,
@@ -192,7 +193,7 @@ const isRestorableState = (
 }
 
 type Restored =
-  | { ok: true; state: State; dangling: number }
+  | { ok: true; state: State; dangling: number; adjusted: string[] }
   | { ok: false; reason: string }
 
 // Migrates, validates, then takes the factory bank from this build and the user's own entries
@@ -248,27 +249,35 @@ export function restoreState(
     }),
   )
   const bank = { size: s.bank.size, overrides }
+  const settings = clampSettings(
+    { ...defaults.settings, ...s.settings },
+    defaults.settings,
+  )
   return {
     ok: true,
     dangling,
+    adjusted: Object.entries(settings)
+      .filter(([k, v]) => k in s.settings && s.settings[k] !== v)
+      .map(([k, v]) => `${k} ${s.settings[k]}→${v}`),
     state: {
       ...fixed,
       library,
       bank,
-      settings: clampSettings({ ...defaults.settings, ...s.settings }),
+      settings,
     } as State,
   }
 }
 
-// a saved state or backup from before a limit existed must not hold a value the module refuses
-const clampSettings = (settings: Settings): Settings =>
+// a saved state or backup from before a limit existed holds what the module would: clamped, or the default
+const clampSettings = (settings: Settings, defaults: Settings): Settings =>
   Object.fromEntries(
-    Object.entries(settings).map(([k, v]) => [
-      k,
-      typeof v === 'number' && isSettingParam(k as Param)
-        ? clampParam(k as Param, v)
-        : v,
-    ]),
+    Object.entries(settings).map(([k, v]) => {
+      const id = k as SettingParam
+      if (typeof v !== 'number' || !isSettingParam(id)) return [k, v]
+      if (ENUM_SETTINGS.includes(id))
+        return [k, isParamValue(id, v) ? v : defaults[id]]
+      return [k, clampParam(id, v)]
+    }),
   ) as Settings
 
 type Boot = {
@@ -276,6 +285,7 @@ type Boot = {
   unreadable: string | null
   reason?: string
   dangling?: number
+  adjusted?: string[]
 }
 
 // What to boot from a localStorage save: it, or a fresh state plus the save kept aside to download.
@@ -294,6 +304,11 @@ export function bootFrom(
   }
   const r = restoreState(saved, factory, defaults)
   return r.ok
-    ? { state: r.state, unreadable: null, dangling: r.dangling }
+    ? {
+        state: r.state,
+        unreadable: null,
+        dangling: r.dangling,
+        adjusted: r.adjusted,
+      }
     : { state: fresh(), unreadable: raw, reason: r.reason }
 }

@@ -11,6 +11,11 @@ import {
 import { MOD_MODE_MENU, MOD_MODE_NAMES } from './modModes.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
 import {
+  AXIS_MODE_MAX,
+  MIDI_CHANNEL_MAX,
+  MIDI_DATA_MAX,
+  PLAY_MODE_MAX,
+  QUANTIZE_MAX,
   SEQ_STEPS_MAX,
   TRANSPOSE_MAX,
   TRANSPOSE_MIN,
@@ -256,16 +261,27 @@ const settingMax: Partial<Record<SettingParam, number>> = {
   tr: TRANSPOSE_MAX,
   tu: TUNING_MAX,
   stp: SEQ_STEPS_MAX,
+  pm: PLAY_MODE_MAX,
+  rc: MIDI_CHANNEL_MAX,
+  mmx: AXIS_MODE_MAX,
+  mmy: AXIS_MODE_MAX,
+  mmz: AXIS_MODE_MAX,
+  qz: QUANTIZE_MAX,
 }
 const settingMin: Partial<Record<SettingParam, number>> = {
   tr: TRANSPOSE_MIN,
   tu: TUNING_MIN,
 }
 
+// the module refuses these out of range (keeps the value, loads the default) instead of clamping
+const ENUM_SETTINGS: readonly SettingParam[] = ['pm', 'rc', 'mmx', 'mmy', 'mmz']
+
 const getParamMeta = (id: Param): ParamMeta => {
   const bits = isSettingParam(id) ? 7 : paramBitness[id]
   const title = paramTitle[id]
-  const max = isSettingParam(id) ? (settingMax[id] ?? 127) : paramMax[id]
+  const max = isSettingParam(id)
+    ? (settingMax[id] ?? MIDI_DATA_MAX)
+    : paramMax[id]
   const min = isSettingParam(id) ? (settingMin[id] ?? 0) : 0
 
   return {
@@ -292,6 +308,7 @@ const clampParam = (id: Param, v: number) => {
 
 export {
   clampParam,
+  ENUM_SETTINGS,
   getParamBindingIndex,
   getParamMeta,
   getParamMidiCc,

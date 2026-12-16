@@ -131,6 +131,10 @@ const getInitialState = (): State => {
     if (readItem(STORAGE_KEY.lastStateUnreadable) === null)
       writeItem(STORAGE_KEY.lastStateUnreadable, boot.unreadable)
   }
+  if (boot.adjusted?.length)
+    console.warn(
+      `settings outside the module's range, loaded as the module stores them: ${boot.adjusted.join(', ')}`,
+    )
   if (boot.dangling)
     console.warn(
       `${boot.dangling} references to a removed instrument: channels show as Init, bank slots play their factory instrument`,
@@ -661,9 +665,18 @@ const loadBackup = (raw: string): string | null => {
     settings: initialSettings,
   })
   if (!restored.ok) return `Backup not loaded: ${restored.reason}.`
+  const notes = [
+    restored.adjusted.length &&
+      `Settings outside the module's range load as the module stores them: ${restored.adjusted.join(', ')}.`,
+    restored.dangling &&
+      `${restored.dangling} references to an instrument that is not in it: those cells show Init, those bank slots play their factory instrument.`,
+  ].filter(Boolean)
   if (
     !window.confirm(
-      'Replace the current editor state with this backup? Unsaved changes are lost.',
+      [
+        'Replace the current editor state with this backup? Unsaved changes are lost.',
+        ...notes,
+      ].join('\n\n'),
     )
   ) {
     return null

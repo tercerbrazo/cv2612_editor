@@ -1,3 +1,5 @@
+import { heardDetune } from './detune.ts'
+
 // What a reader could not take whole from a file it accepts; every note reaches the user.
 export class ImportReport {
   readonly notes: string[] = []
@@ -22,10 +24,9 @@ export class ImportReport {
     return v
   }
 
-  // file detune is 0..7 with 3 = centre; 7 is -0 on the chip (Furnace's dtTable), the same as 3
   detune(where: string, raw: number): number {
     const v = this.field(`${where} detune`, raw, 3)
-    return v === 7 ? 3 : v
+    return heardDetune(v)
   }
 
   unsupported(where: string, what: string, raw: number) {
