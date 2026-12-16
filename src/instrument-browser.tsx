@@ -6,6 +6,7 @@ import {
   assignFromLibrary,
   channelName,
   renameInstrument,
+  sceneLetter,
   state,
 } from './context'
 import { Action } from './icons'
@@ -117,7 +118,7 @@ const PatchBrowser = () => {
         {snap.patches[snap.pid].scenes.map((p, sid) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
           <tr key={sid}>
-            <td>{'ABCD'[sid]}</td>
+            <td>{sceneLetter(sid)}</td>
             {p.channels.map((ch, cid) => {
               return (
                 // biome-ignore lint/a11y/useKeyWithClickEvents: mouse-only control; keyboard access is its own change
