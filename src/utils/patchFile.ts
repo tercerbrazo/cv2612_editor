@@ -67,20 +67,29 @@ export function placeOrigins(
   known: (id: string) => boolean,
   place: (name: string, inst: Instrument) => string,
 ): Patch {
-  const placed = new Map<string, string>()
-  const origin = (id: string) => {
-    if (known(id)) return id
-    if (!placed.has(id)) {
-      const src = file.sources[id]
-      placed.set(id, src ? place(src.name, src.instrument) : INIT_INSTRUMENT_ID)
-    }
-    return placed.get(id) as string
-  }
+  const origin = originPlacer(file.sources, known, place)
   return {
     ...file.patch,
     scenes: file.patch.scenes.map((s) => ({
       ...s,
       channels: s.channels.map((c) => ({ ...c, origin: origin(c.origin) })),
     })) as Patch['scenes'],
+  }
+}
+
+// each origin placed once, however many cells point at it
+export function originPlacer(
+  sources: Record<string, Source>,
+  known: (id: string) => boolean,
+  place: (name: string, inst: Instrument) => string,
+): (id: string) => string {
+  const placed = new Map<string, string>()
+  return (id) => {
+    if (known(id)) return id
+    if (!placed.has(id)) {
+      const src = sources[id]
+      placed.set(id, src ? place(src.name, src.instrument) : INIT_INSTRUMENT_ID)
+    }
+    return placed.get(id) as string
   }
 }
