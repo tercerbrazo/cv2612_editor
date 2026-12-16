@@ -17,6 +17,13 @@ const ROOT = new URL('../', import.meta.url).pathname
 // [name, file, text, replacement, suites that must catch it]
 const MUTATIONS = [
   [
+    'baseline written as a plain JSON dump',
+    'scripts/biome-json.mjs',
+    '  return r.stdout\n',
+    "  return JSON.stringify(value, null, 1) + '\\n'\n",
+    ['biome-json'],
+  ],
+  [
     'share link CRC-8 polynomial',
     'src/utils/shareLink.ts',
     '((c << 1) ^ 0x07)',
@@ -204,6 +211,10 @@ const picked = process.argv.slice(2)
 const run = picked.length
   ? MUTATIONS.filter(([name]) => picked.some((p) => name.includes(p)))
   : MUTATIONS
+if (!run.length) {
+  console.error(`no mutation matches ${picked.join(', ')}`)
+  process.exit(2)
+}
 const suite = (name) => {
   const s = SUITES.find(([n]) => n === name)
   if (!s)

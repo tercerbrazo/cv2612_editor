@@ -46,6 +46,7 @@ export const SUITES = [
   ['crc-vectors', 'node', 'scripts/gen-crc-vectors.mjs'],
   ['sync-stream', 'node', TS, 'scripts/gen-sync-stream.mjs'],
   ['sync-messages', 'node', TS, 'scripts/test-sync-messages.mjs'],
+  ['biome-json', 'node', 'scripts/test-biome-json.mjs'],
   ['fw-contract', 'node', TS, 'scripts/test-fw-contract.mjs'],
   ['app-update', 'node', 'scripts/test-app-update.mjs'],
   ['midi-access', 'node', 'scripts/test-midi-access.mjs'],

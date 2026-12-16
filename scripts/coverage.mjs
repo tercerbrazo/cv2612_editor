@@ -1,8 +1,10 @@
 // V8 line coverage of src/: no file may gain uncovered lines over scripts/coverage-baseline.json.
 // node scripts/coverage.mjs unit|browser DIR [--update|--report]  |  --least DIR...
+
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { writeJson } from './biome-json.mjs'
 
 const ROOT = new URL('../', import.meta.url)
 const BASELINE = new URL('scripts/coverage-baseline.json', ROOT)
@@ -258,6 +260,24 @@ assert.ok(
   SUITES.includes(suite) && dir,
   'usage: coverage.mjs unit|browser DIR [--update | --report]',
 )
+// line attribution follows the bundler and V8: a stale node_modules measured 9855 browser lines, CI 10713
+const LOCK = readFileSync(new URL('yarn.lock', ROOT), 'utf8')
+const toolchain = { node: process.versions.node.split('.')[0] }
+for (const pkg of ['vite', 'rollup', 'typescript']) {
+  const locked = LOCK.match(
+    new RegExp(`^"${pkg}@npm:[^"]*":\\n  version: (\\S+)`, 'm'),
+  )?.[1]
+  const installed = JSON.parse(
+    readFileSync(new URL(`node_modules/${pkg}/package.json`, ROOT), 'utf8'),
+  ).version
+  assert.ok(locked, `yarn.lock has no ${pkg} entry`)
+  assert.equal(
+    installed,
+    locked,
+    `node_modules/${pkg} is ${installed}, yarn.lock pins ${locked}: run YARN_NODE_LINKER=node-modules yarn install`,
+  )
+  toolchain[pkg] = locked
+}
 const scripts = load(dir)
 assert.ok(
   scripts > 0,
@@ -277,8 +297,8 @@ if (args.includes('--report')) process.exit(0)
 
 const base = JSON.parse(readFileSync(BASELINE, 'utf8'))
 if (args.includes('--update')) {
-  base[suite] = { total, files: measured, notLoaded }
-  writeFileSync(BASELINE, `${JSON.stringify(base, null, 1)}\n`)
+  base[suite] = { toolchain, total, files: measured, notLoaded }
+  writeJson(BASELINE, base)
   console.log(`wrote scripts/coverage-baseline.json (${suite})`)
   process.exit(0)
 }
@@ -289,6 +309,10 @@ assert.ok(
 )
 const bad = []
 const up = []
+if (JSON.stringify(was.toolchain) !== JSON.stringify(toolchain))
+  bad.push(
+    `toolchain ${JSON.stringify(toolchain)} is not the baseline's ${JSON.stringify(was.toolchain)}: its line counts do not compare; rebaseline with --update under CI's versions`,
+  )
 const cmp = (key, cur, old) => {
   if (!old) bad.push(`${key}: no baseline (new file? run --update)`)
   else if (!cur)
