@@ -1,3 +1,4 @@
+import { ownsEditor } from './tab-owner.ts'
 import {
   loadMidiOutId,
   readItem,
@@ -168,7 +169,7 @@ let pendingCount = 0
 const messageQueue = new Map()
 
 const sendCC = async (channel: number, number: number, value: number) => {
-  if (!state.ma) return
+  if (!state.ma || !ownsEditor()) return
   if (!state.ma.outputs.get(state.midiOutId)) return
 
   // Create a unique key for each channel-number combination
@@ -194,7 +195,7 @@ const sendCC = async (channel: number, number: number, value: number) => {
       // send from wedging pendingCount
       try {
         const out = state.ma?.outputs.get(state.midiOutId)
-        if (out && out.state === 'connected') out.send(msg)
+        if (out && out.state === 'connected' && ownsEditor()) out.send(msg)
       } finally {
         messageQueue.delete(key)
         pendingCount--
@@ -217,6 +218,7 @@ const sendRaw = (msg: number[]) => sendRawTo(state.midiOutId, msg)
 
 // a device other than the selected one: the module that was on it before a switch
 const sendRawTo = (id: string, msg: number[]) => {
+  if (!ownsEditor()) return
   const midiOut = state.ma?.outputs.get(id)
   if (!midiOut || midiOut.state !== 'connected') return
   // same 7-bit cap as sendCC, status byte untouched

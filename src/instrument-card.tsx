@@ -5,6 +5,7 @@ import { PreviewButton } from './audio/PreviewButton'
 import { EnvelopeView } from './envelope'
 import { useEscape } from './escape'
 import { addPending, dismissPending, shareUi } from './share-notice'
+import { OwnerOnly } from './tab-notice'
 import {
   CARRIER_OPS,
   OP_TO_DIGIT,
@@ -104,9 +105,11 @@ const InstrumentCard = () => {
         </table>
 
         <footer>
-          <button type="button" className="card-add" onClick={addPending}>
-            Add to my library
-          </button>
+          <OwnerOnly>
+            <button type="button" className="card-add" onClick={addPending}>
+              Add to my library
+            </button>
+          </OwnerOnly>
           <button type="button" onClick={dismissPending}>
             Not now
           </button>

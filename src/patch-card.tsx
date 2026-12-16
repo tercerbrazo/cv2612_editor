@@ -2,6 +2,7 @@ import React from 'react'
 import { useSnapshot } from 'valtio'
 import { sceneLetter } from './context'
 import { addPendingPatch, dismissPendingPatch, shareUi } from './share-notice'
+import { OwnerOnly } from './tab-notice'
 import { sameInstrument } from './utils/sameInstrument'
 
 // A shared patch before it joins the patches: its grid by name, then decide.
@@ -62,9 +63,15 @@ const PatchCard = () => {
         </p>
 
         <footer>
-          <button type="button" className="card-add" onClick={addPendingPatch}>
-            Add patch {patch.name} with its {count} {plural}
-          </button>
+          <OwnerOnly>
+            <button
+              type="button"
+              className="card-add"
+              onClick={addPendingPatch}
+            >
+              Add patch {patch.name} with its {count} {plural}
+            </button>
+          </OwnerOnly>
           <button type="button" onClick={dismissPendingPatch}>
             Not now
           </button>

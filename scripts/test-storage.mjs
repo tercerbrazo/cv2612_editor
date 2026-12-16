@@ -16,7 +16,9 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const { default: MidiIO } = await import('../src/midi-io.ts')
-const { STORAGE_KEY, panelOpenKey } = await import('../src/utils/storage.ts')
+const { STORAGE_KEY, panelOpenKey, isOwnerKey, writeItem, removeItem } =
+  await import('../src/utils/storage.ts')
+const { tabOwner } = await import('../src/tab-owner.ts')
 
 let n = 0
 const ok = (name, fn) => {
@@ -38,6 +40,48 @@ ok('the empty selection keeps the saved output', () => {
     'usb-1',
     'a briefly absent device erased the saved output',
   )
+})
+
+const OWNER_KEYS = ['lastState', 'onModule', 'live', 'lastCell']
+ok(`the editor's work is owner-only: ${OWNER_KEYS.join(', ')}`, () => {
+  assert.deepEqual(
+    Object.entries(STORAGE_KEY)
+      .filter(([, name]) => isOwnerKey(name))
+      .map(([k]) => k),
+    OWNER_KEYS,
+  )
+  assert.equal(isOwnerKey(panelOpenKey('bank')), false, 'a fold is per user')
+})
+
+for (const owns of [null, false]) {
+  ok(
+    `a tab with owns=${owns} writes and removes none of the owner's keys, still the shared ones`,
+    () => {
+      tabOwner.owns = owns
+      saved.clear()
+      for (const k of OWNER_KEYS) {
+        assert.equal(
+          writeItem(STORAGE_KEY[k], 'x'),
+          false,
+          `${k} write refused`,
+        )
+        saved.set(STORAGE_KEY[k], 'kept')
+        assert.equal(removeItem(STORAGE_KEY[k]), false, `${k} remove refused`)
+        assert.equal(saved.get(STORAGE_KEY[k]), 'kept', `${k} untouched`)
+      }
+      assert.equal(writeItem(STORAGE_KEY.speedPreset, 'fast'), true)
+      assert.equal(writeItem(panelOpenKey('bank'), '1'), true)
+      assert.equal(saved.get(STORAGE_KEY.speedPreset), 'fast')
+    },
+  )
+}
+
+ok('the owning tab writes them', () => {
+  tabOwner.owns = true
+  for (const k of OWNER_KEYS) {
+    assert.equal(writeItem(STORAGE_KEY[k], 'v'), true)
+    assert.equal(saved.get(STORAGE_KEY[k]), 'v')
+  }
 })
 
 const root = new URL('..', import.meta.url).pathname

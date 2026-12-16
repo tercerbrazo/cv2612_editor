@@ -22,8 +22,14 @@ import { Browser } from './instrument-browser'
 import MidiIO from './midi-io'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
-import { copyPatchOrSceneLink, say, undoPastedScene } from './share-notice'
+import {
+  copyPatchOrSceneLink,
+  pasteEventLink,
+  say,
+  undoPastedScene,
+} from './share-notice'
 import { Stereo } from './stereo'
+import { ownsEditor } from './tab-owner'
 import { askName } from './utils/askName'
 import { followMessage, releaseMessage } from './utils/follow'
 import { followUi, lastCell, lastSelected } from './utils/lastCell'
@@ -240,18 +246,45 @@ const Patch = () => {
       const key = e.key.toLowerCase()
       if (key === 'c') {
         if (window.getSelection()?.toString()) return
-        const name = copySelected()
-        if (name) say(`Copied ${name}`)
+        cellCopied = copySelected()
+        if (cellCopied) say(`Copied ${cellCopied}`)
+        return // its copy event puts the name on the clipboard, over an older link
       } else if (key === 'v') {
-        const n = pasteSelected()
-        if (n) say(`Pasted into ${n === 1 ? 'the cell' : `${n} cells`}`)
+        // left to the browser: its paste event, next, carries the clipboard
+        linkPasted = false
+        setTimeout(() => {
+          if (linkPasted || !ownsEditor()) return
+          const n = pasteSelected()
+          if (n) say(`Pasted into ${n === 1 ? 'the cell' : `${n} cells`}`)
+        })
+        return
       } else if (key === 'z') {
         if (!undoPastedScene()) return
       } else return
       e.preventDefault()
     }
+    // a link on the clipboard opens its card instead of pasting the copied cell
+    let linkPasted = false
+    let cellCopied: string | null = null
+    const onCopy = (e: ClipboardEvent) => {
+      if (cellCopied === null || !e.clipboardData) return
+      e.clipboardData.setData('text/plain', cellCopied)
+      e.preventDefault()
+      cellCopied = null
+    }
+    const onPaste = (e: ClipboardEvent) => {
+      if (typesText(e.target) || !pasteEventLink(e)) return
+      linkPasted = true
+      e.preventDefault()
+    }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    document.addEventListener('paste', onPaste)
+    document.addEventListener('copy', onCopy)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('paste', onPaste)
+      document.removeEventListener('copy', onCopy)
+    }
   }, [])
 
   // a scene row or a voice column; ctrl adds it to the selection
