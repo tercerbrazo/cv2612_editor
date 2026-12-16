@@ -18,18 +18,26 @@ import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
 import { MidiChannelEnum } from '../src/enums.ts'
+import { BANK_LR, readBank, withUserBank } from '../src/flasher/bank.ts'
 import {
   CHANGELOG_FILE,
   changelogUrl,
+  imageFromHex,
   parseCatalog,
 } from '../src/flasher/firmwareCatalog.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
-import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
+import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
+import { encodeChannel } from '../src/utils/channelBytes.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
-import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
+import {
+  CURRENT_VERSION as CURRENT,
+  defaultBankIds,
+  factoryLibrary,
+  INIT_INSTRUMENT_ID,
+} from '../src/utils/persist.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import {
@@ -42,8 +50,18 @@ import {
 } from '../src/utils/shareLink.ts'
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
+import {
+  randomFurnace,
+  rng,
+  writeDmpFile,
+  writeFuiNew,
+  writeFuiOld,
+  writeTfi,
+  writeVgi,
+} from './furnace-oracle.mjs'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
+import { syxToFlash } from './syx-decode.mjs'
 
 // BROWSER_TEST_PORT: run beside another checkout's test
 const PORT = Number(process.env.BROWSER_TEST_PORT) || 4612
@@ -2100,7 +2118,19 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
       const cells = [...document.querySelectorAll('.mtable .mt-row')].flatMap((row) => { const c = [...row.children].filter((e) => box(e).width); const parts = (e) => [e, ...e.querySelectorAll('*')].filter((x) => box(x).width); return c.flatMap((e) => c.filter((f) => f !== e && parts(e).some((x) => overlap(box(x), box(f)))).map((f) => row.querySelector('.mt-name').textContent.trim() + ': ' + e.className + ' over ' + f.className)) })
       const rows = document.querySelectorAll('.mtable .mt-row').length
-      return { vw, rows, cells, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
+      // a box wider than its scroller says so below it; lab text reads es-AR (decimal comma)
+      const scrollers = [...document.querySelectorAll('main .tbl, main .diagram')].filter((e) => box(e).width && getComputedStyle(e).overflowX === 'auto')
+      const unhinted = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1 && !e.nextElementSibling?.classList.contains('scroll-hint')).map(name)
+      const wide = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1).length
+      const points = [...document.querySelectorAll('.lab')].flatMap((l) => (l.innerText.match(/.{0,12}\\d\\.\\d.{0,8}/g) ?? []).map((m) => l.id + ': ' + m))
+      const tocOpen = document.querySelector('nav.toc .toc-fold').open
+      // boxes made to fit a phone never scroll sideways, pins stay on screen, the morph table writes multipliers as ratios
+      const fitBoxes = [...document.querySelectorAll('.fits-phone')].filter((e) => box(e).width)
+      const fitOver = fitBoxes.filter((e) => e.scrollWidth > e.clientWidth + 1 || box(e).right > vw + 1).map(name)
+      const pinsOut = pins.filter((p) => box(p).right > vw + 1 || box(p).left < -1).map((p) => 'pin ' + p.textContent)
+      const mulCols = [...document.querySelectorAll('#morph-tbl thead th')].flatMap((th, i) => (/mul/.test(th.textContent) ? [i] : []))
+      const mulRaw = [...document.querySelectorAll('#morph-tbl tbody tr')].flatMap((tr) => mulCols.map((i) => tr.children[i]?.textContent ?? '')).filter((t) => !/^×\\d+(,5)?$/.test(t))
+      return { vw, rows, cells, unhinted, wide, scrollers: scrollers.length, points, tocOpen, fits: fitBoxes.length, fitOver, pinsOut, mulCols: mulCols.length, mulRaw, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
     })()`)
   const seen = {}
   for (const width of [1400, 390]) {
@@ -2142,6 +2172,43 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `at ${width}px these badges straddle an edge or each other`,
     )
     assert.ok(r.rows === 7, `play-mode table has ${r.rows} rows`)
+    assert.ok(
+      r.scrollers >= 10,
+      `only ${r.scrollers} tables and diagrams found`,
+    )
+    assert.deepEqual(
+      r.unhinted,
+      [],
+      `at ${width}px these scroll sideways with no hint below`,
+    )
+    assert.deepEqual(
+      r.points,
+      [],
+      `at ${width}px lab text with a decimal point`,
+    )
+    assert.equal(
+      r.tocOpen,
+      width > 860,
+      `at ${width}px the index is ${r.tocOpen ? 'open' : 'folded'}`,
+    )
+    seen[`wide${width}`] = r.wide
+    assert.ok(r.fits >= 4, `only ${r.fits} .fits-phone boxes laid out`)
+    assert.deepEqual(
+      r.fitOver,
+      [],
+      `at ${width}px these boxes made to fit scroll or run off-screen`,
+    )
+    assert.deepEqual(
+      r.pinsOut,
+      [],
+      `at ${width}px these screenshot pins are off-screen`,
+    )
+    assert.equal(r.mulCols, 4, `the morph table shows ${r.mulCols} mul columns`)
+    assert.deepEqual(
+      r.mulRaw,
+      [],
+      `at ${width}px morph-table multipliers not written as ×N`,
+    )
     assert.deepEqual(
       r.cells,
       [],
@@ -2170,9 +2237,140 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [],
     `after using the labs, these SVG labels render under ${MIN_TEXT_PX}px`,
   )
+  assert.deepEqual(
+    after.points,
+    [],
+    'after using the labs, lab text with a decimal point',
+  )
+  assert.deepEqual(
+    after.unhinted,
+    [],
+    'after using the labs, these scroll with no hint',
+  )
+  assert.ok(
+    seen.wide390 > 0,
+    'nothing scrolls sideways at 390 px: the hint check ran on nothing',
+  )
+  // paper cannot click: printing opens every <details>, and the screen gets its folds back afterwards
+  const folds = () =>
+    js(`[...document.querySelectorAll('details')].map((d) => d.open)`)
+  const before = await folds()
+  assert.ok(
+    before.length >= 3 && before.includes(false),
+    `the print check needs a closed <details>: ${before}`,
+  )
+  await cdp('Emulation.setEmulatedMedia', { media: 'print' })
+  await sleep(200)
+  assert.ok(
+    (await folds()).every(Boolean),
+    `printing leaves a <details> closed: ${await folds()}`,
+  )
+  await cdp('Emulation.setEmulatedMedia', { media: '' })
+  await sleep(200)
+  assert.deepEqual(
+    await folds(),
+    before,
+    'after printing the <details> do not return to how they were',
+  )
   await cdp('Emulation.clearDeviceMetricsOverride')
   ok(
-    `tutorial: at 390 and 1400 px nothing runs off-screen, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+    `tutorial: at 390 and 1400 px nothing runs off-screen, boxes made to fit fit, pins on screen, multipliers as ×N, print opens every <details>, ${seen.wide390} wide boxes at 390 px each hinted, lab numbers with a decimal comma, index folded on the phone, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+  )
+}
+
+// the X/Y/Z lab holds still while its LFO runs: the readout row and the plot never change height or
+// position, and above 1 Hz the readout's text is fixed too (a cycling note flickered ~10 times a second)
+{
+  const sample = (withText) =>
+    js(`(() => { const top = document.getElementById('modlab').getBoundingClientRect().top
+      const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top - top), Math.round(b.height)] }
+      const plot = document.getElementById('mod-plot'), read = document.getElementById('mod-read')
+      return [...r(read), ...r(plot), ...r(plot.nextElementSibling ?? plot.parentElement.nextElementSibling)].join(',') + (${withText} ? ' ' + read.textContent + ' | ' + document.getElementById('mod-state').textContent : '') })()`)
+  const seen = {}
+  // 2,6 Hz: the boxes show the sweep, text and all; 0,9 Hz: they follow the instant value, so only the boxes
+  const CASES = [
+    [1040, 2.6, 'MORPH', 'bright'],
+    [1536, 2.6, 'MORPH', 'bright'],
+    [1040, 2.6, 'PATCH_CV', 'bright'],
+    [1040, 2.6, 'MORPH', 'all'],
+    [1536, 2.6, 'PATCH_CV', 'all'],
+    [1040, 0.9, 'MORPH', 'bright'],
+    [1536, 0.9, 'MORPH', 'bright'],
+  ]
+  for (const [width, hz, mode, bind] of CASES) {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+    await until('the X/Y/Z lab', () =>
+      js(`!!document.querySelector('#mod-read .c')`),
+    )
+    await js(`(async () => {
+      document.getElementById('modlab').scrollIntoView({ block: 'start', behavior: 'instant' })
+      document.querySelector('#mod-tabs [data-m="${mode}"]').click()
+      document.querySelector('#mod-bind [data-b="${bind}"]').click()
+      const rate = document.getElementById('mod-rate'); rate.value = ${hz}; rate.dispatchEvent(new Event('input', { bubbles: true }))
+      document.querySelector('#mod-att svg').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+      await new Promise((r) => setTimeout(r, 300))
+    })()`)
+    // a box whose content is wider than it, or a label broken over two lines
+    const spill = await js(`(() => {
+      const cells = [...document.querySelectorAll('#mod-read .c')]
+      const tall = Math.min(...cells.map((c) => c.querySelector('small').getBoundingClientRect().height))
+      return [
+        ...cells.filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => 'wide: ' + c.textContent),
+        ...cells.filter((c) => c.querySelector('small').getBoundingClientRect().height > tall + 1).map((c) => 'label wraps: ' + c.querySelector('small').textContent),
+      ] })()`)
+    assert.deepEqual(
+      spill,
+      [],
+      `at ${width}px, ${mode} with ${bind}, the readout boxes don't hold their text`,
+    )
+    const samples = new Set()
+    for (let i = 0; i < 40; i++) {
+      samples.add(await sample(hz > 1))
+      await sleep(50)
+    }
+    assert.equal(
+      samples.size,
+      1,
+      `at ${width}px, LFO ${hz} Hz, ${mode} with ${bind}, the X/Y/Z readout or plot changes while the LFO runs: ${[...samples].join(' || ')}`,
+    )
+    seen[`${width}@${hz} ${mode}/${bind}`] = [...samples][0].split(' ')[0]
+  }
+  // picking a mode never changes the lab's height
+  for (const width of [1040, 1536, 390]) {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: width < 500,
+    })
+    await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
+    await until('the X/Y/Z lab', () =>
+      js(`!!document.querySelector('#mod-read .c')`),
+    )
+    const heights = await js(`(async () => {
+      const out = {}
+      for (const m of ['PATCH_CV', 'MORPH', 'OVERRIDE']) {
+        document.querySelector('#mod-tabs [data-m="' + m + '"]').click()
+        await new Promise((r) => setTimeout(r, 150))
+        out[m] = Math.round(document.getElementById('modlab').getBoundingClientRect().height)
+      }
+      return out
+    })()`)
+    assert.equal(
+      new Set(Object.values(heights)).size,
+      1,
+      `at ${width}px the X/Y/Z lab changes height with the mode: ${JSON.stringify(heights)}`,
+    )
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  ok(
+    `X/Y/Z lab: readout and plot hold still (text too above 1 Hz) in ${CASES.length} cases, and its height holds across modes at 1040, 1536 and 390 px`,
   )
 }
 
@@ -4483,6 +4681,378 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   })
   ok(
     `Live: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per pick, also within a scene, for the same cell, Escape and shift ranges, never for VERIFY or SAVE STATE; a drag once, at its start; switched on, a notice (Escape or × closes it) and a LIVE badge in view on every tab that leads to the button; a letter plays its scene, only with Live on; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; another Out is parked and the old one released; switched off, one RELEASE_W and no ▶; a drag plays its start; a reload keeps the cell last clicked; the choice survives a reload`,
+  )
+}
+
+// one file of each format and a link onto bank positions, then the MIDI update as the module
+// receives it: the decoded flash is the image withUserBank makes from the same instruments
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__syx = []
+      const out = { id: 'bout', name: 'Bank Out', state: 'connected', connection: 'open', type: 'output', send(d) { if (d[0] === 0xf0) window.__syx.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const ma = { inputs: new Map(), outputs: new Map([['bout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      navigator.requestMIDIAccess = async () => ma
+    })()`,
+  })
+  await open(null)
+  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await until('the bank panel', () =>
+    js(`document.querySelectorAll('.bank-slot').length || null`),
+  )
+  await unfold()
+  const SLOT = (i) => `document.querySelectorAll('.bank-slot')[${i}]`
+  const POP = `document.querySelector('.bank-add')`
+  const saved = () => js(`JSON.parse(localStorage.getItem(${SK.lastState}))`)
+  const openAdd = async (i) => {
+    await click(`${SLOT(i)}.querySelector('button.add')`)
+    await until(`the popup on position ${i + 1}`, () =>
+      js(`${POP}?.textContent.includes('position ${i + 1}') || null`),
+    )
+  }
+  const rnd = rng(12)
+  const files = [
+    ['Bank In.tfi', writeTfi(randomFurnace(rnd))],
+    ['Bank In.vgi', writeVgi(randomFurnace(rnd))],
+    ['Bank In.dmp', writeDmpFile(randomFurnace(rnd))],
+    ['Bank In Furnace.fui', writeFuiNew(randomFurnace(rnd, { extras: true }))],
+    ['Bank In Old.fui', writeFuiOld(randomFurnace(rnd))],
+  ]
+  const placed = {}
+  for (const [k, [name, bytes]] of files.entries()) {
+    const path = join(work, name)
+    writeFileSync(path, bytes)
+    const want = readInstrumentFile(name, bytes)
+    const pos = 3 + k * 7
+    await openAdd(pos)
+    const { root } = await cdp('DOM.getDocument')
+    const { nodeId } = await cdp('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: '.bank-add input[type=file]',
+    })
+    await cdp('DOM.setFileInputFiles', { nodeId, files: [path] })
+    const id = await until(`${name} on position ${pos + 1}`, async () => {
+      const st = await saved()
+      const e = Object.values(st.library).find(
+        (x) => JSON.stringify(x.instrument) === JSON.stringify(want.instrument),
+      )
+      return e && st.bank.overrides[pos] === e.id ? e.id : null
+    })
+    placed[pos] = want.instrument
+    assert.equal((await saved()).library[id].name.startsWith('Bank In'), true)
+  }
+  const linked = { ...randomFurnace(rnd), name: 'x' }
+  const viaLink = readInstrumentFile('l.tfi', writeTfi(linked)).instrument
+  await openAdd(40)
+  await js(
+    `(() => { const i = ${POP}.querySelector('input[type=text]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(instrumentLinkUrl(`${ORIGIN}/`, 'Bank Link ✓', viaLink))}); i.dispatchEvent(new Event('input', { bubbles: true })); ${POP}.querySelector('form').requestSubmit(); return true })()`,
+  )
+  await until('the link on position 41', async () => {
+    const st = await saved()
+    return st.bank.overrides[40] &&
+      st.library[st.bank.overrides[40]].name === 'Bank Link ✓'
+      ? true
+      : null
+  })
+  placed[40] = viaLink
+
+  // the MIDI update, as a user sends it
+  await js(
+    `(() => { const s = [...document.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === 'bout')); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'bout'); s.dispatchEvent(new Event('change', { bubbles: true })); return true })()`,
+  )
+  const fw = await js(
+    `[...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Firmware').nextElementSibling.querySelector('select').value`,
+  )
+  const flashBtn = `[...document.querySelectorAll('.flasher .actions button.primary')].find((b) => b.textContent === 'Flash firmware')`
+  await until('Flash firmware enabled', () =>
+    js(`${flashBtn} && !${flashBtn}.disabled || null`),
+  )
+  await click(flashBtn)
+  const sendBtn = `[...document.querySelectorAll('.flasher button.primary')].find((b) => /send/i.test(b.textContent))`
+  await until('the blue-LED question', () => js(`!!${sendBtn} || null`))
+  const entered = (await js('window.__syx')).length
+  assert.equal(entered, 1, 'one entry message before the pages')
+  await click(sendBtn)
+  await until(
+    'the pages sent',
+    () =>
+      js(
+        `/Firmware sent over MIDI/.test(document.querySelector('.flasher .status')?.textContent ?? '') || null`,
+      ),
+    120000,
+  )
+  const frames = (await js('window.__syx')).slice(entered)
+
+  const manifest = JSON.parse(
+    readFileSync(
+      new URL('../public/firmware/manifest.json', import.meta.url),
+      'utf8',
+    ),
+  )
+  const entry = manifest.firmwares.find((f) => f.id === fw)
+  assert.ok(entry, `the flasher picked ${fw}, not in the manifest`)
+  const base = imageFromHex(
+    readFileSync(
+      new URL(`../public/firmware/${entry.file}`, import.meta.url),
+      'utf8',
+    ),
+  )
+  const st = await saved()
+  const lib = factoryLibrary(
+    JSON.parse(
+      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+    ),
+  )
+  const ids = defaultBankIds(lib)
+  const want = withUserBank(base, st.bank, ids, st.library, INIT_INSTRUMENT_ID)
+  const flash = syxToFlash(frames)
+  assert.equal(
+    Buffer.from(flash.slice(0, BOOT_START)).toString('hex'),
+    Buffer.from(want.mem.slice(0, BOOT_START)).toString('hex'),
+    'the module would hold another image than withUserBank makes',
+  )
+  const bank = readBank(flash)
+  for (const [pos, inst] of Object.entries(placed))
+    assert.deepEqual(
+      [...bank[pos]],
+      encodeChannel(inst, BANK_LR),
+      `position ${Number(pos) + 1}`,
+    )
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    `bank: .tfi, .vgi, .dmp, 2 .fui and a link onto 6 positions; the MIDI update (${frames.length} frames, ${fw}) decodes to withUserBank's image, each position its instrument`,
+  )
+}
+
+// factory instruments with edits in links: opening or «Not now» writes nothing; adding or
+// pasting never touches an existing entry. One sound has other bits than the local factory copy
+{
+  const lastState = () => js(`localStorage.getItem(${SK.lastState})`)
+  const canon = (o) =>
+    JSON.stringify(o, (_, v) =>
+      v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort())
+        : v,
+    )
+  // a fresh profile saves nothing until a change; a link opened there must not either
+  const mineSound = {
+    ...JSON.parse(
+      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
+    )[5],
+    al: 1,
+    fb: 6,
+  }
+  delete mineSound.name
+  await open(null)
+  await cdp('Page.navigate', {
+    url: instrumentLinkUrl(`${ORIGIN}/`, 'Mine', mineSound),
+  })
+  const instCard = `document.querySelector('[aria-label^="Shared instrument"]')?.closest('.modal')`
+  await until('the instrument card', () => js(`!!${instCard} || null`))
+  await sleep(400)
+  assert.equal(
+    await lastState(),
+    null,
+    'opening a link on a fresh profile saved a state',
+  )
+  // a user entry of its own, so the state is saved in the app's shape and has one to protect
+  await click(
+    `[...${instCard}.querySelectorAll('footer button')].find((b) => b.textContent.startsWith('Add'))`,
+  )
+  await until('the saved state', () => lastState())
+  await sleep(400)
+  const s0 = await lastState()
+  const lib0 = JSON.parse(s0).library
+  assert.equal(
+    JSON.parse(s0).browserOn,
+    true,
+    'Add left the library open: each card below must open over it',
+  )
+  const sys = Object.values(lib0).filter((e) => e.system)
+  assert.ok(sys.length > 40, `${sys.length} factory entries`)
+  const [piano, bass, organ] = [sys[1], sys[2], sys[3]]
+  const edited = { ...piano.instrument, fb: (piano.instrument.fb + 1) % 8 }
+  // the same name with other bits, as a bank from another release would carry it
+  const older = { ...organ.instrument, al: (organ.instrument.al + 2) % 8 }
+  const linkLib = {
+    ...lib0,
+    'old-organ': {
+      id: 'old-organ',
+      name: organ.name,
+      system: true,
+      instrument: older,
+    },
+  }
+  const cells = [
+    { ...edited, origin: piano.id },
+    { ...bass.instrument, origin: bass.id },
+    { ...older, origin: 'old-organ' },
+    { ...organ.instrument, origin: organ.id },
+  ]
+  const patch = {
+    id: 'x',
+    name: 'Linked factory',
+    routing: [3, 3, 3, 3, 3, 3],
+    scenes: [0, 1, 2, 3].map((sid) => ({
+      lfo: 0,
+      channels: [0, 1, 2, 3, 4, 5].map((cid) =>
+        structuredClone(cells[(sid + cid) % cells.length]),
+      ),
+    })),
+  }
+  const links = {
+    patch: patchLinkUrl(`${ORIGIN}/`, patch, linkLib),
+    instrument: instrumentLinkUrl(`${ORIGIN}/`, piano.name, edited),
+    scene: sceneLinkUrl(`${ORIGIN}/`, patch, 1, linkLib),
+  }
+  const card = (kind) =>
+    `document.querySelector('[aria-label^="Shared ${kind}"]')?.closest('.modal')`
+  const button = (kind, text) =>
+    `[...${card(kind)}.querySelectorAll('footer button')].find((b) => b.textContent.startsWith(${JSON.stringify(text)}))`
+  const visit = async (kind) => {
+    await cdp('Page.navigate', { url: links[kind] })
+    await until(`the ${kind} card`, () => js(`!!${card(kind)} || null`))
+  }
+  const settle = () => sleep(400)
+
+  // (a) open, look, «Not now»: storage byte for byte as before
+  for (const kind of ['patch', 'scene', 'instrument']) {
+    await visit(kind)
+    await settle()
+    assert.equal(
+      await lastState(),
+      s0,
+      `opening a ${kind} link changed the saved state`,
+    )
+    await click(button(kind, 'Not now'))
+    await until(`the ${kind} card to close`, () =>
+      js(`${card(kind)} ? null : true`),
+    )
+    await settle()
+    assert.equal(
+      await lastState(),
+      s0,
+      `«Not now» on a ${kind} link changed the saved state`,
+    )
+  }
+
+  // (b) «Add patch»: every existing entry byte for byte; the edit only in the new patch's cells
+  await visit('patch')
+  await click(button('patch', 'Add patch'))
+  await until('the patch added', async () => {
+    const st = JSON.parse(await lastState())
+    return Object.values(st.patches).some((p) => p.name === patch.name) || null
+  })
+  await settle()
+  const s1 = JSON.parse(await lastState())
+  for (const [id, e] of Object.entries(lib0))
+    assert.equal(
+      JSON.stringify(s1.library[id]),
+      JSON.stringify(e),
+      `library entry ${e.name} changed`,
+    )
+  const fresh = Object.values(s1.library).filter((e) => !(e.id in lib0))
+  assert.deepEqual(
+    fresh.map((e) => [e.name, e.system, canon(e.instrument) === canon(older)]),
+    [[`${organ.name} (2)`, false, true]],
+    'only the sound whose bits differ from the factory copy is new, under a numbered name',
+  )
+  const before = JSON.parse(s0)
+  for (const [id, p] of Object.entries(before.patches))
+    assert.equal(
+      JSON.stringify(s1.patches[id]),
+      JSON.stringify(p),
+      `patch ${p.name} changed`,
+    )
+  const added = Object.values(s1.patches).find((p) => p.name === patch.name)
+  const originOf = {
+    [piano.id]: piano.id,
+    [bass.id]: bass.id,
+    [organ.id]: organ.id,
+    'old-organ': fresh[0].id,
+  }
+  added.scenes.forEach((s, sid) => {
+    s.channels.forEach((c, cid) => {
+      const { origin, ...want } = patch.scenes[sid].channels[cid]
+      const { origin: got, ...sound } = c
+      assert.deepEqual(
+        sound,
+        want,
+        `${'ABCD'[sid]}${cid + 1}: the cell's sound`,
+      )
+      assert.equal(
+        got,
+        originOf[origin],
+        `${'ABCD'[sid]}${cid + 1}: its origin`,
+      )
+    })
+  })
+
+  // the instrument link: «Add» makes a new entry for the edited sound; the factory one stays
+  await visit('instrument')
+  await click(button('instrument', 'Add'))
+  await until(
+    'the instrument added',
+    async () =>
+      Object.keys(JSON.parse(await lastState()).library).length >
+        Object.keys(s1.library).length || null,
+  )
+  const s2 = JSON.parse(await lastState())
+  for (const [id, e] of Object.entries(s1.library))
+    assert.equal(
+      JSON.stringify(s2.library[id]),
+      JSON.stringify(e),
+      `library entry ${e.name} changed`,
+    )
+  const mineNew = Object.values(s2.library).filter((e) => !(e.id in s1.library))
+  assert.deepEqual(
+    mineNew.map((e) => [e.name, e.system]),
+    [[`${piano.name} (2)`, false]],
+  )
+  // «Paste into scene» C of the new patch: entries and every other scene and patch byte for byte
+  await visit('scene')
+  await js(`window.confirm = () => true`)
+  await click(
+    `${card('scene')}.querySelector('[aria-label="Paste into scene C"]')`,
+  )
+  await until('the scene pasted', () => js(`${card('scene')} ? null : true`))
+  await sleep(400)
+  const s3 = JSON.parse(await lastState())
+  for (const [id, e] of Object.entries(s2.library))
+    assert.equal(
+      JSON.stringify(s3.library[id]),
+      JSON.stringify(e),
+      `scene paste: library entry ${e.name} changed`,
+    )
+  assert.deepEqual(
+    Object.keys(s3.library).filter((id) => !(id in s2.library)),
+    [],
+    'scene paste: every sound reused, the older organ included',
+  )
+  for (const [id, p] of Object.entries(s2.patches))
+    if (id !== added.id)
+      assert.equal(
+        JSON.stringify(s3.patches[id]),
+        JSON.stringify(p),
+        `scene paste: patch ${p.name} changed`,
+      )
+  const into = s3.patches[added.id]
+  for (const sid of [0, 1, 3])
+    assert.equal(
+      JSON.stringify(into.scenes[sid]),
+      JSON.stringify(s2.patches[added.id].scenes[sid]),
+      `scene paste: scene ${'ABCD'[sid]} changed`,
+    )
+  into.scenes[2].channels.forEach((c, cid) => {
+    const { origin, ...want } = patch.scenes[1].channels[cid]
+    const { origin: got, ...sound } = c
+    assert.deepEqual(sound, want, `C${cid + 1}: the pasted sound`)
+    assert.equal(got, originOf[origin], `C${cid + 1}: its origin`)
+  })
+  ok(
+    `factory links: opening and «Not now» (patch, scene, instrument) leave the saved state byte for byte; «Paste into scene» C changes only that scene, reuses every sound; «Add patch» keeps all ${Object.keys(lib0).length} entries and every patch byte for byte, edits only in the new patch, factory sounds reused, the one with other bits added as "${organ.name} (2)"; an edited factory instrument link adds "${piano.name} (2)"`,
   )
 }
 

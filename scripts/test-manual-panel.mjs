@@ -5,7 +5,7 @@ import { manualSources } from './manual-sources.mjs'
 const { html, styles } = manualSources()
 const TAG = '<b class="shift">SHIFT</b>'
 // what the firmware remaps while hold_active: the PATCH dial, the trimmers, the LED, and frozen X/Y/Z
-const SHIFTED = ['c2', 'c3', 'c4', 'c5', 'c6', 'c7']
+const SHIFTED = ['c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9']
 const CONTROLS = 15
 
 const section = (id) => {
@@ -40,7 +40,7 @@ assert.equal(
 )
 
 const lines = items.flatMap(({ id, body }) =>
-  [...body.matchAll(/<p class="sh">([\s\S]*?)<\/p>/g)].map((m) => ({
+  [...body.matchAll(/<p class="sh"[^>]*>([\s\S]*?)<\/p>/g)].map((m) => ({
     id,
     body,
     text: m[1],
