@@ -209,7 +209,12 @@ const step = async (label, action) => {
     )
   fed = bytes.length
   const s = await sounding()
-  if (s < 0 && (await js(`${FOLLOW}.getAttribute('aria-pressed') === 'true' && !${FOLLOW}.disabled`)))
+  if (
+    s < 0 &&
+    (await js(
+      `${FOLLOW}.getAttribute('aria-pressed') === 'true' && !${FOLLOW}.disabled`,
+    ))
+  )
     throw new Error(`${label}: Live is on with a MIDI Out and no letter is lit`)
   lines.push(`C ${s < 0 ? '-' : 'ABCD'[s]} ${label}`)
 }
