@@ -7,6 +7,7 @@
  */
 import { COMMANDS_CHANNEL, MidiCommands } from '../enums'
 import MidiIO from '../midi-io'
+import { MOD_W_CC, SCENE_W_CC } from '../utils/morphScenes.gen'
 import { cleanStateCCs } from '../utils/settingsCC'
 import { CAPTURE_RESTS_VALUE } from './calibration'
 
@@ -47,7 +48,7 @@ const SINE_PATCH: [number, number][] = [
 
 export const sendSinePatch = () => {
   for (const [cc, val] of SINE_PATCH) MidiIO.sendCC(0, cc, val)
-  MidiIO.sendCC(0, 1, 0) // W to zero so the morph does not bite
+  MidiIO.sendCC(0, MOD_W_CC, SCENE_W_CC[0]) // W on scene A: the morph does not bite
   MidiIO.sendCC(0, 5, 0) // global LFO off (live YM_LFO write): no vibrato/tremolo
 }
 

@@ -16,6 +16,7 @@ import {
   getParamBindingIndex,
   getParamMeta,
   getParamOptions,
+  RESERVED_RECEIVE_CHANNELS,
 } from '../src/utils/paramsHelpers.ts'
 import {
   encodePatchFile,
@@ -58,6 +59,11 @@ const value = (p) => {
   const { min, max } = getParamMeta(p)
   const r = rnd()
   return r < 0.15 ? min : r < 0.3 ? max : min + int(max - min + 1)
+}
+// a state the editor makes: a menu setting holds one of its menu's values
+const settingValue = (k) => {
+  const offered = getParamOptions(k).map((o) => o.value)
+  return offered.length ? offered[int(offered.length)] : value(k)
 }
 const randomOp = () =>
   Object.fromEntries(OPERATOR_PARAMS.map((k) => [k, value(k)]))
@@ -138,7 +144,7 @@ const randomState = (user = 'u') => {
     version: CURRENT_VERSION,
     bindings,
     settings: {
-      ...Object.fromEntries(SETTINGS.map((k) => [k, value(k)])),
+      ...Object.fromEntries(SETTINGS.map((k) => [k, settingValue(k)])),
       sequence: Array.from({ length: 6 }, () =>
         Array.from({ length: 16 }, () => int(2)),
       ),
@@ -547,7 +553,12 @@ function decodeSync(msgs) {
         : how === 'refused'
           ? defaults[k]
           : Math.min(max, Math.max(min, v))
-      const want = Math.min(module, EDITOR_NARROWER[k] ?? module)
+      const narrowed = Math.min(module, EDITOR_NARROWER[k] ?? module)
+      // a reserved receive channel is never restored: the module reads CCs there as settings and commands
+      const want =
+        k === 'rc' && RESERVED_RECEIVE_CHANNELS.includes(narrowed)
+          ? defaults[k]
+          : narrowed
       assert.equal(
         r.state.settings[k],
         want,

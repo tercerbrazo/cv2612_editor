@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react'
-import MidiIO from '../midi-io'
+import React, { useState } from 'react'
 import { sendCaptureRests } from '../monitor/stimuli'
-import { hasMidiOutput } from './MidiOutputSelect'
+import { useMidiOutId } from './MidiOutputSelect'
 import Panel from './Panel'
 
 // Rest calibration for users: what goes wrong is capturing with a cable in, so the
@@ -9,16 +8,7 @@ import Panel from './Panel'
 export default function CalibrationPanel() {
   const [ready, setReady] = useState(false)
   const [sent, setSent] = useState(false)
-  const [, setTick] = useState(0)
-  useEffect(
-    () => MidiIO.sub('midiStateChanged', () => setTick((v) => v + 1)),
-    [],
-  )
-  useEffect(
-    () => MidiIO.sub('midiOutSelected', () => setTick((v) => v + 1)),
-    [],
-  )
-  const out = hasMidiOutput()
+  const out = useMidiOutId() !== null
 
   return (
     <Panel id="calibration" title="Calibrate rests">
