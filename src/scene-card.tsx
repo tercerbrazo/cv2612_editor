@@ -16,7 +16,7 @@ const SceneCard = () => {
   const plural = count === 1 ? 'instrument' : 'instruments'
 
   return (
-    <div className="modal">
+    <div className="modal card">
       <div
         className="modal-content instrument-card patch-card scene-card"
         role="dialog"
@@ -60,8 +60,8 @@ const SceneCard = () => {
           It replaces the scene you pick in patch {snap.patches[snap.pid].name},
           LFO included; Undo or Ctrl+Z brings that scene back.{' '}
           {count === 1
-            ? 'Its instrument joins your library, reused if you already have it.'
-            : 'Its instruments join your library; one you already have is reused.'}
+            ? 'Its instrument joins your library, reused if you already have it with the same name and sound.'
+            : 'Its instruments join your library; one you already have, same name and sound, is reused.'}
         </p>
 
         <footer>
