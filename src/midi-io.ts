@@ -1,3 +1,4 @@
+import { COMMANDS_CHANNEL } from './utils/settingsCC.ts'
 import {
   loadMidiOutId,
   readItem,
@@ -173,8 +174,8 @@ const sendCC = async (channel: number, number: number, value: number) => {
 
   // Create a unique key for each channel-number combination
   let key = `${channel}-${number}`
-  if (channel === 15) {
-    // but, on channel 15 we send commands, and different values arent just overridables
+  if (channel === COMMANDS_CHANNEL) {
+    // a command's values are distinct commands, not overrides of one another
     key += `-${value}`
   }
 

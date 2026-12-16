@@ -1,5 +1,7 @@
+import { MidiChannelEnum, PlayModeEnum } from './utils/fwEnums.gen.ts'
 import { MidiCommands } from './utils/midiCommands.gen.ts'
 import {
+  COMMANDS_CHANNEL,
   SETTINGS_CHANNEL,
   TRANSPOSE_CENTER,
   TUNING_CENTER,
@@ -46,39 +48,6 @@ enum OperatorParamEnum {
   RS = 'rs',
   AM = 'am',
 }
-
-enum PlayModeEnum {
-  MONO = 0,
-  DUO = 1,
-  TRIO = 2,
-  CHORD = 3,
-  SEQ = 4,
-  RAND = 5,
-  POLY = 6,
-}
-
-enum MidiChannelEnum {
-  CH1 = 0,
-  CH2 = 1,
-  CH3 = 2,
-  CH4 = 3,
-  CH5 = 4,
-  CH6 = 5,
-  CH7 = 6,
-  CH8 = 7,
-  CH9 = 8,
-  CH10 = 9,
-  CH11 = 10,
-  CH12 = 11,
-  CH13 = 12,
-  CH14 = 13,
-  CH15 = 14,
-  CH16 = 15,
-  OMNI = 16,
-}
-
-// the module listens for settings and commands on these channels (firmware module.h)
-const COMMANDS_CHANNEL = MidiChannelEnum.CH16
 
 // every channel / operator param, typed as the string ids the state paths carry
 const CHANNEL_PARAMS: readonly `${ChannelParamEnum}`[] =

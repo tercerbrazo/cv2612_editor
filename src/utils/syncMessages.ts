@@ -13,6 +13,7 @@ import {
 } from '../enums.ts'
 import { calculate_crc32 } from './checksum.ts'
 import { getParamMeta, getParamMidiCc } from './paramsHelpers.ts'
+import { COMMANDS_CHANNEL } from './settingsCC.ts'
 
 // [midi channel, cc number, value] — MidiIO.sendCC arguments
 type CcMessage = [number, number, number]
@@ -27,19 +28,29 @@ const BINDING_CMDS = [
   MidiCommands.BIND_Z,
 ] as const
 
-const param = (
+const paramMessage = (
   id: Param,
   sid: SceneId,
   cid: ChannelId,
   op: OperatorId,
   val: number,
 ): CcMessage => {
-  const { bits } = getParamMeta(id)
+  const { bits, min, max } = getParamMeta(id)
   const { ch, cc } = getParamMidiCc(id, sid, cid, op)
-  return [ch, cc, val << (7 - bits)]
+  // out of range would wrap in the 7-bit data byte and land as another value
+  const clamped = val < min ? min : val > max ? max : val
+  if (clamped !== val)
+    console.warn(
+      `param ${id}: value ${val} out of range [${min},${max}], clamped`,
+    )
+  return [ch, cc, clamped << (7 - bits)]
 }
 
-const cmd = (c: MidiCommands, val = 127): CcMessage => [15, c, val]
+const cmd = (c: MidiCommands, val = 127): CcMessage => [
+  COMMANDS_CHANNEL,
+  c,
+  val,
+]
 
 // the CRC chunks VERIFY and SYNC end with, low nibble first
 const crcMessages = (state: State): CcMessage[] => {
@@ -61,7 +72,7 @@ const buildStateMessages = (state: State): CcMessage[] => {
 
   // settings
   for (const id of SETTING_PARAMS) {
-    out.push(param(id, 0, 0, 0, state.settings[id]))
+    out.push(paramMessage(id, 0, 0, 0, state.settings[id]))
   }
 
   // sequence
@@ -76,21 +87,23 @@ const buildStateMessages = (state: State): CcMessage[] => {
 
   // routing
   for (const cid of CH_IDXS) {
-    out.push(param('lr', 0, cid, 0, state.patches[state.pid].routing[cid]))
+    out.push(
+      paramMessage('lr', 0, cid, 0, state.patches[state.pid].routing[cid]),
+    )
   }
 
   // scenes
   for (const sid of SC_IDXS) {
     const scene = state.patches[state.pid].scenes[sid]
-    out.push(param('lfo', sid, 0, 0, scene.lfo))
+    out.push(paramMessage('lfo', sid, 0, 0, scene.lfo))
     for (const cid of CH_IDXS) {
       const ch = scene.channels[cid]
       for (const id of CHANNEL_PARAMS) {
-        out.push(param(id, sid, cid, 0, ch[id]))
+        out.push(paramMessage(id, sid, cid, 0, ch[id]))
       }
       for (const o of OP_IDXS) {
         for (const id of OPERATOR_PARAMS) {
-          out.push(param(id, sid, cid, o, ch.operators[o][id]))
+          out.push(paramMessage(id, sid, cid, o, ch.operators[o][id]))
         }
       }
     }
@@ -112,4 +125,4 @@ const buildSyncMessages = (state: State): CcMessage[] => [
   ...crcMessages(state),
 ]
 
-export { buildStateMessages, buildSyncMessages, crcMessages }
+export { buildStateMessages, buildSyncMessages, crcMessages, paramMessage }

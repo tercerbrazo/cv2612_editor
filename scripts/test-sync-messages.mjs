@@ -1,0 +1,68 @@
+// The SYNC stream's framing, in literal values: what the firmware's parser is handed.
+import assert from 'node:assert/strict'
+import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
+import {
+  buildStateMessages,
+  buildSyncMessages,
+} from '../src/utils/syncMessages.ts'
+import { EXPECTED, state } from './vector-states.mjs'
+
+const commands = (msgs, c) =>
+  msgs.filter(([ch, cc]) => ch === 15 && cc === c).map((m) => m[2])
+
+{
+  const msgs = buildSyncMessages(state(false))
+  assert.equal(EXPECTED.default >>> 0, 0x4cf61413, 'the default vector CRC')
+  assert.deepEqual(
+    msgs.slice(-8),
+    [0x03, 0x11, 0x24, 0x31, 0x46, 0x5f, 0x6c, 0x74].map((v) => [
+      15,
+      MidiCommands.SEND_CRC32_CHUNK,
+      v,
+    ]),
+    'CRC 0x4cf61413 goes out low nibble first, chunk index in the high nibble',
+  )
+  assert.equal(
+    commands(msgs, MidiCommands.SEND_CRC32_CHUNK).length,
+    8,
+    'eight chunks and only at the end',
+  )
+  console.log('ok - sync: the CRC closes the stream in 8 indexed nibbles')
+}
+
+{
+  const rich = buildStateMessages(state(true))
+  assert.deepEqual(
+    rich[0],
+    [15, MidiCommands.CLEAR_BINDINGS, 127],
+    'bindings cleared first',
+  )
+  assert.deepEqual(
+    commands(rich, MidiCommands.SET_SEQ_STEP_ON),
+    [0, 8, 17, 25, 34, 42, 51, 59, 68, 76, 85, 93],
+    'voice v steps v and v+8, as voice*16+step',
+  )
+  const clear = rich.findIndex(
+    ([ch, cc]) => ch === 15 && cc === MidiCommands.CLEAR_SEQ,
+  )
+  const firstStep = rich.findIndex(
+    ([ch, cc]) => ch === 15 && cc === MidiCommands.SET_SEQ_STEP_ON,
+  )
+  assert.ok(
+    clear >= 0 && clear < firstStep,
+    `CLEAR_SEQ at ${clear} precedes the first step at ${firstStep}`,
+  )
+
+  const empty = state(false)
+  empty.settings.sequence = empty.settings.sequence.map((s) => s.map(() => 0))
+  const msgs = buildStateMessages(empty)
+  assert.deepEqual(
+    commands(msgs, MidiCommands.CLEAR_SEQ),
+    [127],
+    'an empty sequence still clears the module once: its old steps would survive',
+  )
+  assert.deepEqual(commands(msgs, MidiCommands.SET_SEQ_STEP_ON), [])
+  console.log(
+    'ok - sync: bindings cleared, sequence cleared then 12 steps set, an empty one cleared too',
+  )
+}

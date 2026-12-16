@@ -24,6 +24,7 @@ import {
   getParamMeta,
   getParamMidiCc,
 } from '../src/utils/paramsHelpers.ts'
+import { SETTING_PARAM_MIDI_CC } from '../src/utils/settingsCC.ts'
 import {
   AXIS_MODE_MAX,
   MIDI_CHANNEL_MAX,
@@ -182,8 +183,18 @@ p('| 1-12 | Patch params: channels 1-6 = scenes A/B, 7-12 = scenes C/D |')
 p(
   '| receive channel (or OMNI) | Notes, bend, performance CCs — voice allocation is per play mode |',
 )
-p('| 15 | Settings (CC 20-34) |')
-p('| 16 | Commands (CC 101-115) |')
+const ccSpan = (ccs) => `CC ${Math.min(...ccs)}-${Math.max(...ccs)}`
+const commandCCs = Object.values(MidiCommands).filter(
+  (v) => typeof v === 'number',
+)
+p(
+  `| ${SETTINGS_CHANNEL + 1} | Settings (${ccSpan(Object.values(SETTING_PARAM_MIDI_CC))}) |`,
+)
+p(`| ${COMMANDS_CHANNEL + 1} | Commands (${ccSpan(commandCCs)}) |`)
+if (SETTINGS_CHANNEL !== 14 || COMMANDS_CHANNEL !== 15)
+  throw new Error(
+    'gen-midi-chart: the settings/commands channels moved; the chart says 13-14 are unassigned',
+  )
 p('| 13-14 | Unassigned |')
 p()
 p('> **⚠ Channel 1 warning:** CCs 9-118 on channels 1-12 EDIT the patch in')

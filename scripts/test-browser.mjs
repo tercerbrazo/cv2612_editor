@@ -14,6 +14,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
@@ -39,6 +40,7 @@ import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
+import { keyPayload, frame as telemetryFrame } from './telemetry-frames.mjs'
 
 // BROWSER_TEST_PORT: run beside another checkout's test
 const PORT = Number(process.env.BROWSER_TEST_PORT) || 4612
@@ -90,6 +92,8 @@ async function reloaded(trigger, what, check) {
 }
 
 const work = mkdtempSync(join(tmpdir(), 'cv2612-browser-'))
+// BROWSER_COVERAGE=DIR: the page's V8 coverage, mapped by scripts/coverage.mjs browser DIR
+const COVERAGE_DIR = process.env.BROWSER_COVERAGE
 const outDir = join(work, 'dist')
 const procs = []
 // each child leads its own process group, so its own children (Chrome's renderers) die with it.
@@ -135,7 +139,15 @@ const VITE = new URL('../node_modules/vite/bin/vite.js', import.meta.url)
   .pathname
 execFileSync(
   process.execPath,
-  [VITE, 'build', '--outDir', outDir, '--logLevel', 'error'],
+  [
+    VITE,
+    'build',
+    '--outDir',
+    outDir,
+    '--logLevel',
+    'error',
+    ...(COVERAGE_DIR ? ['--sourcemap'] : []),
+  ],
   { stdio: 'inherit' },
 )
 const vite = start('vite preview', process.execPath, [
@@ -192,6 +204,9 @@ ws.onmessage = (m) => {
     const { resolve, reject } = pending.get(msg.id)
     pending.delete(msg.id)
     msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result)
+  } else if (msg.method === 'Debugger.paused' && COVERAGE_DIR) {
+    // the beforeunload breakpoint below: the leaving page's counts, before it goes
+    takeCoverage().then(() => cdpSend('Debugger.resume'))
   } else if (msg.method === 'Page.javascriptDialogOpening') {
     // a prompt/confirm/alert freezes the page; fail with its text instead of hanging
     console.error(
@@ -205,7 +220,7 @@ ws.onmessage = (m) => {
     )
 }
 const CDP_TIMEOUT_MS = 15000
-const cdp = (method, params = {}) =>
+const cdpSend = (method, params = {}) =>
   new Promise((resolve, reject) => {
     const id = nextId++
     const timer = setTimeout(() => {
@@ -228,6 +243,57 @@ const cdp = (method, params = {}) =>
     })
     ws.send(JSON.stringify({ id, method, params }))
   })
+// precise coverage resets on each take: take it before every navigation, sum them at the end
+const coverage = []
+const takeCoverage = async () =>
+  coverage.push(...(await cdpSend('Profiler.takePreciseCoverage')).result)
+const cdp = async (method, params = {}) => {
+  if (COVERAGE_DIR && (method === 'Page.navigate' || method === 'Page.reload'))
+    await takeCoverage()
+  return cdpSend(method, params)
+}
+if (COVERAGE_DIR) {
+  await cdpSend('Profiler.enable')
+  await cdpSend('Profiler.startPreciseCoverage', {
+    callCount: true,
+    detailed: true,
+  })
+  // a page that reloads itself (restore, an update) would take its counts with it: pause it on the way out
+  await cdpSend('Debugger.enable')
+  await cdpSend('DOMDebugger.setEventListenerBreakpoint', {
+    eventName: 'beforeunload',
+  })
+  await cdpSend('Page.addScriptToEvaluateOnNewDocument', {
+    source: "addEventListener('beforeunload', () => {})",
+  })
+}
+const writeCoverage = async () => {
+  await takeCoverage()
+  const bundles = {}
+  for (const r of coverage) {
+    if (bundles[r.url] || !r.url.startsWith(ORIGIN)) continue
+    const path = new URL(r.url).pathname
+    const built = join(outDir, path)
+    const text = existsSync(`${built}.map`) ? readFileSync(built, 'utf8') : null
+    if (text)
+      bundles[r.url] = {
+        base: pathToFileURL(built).href,
+        lineLengths: text.split('\n').map((l) => l.length),
+        map: JSON.parse(readFileSync(`${built}.map`, 'utf8')),
+      }
+  }
+  const kept = coverage.filter((r) => bundles[r.url])
+  assert.ok(kept.length, 'browser coverage: no script with a source map ran')
+  mkdirSync(COVERAGE_DIR, { recursive: true })
+  writeFileSync(
+    join(COVERAGE_DIR, `browser-${process.pid}.json`),
+    JSON.stringify({ result: kept, bundles }),
+  )
+  console.log(
+    `browser coverage: ${kept.length} script runs from ${Object.keys(bundles).length} bundles`,
+  )
+}
+
 const js = async (expression) => {
   const r = await cdp('Runtime.evaluate', {
     expression,
@@ -2484,6 +2550,128 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
+// the Monitor over a faked bridge port: keyframes in, exact values on screen, a jack change logged, then a clean disconnect
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      let feed = null
+      const port = {
+        readable: null,
+        writable: new WritableStream({ write() {} }),
+        getInfo: () => ({ usbVendorId: 0x2341 }),
+        async open() { port.readable = new ReadableStream({ start(c) { feed = c } }) },
+        async close() { port.readable = null },
+        async setSignals() {},
+      }
+      window.__serial = { feed: (bytes) => feed.enqueue(Uint8Array.from(bytes)), opened: () => !!feed }
+      Object.defineProperty(navigator, 'serial', {
+        value: { getPorts: async () => [port], requestPort: async () => port },
+      })
+    })()`,
+  })
+  // a hash-only change would keep the page, and with it the real navigator.serial
+  await cdp('Page.navigate', { url: 'about:blank' })
+  await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
+  await until('the Monitor tab', () =>
+    js(
+      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+    ),
+  )
+  await toView('Monitor')
+  const bar = `document.querySelector('.monitor nav.monitor-bar')`
+  await click(
+    `[...${bar}.querySelectorAll('button')].find((b) => b.textContent === 'Connect serial')`,
+  )
+  await until('the faked port open', () =>
+    js('window.__serial.opened() || null'),
+  )
+  const tail = {
+    pitchRest: 62,
+    ledBright: 200,
+    bindMask: 0,
+    rawX: 1,
+    rawY: 2,
+    rawZ: 3,
+    stackFree: 210,
+    fwMajor: 2,
+    fwMinor: 5,
+  }
+  const send = (over) =>
+    js(
+      `window.__serial.feed(${JSON.stringify([...telemetryFrame('K', keyPayload({ ...tail, ...over }))])})`,
+    )
+  const rows = () =>
+    js(
+      `Object.fromEntries([...document.querySelectorAll('.monitor .live .row')].map((r) => [r.querySelector('.k').textContent, r.querySelector('.v').textContent]))`,
+    )
+  await send({})
+  await until(
+    'the keyframe on screen',
+    async () => (await rows())['loop / drops'] || null,
+  )
+  const r = await rows()
+  assert.equal(r['loop / drops'], '1127/s / 2', 'loopRate 1127, dropCount 2')
+  assert.equal(r.K, '41')
+  assert.equal(r['mod wxyz'], '-128,0,12,-18')
+  assert.equal(r['tu / tr'], '64 / 63')
+  assert.equal(r['TL0 / TL3'], '28 / 15')
+  assert.match(
+    r['note / mode'],
+    /\(45\) \[MONO\] Q:/,
+    'note 45, MONO, quantized',
+  )
+  assert.match(r.X, /\(135\)\*$/, 'X 135, jack in')
+  assert.match(r.Y, /\(134\)\.$/, 'Y 134, no jack')
+  assert.match(r.firmware, /^v2\.5/)
+  assert.equal(
+    await js(`${bar}.querySelector('.status').textContent`),
+    '● connected 38400',
+  )
+  await send({ jackFlags: 0b111 })
+  await until('Y and Z jacks in', async () => {
+    const n = await rows()
+    return (n.Y?.endsWith('*') && n.Z?.endsWith('*')) || null
+  })
+  await click(
+    `[...${bar}.querySelectorAll('button')].find((b) => b.textContent === 'Disconnect')`,
+  )
+  await until('the Monitor back to disconnected', () =>
+    js(
+      `${bar}.querySelector('.status').textContent === '○ disconnected' || null`,
+    ),
+  )
+  const logText = () =>
+    js(`document.querySelector('.monitor .event-log').textContent`)
+  await until(
+    'the disconnect in the log',
+    async () =>
+      (await logText()).includes('--- serial disconnected ---') || null,
+  )
+  assert.deepEqual(
+    (await logText()).split('·').filter(Boolean),
+    [
+      '--- serial connected (38400 baud) ---',
+      '⚠ no MIDI output selected — telemetry stays OFF (the toggle needs it). Pick one in the Editor tab, then reconnect.',
+      'mode → [MONO]',
+      'Y connected',
+      'Z connected',
+      '--- serial disconnected ---',
+    ],
+    'the event log, in order',
+  )
+  assert.match(
+    await js(`document.querySelector('.monitor .live').textContent`),
+    /waiting for telemetry/,
+    'no stale values once disconnected',
+  )
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    'monitor over a faked serial port: a v6 keyframe shows loop 1127/s, K 41, mods, tuning, TL, note 45 MONO and fw v2.5; two more jacks show; Disconnect clears the panel',
+  )
+}
+
 // the tutorial's labs: every preset and state sounds at the same level, through the worklet the page plays
 {
   const sw = readFileSync(join(outDir, 'sw.js'), 'utf8')
@@ -4175,5 +4363,6 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
 
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
 console.log(`browser: ${groups} groups passed, no page errors`)
+if (COVERAGE_DIR) await writeCoverage()
 ws.close()
 process.exit(0)
