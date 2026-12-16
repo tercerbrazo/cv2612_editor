@@ -44,21 +44,27 @@ const blocks = CONFIGS.map(([name, value]) => {
       ),
     ),
   }))
+  const lfo = value(getParamMeta('lfo').max, 0, 5, 0)
   for (const p of Object.values(st.patches))
-    for (const s of p.scenes)
+    for (const s of p.scenes) {
+      s.lfo = lfo
       s.channels.forEach((c, v) => {
         Object.assign(c, structuredClone(voices[v]))
       })
+    }
   const bytes = buildStateMessages(st).flatMap(([ch, cc, val]) => [
     0xb0 + (ch & 15),
     cc & 127,
     val & 127,
   ])
-  const expect = voices.flatMap((inst, v) =>
-    channelWrites(inst, v).map(
-      ([part, reg, val]) =>
-        `# expect ${part} ${reg.toString(16)} ${val.toString(16)}`,
-    ),
+  // 0x22 as Nuked reads it: bit 3 enables, bits 2-0 pick the rate; lfo 0 is "off"
+  const lfoWrite = [0, 0x22, lfo ? 8 | lfo : 0]
+  const expect = [
+    lfoWrite,
+    ...voices.flatMap((inst, v) => channelWrites(inst, v)),
+  ].map(
+    ([part, reg, val]) =>
+      `# expect ${part} ${reg.toString(16)} ${val.toString(16)}`,
   )
   return `# config ${name}\n${expect.join('\n')}\n${bytes.map((b) => b.toString(16).padStart(2, '0')).join('')}\n`
 })
@@ -67,4 +73,6 @@ writeFileSync(
   file,
   `# editor syncs, one per "# config", every operator and channel parameter set per config, operator\n# and voice; expect = the editor emulator's register writes (part reg value). regenerate:\n# node --experimental-transform-types scripts/gen-op-order-fixture.mjs <this dir> (cv2612_editor repo)\n${blocks.join('')}`,
 )
-console.log(`ok - ${file}: ${CONFIGS.length} configs x 6 voices x 26 registers`)
+console.log(
+  `ok - ${file}: ${CONFIGS.length} configs x (LFO + 6 voices x 26 registers)`,
+)
