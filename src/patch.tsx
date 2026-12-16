@@ -16,6 +16,7 @@ import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
 import { say } from './share-notice'
 import { Stereo } from './stereo'
+import { askName } from './utils/askName'
 import { copyName } from './utils/shareLink'
 
 const NavBar = () => {
@@ -28,7 +29,7 @@ const NavBar = () => {
   }
 
   const createPatchAction = () => {
-    const name = prompt('Patch name:')
+    const name = askName('Patch name:')
     if (!name) {
       return
     }
@@ -42,7 +43,7 @@ const NavBar = () => {
   const copyPatchAction = () => {
     const source = state.patches[state.pid]
     const taken = Object.values(state.patches).map((p) => p.name)
-    const name = prompt('Patch name:', copyName(taken, source.name))
+    const name = askName('Patch name:', copyName(taken, source.name))
     if (!name) {
       return
     }
@@ -52,7 +53,7 @@ const NavBar = () => {
   }
 
   const renamePatchAction = () => {
-    const name = prompt('Patch name:', snap.patches[state.pid].name)
+    const name = askName('Patch name:', snap.patches[state.pid].name)
     if (!name) {
       return
     }

@@ -1,5 +1,6 @@
 // Save as… offers the first free name; a copy of a numbered copy continues the numbering.
 import assert from 'node:assert/strict'
+import { cleanName } from '../src/utils/askName.ts'
 import { copyName, freeName } from '../src/utils/shareLink.ts'
 
 assert.equal(freeName([], 'Bass'), 'Bass')
@@ -16,4 +17,11 @@ assert.equal(
   'Pad (live) (2)',
   'only a numeric suffix is dropped',
 )
-console.log('ok - copy names: first free, numbering continues')
+// a name typed into the editor's prompts
+assert.equal(cleanName('  Bass  '), 'Bass', 'padding is dropped')
+assert.equal(cleanName('   '), null, 'a blank answer is no name')
+assert.equal(cleanName(''), null, 'an empty answer is no name')
+assert.equal(cleanName(null), null, 'a cancelled prompt is no name')
+console.log(
+  'ok - copy names: first free, numbering continues; typed names are trimmed, blanks refused',
+)

@@ -55,7 +55,8 @@
                 "deniedGlobals": {
                   "localStorage": "Use src/utils/storage.ts, which owns every key.",
                   "sessionStorage": "Use src/utils/storage.ts, which owns every key.",
-                  "structuredClone": "Throws on a valtio proxy; use deepClone from valtio/utils."
+                  "structuredClone": "Throws on a valtio proxy; use deepClone from valtio/utils.",
+                  "prompt": "Use askName from src/utils/askName.ts: it trims and refuses a blank name."
                 }
               }
             }
@@ -69,6 +70,10 @@
       "linter": {
         "rules": { "complexity": { "noUselessLoneBlockStatements": "off" } }
       }
+    },
+    {
+      "includes": ["src/utils/askName.ts"],
+      "linter": { "rules": { "style": { "noRestrictedGlobals": "off" } } }
     },
     {
       "includes": ["src/utils/storage.ts"],

@@ -15,6 +15,7 @@ import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
 import { exportInstrument, importInstruments } from './instrument-files'
 import { TITLE } from './section-actions'
+import { askName } from './utils/askName'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { copyName } from './utils/shareLink'
 
@@ -48,7 +49,7 @@ const InstrumentBar = () => {
     const ch = state.patches[state.pid].scenes[sid].channels[cid]
 
     const taken = Object.values(state.library).map((e) => e.name)
-    const name = prompt(
+    const name = askName(
       'Instrument name:',
       copyName(taken, snap.library[ch.origin].name),
     )
@@ -61,7 +62,7 @@ const InstrumentBar = () => {
   }
 
   const createAction = () => {
-    const name = prompt('Instrument name:')
+    const name = askName('Instrument name:')
     if (!name) {
       return
     }

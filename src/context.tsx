@@ -15,6 +15,7 @@ import {
 import { defaultAt } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
+import { askName } from './utils/askName'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -515,7 +516,7 @@ function addToLibrary(name: string, inst?: Instrument) {
 function renameInstrument(id: string, edits?: Instrument): string | undefined {
   const entry = state.library[id]
   const taken = Object.values(state.library).map((e) => e.name)
-  const name = prompt(
+  const name = askName(
     'Instrument name:',
     entry.system ? copyName(taken, entry.name) : entry.name,
   )
