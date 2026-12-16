@@ -325,17 +325,10 @@ p
       text-align: left
       white-space: nowrap
     .grip
-      cursor: grab
-      color: $grey-60
-      background: none
-      border: 0
-      font: inherit
-      padding: 0 0 0 6px
-      margin: 0
-      height: auto
-      line-height: 1
-      vertical-align: baseline
-      display: inline
+      padding-left: 6px
+    &.drop
+      outline: 2px dashed $primary
+      outline-offset: -2px
     .cell-ref
       color: $grey-60
       font-size: 14px
@@ -714,6 +707,34 @@ p
       &.drop
         outline: 2px dashed $primary
         outline-offset: -2px
+    td.cell
+      position: relative
+      .grip
+        position: absolute
+        right: 4px
+        top: 50%
+        transform: translateY(-50%)
+        visibility: hidden
+      &:hover .grip
+        visibility: visible
+
+// #app * disables dragging and nav span disables the pointer; the grip needs both back
+#app .grip
+  -webkit-user-drag: element
+  pointer-events: auto
+  cursor: grab
+  color: $grey-60
+  background: none
+  border: 0
+  font: inherit
+  padding: 0
+  margin: 0
+  height: auto
+  line-height: 1
+  vertical-align: baseline
+  display: inline
+  &::before
+    content: attr(data-glyph)
 
 .stereo
   font-size: 0.75em

@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
-import { GLYPH, TITLE } from '../src/section-actions.ts'
+import { CELL_DRAG, GLYPH, TITLE } from '../src/section-actions.ts'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
 import { CURRENT_VERSION as CURRENT } from '../src/utils/persist.ts'
 import { instrumentLinkUrl } from '../src/utils/shareLink.ts'
@@ -593,6 +593,89 @@ ok(
   )
   await click(gridCell(1, 1))
   await until('B2 selected', async () => (await tl4Value()) === '66' || null)
+  await click(gridCell(0, 0))
+  // a real mouse drag, start to drop: the page's CSS must let both grips start one
+  const realDrag = async (grip, target) => {
+    await cdp('Input.setInterceptDrags', { enabled: true })
+    const intercepted = new Promise((resolve) => {
+      const on = (m) => {
+        const d = JSON.parse(m.data)
+        if (d.method !== 'Input.dragIntercepted') return
+        ws.removeEventListener('message', on)
+        resolve(d.params.data)
+      }
+      ws.addEventListener('message', on)
+      setTimeout(() => resolve(null), 3000)
+    })
+    const [x, y] = await center(grip)
+    await mouse('mouseMoved', [x, y])
+    await mouse('mousePressed', [x, y])
+    for (let i = 1; i <= 5; i++)
+      await mouse('mouseMoved', [x + i * 8, y + i * 8])
+    const data = await intercepted
+    const [tx, ty] = await center(target)
+    if (data)
+      for (const type of ['dragEnter', 'dragOver', 'drop'])
+        await cdp('Input.dispatchDragEvent', { type, x: tx, y: ty, data })
+    await mouse('mouseReleased', [tx, ty])
+    await cdp('Input.setInterceptDrags', { enabled: false })
+    return data?.items.map((i) => i.mimeType) ?? []
+  }
+  assert.ok(
+    (
+      await realDrag(
+        `document.querySelector('section.instrument nav.section-bar .grip')`,
+        gridCell(2, 4),
+      )
+    ).includes(CELL_DRAG),
+    'the Instrument bar ⠿ starts a real drag carrying the cell',
+  )
+  await until(
+    'a real drop on C5',
+    async () =>
+      (await js(`${gridCell(2, 4)}.textContent`)) === 'DX Piano 01 (*)' || null,
+  )
+  await mouse('mouseMoved', await center(gridCell(2, 4)))
+  assert.ok(
+    (
+      await realDrag(`${gridCell(2, 4)}.querySelector('.grip')`, gridCell(3, 5))
+    ).includes(CELL_DRAG),
+    'a cell ⠿ starts a real drag carrying the cell',
+  )
+  await until(
+    'a real drop on D6',
+    async () =>
+      (await js(`${gridCell(3, 5)}.textContent`)) === 'DX Piano 01 (*)' || null,
+  )
+  // a cell's own ⠿ carries it the same way: onto another cell, or onto the Instrument bar
+  const dragCell = (from, to) =>
+    js(
+      `(() => { const dt = new DataTransfer(); const fire = (el, type) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt })); const grip = ${from}.querySelector('.grip'); grip.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); fire(grip, 'dragstart'); const to = ${to}; fire(to, 'dragover'); fire(to, 'drop'); const later = ${gridCell(3, 5)}; later.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: to })) })()`,
+    )
+  const activeCells = () =>
+    js(`document.querySelectorAll('.instruments-matrix td.cell.active').length`)
+  await dragCell(gridCell(1, 1), gridCell(2, 2))
+  await until(
+    'B2 copied to C3',
+    async () =>
+      (await js(`${gridCell(2, 2)}.textContent`)) === 'DX Piano 01 (*)' || null,
+  )
+  assert.equal(
+    await activeCells(),
+    1,
+    'dragging a ⠿ does not start a range selection',
+  )
+  await click(gridCell(3, 0))
+  await dragCell(
+    gridCell(1, 1),
+    `document.querySelector('section.instrument nav.section-bar')`,
+  )
+  await until(
+    'B2 loaded into the selected D1',
+    async () =>
+      (await js(`${gridCell(3, 0)}.textContent`)) === 'DX Piano 01 (*)' || null,
+  )
+  assert.equal(await tl4Value(), '66', 'D1 got B2 with its edits')
   await click(gridCell(0, 0))
   await js(
     `(() => { const s = ${patchSelect}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(firstPid)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,

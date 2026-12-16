@@ -25,6 +25,6 @@ export const TITLE = {
   exportInstruments:
     'Export the instrument library as .dmp files (DefleMask-compatible zip)',
   browse: 'Browse the instrument library',
-  dragInstrument:
-    'Drag onto a cell to load this instrument there, unsaved edits included',
+  dragSound:
+    'Drag this sound, unsaved edits included, onto a cell or onto the Instrument bar',
 } as const

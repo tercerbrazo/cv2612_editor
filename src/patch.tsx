@@ -3,8 +3,9 @@ import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import { downloadBackup, restoreBackup } from './backup'
 import { channelName, copyCell, createPatch, state } from './context'
+import { carriesCell, dragFrom, Grip } from './grip'
 import { Browser } from './instrument-browser'
-import { CELL_DRAG, GLYPH, TITLE } from './section-actions'
+import { GLYPH, TITLE } from './section-actions'
 import { Stereo } from './stereo'
 import { copyName } from './utils/shareLink'
 
@@ -172,7 +173,7 @@ const Patch = () => {
                     key={cid}
                     className={`cell ${active ? 'active' : ''} ${dropAt === `${sid}:${cid}` ? 'drop' : ''}`}
                     onDragOver={(ev) => {
-                      if (!ev.dataTransfer.types.includes(CELL_DRAG)) return
+                      if (!carriesCell(ev)) return
                       ev.preventDefault()
                       ev.dataTransfer.dropEffect = 'copy'
                       setDropAt(`${sid}:${cid}`)
@@ -180,10 +181,10 @@ const Patch = () => {
                     onDragLeave={() => setDropAt(null)}
                     onDrop={(ev) => {
                       setDropAt(null)
-                      const from = ev.dataTransfer.getData(CELL_DRAG)
+                      const from = dragFrom(ev)
                       if (!from) return
                       ev.preventDefault()
-                      copyCell(JSON.parse(from), { sid, cid } as ChannelRef)
+                      copyCell(from, { sid, cid } as ChannelRef)
                     }}
                     onMouseEnter={(ev) => {
                       if (!anchor) return
@@ -266,6 +267,7 @@ const Patch = () => {
                     }}
                   >
                     {channelName(ch, snap.library)}
+                    <Grip sid={sid as SceneId} cid={cid as ChannelId} />
                   </td>
                 )
               })}

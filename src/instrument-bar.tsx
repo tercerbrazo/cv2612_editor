@@ -1,17 +1,19 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import { PreviewButton } from './audio/PreviewButton'
 import {
   addToLibrary,
+  assignFromChannel,
   assignFromLibrary,
   channelName,
   isChannelDirty,
   renameInstrument,
   state,
 } from './context'
+import { carriesCell, dragFrom, Grip } from './grip'
 import { exportInstruments, importInstruments } from './instrument-files'
-import { CELL_DRAG, GLYPH, TITLE } from './section-actions'
+import { GLYPH, TITLE } from './section-actions'
 import { hashInstrument } from './utils/hashing'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { copyName } from './utils/shareLink'
@@ -24,6 +26,7 @@ const InstrumentBar = () => {
   const origin = snap.library[ch.origin]
 
   const dirty = isChannelDirty(ch, snap.library)
+  const [dropping, setDropping] = useState(false)
   const multiEdit = snap.selection.length !== 1
   const libraryByName = Object.values(snap.library).sort((a, b) =>
     a.name.localeCompare(b.name),
@@ -93,24 +96,26 @@ const InstrumentBar = () => {
     : `scene ${'ABCD'[sid]} · voice ${cid + 1}`
 
   return (
-    <nav className="section-bar">
+    <nav
+      className={`section-bar ${dropping ? 'drop' : ''}`}
+      onDragOver={(ev) => {
+        if (!carriesCell(ev)) return
+        ev.preventDefault()
+        ev.dataTransfer.dropEffect = 'copy'
+        setDropping(true)
+      }}
+      onDragLeave={() => setDropping(false)}
+      onDrop={(ev) => {
+        setDropping(false)
+        const from = dragFrom(ev)
+        if (!from) return
+        ev.preventDefault()
+        assignFromChannel(from.sid, from.cid)
+      }}
+    >
       <span>
         Instrument
-        {!multiEdit && (
-          <button
-            type="button"
-            className="grip"
-            aria-label="drag to a cell"
-            draggable
-            title={TITLE.dragInstrument}
-            onDragStart={(ev) => {
-              ev.dataTransfer.setData(CELL_DRAG, JSON.stringify({ sid, cid }))
-              ev.dataTransfer.effectAllowed = 'copy'
-            }}
-          >
-            {GLYPH.grip}
-          </button>
-        )}
+        {!multiEdit && <Grip sid={sid} cid={cid} />}
       </span>
       <select
         title="Load a library instrument into the selected cells"
