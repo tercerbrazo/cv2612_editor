@@ -715,10 +715,13 @@ p
     // the scene the module plays: a breathing ▶ beside its letter, as a playing clip in a DAW
     td.scene
       position: relative
+      // the letter moves right so the ▶ has air
+      button
+        padding-left: 8px
       button.sounding::before
         content: ''
         position: absolute
-        left: 4px
+        left: 3px
         top: 50%
         width: 7px
         height: 9px
