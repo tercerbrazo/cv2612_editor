@@ -5,6 +5,7 @@ import { downloadBackup, restoreBackup } from './backup'
 import { channelName, createPatch, state } from './context'
 import { Browser } from './instrument-browser'
 import { Stereo } from './stereo'
+import { askName } from './utils/askName'
 
 const NavBar = () => {
   const snap = useSnapshot(state)
@@ -16,7 +17,7 @@ const NavBar = () => {
   }
 
   const createPatchAction = () => {
-    const name = prompt('Patch name:')
+    const name = askName('Patch name:')
     if (!name) {
       return
     }
@@ -28,7 +29,7 @@ const NavBar = () => {
   }
 
   const renamePatchAction = () => {
-    const name = prompt('Patch name:', snap.patches[state.pid].name)
+    const name = askName('Patch name:', snap.patches[state.pid].name)
     if (!name) {
       return
     }

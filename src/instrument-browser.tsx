@@ -8,6 +8,7 @@ import {
   state,
 } from './context'
 import { copyShareLink, ShareNotice, shareUi } from './share-notice'
+import { askName } from './utils/askName'
 import { XButton } from './x-button'
 
 const LibraryBrowser = () => {
@@ -48,7 +49,7 @@ const LibraryBrowser = () => {
             type="button"
             title="Rename"
             onClick={() => {
-              const name = prompt(
+              const name = askName(
                 'Instrument name:',
                 snap.library[inst.id].name,
               )

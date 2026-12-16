@@ -10,6 +10,7 @@ import {
   state,
 } from './context'
 import { exportInstruments, importInstruments } from './instrument-files'
+import { askName } from './utils/askName'
 import { hashInstrument } from './utils/hashing'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { copyName } from './utils/shareLink'
@@ -39,7 +40,7 @@ const InstrumentBar = () => {
     const ch = state.patches[state.pid].scenes[sid].channels[cid]
 
     const taken = Object.values(state.library).map((e) => e.name)
-    const name = prompt(
+    const name = askName(
       'Instrument name:',
       copyName(taken, snap.library[ch.origin].name),
     )
@@ -52,7 +53,7 @@ const InstrumentBar = () => {
   }
 
   const createAction = () => {
-    const name = prompt('Instrument name:')
+    const name = askName('Instrument name:')
     if (!name) {
       return
     }
@@ -70,7 +71,7 @@ const InstrumentBar = () => {
   }
 
   const renameAction = () => {
-    const name = prompt('Instrument name:', origin.name)
+    const name = askName('Instrument name:', origin.name)
     if (name) state.library[ch.origin].name = name
   }
 
