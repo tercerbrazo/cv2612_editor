@@ -51,6 +51,7 @@ const SUITES = [
   ['error-handling', 'node', 'scripts/test-error-handling.mjs'],
   ['manual-svg', 'node', 'scripts/test-manual-svg.mjs'],
   ['manual-assets', 'node', 'scripts/test-manual-assets.mjs'],
+  ['manual-panel', 'node', 'scripts/test-manual-panel.mjs'],
   ['colours', 'node', 'scripts/test-colours.mjs'],
   ['internal-refs', 'node', 'scripts/test-internal-refs.mjs'],
 ]
