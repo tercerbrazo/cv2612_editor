@@ -17,14 +17,17 @@ import { join, relative } from 'node:path'
 import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
+import { modelHz, TEST_NOTES } from '../src/diagnostics/tuning.ts'
 import { MidiChannelEnum } from '../src/enums.ts'
 import {
   CHANGELOG_FILE,
   changelogUrl,
   parseCatalog,
 } from '../src/flasher/firmwareCatalog.ts'
+import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { BANK_MAGIC } from '../src/utils/bootProtocol.gen.ts'
+import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
@@ -38,6 +41,7 @@ import {
   sceneLinkFromUrl,
 } from '../src/utils/shareLink.ts'
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
+import { buildStateMessages } from '../src/utils/syncMessages.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
@@ -4313,6 +4317,191 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   })
   ok(
     `Live: off by default and disabled without a MIDI Out; on, CC${MOD_W_CC} ${SCENE_W_CC.join('/')} once per scene change, none within a scene, nor for Escape, shift ranges, VERIFY or SAVE STATE; a letter plays its scene, only with Live on; a new receive channel gets its setting, then W; unplugged sends nothing, plugged back one CC1; another Out is parked and the old one released; switched off, one RELEASE_W and no ▶; a drag plays its start; a reload keeps the cell last clicked; the choice survives a reload`,
+  )
+}
+
+// Tuning check: a fake interface plays the module's notes shifted by a chosen pattern; the
+// verdict names that pattern, a recalibration that removes it is confirmed, and the editor's
+// state and the module's last value of every CC are the editor's own afterwards
+{
+  await open(null)
+  // two toggles of the browser leave the state as it was, now saved
+  for (let i = 0; i < 2; i++) {
+    await js(
+      `document.querySelector('button[title="${TITLE.browse}"]').click()`,
+    )
+    await sleep(100)
+  }
+  await until('the state saved', () =>
+    js(`localStorage.getItem(${SK.lastState}) !== null || null`),
+  )
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__sent = []
+      window.__hz = {}
+      window.__cents = {}
+      window.__afterCapture = null
+      let tone = null
+      const out = { id: 'out1', name: 'Fake Interface', state: 'connected', connection: 'open', type: 'output', send(d) {
+        const m = Array.from(d); window.__sent.push(m)
+        if (m[0] === 0xbf && m[1] === ${MidiCommands.SET_CALIBRATION_STEP} && m[2] === ${CAPTURE_RESTS_VALUE} && window.__afterCapture) window.__cents = window.__afterCapture
+        if (!tone) return
+        const t = tone.ctx.currentTime
+        if ((m[0] & 0xf0) === 0x90 && m[2] > 0) {
+          tone.osc.frequency.setValueAtTime(window.__hz[m[1]] * 2 ** ((window.__cents[m[1]] ?? 0) / 1200), t)
+          tone.g.gain.setValueAtTime(0.3, t)
+        } else if ((m[0] & 0xf0) === 0x80 || (m[0] & 0xf0) === 0x90) tone.g.gain.setValueAtTime(0, t)
+      }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const ma = { inputs: new Map(), outputs: new Map([['out1', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      navigator.requestMIDIAccess = async () => ma
+      navigator.mediaDevices.enumerateDevices = async () => [{ deviceId: 'in1', kind: 'audioinput', label: 'Fake Interface In', groupId: 'g' }]
+      navigator.mediaDevices.getUserMedia = async (c) => {
+        window.__constraints = c
+        const ctx = new AudioContext()
+        const osc = ctx.createOscillator(), g = ctx.createGain(), dst = ctx.createMediaStreamDestination()
+        g.gain.value = 0
+        osc.connect(g).connect(dst)
+        osc.start()
+        tone = { ctx, osc, g }
+        return dst.stream
+      }
+    })()`,
+  })
+  const setSel = (sel, v) =>
+    js(
+      `(() => { const s = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(v)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  const button = (txt) =>
+    `[...document.querySelectorAll('.tuning-check button')].find((b) => b.textContent.trim() === ${JSON.stringify(txt)})`
+  const verdict = () =>
+    js(
+      `[...document.querySelectorAll('.tuning-check .verdict h4')].map((h) => h.dataset.kind + ': ' + h.textContent.trim())[0] ?? null`,
+    )
+  const runIt = async (label) => {
+    await until(`${label} enabled`, () =>
+      js(`${button(label)}?.disabled === false || null`),
+    )
+    await js(`${button(label)}.click()`)
+    await until(`${label} started`, () =>
+      js(`!!document.querySelector('.tuning-check .status.busy') || null`),
+    )
+    await until(
+      `${label} finished`,
+      () => js(`!document.querySelector('.tuning-check .status.busy') || null`),
+      120000,
+    )
+    const err = await js(
+      `document.querySelector('.tuning-check .status.error')?.textContent ?? null`,
+    )
+    assert.equal(err, null, `the run failed: ${err}`)
+  }
+  // the module's last value per CC equals what a full sync of the editor's state sends
+  const moduleMatchesEditor = async (what) => {
+    const st = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+    const want = new Map(
+      buildStateMessages(st)
+        .filter(([ch]) => ch !== 15)
+        .map(([ch, cc, v]) => [`${ch}:${cc}`, v]),
+    )
+    const last = new Map()
+    for (const m of await js('window.__sent'))
+      if ((m[0] & 0xf0) === 0xb0 && (m[0] & 0x0f) !== 15)
+        last.set(`${m[0] & 0x0f}:${m[1]}`, m[2])
+    const off = [...last].filter(([k, v]) => want.has(k) && want.get(k) !== v)
+    assert.deepEqual(
+      off,
+      [],
+      `${what}: the module is left with values the editor doesn't hold`,
+    )
+    assert.ok(last.size > 200, `${what}: only ${last.size} CCs seen`)
+  }
+  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await until('the MIDI output', () =>
+    js(
+      `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
+    ),
+  )
+  await unfold()
+  await setSel('.system-midi select', 'out1')
+  await js(
+    `window.__hz = ${JSON.stringify(Object.fromEntries(TEST_NOTES.map((n) => [n, modelHz(n)])))}`,
+  )
+  await until('the fake input listed', () =>
+    js(
+      `[...document.querySelectorAll('.tuning-check select[aria-label="Audio input"] option')].some((o) => o.value === 'in1') || null`,
+    ),
+  )
+  await setSel('.tuning-check select[aria-label="Audio input"]', 'in1')
+  const before = await js(`localStorage.getItem(${SK.lastState})`)
+
+  // a unit that plays the firmware's frequencies exactly
+  await runIt('Check tuning')
+  assert.match(
+    await verdict(),
+    /^in-tune: /,
+    'the firmware model itself reads in tune',
+  )
+  const c = await js('window.__constraints.audio')
+  assert.deepEqual(
+    [c.echoCancellation, c.noiseSuppression, c.autoGainControl, c.deviceId],
+    [false, false, false, { exact: 'in1' }],
+    'the input is opened raw, on the chosen device',
+  )
+  assert.equal(
+    await js(`localStorage.getItem(${SK.lastState})`),
+    before,
+    'the editor state is byte-identical after a run',
+  )
+  await moduleMatchesEditor('after a run')
+
+  // every note 4 counts sharp, gone after recalibrating: the loop confirms the rest was off
+  await js(
+    `window.__cents = ${JSON.stringify(Object.fromEntries(TEST_NOTES.map((n) => [n, 50])))}; window.__afterCapture = {}; window.__sent = []`,
+  )
+  await runIt('Measure again')
+  const off = await verdict()
+  assert.match(
+    off,
+    /^offset: .*\+50\.\d c/,
+    `a constant +50 c reads as an offset: ${off}`,
+  )
+  assert.equal(
+    await js(`${button('Recalibrate rests and measure again')}.disabled`),
+    true,
+    'no recalibration before the no-cables box',
+  )
+  await js(
+    `document.querySelector('.tuning-check .remedy input[type=checkbox]').click()`,
+  )
+  await runIt('Recalibrate rests and measure again')
+  const change = await js(
+    `document.querySelector('.tuning-check .change')?.textContent ?? ''`,
+  )
+  assert.match(
+    change,
+    /Confirmed: the stored pitch rest was off by 4 ADC count/,
+    change,
+  )
+  assert.match(await verdict(), /^in-tune: /, 'in tune after the recalibration')
+  assert.equal(
+    await js(`localStorage.getItem(${SK.lastState})`),
+    before,
+    'still byte-identical after the remedy',
+  )
+  await moduleMatchesEditor('after the remedy')
+
+  // the user's own sound: Init plays MUL 2 like the test tone
+  await runIt('Also measure my current sound')
+  const mine = await js(
+    `[...document.querySelectorAll('.tuning-check .verdict h4')][1]?.textContent ?? ''`,
+  )
+  assert.match(mine, /exactly where the module does/, mine)
+  await moduleMatchesEditor('after measuring the user sound')
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    'tuning check: raw input on the chosen device; in tune, +50 c offset and its recalibration confirmed as 4 counts, the user sound compared; state byte-identical and every CC back to the editor value',
   )
 }
 

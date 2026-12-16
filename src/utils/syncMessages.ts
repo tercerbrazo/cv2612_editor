@@ -57,11 +57,11 @@ const buildStateMessages = (state: State): CcMessage[] => {
   const out: CcMessage[] = []
 
   // clear all bindings first
-  out.push(cmd(MidiCommands.CLEAR_BINDINGS))
+  out.push(clearBindingsMessage())
 
   // settings
   for (const id of SETTING_PARAMS) {
-    out.push(param(id, 0, 0, 0, state.settings[id]))
+    out.push(settingMessage(id, state.settings[id]))
   }
 
   // sequence
@@ -74,14 +74,21 @@ const buildStateMessages = (state: State): CcMessage[] => {
     })
   })
 
-  // routing
-  for (const cid of CH_IDXS) {
-    out.push(param('lr', 0, cid, 0, state.patches[state.pid].routing[cid]))
-  }
+  out.push(...patchMessages(state.patches[state.pid]))
+  out.push(...bindingMessages(state.bindings))
+  return out
+}
 
-  // scenes
+type SoundPatch = Pick<Patch, 'routing' | 'scenes'>
+
+// routing, then each scene's lfo and cells: what the module plays
+const patchMessages = (patch: SoundPatch): CcMessage[] => {
+  const out: CcMessage[] = []
+  for (const cid of CH_IDXS) {
+    out.push(param('lr', 0, cid, 0, patch.routing[cid]))
+  }
   for (const sid of SC_IDXS) {
-    const scene = state.patches[state.pid].scenes[sid]
+    const scene = patch.scenes[sid]
     out.push(param('lfo', sid, 0, 0, scene.lfo))
     for (const cid of CH_IDXS) {
       const ch = scene.channels[cid]
@@ -95,16 +102,19 @@ const buildStateMessages = (state: State): CcMessage[] => {
       }
     }
   }
-
-  // bindings
-  state.bindings.forEach((bindings, index) => {
-    bindings.forEach((bi) => {
-      out.push(cmd(BINDING_CMDS[index], 64 + bi))
-    })
-  })
-
   return out
 }
+
+// binds only: the module adds them to whatever it holds, so CLEAR_BINDINGS goes first
+const bindingMessages = (bindings: State['bindings']): CcMessage[] =>
+  bindings.flatMap((list, index) =>
+    list.map((bi) => cmd(BINDING_CMDS[index], 64 + bi)),
+  )
+
+const settingMessage = (id: SettingParam, val: number): CcMessage =>
+  param(id, 0, 0, 0, val)
+
+const clearBindingsMessage = (): CcMessage => cmd(MidiCommands.CLEAR_BINDINGS)
 
 // the whole SYNC on the wire, as the firmware's native suite replays it
 const buildSyncMessages = (state: State): CcMessage[] => [
@@ -112,4 +122,13 @@ const buildSyncMessages = (state: State): CcMessage[] => [
   ...crcMessages(state),
 ]
 
-export { buildStateMessages, buildSyncMessages, crcMessages }
+export type { CcMessage, SoundPatch }
+export {
+  bindingMessages,
+  buildStateMessages,
+  buildSyncMessages,
+  clearBindingsMessage,
+  crcMessages,
+  patchMessages,
+  settingMessage,
+}

@@ -1,4 +1,5 @@
 import React from 'react'
+import Diagnostics from '../diagnostics/Diagnostics'
 import BankPanel from './BankPanel'
 import CalibrationPanel from './CalibrationPanel'
 import EditorDataPanel from './EditorDataPanel'
@@ -20,6 +21,7 @@ export default function SystemPage({ admin }: { admin: boolean }) {
       <FirmwareFlasher admin={admin} ownMidiOutput={false} />
       {/* factory step: a capture with a cable plugged detunes the unit */}
       {admin && <CalibrationPanel />}
+      <Diagnostics />
       <EditorDataPanel />
     </div>
   )
