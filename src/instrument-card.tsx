@@ -5,6 +5,7 @@ import { PreviewButton } from './audio/PreviewButton'
 import { CardActions } from './card-actions'
 import { EnvelopeView } from './envelope'
 import { addPending, dismissPending, shareUi } from './share-notice'
+import { UserName } from './user-name'
 import {
   CARRIER_OPS,
   OP_TO_DIGIT,
@@ -43,7 +44,9 @@ const InstrumentCard = () => {
         <header>
           <div>
             <div className="card-kicker">Shared instrument</div>
-            <h2>{shared.name}</h2>
+            <h2>
+              <UserName name={shared.name} />
+            </h2>
           </div>
           <PreviewButton
             id={CARD_PREVIEW}

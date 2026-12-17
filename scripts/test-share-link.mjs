@@ -4,7 +4,6 @@
  * is rejected whole, never half-loaded.
  */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { ChannelParamEnum, OperatorParamEnum } from '../src/enums.ts'
 import { crc32_push } from '../src/utils/checksum.ts'
 import { getParamMeta } from '../src/utils/paramsHelpers.ts'
@@ -35,22 +34,21 @@ import {
   sceneLinkFromUrl,
   sceneLinkUrl,
 } from '../src/utils/shareLink.ts'
+import { FACTORY_SOUNDS } from './factory-bank.mjs'
 
 let passed = 0
 const ok = (name) => {
   passed++
   console.log(`ok - ${name}`)
 }
-const factory = JSON.parse(
-  readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-)
+const factory = FACTORY_SOUNDS
 const split = ({ name, ...inst }) => ({ name, inst })
 const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
 
 {
   assert.equal(
     factory.length,
-    43,
+    70,
     'the factory bank changed size: update this test on purpose',
   )
   for (const entry of factory) {
@@ -296,6 +294,49 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
   )
 }
 
+// a cut mid-character leaves low bits the encoder never writes; v2 has no length, so a cut on a
+// whole byte is caught only by its CRC-8 (1 in 256 gets through): counted here, not hidden
+{
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+  let stray = 0
+  let tried = 0
+  let opened = 0
+  for (const e of FACTORY_SOUNDS)
+    for (const suffix of ['', ' Bass', ' Lead 2', ' — warm pad (edited)']) {
+      const { name, inst } = split(e)
+      const token = encodeInstrumentLink(name + suffix, inst)
+      const body = token.slice(2)
+      if (body.length % 4 !== 0) {
+        const last = B64.indexOf(body.at(-1))
+        const spare = body.length % 4 === 2 ? 0b1111 : 0b11
+        for (let bits = 1; bits <= spare; bits++) {
+          const odd = `2.${body.slice(0, -1)}${B64[last | bits]}`
+          assert.throws(
+            () => decodeInstrumentLink(odd),
+            /damaged/,
+            `${odd}: stray low bits in the last character were accepted`,
+          )
+          stray++
+        }
+      }
+      for (let k = 1; k <= 40 && k < body.length; k++) {
+        tried++
+        try {
+          decodeInstrumentLink(token.slice(0, -k))
+          opened++
+        } catch {}
+      }
+    }
+  assert.ok(stray > 100, `${stray} stray-bit tokens tried`)
+  assert.ok(
+    opened / tried < 1 / 256,
+    `${opened} of ${tried} cut links opened: more than the CRC-8 alone lets through`,
+  )
+  ok(
+    `${stray} tokens with stray low bits refused; ${opened} of ${tried} cut links still open (v2 has no length field)`,
+  )
+}
+
 {
   // fuzz: random links must either throw an Error or decode to a valid instrument
   let seed = 12345
@@ -343,7 +384,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
     '🎹🎛️',
     'x'.repeat(60),
     'Órgano C',
-    'tab\there',
+    'two  spaces inside',
   ]
   for (let n = 0; n < 5000; n++) {
     const inst = Object.fromEntries(

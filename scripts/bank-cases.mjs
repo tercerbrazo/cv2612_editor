@@ -13,6 +13,7 @@ import {
   decodeInstrumentLink,
   encodeInstrumentLink,
 } from '../src/utils/shareLink.ts'
+import { FACTORY_SOUNDS } from './factory-bank.mjs'
 import {
   randomFurnace,
   rng,
@@ -25,7 +26,7 @@ import {
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
-const factory = JSON.parse(read('../src/instruments.json'))
+const factory = FACTORY_SOUNDS
 export const library = factoryLibrary(factory)
 export const defaultIds = defaultBankIds(library)
 const init = library[INIT_INSTRUMENT_ID].instrument
@@ -93,7 +94,8 @@ add('Zero ✓ 日本語 🎹', {
   operators: [op(0), op(0), op(0), op(0)],
 })
 add('Top', { al: 7, fb: 7, fms: 7, ams: 3, operators: [top, top, top, top] })
-add('x'.repeat(200), { ...init, al: 5 })
+// the longest name the library takes
+add('x'.repeat(60), { ...init, al: 5 })
 {
   const linked = decodeInstrumentLink(
     encodeInstrumentLink('Linked ✓', mine[1].instrument),

@@ -2,7 +2,13 @@
 // Pure: no DOM, so scripts/test-persist.mjs runs exactly this code.
 
 import { NUM_VOICES } from '../monitor/frames.ts'
+import {
+  type Category,
+  factoryCategory,
+  toCategoryFilter,
+} from './categories.ts'
 import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
+import { freeName, nameOf } from './names.ts'
 import {
   BINDING_INDEX_COUNT,
   clampParam,
@@ -82,11 +88,13 @@ export function defaultBankIds(library: Library): string[] {
   return ids
 }
 
-export function factoryLibrary(
-  bank: readonly (Instrument & { name: string })[],
-): Library {
+// an entry of src/instruments.json: the sound, its name, and the library's category (metadata only)
+export type FactoryEntry = Instrument & { name: string; category?: unknown }
+
+export function factoryLibrary(bank: readonly FactoryEntry[]): Library {
   return Object.fromEntries(
-    bank.map(({ name, ...instrument }) => {
+    bank.map(({ name, category, ...instrument }) => {
+      factoryCategory(name, category)
       const id = factoryId(name)
       return [
         id,
@@ -100,6 +108,17 @@ export function factoryLibrary(
     }),
   )
 }
+
+// library id → category, for the factory entries that name one
+export const factoryCategories = (
+  bank: readonly FactoryEntry[],
+): Record<string, Category> =>
+  Object.fromEntries(
+    bank.flatMap(({ name, category }) => {
+      const c = factoryCategory(name, category)
+      return c ? [[factoryId(name), c]] : []
+    }),
+  )
 
 function remapOrigins(s: Raw, to: (id: string) => string): Raw {
   const patches = Object.fromEntries(
@@ -211,6 +230,7 @@ type Restored =
       dangling: number
       adjusted: string[]
       hasBank: boolean
+      renamed: string[]
     }
   | { ok: false; reason: string }
 
@@ -248,6 +268,10 @@ export function restoreState(
     Object.entries<Raw>(s.library).filter(([, e]) => e && !e.system),
   )
   const library = { ...factory, ...mine } as Library
+  const renamed = [
+    ...repairNames(Object.values(mine)),
+    ...repairNames(Object.values<Raw>(s.patches)),
+  ]
   let dangling = 0
   const fixed = remapOrigins(s, (id) => {
     if (id in library) return id
@@ -280,16 +304,35 @@ export function restoreState(
     ok: true,
     dangling,
     hasBank: v >= BANK_SINCE_VERSION,
+    renamed,
     adjusted: Object.entries(settings)
       .filter(([k, v]) => k in s.settings && s.settings[k] !== v)
       .map(([k, v]) => `${k} ${s.settings[k]}→${v}`),
     state: {
       ...fixed,
+      browserCategory: toCategoryFilter(fixed.browserCategory),
       library,
       bank,
       settings,
     } as State,
   }
+}
+
+export const UNNAMED = 'Untitled'
+
+// names saved before the name rule, made to obey it in place; returns each change as `"old"→"new"`
+const repairNames = (entries: Raw[]): string[] => {
+  const changed: string[] = []
+  const taken = new Set(entries.map((e) => e.name as string))
+  for (const e of entries) {
+    if (nameOf(e.name) === e.name) continue
+    taken.delete(e.name)
+    const name = freeName(taken, nameOf(e.name) ?? UNNAMED)
+    changed.push(`${JSON.stringify(e.name)}→${JSON.stringify(name)}`)
+    e.name = name
+    taken.add(name)
+  }
+  return changed
 }
 
 // a saved state or backup from before a limit existed holds what the module would: clamped, or the default
@@ -310,6 +353,7 @@ type Boot = {
   reason?: string
   dangling?: number
   adjusted?: string[]
+  renamed?: string[]
 }
 
 // What to boot from a localStorage save: it, or a fresh state plus the save kept aside to download.
@@ -333,6 +377,7 @@ export function bootFrom(
         unreadable: null,
         dangling: r.dangling,
         adjusted: r.adjusted,
+        renamed: r.renamed,
       }
     : { state: fresh(), unreadable: raw, reason: r.reason }
 }

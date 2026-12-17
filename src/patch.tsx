@@ -3,7 +3,7 @@ import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import { holdUi, stopHold } from './audio/hold'
 import {
-  channelName,
+  ChannelName,
   copyCell,
   copySelected,
   createPatch,
@@ -35,7 +35,7 @@ import { ownsEditor } from './tab-owner'
 import { askName } from './utils/askName'
 import { followMessage, releaseMessage } from './utils/follow'
 import { followUi, lastCell, lastSelected } from './utils/lastCell'
-import { copyName } from './utils/shareLink'
+import { copyName } from './utils/names'
 import { STORAGE_KEY, writeItem } from './utils/storage'
 
 const playScene = (sid: number, rc: number) => {
@@ -151,6 +151,17 @@ const NavBar = () => {
     state.pid = id
   }
 
+  // switch first: the pid change syncs the module against the patch it leaves
+  const deletePatchAction = () => {
+    const ids = Object.keys(state.patches)
+    if (ids.length < 2) return
+    const id = state.pid
+    if (!window.confirm(`Delete the patch "${state.patches[id].name}"?`)) return
+    const at = ids.indexOf(id)
+    state.pid = ids[at > 0 ? at - 1 : 1]
+    delete state.patches[id]
+  }
+
   const renamePatchAction = () => {
     const name = askName('Patch name:', snap.patches[state.pid].name)
     if (!name) {
@@ -170,6 +181,15 @@ const NavBar = () => {
         ))}
       </select>
       <div className="toolbar">
+        {/* under the Instrument bar's revert column */}
+        <div className="group">
+          <Action
+            icon="delete"
+            title={TITLE.deletePatch}
+            onClick={deletePatchAction}
+            disabled={Object.keys(snap.patches).length < 2}
+          />
+        </div>
         <div className="group">
           <Action
             icon="rename"
@@ -481,7 +501,7 @@ const Patch = () => {
 
                       if (isClick && ev.shiftKey) {
                         // no click yet: span from the cell being edited
-                        const from = lastCell.ref ?? snap.selection[0]
+                        const from = lastSelected(snap.selection)
                         const next: Map<string, ChannelRef> = isExtend
                           ? new Map(
                               snap.selection.map((s) => [
@@ -524,7 +544,7 @@ const Patch = () => {
                       setAnchor(null)
                     }}
                   >
-                    {channelName(ch, snap.library)}
+                    <ChannelName ch={ch} lib={snap.library} />
                     <Grip sid={sid as SceneId} cid={cid as ChannelId} />
                   </td>
                 )

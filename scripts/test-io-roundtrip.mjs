@@ -40,11 +40,12 @@ const heard = (inst) => ({
     det: o.det === 7 ? 3 : o.det,
   })),
 })
-const everything = [
-  ...mine,
-  library[INIT_INSTRUMENT_ID],
-  ...Object.values(library).slice(0, 5),
-]
+const everything = [...mine, ...Object.values(library)]
+assert.equal(
+  Object.keys(library).length,
+  70,
+  'the whole factory library, Init included',
+)
 
 // .dmp out and in: the exact instrument, nothing noted
 for (const e of everything) {

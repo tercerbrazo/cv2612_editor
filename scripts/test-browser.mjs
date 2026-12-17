@@ -29,12 +29,15 @@ import {
 import { flashLabel } from '../src/flasher/routes.ts'
 import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
+import { SEND_SYNC } from '../src/send-cut.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
 import { readBankFile } from '../src/utils/bankFile.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
+import { followMessage, releaseMessage } from '../src/utils/follow.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
+import { NAME_MAX } from '../src/utils/names.ts'
 import { getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import {
@@ -61,6 +64,7 @@ import {
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { buildStateMessages } from '../src/utils/syncMessages.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
+import { FACTORY_JSON, FACTORY_SOUNDS } from './factory-bank.mjs'
 import {
   randomFurnace,
   rng,
@@ -619,9 +623,7 @@ ok(
   )
 
   // a shared-link card: Escape is «Not now», nothing joins the library
-  const lib = JSON.parse(
-    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-  )
+  const lib = FACTORY_SOUNDS
   const libBefore = await js(
     `JSON.stringify(JSON.parse(localStorage.getItem(${SK.lastState})).library)`,
   )
@@ -931,8 +933,9 @@ ok(
     )
   const [patchBar, instBar] = [await bar('patch'), await bar('instrument')]
   assert.deepEqual(
-    patchBar.slice(0, 2).map((g) => g.map((b) => b.label)),
+    patchBar.slice(0, 3).map((g) => g.map((b) => b.label)),
     [
+      ['delete'],
       ['rename', 'duplicate', 'new'],
       ['export', 'import', 'share link'],
     ],
@@ -1248,6 +1251,30 @@ ok(
     await js(`!document.querySelector('#browser')`),
     'a plain click on an unselected cell does not open the library',
   )
+  // over several cells, the sliders show the last clicked one's values, not the first selected's
+  const sliderValues = () =>
+    js(
+      `[...document.querySelectorAll('.channel input[type=range]')].map((i) => i.value).join(',')`,
+    )
+  await click(cell(1, 0))
+  const alone = { B1: await sliderValues() }
+  await click(cell(0, 0))
+  alone.A1 = await sliderValues()
+  assert.notEqual(
+    alone.A1,
+    alone.B1,
+    'A1 and B1 must differ for this check to mean anything',
+  )
+  await click(cell(1, 0), 2)
+  assert.equal(await selected(), 'A1 B1')
+  assert.equal(
+    await sliderValues(),
+    alone.B1,
+    'with A1 and B1 selected and B1 clicked last, the sliders show B1 (the edited cell), not A1',
+  )
+  await click(cell(3, 5))
+  await click(cell(0, 0))
+  assert.equal(await selected(), 'A1')
   // the instrument picker asks before an arrow key throws away unsaved edits
   const tl4 = (v) =>
     js(
@@ -1554,6 +1581,48 @@ ok(
   ok('pb: one control writes both bend ranges')
 }
 
+// Category narrows the library; a save from before categories (filter '') shows all of it
+{
+  await open(fixtureV15)
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
+  const CATEGORY = `document.querySelector('#browser nav select')`
+  const names = () =>
+    js(
+      `[...document.querySelectorAll('#browser .instrument-entry a')].map((a) => a.textContent)`,
+    )
+  const mine = Object.values(JSON.parse(fixtureV15).library)
+    .filter((e) => !e.system)
+    .map((e) => e.name)
+  await until('the library', async () => (await names()).length || null)
+  assert.equal(await js(`${CATEGORY}.value`), 'ALL')
+  assert.equal(
+    (await names()).length,
+    FACTORY_SOUNDS.length + mine.length,
+    'ALL lists every factory and user instrument',
+  )
+  const show = async (c) => {
+    await js(
+      `(() => { const s = ${CATEGORY}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(c)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+    await sleep(200)
+    return (await names()).sort()
+  }
+  const bass = FACTORY_JSON.filter((e) => e.category === 'BASS').map(
+    (e) => e.name,
+  )
+  assert.equal(bass.length, 11)
+  assert.deepEqual(
+    await show('BASS'),
+    bass.sort(),
+    'BASS lists its 11, no other',
+  )
+  assert.deepEqual(await show('USER'), mine.sort(), 'USER lists the user’s own')
+  assert.deepEqual(await show('ARP'), [], 'a category nothing is in lists none')
+  assert.equal((await show('ALL')).length, FACTORY_SOUNDS.length + mine.length)
+  await click(`document.querySelector('#browser button[title="Close"]')`)
+  ok('Category: BASS lists its 11 factory instruments, USER the user’s own')
+}
+
 await open(fixtureV15)
 await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
 const rows = await js(
@@ -1563,7 +1632,11 @@ assert.ok(
   rows.includes('Fixture Bass'),
   'the v15 user instrument is in the library',
 )
-assert.equal(rows.length, 44, "43 factory instruments + the user's")
+assert.equal(
+  rows.length,
+  FACTORY_SOUNDS.length + 1,
+  "the factory instruments + the user's",
+)
 ok('a version 15 save opens with its user instrument and the factory bank')
 
 // every row's ▶ is visible, and the row does not shift when its other buttons appear
@@ -1940,9 +2013,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     )
     assert.equal(await libSize(), n0, 'a bad link adds nothing')
 
-    const lib = JSON.parse(
-      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-    )
+    const lib = FACTORY_SOUNDS
     // altered, so neither matches a factory entry (an identical one would be reused)
     const { name: _n, ...bell } = { ...lib[3], fb: (lib[3].fb + 1) % 8 }
     await paste(`  ${instrumentLinkUrl(`${ORIGIN}/`, 'Pasted Bell', bell)}  `)
@@ -2956,9 +3027,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
 // a link card adds its instrument; 🔗 links a saved library entry, whatever its name length
 {
   await open(null)
-  const lib = JSON.parse(
-    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-  )
+  const lib = FACTORY_SOUNDS
   const { name: _n, ...harp } = { ...lib[5], fb: (lib[5].fb + 3) % 8 }
   const library = () =>
     js(`JSON.parse(localStorage.getItem(${SK.lastState})).library`)
@@ -2993,8 +3062,12 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   if (!(await js(`!!document.querySelector('#browser')`)))
     await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
-  const row = `[...document.querySelectorAll('.instruments-list nav')].find((n) => n.textContent.includes(${JSON.stringify(long)}))`
-  await until('the saved entry listed', () => js(`!!${row} || null`))
+  // a save from before the name rule loads the name cut to it, and links it under that name
+  const cut = long.slice(0, NAME_MAX)
+  const row = `[...document.querySelectorAll('.instruments-list nav')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(cut)})`
+  await until('the saved entry listed under its cut name', () =>
+    js(`!!${row} || null`),
+  )
   await click(
     `${row}.querySelector('button[title="${TITLE.shareLibraryEntry}"]')`,
   )
@@ -3417,6 +3490,61 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   ok(
     'Patch 🔗 copies scene B (unsaved edits included) when B alone is selected, else the patch; the scene card pastes it over C leaving A/B/D and routing alone; Undo and Ctrl+Z restore C, not after an edit to C, not from a text field',
+  )
+}
+
+// Delete patch: asks by name, moves to the neighbour first, never deletes the last one
+{
+  await open(null)
+  const DEL = `document.querySelector('nav.section-bar button[title="${TITLE.deletePatch}"]')`
+  const NEW = `document.querySelector('nav.section-bar button[title="${TITLE.createPatch}"]')`
+  const names = () =>
+    js(
+      `[...document.querySelector('nav.section-bar select').options].map((o) => o.text)`,
+    )
+  const current = () =>
+    js(
+      `(() => { const s = document.querySelector('nav.section-bar select'); return s.options[s.selectedIndex].text })()`,
+    )
+  const stored = async () =>
+    Object.values(
+      JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)).patches,
+    ).map((p) => p.name)
+  const only = (await names())[0]
+  assert.equal((await names()).length, 1, 'a fresh editor has one patch')
+  assert.ok(await js(`${DEL}.disabled`), 'the last patch cannot be deleted')
+  await js(`window.prompt = () => 'Second'`)
+  await click(NEW)
+  await js(`window.prompt = () => 'Third'`)
+  await click(NEW)
+  assert.deepEqual(await names(), [only, 'Second', 'Third'])
+  assert.ok(!(await js(`${DEL}.disabled`)), 'enabled with more than one patch')
+  await js(
+    `window.__asked = []; window.confirm = (m) => { window.__asked.push(m); return false }`,
+  )
+  await click(DEL)
+  assert.deepEqual(await js('window.__asked'), ['Delete the patch "Third"?'])
+  assert.deepEqual(await names(), [only, 'Second', 'Third'], 'cancel keeps it')
+  await js(`window.confirm = () => true`)
+  await click(DEL)
+  assert.deepEqual(await names(), [only, 'Second'])
+  assert.equal(await current(), 'Second', 'moves to the previous patch')
+  await js(
+    `(() => { const s = document.querySelector('nav.section-bar select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, s.options[0].value); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await click(DEL)
+  assert.deepEqual(await names(), ['Second'])
+  assert.equal(await current(), 'Second', 'the first one moves to the next')
+  assert.deepEqual(
+    await until('the saved state drops the patch', async () => {
+      const s = await stored()
+      return s.length === 1 ? s : null
+    }),
+    ['Second'],
+  )
+  assert.ok(await js(`${DEL}.disabled`), 'disabled again at one patch')
+  ok(
+    'Delete patch: confirm by name, cancel keeps it, moves to the neighbour, saved state follows, the last one stays',
   )
 }
 
@@ -4302,6 +4430,25 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     1,
     'a click on the badge sends nothing: it leads to the Live button',
   )
+  // the notice blocks nothing, so an Escape the grid uses is the grid's: it trims the selection first
+  await toTab('Editor')
+  await pick(3, 1, 2)
+  await key('Escape')
+  await until('the Escape trimmed the selection to one cell', async () =>
+    (await js(
+      `document.querySelectorAll('.instruments-matrix td.cell.active').length`,
+    )) === 1
+      ? true
+      : null,
+  )
+  assert.deepEqual(
+    await notices(),
+    [TITLE.liveOn],
+    'the Escape that trimmed a two-cell selection left the Live notice up',
+  )
+  await settle()
+  // those two picks re-sent D; the checks below count CC1 from the one before them
+  await js('window.__cc1.splice(1)')
   await key('Escape')
   await until('the Live notice closed by Escape', async () =>
     (await notices()).length === 0 ? true : null,
@@ -4866,11 +5013,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ),
   )
   const st = await saved()
-  const lib = factoryLibrary(
-    JSON.parse(
-      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-    ),
-  )
+  const lib = factoryLibrary(FACTORY_SOUNDS)
   const ids = defaultBankIds(lib)
   const want = withUserBank(base, st.bank, ids, st.library, INIT_INSTRUMENT_ID)
   const flash = syxToFlash(frames)
@@ -5169,9 +5312,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     )
   // a fresh profile saves nothing until a change; a link opened there must not either
   const mineSound = {
-    ...JSON.parse(
-      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-    )[5],
+    ...FACTORY_SOUNDS[5],
     al: 1,
     fb: 6,
   }
@@ -5391,9 +5532,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
 // button rows, clipped text, the font scale, contrast, overlaps, dialogs' way out, action rows
 {
   const lib = Object.fromEntries(
-    JSON.parse(
-      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-    ).map(({ name, ...instrument }, i) => [
+    FACTORY_SOUNDS.map(({ name, ...instrument }, i) => [
       `f${i}`,
       { id: `f${i}`, name, system: true, instrument },
     ]),
@@ -5983,9 +6122,7 @@ const openPage = async () => {
   )
 
   // the loss this guards against: edit in A, add from a link in B, edit in A again
-  const lib = JSON.parse(
-    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-  )
+  const lib = FACTORY_SOUNDS
   await setValue(tab1, 70)
   await settle()
   const tabB = await openPage()
@@ -6081,9 +6218,7 @@ const openPage = async () => {
 // Paste link in the library browser opens the card the address bar would; Ctrl+V does too
 {
   await open(null)
-  const lib = JSON.parse(
-    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-  )
+  const lib = FACTORY_SOUNDS
   // unselected: a click on the selected cell opens the library
   await click(`document.querySelectorAll('.instruments-matrix td.cell')[4]`)
   await until('a saved state', () =>
@@ -6182,9 +6317,14 @@ const openPage = async () => {
       reason,
     )
     assert.deepEqual(await js(CARDS), [], `${text} opens no card`)
-    await click(
-      `document.querySelector('#browser button[title="Close"]')`,
-    ).catch(() => undefined)
+    assert.deepEqual(
+      await js(
+        `({ open: !!document.querySelector('#browser'), field: ${FIELD}?.value ?? null })`,
+      ),
+      { open: true, field: text },
+      `${text}: the library stays open with the field as pasted, beside the reason`,
+    )
+    await click(`document.querySelector('#browser button[title="Close"]')`)
   }
   assert.equal(await libSize(), n0, 'a rejected link adds nothing')
 
@@ -6611,6 +6751,356 @@ const openPage = async () => {
   })
   ok(
     'tuning check: absent without #admin; raw input on the chosen device; in tune, +50 c offset and its recalibration confirmed as 4 counts, the user sound compared; state byte-identical and every CC back to the editor value',
+  )
+}
+
+// MIDI Out keeps its pace in a hidden tab: Chrome runs a hidden page's timers once a second
+{
+  const FAKE_OUT = `(() => {
+    window.__sent = []
+    const out = { id: 'tout', name: 'Tab Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+    const ma = { inputs: new Map(), outputs: new Map([['tout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+    navigator.requestMIDIAccess = async () => ma
+  })()`
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: FAKE_OUT,
+  })
+  await open(null)
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'tout')`,
+  )
+  const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
+  await reloaded(() => cdp('Page.reload'), 'the editor after reload', EDITOR)
+  const rate = async () => {
+    await js('window.__sent = []')
+    await js(`document.querySelector('a[title="Sync MIDI"]').click()`)
+    await sleep(2000)
+    return (await js('window.__sent.length')) / 2
+  }
+  const visible = await rate()
+  await js(
+    `new Promise((r) => { const t = () => document.querySelector('.midi-panel i.active') ? setTimeout(t, 50) : r(); t() })`,
+  )
+  await sleep(1500) // the first SYNC drains
+  const front = await openPage()
+  await front.cdp('Page.bringToFront')
+  await until('the editor hidden behind another tab', () =>
+    js(`document.visibilityState === 'hidden' || null`),
+  )
+  await sleep(1500)
+  const hidden = await rate()
+  await cdp('Page.bringToFront')
+  await front.close()
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  assert.ok(
+    visible > 50,
+    `fixture: a visible tab sends ${visible} messages/s at the Normal speed`,
+  )
+  assert.ok(
+    hidden > visible / 2,
+    `a SYNC from a hidden tab crawls at ${hidden} messages/s against ${visible} visible: its pump runs on throttled page timers`,
+  )
+  ok(
+    `MIDI Out paced the same in a hidden tab (${hidden}/s) as in a visible one (${visible}/s)`,
+  )
+}
+
+// a full storage: the edit is kept in the page and the user is told, with a backup to download
+{
+  await open(null)
+  const ALG = (n) =>
+    `document.querySelector('.algo-strip button[aria-label="algorithm ${n}"]')`
+  const notice = () =>
+    js(`document.querySelector('.storage-notice')?.textContent ?? null`)
+  await click(ALG(5))
+  await sleep(300)
+  assert.equal(await notice(), null, 'fixture: no notice while saving works')
+  // fill the origin: another app on it, or a library grown to the quota
+  await js(
+    `(() => { let s = 'x'.repeat(1 << 20), n = 0; for (;;) { try { localStorage.setItem('zz-fill-' + n++, s) } catch { s = s.slice(s.length >> 1); if (s.length < 8) break } } })()`,
+  )
+  // a second selected cell: the save grows past what is left
+  await click(
+    `document.querySelectorAll('.instruments-matrix tbody tr')[1].querySelectorAll('td.cell')[1]`,
+    2,
+  )
+  const said = await until('the storage notice', notice).catch(() => null)
+  await js(
+    `Object.keys(localStorage).filter((k) => k.startsWith('zz-fill-')).forEach((k) => localStorage.removeItem(k))`,
+  )
+  assert.match(
+    said ?? 'no notice',
+    /^Your changes are not being saved: the browser refused to store them \(QuotaExceededError/,
+    'an edit the browser refused to store must say so',
+  )
+  assert.equal(
+    await js(
+      `[...document.querySelectorAll('.storage-notice button')].map((b) => b.textContent).join()`,
+    ),
+    'Download backup',
+  )
+  // every key that failed is written again: the selection and the last clicked cell
+  await click(
+    `document.querySelectorAll('.instruments-matrix tbody tr')[0].querySelectorAll('td.cell')[0]`,
+  )
+  await until('the notice gone once the saves succeed', async () =>
+    (await notice()) === null ? true : null,
+  )
+  ok(
+    'a full storage: the next edit shows «Your changes are not being saved» with Download backup; saves that succeed later clear it',
+  )
+}
+
+// MIDI Out: «Not Connected» is a pick that survives a reload; a device unplugged and back is picked
+// again in the same render that lists it, so Live neither lets go of it nor takes it twice
+{
+  const TWO_OUTS = `(() => {
+    window.__sent = []
+    const mk = (id) => { const o = { id, name: 'Out ' + id, state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push([id, ...d]) }, open: async () => o, close: async () => o, addEventListener() {}, removeEventListener() {} }; return o }
+    const outs = { o1: mk('o1'), o2: mk('o2') }
+    const ma = { inputs: new Map(), outputs: new Map(Object.entries(outs)), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+    window.__unplug = (id) => { outs[id].state = 'disconnected'; ma.outputs.delete(id); ma.onstatechange?.({ port: outs[id] }) }
+    window.__replug = (id) => { outs[id].state = 'connected'; ma.outputs.set(id, outs[id]); ma.onstatechange?.({ port: outs[id] }) }
+    navigator.requestMIDIAccess = async () => ma
+  })()`
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: TWO_OUTS,
+  })
+  await open(null)
+  const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
+  await reloaded(() => cdp('Page.reload'), 'the editor with two Outs', EDITOR)
+  const pick = (v) =>
+    js(
+      `(() => { const s = document.querySelector('select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(v)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  const out = () => js(`document.querySelector('select.out').value`)
+  const ALG = (n) =>
+    `document.querySelector('.algo-strip button[aria-label="algorithm ${n}"]')`
+  await until('both Outs listed', () =>
+    js(`document.querySelectorAll('select.out option').length === 3 || null`),
+  )
+  await pick('o1')
+  await until('o1 picked', async () => ((await out()) === 'o1' ? true : null))
+  // Live on o1, o1 unplugged and back: no release, one take
+  const LIVE = `document.querySelector('nav.section-bar button[aria-label="live"]')`
+  await click(LIVE)
+  await sleep(400)
+  await js(`window.__unplug('o1')`)
+  await sleep(300)
+  await js('window.__sent = []')
+  await js(`window.__replug('o1')`)
+  await sleep(500)
+  const after = await js('window.__sent')
+  const release = ['o1', 0xb0 + releaseMessage()[0], releaseMessage()[1], 0]
+  assert.ok(
+    !after.some((m) => JSON.stringify(m) === JSON.stringify(release)),
+    `o1 back with Live on: it was sent a release of W, then taken again: ${JSON.stringify(after)}`,
+  )
+  assert.equal(
+    after.filter((m) => m[2] === followMessage(0, 0)[1]).length,
+    1,
+    `o1 back: Live takes W once: ${JSON.stringify(after)}`,
+  )
+  await click(LIVE)
+  await pick('')
+  await until('Not Connected picked', async () =>
+    (await out()) === '' ? true : null,
+  )
+  await reloaded(() => cdp('Page.reload'), 'the editor reloaded', EDITOR)
+  await until('both Outs listed after the reload', () =>
+    js(`document.querySelectorAll('select.out option').length === 3 || null`),
+  )
+  await sleep(300)
+  assert.equal(
+    await out(),
+    '',
+    'Not Connected picked, then a reload: the editor picked the old device again',
+  )
+  await js('window.__sent = []')
+  await click(ALG(5))
+  await sleep(400)
+  assert.deepEqual(await js('window.__sent'), [], 'and an edit went out to it')
+
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  await js(`localStorage.removeItem(${JSON.stringify(STORAGE_KEY.midiOutId)})`)
+  ok(
+    'MIDI Out: Not Connected survives a reload and sends nothing; a device unplugged and back with Live on hears no release, one take',
+  )
+}
+
+// a take-over mid-SYNC: both tabs say the SYNC was cut short; the new owner sends it again only when asked
+{
+  const FAKE_OUT = `(() => {
+    window.__sent = []
+    const out = { id: 'tout', name: 'Tab Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+    const ma = { inputs: new Map(), outputs: new Map([['tout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+    navigator.requestMIDIAccess = async () => ma
+  })()`
+  const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
+  const NOTICE = `document.querySelector('.send-cut-notice')?.textContent ?? null`
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: FAKE_OUT,
+  })
+  await open(null)
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'tout'); localStorage.setItem(${JSON.stringify(STORAGE_KEY.speedPreset)}, 'slow')`,
+  )
+  await reloaded(() => cdp('Page.reload'), 'the editor after reload', EDITOR)
+  const other = await openPage()
+  await other.cdp('Page.addScriptToEvaluateOnNewDocument', { source: FAKE_OUT })
+  await other.cdp('Page.navigate', { url: `${ORIGIN}/` })
+  await until('the editor in the other tab', () => other.js(EDITOR))
+  await until('the other tab read-only', () =>
+    other.js(`!!document.querySelector('.tab-notice') || null`),
+  )
+  await cdp('Page.bringToFront')
+  await js('window.__sent = []')
+  await js(`document.querySelector('a[title="Sync MIDI"]').click()`)
+  await until('the SYNC under way', () =>
+    js('window.__sent.length > 3 || null'),
+  )
+  assert.equal(
+    await other.js(NOTICE),
+    null,
+    'fixture: no notice before the take-over',
+  )
+  await other.js(
+    `[...document.querySelectorAll('.tab-notice button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
+  )
+  const there = await until("the new owner's notice", () =>
+    other.js(NOTICE),
+  ).catch(() => null)
+  const here = await until("the old owner's notice", () => js(NOTICE)).catch(
+    () => null,
+  )
+  assert.match(
+    there ?? 'no notice',
+    /^A SYNC from the other tab was cut short when this tab took over/,
+    'the tab that took over says nothing of the SYNC it cut short',
+  )
+  assert.match(
+    here ?? 'no notice',
+    /^A SYNC from this tab did not reach the module: the editor is open in another tab/,
+    'the tab taken over says nothing of the SYNC it could not finish',
+  )
+  await sleep(500)
+  assert.equal(
+    await other.js('window.__sent.length'),
+    0,
+    'the new owner resends nothing on its own',
+  )
+  await other.js(
+    `[...document.querySelectorAll('.send-cut-notice button')].find((b) => b.textContent === ${JSON.stringify(SEND_SYNC)}).click()`,
+  )
+  await until('the SYNC sent again from the new owner', () =>
+    other.js('window.__sent.length > 3 || null'),
+  )
+  assert.equal(await other.js(NOTICE), null, 'Send SYNC closes the notice')
+  await other.close()
+  await js(
+    `localStorage.removeItem(${JSON.stringify(STORAGE_KEY.speedPreset)})`,
+  )
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    'a take-over mid-SYNC: the old owner says its SYNC did not reach the module, the new owner says it was cut short and sends it again only on Send SYNC',
+  )
+}
+
+// an older editor tab taking over a newer save: the save is kept aside beside an earlier one, and said
+{
+  const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
+  const v14 = JSON.stringify({ ...JSON.parse(fixtureV15), version: 14 })
+  await open(null)
+  await js(`localStorage.setItem(${SK.unreadable}, ${JSON.stringify(v14)})`)
+  await reloaded(() => cdp('Page.reload'), 'the editor', EDITOR)
+  await click(
+    `document.querySelector('.algo-strip button[aria-label="algorithm 5"]')`,
+  )
+  await until('a save', () => js(`localStorage.getItem(${SK.lastState})`))
+  const other = await openPage()
+  await other.cdp('Page.navigate', { url: `${ORIGIN}/` })
+  await until('the editor in the other tab', () => other.js(EDITOR))
+  await until('the other tab read-only', () =>
+    other.js(`!!document.querySelector('.tab-notice') || null`),
+  )
+  // this tab stands for a newer editor: it saves a version this build cannot read
+  await js(
+    `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState})); s.version = ${CURRENT + 1}; s.patches[s.pid].name = 'MY WORK'; localStorage.setItem(${SK.lastState}, JSON.stringify(s)) })()`,
+  )
+  await other.js(
+    `[...document.querySelectorAll('.tab-notice button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
+  )
+  await until('the other tab owns it', () =>
+    other.js(`!document.querySelector('.tab-notice') || null`),
+  )
+  const kept = () =>
+    other.js(
+      `[localStorage.getItem(${SK.unreadable}), localStorage.getItem(${JSON.stringify(STORAGE_KEY.lastStateUnreadableMore)})].join('\\n')`,
+    )
+  const notice = await until('the rescue notice after the take-over', () =>
+    other.js(`document.querySelector('.rescue-notice')?.textContent ?? null`),
+  ).catch(() => null)
+  assert.match(
+    notice ?? 'no notice',
+    /^2 saved editor states could not be loaded here/,
+    'the take-over set the newer save aside without a word',
+  )
+  // an edit saves the fresh state over lastState: the newer save must still be kept
+  await other.js(
+    `document.querySelector('.algo-strip button[aria-label="algorithm 1"]').click()`,
+  )
+  await sleep(400)
+  const after = await kept()
+  assert.ok(
+    after.includes('MY WORK'),
+    'the newer save is gone: the older tab wrote over it and kept nothing',
+  )
+  assert.ok(after.startsWith(`${v14}\n`), 'and the earlier one kept')
+
+  // no room to keep it aside: then lastState itself is never written over
+  await cdp('Page.bringToFront')
+  await js(
+    `[...document.querySelectorAll('.tab-notice button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
+  )
+  await until('this tab owns it', () =>
+    js(`!document.querySelector('.tab-notice') || null`),
+  )
+  await js(
+    `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState})); s.version = ${CURRENT + 1}; s.patches[s.pid].name = 'MY OTHER WORK'; localStorage.setItem(${SK.lastState}, JSON.stringify(s)) })()`,
+  )
+  await other.js(
+    `(() => { let s = 'x'.repeat(1 << 20), n = 0; for (;;) { try { localStorage.setItem('zz-fill-' + n++, s) } catch { s = s.slice(s.length >> 1); if (s.length < 8) break } } })()`,
+  )
+  await other.js(
+    `[...document.querySelectorAll('.tab-notice button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
+  )
+  await until('the other tab owns it again', () =>
+    other.js(`!document.querySelector('.tab-notice') || null`),
+  )
+  await other.js(`localStorage.removeItem('zz-fill-0')`)
+  await other.js(
+    `document.querySelector('.algo-strip button[aria-label="algorithm 2"]').click()`,
+  )
+  await sleep(400)
+  const last = await other.js(`localStorage.getItem(${SK.lastState})`)
+  await other.js(
+    `Object.keys(localStorage).filter((k) => k.startsWith('zz-fill-')).forEach((k) => localStorage.removeItem(k))`,
+  )
+  assert.ok(
+    last.includes('MY OTHER WORK'),
+    'a newer save that could not be kept aside was written over',
+  )
+  await other.close()
+  await cdp('Page.bringToFront')
+  await open(null)
+  ok(
+    'an older tab taking over a newer save keeps it aside beside an earlier one and shows the rescue notice; with no room to keep it, it never writes over it',
   )
 }
 

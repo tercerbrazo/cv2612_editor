@@ -36,6 +36,7 @@ import {
   INIT_INSTRUMENT_ID,
   restoreState,
 } from '../src/utils/persist.ts'
+import { FACTORY_SOUNDS } from './factory-bank.mjs'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 let groups = 0
@@ -44,7 +45,7 @@ const ok = (what) => {
   console.log(`ok - ${what}`)
 }
 
-const factory = JSON.parse(read('../src/instruments.json'))
+const factory = FACTORY_SOUNDS
 const library = factoryLibrary(factory)
 const ids = defaultBankIds(library)
 const shipped = ids.map((id) => library[id].instrument)
@@ -77,7 +78,7 @@ function user(size, overrides = {}) {
   assert.equal(DEFAULT_BANK.length, 42)
   assert.equal(
     factory.length,
-    43,
+    70,
     'the library keeps every factory instrument, the one left off the dial included',
   )
   assert.ok(
@@ -170,7 +171,7 @@ function user(size, overrides = {}) {
   for (const [what, [mem, why]] of Object.entries(cases))
     assert.throws(() => findBank(mem), why, what)
   assert.throws(
-    () => withBank(img, factory),
+    () => withBank(img, factory.slice(0, 43)),
     /holds up to 42 instruments, your bank has 43/,
   )
   ok(
