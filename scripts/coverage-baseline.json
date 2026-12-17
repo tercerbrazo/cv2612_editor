@@ -7,9 +7,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.17,
-      "lines": 7431,
-      "missed": 136
+      "line": 97.91,
+      "lines": 7717,
+      "missed": 161
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -63,8 +63,8 @@
         "missed": 0
       },
       "src/midi-io.ts": {
-        "line": 87.56,
-        "lines": 209,
+        "line": 90.44,
+        "lines": 272,
         "missed": 26
       },
       "src/monitor/calWizard.ts": {
@@ -78,8 +78,8 @@
         "missed": 11
       },
       "src/monitor/checklist.ts": {
-        "line": 95.71,
-        "lines": 163,
+        "line": 95.73,
+        "lines": 164,
         "missed": 7
       },
       "src/monitor/frames.ts": {
@@ -99,7 +99,7 @@
       },
       "src/tab-owner.ts": {
         "line": 100,
-        "lines": 48,
+        "lines": 70,
         "missed": 0
       },
       "src/use-hash-view.ts": {
@@ -114,17 +114,17 @@
       },
       "src/utils/appUpdate.ts": {
         "line": 100,
-        "lines": 16,
+        "lines": 21,
         "missed": 0
       },
       "src/utils/askName.ts": {
         "line": 100,
-        "lines": 4,
+        "lines": 5,
         "missed": 0
       },
       "src/utils/bankFile.ts": {
         "line": 100,
-        "lines": 82,
+        "lines": 81,
         "missed": 0
       },
       "src/utils/bootProtocol.gen.ts": {
@@ -168,8 +168,8 @@
         "missed": 0
       },
       "src/utils/download.ts": {
-        "line": 63.16,
-        "lines": 19,
+        "line": 53.33,
+        "lines": 15,
         "missed": 7
       },
       "src/utils/eepromLayout.gen.ts": {
@@ -227,6 +227,11 @@
         "lines": 17,
         "missed": 0
       },
+      "src/utils/localDate.ts": {
+        "line": 100,
+        "lines": 5,
+        "missed": 0
+      },
       "src/utils/midiCommands.gen.ts": {
         "line": 100,
         "lines": 2,
@@ -252,6 +257,16 @@
         "lines": 2,
         "missed": 0
       },
+      "src/utils/names.ts": {
+        "line": 100,
+        "lines": 36,
+        "missed": 0
+      },
+      "src/utils/pace.ts": {
+        "line": 62.12,
+        "lines": 66,
+        "missed": 25
+      },
       "src/utils/paramDisplay.ts": {
         "line": 100,
         "lines": 14,
@@ -264,12 +279,12 @@
       },
       "src/utils/patchFile.ts": {
         "line": 100,
-        "lines": 71,
+        "lines": 82,
         "missed": 0
       },
       "src/utils/persist.ts": {
         "line": 100,
-        "lines": 281,
+        "lines": 302,
         "missed": 0
       },
       "src/utils/pitchModel.gen.ts": {
@@ -293,8 +308,8 @@
         "missed": 0
       },
       "src/utils/readInstrumentFile.ts": {
-        "line": 96.49,
-        "lines": 57,
+        "line": 96.77,
+        "lines": 62,
         "missed": 2
       },
       "src/utils/readTfi.ts": {
@@ -305,6 +320,11 @@
       "src/utils/readVgi.ts": {
         "line": 100,
         "lines": 40,
+        "missed": 0
+      },
+      "src/utils/rescue.ts": {
+        "line": 100,
+        "lines": 33,
         "missed": 0
       },
       "src/utils/sameInstrument.ts": {
@@ -329,12 +349,12 @@
       },
       "src/utils/shareLink.ts": {
         "line": 99.79,
-        "lines": 485,
+        "lines": 481,
         "missed": 1
       },
       "src/utils/storage.ts": {
         "line": 100,
-        "lines": 52,
+        "lines": 78,
         "missed": 0
       },
       "src/utils/syncMessages.ts": {
@@ -419,13 +439,17 @@
       "src/patch.tsx",
       "src/rescue-notice.tsx",
       "src/scene-card.tsx",
+      "src/send-cut-notice.tsx",
+      "src/send-cut.ts",
       "src/sequencer.tsx",
       "src/share-notice.tsx",
       "src/slider.tsx",
       "src/stereo.tsx",
+      "src/storage-notice.tsx",
       "src/tab-notice.tsx",
       "src/theme.gen.ts",
       "src/tooltip.tsx",
+      "src/user-name.tsx",
       "src/utils/factoryReset.ts",
       "src/utils/factorySeeds.gen.ts",
       "src/utils/pickFile.ts",
