@@ -27,6 +27,7 @@ export function makeFakeUno(K, opts = {}) {
     flash: new Uint8Array(opts.flash ?? new Uint8Array(FLASH).fill(0xff)),
     eeprom: new Uint8Array(opts.eeprom ?? new Uint8Array(1024).fill(0xff)),
     lfuseWrites: [], // [value, flash at that moment]
+    erases: 0,
     connected: opts.connected ?? true, // the ICSP cable on the module
   }
   const uno = {
@@ -42,6 +43,7 @@ export function makeFakeUno(K, opts = {}) {
     chip.hfuse & K.BOARD_HFUSE_RSTDISBL &&
     !(chip.hfuse & K.BOARD_HFUSE_SPIEN)
   const erase = () => {
+    chip.erases++
     chip.flash.fill(0xff)
     chip.lock = 0xff
     if (chip.hfuse & K.BOARD_HFUSE_EESAVE) chip.eeprom.fill(0xff)
@@ -247,4 +249,35 @@ export function powerUp(chip, K, boot, clockHz) {
   else what = 'app'
   if (what === 'app' && appBlank) return ours ? 'blue' : 'dead: flash empty'
   return what
+}
+
+// Node side: K from the generated constants, the shipped programmer sketch on the Uno, short
+// timeouts; the port comes back open at the ISP baud. opts as makeFakeUno's.
+export async function programmerRig(opts = {}) {
+  const { readFileSync } = await import('node:fs')
+  const K = {
+    ...(await import('../src/utils/bootProtocol.gen.ts')),
+    ...(await import('../src/utils/eepromLayout.gen.ts')),
+  }
+  const { ISP_TIMING, parseIntelHex } = await import(
+    '../src/utils/ispFlasher.ts'
+  )
+  Object.assign(ISP_TIMING, {
+    replyMs: 40,
+    eraseMs: 40,
+    unoBootMs: 12,
+    pollMs: 0,
+    settle: 0,
+  })
+  const pub = (f) =>
+    readFileSync(new URL(`../public/firmware/${f}`, import.meta.url), 'utf8')
+  const uno = parseIntelHex(pub(JSON.parse(pub('manifest.json')).uno)).mem
+  const rig = makeFakeUno(K, {
+    unoFlash: uno,
+    unoSketch: uno,
+    optibootMs: 6,
+    ...opts,
+  })
+  await rig.port.open({ baudRate: 38400 })
+  return { ...rig, K }
 }

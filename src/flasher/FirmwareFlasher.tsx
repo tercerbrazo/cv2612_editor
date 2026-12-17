@@ -554,8 +554,8 @@ export default function FirmwareFlasher({
                 Load the programmer sketch onto the Uno
               </button>
               <span className="info">
-                once per Uno: plug it in alone (USB, nothing on its pins), then
-                wire it to the module's ICSP header
+                once per Uno, over its USB; then wire it to the module's ICSP
+                header
               </span>
             </div>
           </>
