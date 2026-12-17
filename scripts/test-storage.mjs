@@ -16,8 +16,14 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const { default: MidiIO } = await import('../src/midi-io.ts')
-const { STORAGE_KEY, panelOpenKey, isOwnerKey, writeItem, removeItem } =
-  await import('../src/utils/storage.ts')
+const {
+  STORAGE_KEY,
+  panelOpenKey,
+  isOwnerKey,
+  writeItem,
+  removeItem,
+  loadMidiOutId,
+} = await import('../src/utils/storage.ts')
 const { tabOwner } = await import('../src/tab-owner.ts')
 
 let n = 0
@@ -81,6 +87,20 @@ ok('the owning tab writes them', () => {
   for (const k of OWNER_KEYS) {
     assert.equal(writeItem(STORAGE_KEY[k], 'v'), true)
     assert.equal(saved.get(STORAGE_KEY[k]), 'v')
+    assert.equal(removeItem(STORAGE_KEY[k]), true)
+    assert.equal(saved.has(STORAGE_KEY[k]), false, `${k} removed`)
+  }
+})
+
+ok('a blocked storage loads no saved output instead of throwing', () => {
+  const getItem = globalThis.localStorage.getItem
+  globalThis.localStorage.getItem = () => {
+    throw new Error('SecurityError')
+  }
+  try {
+    assert.equal(loadMidiOutId(), null)
+  } finally {
+    globalThis.localStorage.getItem = getItem
   }
 })
 

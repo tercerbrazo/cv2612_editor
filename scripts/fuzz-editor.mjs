@@ -33,6 +33,7 @@ import { moduleStateBytes } from '../src/utils/checksum.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { SETTING_PARAM_MIDI_CC } from '../src/utils/settingsCC.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
+import { servesBuild } from './browser-harness.mjs'
 
 const arg = (name, dflt) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -108,7 +109,7 @@ if (!URL_ARG) {
     '127.0.0.1',
   ])
   URL_ARG = `http://127.0.0.1:${port}`
-  await until('vite preview', () => fetch(URL_ARG).then((r) => r.ok))
+  await until('vite preview', servesBuild(out, URL_ARG))
 }
 
 const findChrome = () => {

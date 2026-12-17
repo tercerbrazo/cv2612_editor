@@ -55,6 +55,7 @@ import {
 } from '../src/utils/shareLink.ts'
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
+import { servesBuild } from './browser-harness.mjs'
 import {
   randomFurnace,
   rng,
@@ -196,7 +197,7 @@ const vite = start('vite preview', process.execPath, [
   '--host',
   '127.0.0.1',
 ])
-await vite('vite preview', () => fetch(ORIGIN).then((r) => r.ok))
+await vite('vite preview', servesBuild(outDir, ORIGIN))
 
 const profile = join(work, 'profile')
 const chrome = start('chrome', findChrome(), [

@@ -345,6 +345,65 @@ ok(
   )
 }
 
+// refusals before the erase, and a plain error from the link reported as untouched
+{
+  const untouched = (re) => (e) =>
+    e instanceof IspError && e.chip === 'untouched' && re.test(e.message)
+  const r = START['in use, EESAVE off']()
+  await r.port.open({ baudRate: 38400 })
+  const before = [...r.chip.flash]
+  await assert.rejects(
+    () => flashFirmware(r.port, IMG.slice(0, 1024), noop, 'keep'),
+    untouched(/expected/),
+  )
+  await assert.rejects(
+    () =>
+      flashFirmware(
+        r.port,
+        new Uint8Array(IMG.length).fill(0xff),
+        noop,
+        'keep',
+      ),
+    untouched(/too small/),
+  )
+  assert.equal(r.chip.erases, 0, 'a refused image erased the chip')
+  assert.deepEqual(
+    [...r.chip.flash],
+    before,
+    'a refused image touched the flash',
+  )
+  for (const run of [resetEeprom, readModule]) {
+    const off = rig({ connected: false })
+    await off.port.open({ baudRate: 38400 })
+    await assert.rejects(() => run(off.port, noop), untouched(/signature/))
+  }
+  ok(
+    'a wrong-size or empty image is refused before the erase; no module on the cable: Erase and Read say untouched',
+  )
+}
+
+// the Uno sketch: a silent bootloader and a page that does not verify are both reported
+{
+  const r = makeFakeUno(K, OPTI)
+  await r.port.open({ baudRate: 38400 })
+  await assert.rejects(() => flashUno(r.port, UNO, noop), /did not answer/)
+  const store = r.uno.flash.set.bind(r.uno.flash)
+  r.uno.flash.set = (bytes, at) =>
+    store(
+      bytes.map((b, i) => (at + i ? b : b ^ 1)),
+      at,
+    )
+  await r.port.close()
+  await r.port.open({ baudRate: 115200 })
+  await assert.rejects(
+    () => flashUno(r.port, UNO, noop),
+    /did not verify \(1 pages\)/,
+  )
+  ok(
+    'loading the Uno sketch: no answer and a failed verify are errors, not a done',
+  )
+}
+
 // fuzz
 const seed = Number(process.env.FUZZ_SEED ?? 2612)
 const seconds = Number(process.env.FUZZ_SECONDS ?? 15)

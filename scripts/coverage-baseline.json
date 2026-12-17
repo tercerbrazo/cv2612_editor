@@ -7,9 +7,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 97.84,
-      "lines": 6204,
-      "missed": 134
+      "line": 98.19,
+      "lines": 6532,
+      "missed": 118
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -38,8 +38,8 @@
         "missed": 0
       },
       "src/flasher/firmwareCatalog.ts": {
-        "line": 94.74,
-        "lines": 95,
+        "line": 95.41,
+        "lines": 109,
         "missed": 5
       },
       "src/flasher/onModule.ts": {
@@ -47,10 +47,15 @@
         "lines": 57,
         "missed": 0
       },
+      "src/flasher/routes.ts": {
+        "line": 100,
+        "lines": 3,
+        "missed": 0
+      },
       "src/midi-io.ts": {
-        "line": 85.92,
-        "lines": 206,
-        "missed": 29
+        "line": 87.56,
+        "lines": 209,
+        "missed": 26
       },
       "src/monitor/calWizard.ts": {
         "line": 100,
@@ -82,6 +87,11 @@
         "lines": 38,
         "missed": 0
       },
+      "src/tab-owner.ts": {
+        "line": 100,
+        "lines": 48,
+        "missed": 0
+      },
       "src/use-hash-view.ts": {
         "line": 57.41,
         "lines": 54,
@@ -104,7 +114,7 @@
       },
       "src/utils/bootProtocol.gen.ts": {
         "line": 100,
-        "lines": 23,
+        "lines": 29,
         "missed": 0
       },
       "src/utils/carriers.ts": {
@@ -127,6 +137,11 @@
         "lines": 2,
         "missed": 0
       },
+      "src/utils/defaultSettings.ts": {
+        "line": 100,
+        "lines": 21,
+        "missed": 0
+      },
       "src/utils/detune.ts": {
         "line": 100,
         "lines": 1,
@@ -139,7 +154,7 @@
       },
       "src/utils/eepromLayout.gen.ts": {
         "line": 100,
-        "lines": 8,
+        "lines": 9,
         "missed": 0
       },
       "src/utils/envelopePoints.ts": {
@@ -147,9 +162,14 @@
         "lines": 31,
         "missed": 0
       },
+      "src/utils/errorText.ts": {
+        "line": 100,
+        "lines": 2,
+        "missed": 0
+      },
       "src/utils/firmwareVersion.gen.ts": {
         "line": 100,
-        "lines": 3,
+        "lines": 4,
         "missed": 0
       },
       "src/utils/follow.ts": {
@@ -173,9 +193,9 @@
         "missed": 0
       },
       "src/utils/ispFlasher.ts": {
-        "line": 97.83,
-        "lines": 507,
-        "missed": 11
+        "line": 98.93,
+        "lines": 655,
+        "missed": 7
       },
       "src/utils/lastCell.ts": {
         "line": 82.61,
@@ -193,9 +213,9 @@
         "missed": 0
       },
       "src/utils/midiFlasher.ts": {
-        "line": 93.96,
-        "lines": 149,
-        "missed": 9
+        "line": 98.68,
+        "lines": 151,
+        "missed": 2
       },
       "src/utils/midiLoopback.ts": {
         "line": 98.62,
@@ -283,14 +303,19 @@
         "missed": 1
       },
       "src/utils/storage.ts": {
-        "line": 94.12,
-        "lines": 34,
-        "missed": 2
+        "line": 100,
+        "lines": 52,
+        "missed": 0
       },
       "src/utils/syncMessages.ts": {
         "line": 97.75,
         "lines": 89,
         "missed": 2
+      },
+      "src/utils/unoLoader.ts": {
+        "line": 100,
+        "lines": 61,
+        "missed": 0
       },
       "src/utils/writeDmp.ts": {
         "line": 100,
@@ -317,6 +342,7 @@
       "src/flasher/BankPanel.tsx",
       "src/flasher/CalibrationPanel.tsx",
       "src/flasher/EditorDataPanel.tsx",
+      "src/flasher/FactoryResetPanel.tsx",
       "src/flasher/FirmwareFlasher.tsx",
       "src/flasher/InterfaceTest.tsx",
       "src/flasher/LedDot.tsx",
@@ -359,10 +385,13 @@
       "src/share-notice.tsx",
       "src/slider.tsx",
       "src/stereo.tsx",
+      "src/tab-notice.tsx",
       "src/theme.gen.ts",
       "src/tooltip.tsx",
-      "src/utils/errorText.ts",
+      "src/utils/factoryReset.ts",
+      "src/utils/factorySeeds.gen.ts",
       "src/utils/pickFile.ts",
+      "src/utils/pitchModel.gen.ts",
       "src/utils/serialBridge.ts",
       "src/x-button.tsx"
     ]

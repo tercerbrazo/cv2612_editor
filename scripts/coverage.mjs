@@ -299,7 +299,7 @@ if (args.includes('--missed')) {
     const f = files.get(path)
     assert.ok(f, `${path}: not measured by the ${suite} suite`)
     for (const [n, hit] of [...f.lines].sort((a, b) => a[0] - b[0]))
-      if (!hit) console.log(`${path}:${n}  ${f.text[n - 1].trim()}`)
+      if (!hit) console.log(`${path}:${n + 1}  ${f.text[n].trim()}`)
   }
   process.exit(0)
 }
