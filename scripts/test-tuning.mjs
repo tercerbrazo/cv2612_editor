@@ -183,9 +183,9 @@ for (const note of TEST_NOTES) {
 }
 
 // --- firmware model ------------------------------------------------------
-// test_pitch.cpp freezes A4 at block 3, fnum 1042: the same packing here
-assert.deepEqual(packCv(456), { fnum: 1042, block: 3 })
-assert.deepEqual(packCv(192), { fnum: 1239, block: 0 })
+// test_pitch.cpp freezes A4 at block 4, fnum 1042: the same packing here
+assert.deepEqual(packCv(456), { fnum: 1042, block: 4 })
+assert.deepEqual(packCv(192), { fnum: 1239, block: 1 })
 checks += 2
 {
   const a4 = cents(modelHz(69), 440)

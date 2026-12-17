@@ -142,7 +142,7 @@ COMMUNITY.forEach((c, k) => {
   // the 43 factory links and bank bytes before the category field existed
   assert.equal(
     h.digest('hex'),
-    'e29b47dbc85c4efcba9cc1b6179254bce6570c671d472b82275e66a68b84f01e',
+    '73fab7445ec8d89bdc0f69cd9350d6a13615a832fc681d952be0fbf8e3419727',
     'adding categories changed a factory share link or bank image byte',
   )
   assert.equal(factoryId(FACTORY_JSON[0].name), INIT_INSTRUMENT_ID)

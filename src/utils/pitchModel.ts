@@ -3,6 +3,7 @@ import { chipHz } from '../audio/ym2612.js'
 import {
   CENTS_PER_COUNT,
   CLOCK_TRIM,
+  CONCERT_MUL,
   CV_BLOCK_FNUM,
   CV_MAX,
   CV_NOTE_OFFSET,
@@ -14,6 +15,7 @@ import {
 
 export {
   CENTS_PER_COUNT,
+  CONCERT_MUL,
   CV_NOTE_OFFSET,
   CV_PER_OCTAVE,
   CV_PER_SEMITONE,
@@ -22,9 +24,6 @@ export {
 
 // what the trim alone does to every note of a module with a nominal 16 MHz resonator
 export const TABLE_TRIM_CENTS = -1200 * Math.log2(CLOCK_TRIM)
-// the chip's MUL that plays the table's frequency: one octave below with MUL 1
-export const CONCERT_MUL = 2
-
 export const noteCv = (note: number): number =>
   Math.min(CV_MAX, Math.max(0, (note - CV_NOTE_OFFSET) * CV_PER_SEMITONE))
 
