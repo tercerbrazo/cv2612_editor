@@ -2,12 +2,17 @@ import React, { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { PreviewButton } from './audio/PreviewButton'
 import {
+  addPatchPreset,
+  applyScenePreset,
   assignFromChannel,
   assignFromLibrary,
   categoryOf,
   channelName,
+  PRESETS,
   renameInstrument,
+  sceneCells,
   sceneLetter,
+  setSeqOneVoicePerStep,
   state,
 } from './context'
 import { usePopupEscape } from './escape'
@@ -19,14 +24,95 @@ import {
   openPastedLink,
   PASTE_LINK_HELP,
   ShareNotice,
+  say,
   shareUi,
 } from './share-notice'
 import {
   ALL_CATEGORIES,
   CATEGORIES,
+  SCENES_FILTER,
   toCategoryFilter,
 } from './utils/categories'
+import { lastSelected } from './utils/lastCell'
 import { XButton } from './x-button'
+
+// the browser's four columns, filled top to bottom
+const grid = <T,>(items: readonly T[], entry: (item: T) => React.ReactNode) => {
+  const cols = 4
+  const perCol = Math.ceil(items.length / cols)
+  return (
+    <div className="four-cols">
+      {Array.from({ length: cols }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
+        <div className="col" key={i}>
+          {items.slice(i * perCol, (i + 1) * perCol).map(entry)}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const presetEntry = (
+  name: string,
+  title: string,
+  onPick: () => void,
+): React.ReactNode => (
+  <nav className="instrument-entry" key={name}>
+    {/* biome-ignore lint/a11y/useValidAnchor: link used as a button; its handler calls preventDefault */}
+    <a
+      href="#"
+      title={title}
+      onClick={(ev) => {
+        ev.preventDefault()
+        onPick()
+      }}
+    >
+      {name}
+    </a>
+  </nav>
+)
+
+const ScenePresets = () => {
+  const snap = useSnapshot(state)
+  const letter = sceneLetter(lastSelected(snap.selection).sid)
+
+  const pickScene = (name: string) => {
+    const sid = applyScenePreset(name)
+    if (sid === null) return
+    state.selection = sceneCells(sid)
+    say(
+      `${name} is in scene ${sceneLetter(sid)} of ${state.patches[state.pid].name}`,
+    )
+    shareUi.offersUndo = true
+  }
+  const pickPatch = (preset: string) => {
+    const name = addPatchPreset(preset)
+    if (name) say(`New patch ${name}: ${preset}`)
+  }
+
+  return (
+    <div className="instruments-list" data-ui="scene-presets">
+      <h4 className="library-section">
+        Scene presets: six voices into scene {letter}
+      </h4>
+      {grid(PRESETS.scenes, (p) =>
+        presetEntry(
+          p.name,
+          `Fill scene ${letter} with ${p.voices.map((v, i) => `${i + 1} ${v}`).join(', ')}`,
+          () => pickScene(p.name),
+        ),
+      )}
+      <h4 className="library-section">Patch presets: a new patch</h4>
+      {grid(PRESETS.patches, (p) =>
+        presetEntry(
+          p.name,
+          `New patch with ${p.scenes.map((s, i) => `${sceneLetter(i)} ${s}`).join(', ')}`,
+          () => pickPatch(p.name),
+        ),
+      )}
+    </div>
+  )
+}
 
 const LibraryBrowser = () => {
   const snap = useSnapshot(state)
@@ -82,28 +168,13 @@ const LibraryBrowser = () => {
     </nav>
   )
 
-  const grid = (items: typeof entries) => {
-    const cols = 4
-    const perCol = Math.ceil(items.length / cols)
-    return (
-      <div className="four-cols">
-        {Array.from({ length: cols }, (_, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
-          <div className="col" key={i}>
-            {items.slice(i * perCol, (i + 1) * perCol).map(entry)}
-          </div>
-        ))}
-      </div>
-    )
-  }
-
   return (
     <div className="instruments-list">
-      {grid(factory)}
+      {grid(factory, entry)}
       {yours.length > 0 && (
         <>
           <h4 className="library-section">Your instruments</h4>
-          {grid(yours)}
+          {grid(yours, entry)}
         </>
       )}
     </div>
@@ -179,7 +250,7 @@ const PasteLink = () => {
   )
 }
 
-const categories = [ALL_CATEGORIES, ...CATEGORIES]
+const categories = [ALL_CATEGORIES, SCENES_FILTER, ...CATEGORIES]
 
 export const Browser = () => {
   const snap = useSnapshot(state)
@@ -250,6 +321,20 @@ export const Browser = () => {
             )}
 
             <div className="toolbar">
+              {snap.browserType === 'library' &&
+                snap.browserCategory === SCENES_FILTER && (
+                  <Action
+                    icon="steps"
+                    label="set seq one voice per step"
+                    title={TITLE.seqOneVoicePerStep}
+                    onClick={() => {
+                      setSeqOneVoicePerStep()
+                      say(
+                        'SEQ set for the whole module: voice 1 on step 1 to voice 6 on step 6, 6 steps',
+                      )
+                    }}
+                  />
+                )}
               {snap.browserType === 'library' && (
                 <Action
                   icon="export"
@@ -262,10 +347,12 @@ export const Browser = () => {
             </div>
           </nav>
           <br />
-          {snap.browserType === 'library' ? (
-            <LibraryBrowser />
-          ) : (
+          {snap.browserType !== 'library' ? (
             <PatchBrowser />
+          ) : snap.browserCategory === SCENES_FILTER ? (
+            <ScenePresets />
+          ) : (
+            <LibraryBrowser />
           )}
         </div>
       </div>

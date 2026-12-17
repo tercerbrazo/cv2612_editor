@@ -13,6 +13,7 @@ import {
 import { defaultAt, userBankEntries } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
+import scenePresetsJson from './scenePresets.json'
 import { NOT_OWNER, onTakeOver, ownsEditor } from './tab-owner'
 import { askName } from './utils/askName'
 import { type BankFile, placeBank } from './utils/bankFile'
@@ -21,7 +22,7 @@ import {
   type Category,
   USER_CATEGORY,
 } from './utils/categories'
-import { initialSettings } from './utils/defaultSettings'
+import { initialSettings, ONE_VOICE_PER_STEP } from './utils/defaultSettings'
 import { factoryState } from './utils/factoryReset'
 import {
   followUi,
@@ -53,6 +54,12 @@ import {
 } from './utils/persist'
 import { sameInstrument } from './utils/sameInstrument'
 import {
+  type PresetFile,
+  presetChannels,
+  presetPatch,
+  presetProblems,
+} from './utils/scenePresets'
+import {
   copyName,
   freeName,
   placeInLibrary,
@@ -71,6 +78,12 @@ const OP_IDXS = [0, 1, 2, 3] as const
 const factoryJson = initialLibraryJson as unknown as FactoryEntry[]
 const initialLibrary: Library = factoryLibrary(factoryJson)
 const FACTORY_CATEGORIES = factoryCategories(factoryJson)
+const PRESETS: PresetFile = scenePresetsJson
+{
+  const problems = presetProblems(PRESETS, initialLibrary)
+  if (problems.length)
+    throw new Error(`src/scenePresets.json: ${problems.join('; ')}`)
+}
 
 // USER for what the user made or imported; a factory entry's own, or none
 export const categoryOf = (entry: Snapshot<LibraryEntry>): Category | null =>
@@ -753,8 +766,10 @@ const writeScene = (pid: string, sid: SceneId, scene: Scene) => {
     target.channels[cid] = deepClone(scene.channels[cid])
 }
 
-// One step back for a scene paste; the next paste or any other edit to that scene drops it.
-const sceneUndo = proxy<{ pending: { pid: string; sid: SceneId } | null }>({
+// One step back for a scene paste or preset; the next one or any other edit to that scene drops it.
+const sceneUndo = proxy<{
+  pending: { pid: string; sid: SceneId; what: string } | null
+}>({
   pending: null,
 })
 let undoScene: Scene | null = null
@@ -781,11 +796,12 @@ const watchScene = (pid: string, sid: SceneId) => {
   )
 }
 
-// a shared scene over scene `sid` of the open patch; null when the user keeps their edits
-const pasteSharedScene = (
-  shared: SharedScene,
+// scene `sid` of the open patch rewritten as one undoable step; false when the user keeps their edits
+const replaceScene = (
   sid: SceneId,
-): { added: string[] } | null => {
+  next: () => Scene,
+  what: string,
+): boolean => {
   const pid = state.pid
   if (
     sceneCells(sid).some((s) =>
@@ -796,30 +812,87 @@ const pasteSharedScene = (
     ) &&
     !window.confirm(`Discard the unsaved edits in scene ${sceneLetter(sid)}?`)
   )
-    return null
+    return false
   dropSceneUndo()
-  const added: string[] = []
-  const origin = originPlacer(
-    shared.sources,
-    (id) => id in state.library,
-    (name, inst) => {
-      const r = addSharedInstrument(name, deepClone(inst))
-      if (!r.reused) added.push(state.library[r.id].name)
-      return r.id
-    },
-  )
   const before = deepClone(state.patches[pid].scenes[sid])
-  writeScene(pid, sid, {
-    lfo: shared.scene.lfo,
-    channels: shared.scene.channels.map((c) => ({
-      ...c,
-      origin: origin(c.origin),
-    })) as Scene['channels'],
-  })
+  writeScene(pid, sid, next())
   undoScene = before
-  sceneUndo.pending = { pid, sid }
+  sceneUndo.pending = { pid, sid, what }
   watchScene(pid, sid)
-  return { added }
+  return true
+}
+
+// a shared scene over scene `sid` of the open patch; null when the user keeps their edits
+const pasteSharedScene = (
+  shared: SharedScene,
+  sid: SceneId,
+): { added: string[] } | null => {
+  const added: string[] = []
+  const pasted = replaceScene(
+    sid,
+    () => {
+      const origin = originPlacer(
+        shared.sources,
+        (id) => id in state.library,
+        (name, inst) => {
+          const r = addSharedInstrument(name, deepClone(inst))
+          if (!r.reused) added.push(state.library[r.id].name)
+          return r.id
+        },
+      )
+      return {
+        lfo: shared.scene.lfo,
+        channels: shared.scene.channels.map((c) => ({
+          ...c,
+          origin: origin(c.origin),
+        })) as Scene['channels'],
+      }
+    },
+    'the paste',
+  )
+  return pasted ? { added } : null
+}
+
+// a scene preset's six instruments over the scene of the last selected cell, its LFO kept; null when kept
+const applyScenePreset = (name: string): SceneId | null => {
+  const sid = lastSelected(state.selection).sid
+  const scene = state.patches[state.pid].scenes[sid]
+  return replaceScene(
+    sid,
+    () => ({
+      lfo: scene.lfo,
+      channels: presetChannels(
+        PRESETS,
+        name,
+        state.library,
+      ) as Scene['channels'],
+    }),
+    name,
+  )
+    ? sid
+    : null
+}
+
+// a patch preset as a new patch, selected; the name asked, null when cancelled
+const addPatchPreset = (preset: string): string | null => {
+  const taken = Object.values(state.patches).map((p) => p.name)
+  const name = askName('Patch name:', freeName(taken, preset))
+  if (!name) return null
+  const id = crypto.randomUUID()
+  state.patches[id] = presetPatch(PRESETS, preset, state.library, id, name)
+  state.pid = id
+  return name
+}
+
+// only the sequence and its length: the play mode and everything else stay
+const setSeqOneVoicePerStep = () => {
+  ONE_VOICE_PER_STEP.sequence.forEach((row, v) => {
+    row.forEach((on, step) => {
+      if (state.settings.sequence[v][step] !== on)
+        state.settings.sequence[v][step] = on
+    })
+  })
+  state.settings.stp = ONE_VOICE_PER_STEP.stp
 }
 
 // the scene as it was before the paste, on its patch; false when there is nothing to undo
@@ -880,8 +953,10 @@ const loadBackup = (raw: string): string | null => {
 }
 
 export {
+  addPatchPreset,
   addSharedInstrument,
   addToLibrary,
+  applyScenePreset,
   assignFromChannel,
   assignFromLibrary,
   bankPositions,
@@ -897,6 +972,7 @@ export {
   isChannelDirty,
   loadBackup,
   loadBankFile,
+  PRESETS,
   pasteSelected,
   pasteSharedScene,
   renameInstrument,
@@ -911,6 +987,7 @@ export {
   sendCrc32,
   setBankSize,
   setBankSlot,
+  setSeqOneVoicePerStep,
   shippedAt,
   state,
   syncMidi,

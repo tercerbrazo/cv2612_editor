@@ -19,7 +19,12 @@ export const CATEGORIES = [
 ] as const
 export type Category = (typeof CATEGORIES)[number]
 export const ALL_CATEGORIES = 'ALL'
-export type CategoryFilter = typeof ALL_CATEGORIES | Category
+// not instruments: the scene and patch presets of src/scenePresets.json
+export const SCENES_FILTER = 'SCENES'
+export type CategoryFilter =
+  | typeof ALL_CATEGORIES
+  | Category
+  | typeof SCENES_FILTER
 // what the user made or imported; never written in the factory file
 export const USER_CATEGORY: Category = 'USER'
 
@@ -38,4 +43,8 @@ export function factoryCategory(name: string, c: unknown): Category | null {
 
 // a saved filter from before categories existed ('') or a renamed one shows everything
 export const toCategoryFilter = (c: unknown): CategoryFilter =>
-  CATEGORIES.includes(c as Category) ? (c as Category) : ALL_CATEGORIES
+  c === SCENES_FILTER
+    ? SCENES_FILTER
+    : CATEGORIES.includes(c as Category)
+      ? (c as Category)
+      : ALL_CATEGORIES

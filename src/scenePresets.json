@@ -1,0 +1,110 @@
+{
+  "scenes": [
+    {
+      "name": "Drum Kit",
+      "voices": [
+        "Heavier Kick",
+        "Hi-Hat Opened",
+        "Oblivious Snare",
+        "Hi-Hat Opened",
+        "Heavier Kick",
+        "Open Triangles"
+      ]
+    },
+    {
+      "name": "Glitch Kit",
+      "voices": [
+        "SynBass Won",
+        "CurrentAffair Lead",
+        "FeedLead 3",
+        "Potsnpan Bass",
+        "SynBass Won",
+        "Distortion Guitars"
+      ]
+    },
+    {
+      "name": "Metal Kit",
+      "voices": [
+        "Tubular Belles",
+        "Chimes A",
+        "Open Triangles",
+        "Chimes B",
+        "Tubular Belles",
+        "BrightNest"
+      ]
+    },
+    {
+      "name": "Mallets",
+      "voices": [
+        "Marimbah",
+        "Xylophonic",
+        "Kalimbo",
+        "Marimbo",
+        "Tubular Belles",
+        "Chimes C"
+      ]
+    },
+    {
+      "name": "Basses",
+      "voices": [
+        "Jazz Fretless Bass",
+        "Synth Bass 01",
+        "Slap Bass",
+        "Resonance Bass",
+        "Potsnpan Bass",
+        "Synth Bassline"
+      ]
+    },
+    {
+      "name": "Guitars",
+      "voices": [
+        "Overdrive Lead 01",
+        "Overdrive Lead 02",
+        "Overdriver",
+        "Distortia",
+        "Distortion Guitars",
+        "Clean Guitar"
+      ]
+    },
+    {
+      "name": "Keys",
+      "voices": [
+        "DX Piano 01",
+        "DX Piano 02",
+        "DX Piano 03",
+        "Harpsichord",
+        "Vibraphone",
+        "Harpsichord"
+      ]
+    },
+    {
+      "name": "Pads",
+      "voices": [
+        "2OP Pads",
+        "Metallish Pad",
+        "Pad 7 Halos",
+        "Pad 4 Choral",
+        "Pad Choirs",
+        "Sines Pad"
+      ]
+    },
+    {
+      "name": "Ensemble",
+      "voices": [
+        "Synth Bassline",
+        "Synth Bassline",
+        "DX Piano 03",
+        "DX Piano 03",
+        "Pad Choirs",
+        "Pad Choirs"
+      ]
+    }
+  ],
+  "patches": [
+    {
+      "name": "Drums A–D",
+      "scenes": ["Drum Kit", "Glitch Kit", "Metal Kit", "Mallets"]
+    },
+    { "name": "Band", "scenes": ["Basses", "Guitars", "Keys", "Pads"] }
+  ]
+}

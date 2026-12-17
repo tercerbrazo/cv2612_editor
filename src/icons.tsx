@@ -16,6 +16,7 @@ const PATH = {
   link: 'M6 8a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 8 2.5l-1 1M8 6a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 6 11.5l1-1',
   hold: 'M3 9.5a4 4 0 0 1 0-5h6.5M8 2.5l1.5 2-1.5 2M11 4.5a4 4 0 0 1 0 5H4.5M6 11.5l-1.5-2 1.5-2',
   live: 'M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 1 1 0-9M7 7 4.9 4.9',
+  steps: 'M2.5 2.5h2.5v2.5H2.5zM5.75 5.75h2.5v2.5h-2.5zM9 9h2.5v2.5H9z',
 } as const
 
 export type IconName = keyof typeof PATH

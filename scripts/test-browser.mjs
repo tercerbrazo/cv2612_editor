@@ -18,7 +18,7 @@ import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
 import { modelHz, TEST_NOTES } from '../src/diagnostics/tuning.ts'
-import { MidiChannelEnum } from '../src/enums.ts'
+import { COMMANDS_CHANNEL, MidiChannelEnum } from '../src/enums.ts'
 import { BANK_LR, readBank, withUserBank } from '../src/flasher/bank.ts'
 import {
   CHANGELOG_FILE,
@@ -6655,6 +6655,339 @@ const openPage = async () => {
   })
   ok(
     'tuning check: absent without #admin; raw input on the chosen device; in tune, +50 c offset and its recalibration confirmed as 4 counts, the user sound compared; state byte-identical and every CC back to the editor value',
+  )
+}
+
+// Scene and patch presets: SCENES fills the selected cell's scene, undoable; patch presets add a
+// patch; Set SEQ writes the staircase and nothing else. What reaches the module is the state diff.
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__sent = []
+      const out = { id: 'pout', name: 'Preset Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const ma = { inputs: new Map(), outputs: new Map([['pout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      navigator.requestMIDIAccess = async () => ma
+    })()`,
+  })
+  const PRESET_FILE = JSON.parse(
+    readFileSync(new URL('../src/scenePresets.json', import.meta.url), 'utf8'),
+  )
+  const kit = PRESET_FILE.scenes.find((s) => s.name === 'Drum Kit')
+  const band = PRESET_FILE.patches.find((p) => p.name === 'Band')
+  assert.ok(kit && band, 'fixture: Drum Kit and Band are in the preset file')
+  const saved = () => js(`JSON.parse(localStorage.getItem(${SK.lastState}))`)
+  const noticeText = () =>
+    js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+  const gridCell = (sid, cid) =>
+    `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
+  const setTl = (v) =>
+    js(
+      `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+  const presetLink = (name) =>
+    `[...document.querySelectorAll('#browser [data-ui="scene-presets"] nav a')].find((a) => a.textContent === ${JSON.stringify(name)})`
+  const setSeq = `document.querySelector('#browser button[aria-label="set seq one voice per step"]')`
+  // the CCs sent since the last reset, last value per channel:cc, and the commands
+  const sentCcs = () =>
+    js(
+      `(() => { const m = {}; for (const d of window.__sent) if ((d[0] & 0xf0) === 0xb0) m[(d[0] & 15) + ':' + d[1]] = d[2]; return m })()`,
+    )
+  const sentCmds = () =>
+    js(
+      `window.__sent.filter((d) => (d[0] & 0xf0) === 0xb0 && (d[0] & 15) === ${COMMANDS_CHANNEL}).map((d) => [d[1], d[2]])`,
+    )
+  // what an edit from `a` to `b` must send: the full-sync parameter CCs that differ (commands apart)
+  const params = (s) =>
+    buildStateMessages(s).filter(([ch]) => ch !== COMMANDS_CHANNEL)
+  const diffCcs = (a, b) => {
+    const was = new Map(params(a).map(([ch, cc, v]) => [`${ch}:${cc}`, v]))
+    const want = {}
+    for (const [ch, cc, v] of params(b))
+      if (was.get(`${ch}:${cc}`) !== v) want[`${ch}:${cc}`] = v
+    return want
+  }
+  const settle = async () => {
+    let n = -1
+    await until('the MIDI queue drained', async () => {
+      const now = await js('window.__sent.length')
+      const still = now === n
+      n = now
+      return still || null
+    })
+  }
+  const sceneOrigins = (s, sid) =>
+    s.patches[s.pid].scenes[sid].channels.map((c) => s.library[c.origin].name)
+
+  // a fixture state: scene C's 4th cell selected, an odd sequence, SEQ off, a MIDI Out
+  await open(null)
+  await click(gridCell(2, 3))
+  const fresh = await until('the fresh state saved', saved)
+  const fixture = structuredClone(fresh)
+  fixture.settings.pm = 2
+  fixture.settings.stp = 3
+  fixture.settings.sequence = fixture.settings.sequence.map((row, v) =>
+    row.map((_, s) => (v === 0 && s < 4 ? 1 : v === 5 && s === 9 ? 1 : 0)),
+  )
+  fixture.patches[fixture.pid].scenes[2].lfo = 5
+  await open(JSON.stringify(fixture))
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'pout')`,
+  )
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor with the fake MIDI Out',
+    `!!document.querySelector('button[title="${TITLE.browse}"]')`,
+  )
+  assert.deepEqual(
+    (await saved()).selection,
+    [{ sid: 2, cid: 3 }],
+    'fixture: C4 selected',
+  )
+  await setTl(41)
+  const base = await until('C4 edited and saved', async () => {
+    const s = await saved()
+    return s?.patches[s.pid].scenes[2].channels[3].operators[3].tl === 41
+      ? s
+      : null
+  })
+
+  // SCENES in the Category list; the presets in it, each scene preset's title naming its six voices
+  await click(
+    `document.querySelector('nav.section-bar button[title="${TITLE.browse}"]')`,
+  )
+  await until('the library window', () =>
+    js(`!!document.querySelector('#browser') || null`),
+  )
+  assert.ok(
+    await js(
+      `[...document.querySelectorAll('#browser nav select option')].some((o) => o.value === 'SCENES')`,
+    ),
+    'the Category list offers SCENES',
+  )
+  assert.equal(await js(`!!${setSeq}`), false, 'no Set SEQ outside SCENES')
+  await js(
+    `(() => { const s = document.querySelector('#browser nav select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'SCENES'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await until('the presets listed', () =>
+    js(`!!${presetLink('Drum Kit')} || null`),
+  )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#browser [data-ui="scene-presets"] nav a')].map((a) => a.textContent).sort()`,
+    ),
+    [
+      ...PRESET_FILE.scenes.map((s) => s.name),
+      ...PRESET_FILE.patches.map((p) => p.name),
+    ].sort(),
+    'every scene and patch preset is listed, nothing else',
+  )
+  assert.match(
+    await js(`${presetLink('Drum Kit')}.title`),
+    new RegExp(`^Fill scene C with 1 ${kit.voices[0]}, 2 ${kit.voices[1]}`),
+  )
+  assert.equal(
+    await js(`${setSeq}.title`),
+    TITLE.seqOneVoicePerStep,
+    'Set SEQ shows with SCENES, its tooltip saying it is module-wide',
+  )
+  assert.match(TITLE.seqOneVoicePerStep, /whole module/)
+
+  // a no to the unsaved-edit question keeps scene C and sends nothing
+  await js(
+    `window.__asked = []; window.confirm = (m) => (window.__asked.push(m), false); window.__sent = []`,
+  )
+  await js(`${presetLink('Drum Kit')}.click()`)
+  await sleep(300)
+  assert.deepEqual(await js('window.__asked'), [
+    'Discard the unsaved edits in scene C?',
+  ])
+  const kept = await saved()
+  assert.deepEqual(
+    [kept.patches, kept.settings, kept.library, kept.selection],
+    [base.patches, base.settings, base.library, base.selection],
+    'cancelled: the state is unchanged',
+  )
+  assert.deepEqual(await js('window.__sent'), [], 'cancelled: nothing sent')
+
+  // yes: C's six voices are the kit, nothing else moves, the module gets exactly the difference
+  await js(
+    `window.__asked = []; window.confirm = (m) => (window.__asked.push(m), true); window.__sent = []`,
+  )
+  await js(`${presetLink('Drum Kit')}.click()`)
+  const filled = await until('Drum Kit saved into C', async () => {
+    const s = await saved()
+    return sceneOrigins(s, 2).join() === kit.voices.join() ? s : null
+  })
+  await settle()
+  for (const sid of [0, 1, 3])
+    assert.deepEqual(
+      filled.patches[filled.pid].scenes[sid],
+      base.patches[base.pid].scenes[sid],
+      `scene ${'ABCD'[sid]} untouched`,
+    )
+  assert.equal(filled.patches[filled.pid].scenes[2].lfo, 5, "C's LFO kept")
+  assert.deepEqual(
+    filled.patches[filled.pid].routing,
+    base.patches[base.pid].routing,
+    'routing untouched',
+  )
+  assert.deepEqual(filled.settings, base.settings, 'settings untouched')
+  filled.patches[filled.pid].scenes[2].channels.forEach((c, cid) => {
+    const { origin, ...sound } = c
+    assert.deepEqual(
+      sound,
+      filled.library[origin].instrument,
+      `C${cid + 1} is the library ${kit.voices[cid]}, unedited`,
+    )
+  })
+  const want = diffCcs(base, filled)
+  assert.ok(Object.keys(want).length > 20, 'fixture: the kit changes many CCs')
+  assert.deepEqual(
+    await sentCcs(),
+    want,
+    'the MIDI sent is exactly what changed in scene C',
+  )
+  assert.deepEqual(await sentCmds(), [], 'and no command')
+  assert.match(
+    await noticeText(),
+    /^Drum Kit is in scene C of .*Undo/,
+    'the notice names it and offers Undo',
+  )
+  assert.equal(
+    (await saved()).selection.length,
+    6,
+    'scene C is selected, as after a scene paste',
+  )
+  assert.ok(await js(`!!document.querySelector('#browser')`), 'still open')
+
+  // Undo puts C back, the unsaved edit included, and tells the module
+  await js('window.__sent = []')
+  await click(`document.querySelector('#browser .share-notice .card-action')`)
+  const undone = await until('C restored', async () => {
+    const s = await saved()
+    return JSON.stringify(s.patches[s.pid]) ===
+      JSON.stringify(base.patches[base.pid])
+      ? s
+      : null
+  })
+  await settle()
+  assert.equal(
+    undone.patches[undone.pid].scenes[2].channels[3].operators[3].tl,
+    41,
+    'the unsaved edit is back',
+  )
+  assert.deepEqual(await sentCcs(), diffCcs(filled, undone), 'undo sent')
+  assert.match(await noticeText(), /Scene C is back as it was before Drum Kit/)
+
+  // Set SEQ: the staircase over 6 steps, the play mode and every other setting as they were
+  await js('window.__sent = []')
+  await click(setSeq)
+  const seq = await until('the sequence saved', async () => {
+    const s = await saved()
+    return s.settings.stp === 5 ? s : null
+  })
+  await settle()
+  assert.deepEqual(
+    seq.settings.sequence,
+    Array.from({ length: 6 }, (_, v) =>
+      Array.from({ length: 16 }, (_, s) => (s === v ? 1 : 0)),
+    ),
+    'voice v on step v, nothing else',
+  )
+  const { sequence: _s, stp: _t, ...otherNow } = seq.settings
+  const { sequence: _b, stp: _u, ...otherBefore } = undone.settings
+  assert.deepEqual(otherNow, otherBefore, 'no other setting moved')
+  assert.equal(seq.settings.pm, 2, 'the play mode stays')
+  assert.deepEqual(
+    seq.patches,
+    undone.patches,
+    'the patches are not touched by Set SEQ',
+  )
+  const cmds = (await sentCmds()).map(([cmd, val]) => [
+    cmd === MidiCommands.SET_SEQ_STEP_ON
+      ? 'on'
+      : cmd === MidiCommands.SET_SEQ_STEP_OFF
+        ? 'off'
+        : cmd,
+    val >> 4,
+    val & 15,
+  ])
+  assert.deepEqual(
+    cmds.toSorted(),
+    [
+      ['off', 0, 1],
+      ['off', 0, 2],
+      ['off', 0, 3],
+      ['off', 5, 9],
+      ['on', 1, 1],
+      ['on', 2, 2],
+      ['on', 3, 3],
+      ['on', 4, 4],
+      ['on', 5, 5],
+    ],
+    'only the steps that change are sent, on or off',
+  )
+  const stpCc = getParamMidiCc('stp', 0, 0, 0)
+  const paramCcs = Object.fromEntries(
+    Object.entries(await sentCcs()).filter(
+      ([k]) => !k.startsWith(`${COMMANDS_CHANNEL}:`),
+    ),
+  )
+  assert.deepEqual(
+    paramCcs,
+    diffCcs(undone, seq),
+    'the step count is sent, and no other parameter',
+  )
+  assert.ok(`${stpCc.ch}:${stpCc.cc}` in paramCcs, 'fixture: stp moved')
+  assert.match(await noticeText(), /^SEQ set for the whole module/)
+
+  // a patch preset: a new patch under the asked name, the open one untouched; cancel adds none
+  await js(`window.prompt = () => null`)
+  await js(`${presetLink('Band')}.click()`)
+  await sleep(200)
+  assert.equal(
+    Object.keys((await saved()).patches).length,
+    Object.keys(seq.patches).length,
+    'a cancelled name adds no patch',
+  )
+  await js(
+    `window.__asked = []; window.prompt = (q, d) => (window.__asked.push([q, d]), d)`,
+  )
+  await js(`${presetLink('Band')}.click()`)
+  const withBand = await until('the Band patch', async () => {
+    const s = await saved()
+    return s.pid !== seq.pid ? s : null
+  })
+  assert.deepEqual(await js('window.__asked'), [['Patch name:', 'Band']])
+  assert.equal(withBand.patches[withBand.pid].name, 'Band')
+  assert.deepEqual(
+    withBand.patches[seq.pid],
+    seq.patches[seq.pid],
+    'the patch that was open is untouched',
+  )
+  band.scenes.forEach((name, sid) => {
+    assert.deepEqual(
+      sceneOrigins(withBand, sid),
+      PRESET_FILE.scenes.find((s) => s.name === name).voices,
+      `Band scene ${'ABCD'[sid]} is ${name}`,
+    )
+  })
+  await js(`${presetLink('Band')}.click()`)
+  const second = await until('a second Band', async () => {
+    const s = await saved()
+    return Object.keys(s.patches).length ===
+      Object.keys(withBand.patches).length + 1
+      ? s
+      : null
+  })
+  assert.equal(second.patches[second.pid].name, 'Band (2)', 'a free name')
+  await js(`window.confirm = () => true; window.prompt = (_, d) => d`)
+  await click(`document.querySelector('#browser [title="Close"]')`)
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    `presets: SCENES lists ${PRESET_FILE.scenes.length} scene and ${PRESET_FILE.patches.length} patch presets; Drum Kit fills the selected scene C only (LFO, routing, settings kept), asks before dropping an edit (no = nothing sent), sends exactly the diff, Undo restores the edit; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Band adds a patch (cancel adds none, a second gets a free name)`,
   )
 }
 

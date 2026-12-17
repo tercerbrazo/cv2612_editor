@@ -22,6 +22,8 @@ export const TITLE = {
     'Copy a share link to the sound being edited, unsaved edits included',
   shareLibraryEntry: 'Copy share link',
   exportLibrary: 'Export the whole library as .dmp files in a .zip',
+  seqOneVoicePerStep:
+    'Set SEQ: one voice per step (voice 1 on step 1 to voice 6 on step 6, 6 steps). Changes the sequence of the whole module, every patch; the play mode stays as it is',
   renameInstrument: 'Rename the library instrument',
   renameFactory:
     'Rename: a factory instrument becomes your own copy under the new name',

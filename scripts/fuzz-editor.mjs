@@ -783,6 +783,43 @@ async function session(seed) {
       },
     ],
     [
+      3,
+      'scene presets',
+      async () => {
+        if (!(await js(`!!document.querySelector('#browser')`)))
+          return (
+            (await click(
+              `document.querySelector('nav.section-bar button[title=${JSON.stringify(TITLE.browse)}]')`,
+            )) && 'browse for presets'
+          )
+        const SCENES = `document.querySelector('#browser [data-ui="scene-presets"]')`
+        if (!(await js(`!!${SCENES}`)))
+          return (
+            (await selectValue(
+              `document.querySelector('#browser nav select')`,
+              'SCENES',
+            )) && 'browser SCENES'
+          )
+        if (rnd() < 0.3)
+          return (
+            (await click(
+              `document.querySelector('#browser button[aria-label="set seq one voice per step"]')`,
+            )) && 'set seq one voice per step'
+          )
+        const n = await js(`${SCENES}.querySelectorAll('nav a').length`)
+        if (!n) return null
+        await window_answer(rnd() < 0.7, rnd() < 0.8 ? `P${int(5)}` : null)
+        const i = int(n)
+        const what = await js(
+          `${SCENES}.querySelectorAll('nav a')[${i}].textContent`,
+        )
+        return (
+          (await click(`${SCENES}.querySelectorAll('nav a')[${i}]`)) &&
+          `preset ${what}`
+        )
+      },
+    ],
+    [
       2,
       'browser close',
       async () =>
