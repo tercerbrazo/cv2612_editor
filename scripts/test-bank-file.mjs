@@ -24,6 +24,7 @@ import { encodeChannel } from '../src/utils/channelBytes.ts'
 import { BANK_CAPACITY } from '../src/utils/defaultBank.gen.ts'
 import { flashFirmware } from '../src/utils/ispFlasher.ts'
 import { memToFrames } from '../src/utils/midiFlasher.ts'
+import { cutName } from '../src/utils/names.ts'
 import {
   BANK_SINCE_VERSION,
   CURRENT_VERSION,
@@ -33,7 +34,7 @@ import {
   restoreState,
   withBankOf,
 } from '../src/utils/persist.ts'
-import { cutName, placeInLibrary } from '../src/utils/shareLink.ts'
+import { placeInLibrary } from '../src/utils/shareLink.ts'
 import {
   BANK_CASES,
   baseImage,

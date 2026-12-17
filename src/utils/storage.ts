@@ -1,4 +1,5 @@
 // The only module that touches localStorage (biome noRestrictedGlobals); every key is declared here.
+import { proxy } from 'valtio'
 import { ownsEditor } from '../tab-owner.ts'
 
 // owner: the editor's work, written only by the tab that owns it (tab-owner.ts); shared: last tab wins
@@ -6,12 +7,15 @@ const KEYS = {
   lastState: ['lastState', 'owner'],
   // a save this editor cannot read is kept here, never overwritten, until the user downloads or dismisses it
   lastStateUnreadable: ['lastState.unreadable', 'shared'],
+  lastStateUnreadableMore: ['lastState.unreadable.more', 'shared'],
   midiInId: ['midiInId', 'shared'],
   midiOutId: ['midiOutId', 'shared'],
   onModule: ['cv2612.onModule', 'owner'],
   live: ['cv2612.follow', 'owner'], // its first name: a saved choice carries over
   lastCell: ['cv2612.lastCell', 'owner'],
   speedPreset: ['speedPreset', 'shared'],
+  // what a tab taken over mid-send could not send; the new owner reads it as it lands
+  sendCut: ['cv2612.sendCut', 'shared'],
 } as const satisfies Record<string, readonly [string, 'owner' | 'shared']>
 
 type Keys = typeof KEYS
@@ -35,35 +39,64 @@ type StorageKey =
 // a tab that does not own the editor writes nothing of it; false says the write was refused
 const mayWrite = (key: StorageKey): boolean => !isOwnerKey(key) || ownsEditor()
 
+// keys the browser refused to store, with its reason; cleared by the next write that succeeds
+export const storageUi = proxy<{ failed: Record<string, string> }>({
+  failed: {},
+})
+
+// every localStorage call: a full or blocked storage is reported, never thrown or swallowed
+const guarded = <T>(key: StorageKey, op: () => T, fallback: T): T => {
+  try {
+    const v = op()
+    if (key in storageUi.failed) delete storageUi.failed[key]
+    return v
+  } catch (e) {
+    storageUi.failed[key] =
+      e instanceof Error ? `${e.name}: ${e.message}` : String(e)
+    return fallback
+  }
+}
+
 export const readItem = (key: StorageKey): string | null =>
-  localStorage.getItem(key)
+  guarded(key, () => localStorage.getItem(key), null)
 
-export const writeItem = (key: StorageKey, value: string): boolean => {
-  if (!mayWrite(key)) return false
-  localStorage.setItem(key, value)
-  return true
-}
+export const writeItem = (key: StorageKey, value: string): boolean =>
+  mayWrite(key) &&
+  guarded(
+    key,
+    () => {
+      localStorage.setItem(key, value)
+      return true
+    },
+    false,
+  )
 
-export const removeItem = (key: StorageKey): boolean => {
-  if (!mayWrite(key)) return false
-  localStorage.removeItem(key)
-  return true
-}
+export const removeItem = (key: StorageKey): boolean =>
+  mayWrite(key) &&
+  guarded(
+    key,
+    () => {
+      localStorage.removeItem(key)
+      return true
+    },
+    false,
+  )
 
-export const loadMidiOutId = (): string | null => {
-  try {
-    return localStorage.getItem(STORAGE_KEY.midiOutId)
-  } catch {
-    return null // storage blocked (private window): nothing was saved
-  }
-}
+// null: never picked; '': the user picked Not Connected
+export const loadMidiOutId = (): string | null =>
+  readItem(STORAGE_KEY.midiOutId)
 
-// '' is never stored: a statechange while the saved device is briefly absent would erase it for good
-export const saveMidiOutId = (id: string): void => {
-  if (id === '') return
-  try {
-    localStorage.setItem(STORAGE_KEY.midiOutId, id)
-  } catch {
-    // storage blocked: the selection just won't survive a reload
-  }
+// the user's pick only (MidiIO.chooseMidiOut): a device briefly absent never reaches here
+export const saveMidiOutId = (id: string): boolean =>
+  writeItem(STORAGE_KEY.midiOutId, id)
+
+// another tab wrote `key` (the browser's storage event never fires in the writing tab)
+export const onSharedWrite = (
+  key: StorageKey,
+  fn: (value: string | null) => void,
+): void => {
+  if (typeof window === 'undefined') return // node, no other tab to write
+  window.addEventListener('storage', (e) => {
+    if (e.key === key) fn(e.newValue)
+  })
 }

@@ -65,6 +65,36 @@
       }
     },
     {
+      // paced I/O to the module: src/utils/pace.ts keeps time in a hidden tab, the page's timers do not
+      "includes": [
+        "src/midi-io.ts",
+        "src/utils/midiFlasher.ts",
+        "src/utils/midiLoopback.ts",
+        "src/utils/ispFlasher.ts",
+        "src/monitor/stimuli.ts",
+        "src/monitor/ChecklistPanel.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "localStorage": "Use src/utils/storage.ts, which owns every key.",
+                  "sessionStorage": "Use src/utils/storage.ts, which owns every key.",
+                  "structuredClone": "Throws on a valtio proxy; use deepClone from valtio/utils.",
+                  "prompt": "Use askName from src/utils/askName.ts: it trims and refuses a blank name.",
+                  "setTimeout": "Use paceAfter/paceSleep from src/utils/pace.ts: a hidden tab runs page timers once a second.",
+                  "setInterval": "Use paceEvery from src/utils/pace.ts: a hidden tab runs page timers once a second."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       // a bare block scopes one test's constants
       "includes": ["scripts/**"],
       "linter": {

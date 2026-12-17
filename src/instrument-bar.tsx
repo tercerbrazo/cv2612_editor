@@ -19,13 +19,13 @@ import { TITLE } from './section-actions'
 import { copyCellLink } from './share-notice'
 import { askName } from './utils/askName'
 import { lastSelected } from './utils/lastCell'
+import { copyName } from './utils/names'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
-import { copyName } from './utils/shareLink'
 
 // the instrument being edited: which cell, its name, and the actions on it
 const InstrumentBar = () => {
   const snap = useSnapshot(state)
-  const { sid, cid } = snap.selection[0]
+  const { sid, cid } = lastSelected(snap.selection)
   const ch = snap.patches[snap.pid].scenes[sid].channels[cid]
   const origin = snap.library[ch.origin]
 

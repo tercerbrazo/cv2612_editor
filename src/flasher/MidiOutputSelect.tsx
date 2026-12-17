@@ -37,7 +37,7 @@ export default function MidiOutputSelect({
     <select
       disabled={disabled}
       value={outputs.some((o) => o.id === id) ? id : ''}
-      onChange={(ev) => MidiIO.setMidiOutId(ev.target.value)}
+      onChange={(ev) => MidiIO.chooseMidiOut(ev.target.value)}
     >
       <option value="">—</option>
       {outputs.map((o) => (

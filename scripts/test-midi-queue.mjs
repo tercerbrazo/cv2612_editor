@@ -25,14 +25,17 @@ Object.defineProperty(globalThis, 'navigator', {
     requestMIDIAccess: async () => ({ outputs, inputs: new Map() }),
   },
 })
-const { default: MidiIO } = await import('../src/midi-io.ts')
+// the storage events another tab's writes raise
+globalThis.window = new EventTarget()
+const { default: MidiIO, sendCut } = await import('../src/midi-io.ts')
+const { STORAGE_KEY } = await import('../src/utils/storage.ts')
 const { tabOwner } = await import('../src/tab-owner.ts')
 await new Promise((r) => setTimeout(r, 20))
 
 // a tab that does not own the editor queues and sends nothing: CC, CC to a named device, raw
 for (const owns of [null, false]) {
   tabOwner.owns = owns
-  MidiIO.setMidiOutId('a')
+  MidiIO.chooseMidiOut('a')
   assert.equal(
     MidiIO.sendCCTo('b', 0, 1, 2),
     false,
@@ -47,7 +50,7 @@ tabOwner.owns = true
 
 const NORMAL_MS = 8
 MidiIO.setSpeedPreset('normal')
-MidiIO.setMidiOutId('a')
+MidiIO.chooseMidiOut('a')
 
 const gaps = (list) => list.slice(1).map((s, i) => s.at - list[i].at)
 const reset = () => {
@@ -87,7 +90,7 @@ console.log(
 // the MIDI Out changes while CCs wait: they still go to the device they were queued for
 reset()
 for (let i = 0; i < 20; i++) MidiIO.sendCC(0, 10 + i, 3)
-MidiIO.setMidiOutId('b')
+MidiIO.chooseMidiOut('b')
 for (let i = 0; i < 5; i++) MidiIO.sendCC(0, 10 + i, 4)
 await MidiIO.whenIdle()
 assert.equal(
@@ -110,7 +113,7 @@ console.log(
 
 // a command queued again moves behind what was queued since: a clear then a step stays in order
 reset()
-MidiIO.setMidiOutId('a')
+MidiIO.chooseMidiOut('a')
 const CLEAR = [15, 111, 127]
 const STEP = [15, 108, 5]
 MidiIO.sendCC(...CLEAR)
@@ -127,7 +130,7 @@ console.log('ok - a command queued again goes behind what was queued since')
 // a device queued for, with its own CC1, then released: the release goes behind it
 reset()
 MidiIO.sendCCTo('a', 0, 1, 64)
-MidiIO.setMidiOutId('b')
+MidiIO.chooseMidiOut('b')
 MidiIO.sendCCTo('a', 15, 116, 0)
 await MidiIO.whenIdle()
 assert.deepEqual(
@@ -142,10 +145,10 @@ assert.equal(sent.b.length, 0, 'the release went to the newly picked device')
 console.log('ok - a release to the previous device goes behind its queued CC1')
 // a VERIFY waits for the queue, then its CRC goes where the state went, not to a device picked meanwhile
 reset()
-MidiIO.setMidiOutId('a')
+MidiIO.chooseMidiOut('a')
 for (let i = 0; i < 10; i++) MidiIO.sendCC(0, 10 + i, 5)
 const verify = MidiIO.sendWhenIdle(() => [[15, 115, 0x70]])
-MidiIO.setMidiOutId('b')
+MidiIO.chooseMidiOut('b')
 await verify
 await MidiIO.whenIdle()
 assert.deepEqual(
@@ -161,4 +164,62 @@ assert.equal(
 console.log(
   'ok - a CRC sent once the queue drains goes to the device the state went to',
 )
+// taken over mid-SYNC: the queue stops here, this tab says so and hands what it lost to the new owner
+reset()
+sendCut.here = null
+MidiIO.chooseMidiOut('a')
+MidiIO.sendSync(Array.from({ length: 30 }, (_, i) => [0, 20 + i, 3]))
+await new Promise((r) => setTimeout(r, 40))
+const before = sent.a.length
+assert.ok(
+  before > 0 && before < 30,
+  `fixture: the SYNC under way (${before} out)`,
+)
+tabOwner.owns = false
+await new Promise((r) => setTimeout(r, 0))
+assert.equal(
+  MidiIO.outBusy(),
+  false,
+  'the queue of a tab taken over is dropped',
+)
+assert.deepEqual(
+  sendCut.here,
+  { messages: 30 - before, sync: true },
+  'a SYNC cut short by a take-over said nothing in the tab that sent it',
+)
+assert.deepEqual(
+  JSON.parse(saved.get(STORAGE_KEY.sendCut) ?? 'null'),
+  { messages: 30 - before, sync: true },
+  'and the tab taking over is not told',
+)
+await new Promise((r) => setTimeout(r, 100))
+assert.equal(sent.a.length, before, 'nothing more goes out')
+MidiIO.sendRaw([0x90, 60, 100])
+assert.equal(
+  sendCut.here.messages,
+  31 - before,
+  'a raw message refused after the take-over is counted too',
+)
+console.log(
+  'ok - a take-over mid-SYNC: the queue is dropped, counted, said and handed on',
+)
+
+// the new owner hears it from the storage event, and only an owner does
+sendCut.there = null
+const land = () => {
+  const e = new Event('storage')
+  e.key = STORAGE_KEY.sendCut
+  e.newValue = JSON.stringify({ messages: 7, sync: true })
+  window.dispatchEvent(e)
+}
+land()
+assert.equal(sendCut.there, null, 'a read-only tab offers nothing')
+tabOwner.owns = true
+land()
+assert.deepEqual(
+  sendCut.there,
+  { messages: 7, sync: true },
+  'the tab that took over is not told a SYNC was cut short',
+)
+console.log('ok - the tab that took over learns the SYNC was cut short')
 process.exit(0)

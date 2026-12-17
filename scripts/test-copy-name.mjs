@@ -1,7 +1,7 @@
 // Save as… offers the first free name; a copy of a numbered copy continues the numbering.
 import assert from 'node:assert/strict'
 import { cleanName } from '../src/utils/askName.ts'
-import { copyName, freeName } from '../src/utils/shareLink.ts'
+import { copyName, freeName } from '../src/utils/names.ts'
 
 assert.equal(freeName([], 'Bass'), 'Bass')
 assert.equal(freeName(['Bass'], 'Bass'), 'Bass (2)')

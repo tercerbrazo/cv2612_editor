@@ -6,8 +6,8 @@ import {
   applyScenePreset,
   assignFromChannel,
   assignFromLibrary,
+  ChannelName,
   categoryOf,
-  channelName,
   PRESETS,
   renameInstrument,
   sceneCells,
@@ -27,6 +27,7 @@ import {
   say,
   shareUi,
 } from './share-notice'
+import { UserName } from './user-name'
 import {
   ALL_CATEGORIES,
   CATEGORIES,
@@ -148,7 +149,7 @@ const LibraryBrowser = () => {
           if (assignFromLibrary(inst.id)) state.browserOn = false
         }}
       >
-        {inst.name}
+        <UserName name={inst.name} />
       </a>
       <div className="toolbar">
         <Action
@@ -213,7 +214,7 @@ const PatchBrowser = () => {
                     if (assignFromChannel(sid, cid)) state.browserOn = false
                   }}
                 >
-                  {channelName(ch, snap.library)}
+                  <ChannelName ch={ch} lib={snap.library} />
                 </td>
               )
             })}
