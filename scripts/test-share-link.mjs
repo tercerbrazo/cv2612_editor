@@ -294,6 +294,49 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
   )
 }
 
+// a cut mid-character leaves low bits the encoder never writes; v2 has no length, so a cut on a
+// whole byte is caught only by its CRC-8 (1 in 256 gets through): counted here, not hidden
+{
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+  let stray = 0
+  let tried = 0
+  let opened = 0
+  for (const e of FACTORY_SOUNDS)
+    for (const suffix of ['', ' Bass', ' Lead 2', ' — warm pad (edited)']) {
+      const { name, inst } = split(e)
+      const token = encodeInstrumentLink(name + suffix, inst)
+      const body = token.slice(2)
+      if (body.length % 4 !== 0) {
+        const last = B64.indexOf(body.at(-1))
+        const spare = body.length % 4 === 2 ? 0b1111 : 0b11
+        for (let bits = 1; bits <= spare; bits++) {
+          const odd = `2.${body.slice(0, -1)}${B64[last | bits]}`
+          assert.throws(
+            () => decodeInstrumentLink(odd),
+            /damaged/,
+            `${odd}: stray low bits in the last character were accepted`,
+          )
+          stray++
+        }
+      }
+      for (let k = 1; k <= 40 && k < body.length; k++) {
+        tried++
+        try {
+          decodeInstrumentLink(token.slice(0, -k))
+          opened++
+        } catch {}
+      }
+    }
+  assert.ok(stray > 100, `${stray} stray-bit tokens tried`)
+  assert.ok(
+    opened / tried < 1 / 256,
+    `${opened} of ${tried} cut links opened: more than the CRC-8 alone lets through`,
+  )
+  ok(
+    `${stray} tokens with stray low bits refused; ${opened} of ${tried} cut links still open (v2 has no length field)`,
+  )
+}
+
 {
   // fuzz: random links must either throw an Error or decode to a valid instrument
   let seed = 12345

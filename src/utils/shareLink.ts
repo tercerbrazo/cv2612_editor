@@ -182,10 +182,13 @@ const toB64url = (bytes: Uint8Array): string => {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
+// only what toB64url writes: a link cut mid-character leaves stray low bits, so it is refused
 const fromB64url = (s: string): Uint8Array => {
   if (!/^[A-Za-z0-9_-]+$/.test(s)) throw new Error('not base64url')
   const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'))
-  return Uint8Array.from(bin, (c) => c.charCodeAt(0))
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0))
+  if (toB64url(bytes) !== s) throw new Error('cut short')
+  return bytes
 }
 
 const READERS: Record<string, (bytes: Uint8Array) => unknown> = {
