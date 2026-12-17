@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { PreviewButton } from '../audio/PreviewButton'
+import { loadBank, saveBank } from '../bank-files'
 import {
   DEFAULT_BANK_IDS,
   resetBank,
@@ -253,6 +254,22 @@ export default function BankPanel() {
         })}
       </div>
       <div className="actions">
+        <button
+          type="button"
+          className="plain"
+          data-ui="bank-save"
+          onClick={saveBank}
+        >
+          Save bank…
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          data-ui="bank-load"
+          onClick={loadBank}
+        >
+          Load bank…
+        </button>
         <button
           type="button"
           className="secondary"

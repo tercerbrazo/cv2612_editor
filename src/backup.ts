@@ -1,6 +1,6 @@
 import { loadBackup, state } from './context'
 import { say } from './share-notice'
-import { downloadBlob } from './utils/download'
+import { downloadBlob, localDate } from './utils/download'
 import { pickTextFile } from './utils/pickFile'
 
 // the whole editor (patches + library) to and from one .json file
@@ -14,5 +14,5 @@ export const restoreBackup = () =>
 export const downloadBackup = () =>
   downloadBlob(
     new Blob([JSON.stringify(state)], { type: 'application/json' }),
-    `backup-${new Date().toISOString().slice(0, 10)}.json`,
+    `backup-${localDate()}.json`,
   )

@@ -40,6 +40,7 @@ export const SUITES = [
   ['ym2612', 'node', TS, 'scripts/test-ym2612.mjs'],
   ['persist', 'node', TS, 'scripts/test-persist.mjs'],
   ['bank', 'node', TS, 'scripts/test-bank.mjs'],
+  ['bank-file', 'node', TS, 'scripts/test-bank-file.mjs'],
   ['bank-e2e', 'node', TS, 'scripts/test-bank-e2e.mjs'],
   ['instrument-oracle', 'node', TS, 'scripts/test-instrument-oracle.mjs'],
   ['io-roundtrip', 'node', TS, 'scripts/test-io-roundtrip.mjs'],

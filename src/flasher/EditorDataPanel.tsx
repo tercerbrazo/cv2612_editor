@@ -7,8 +7,8 @@ export default function EditorDataPanel() {
   return (
     <Panel id="editor-data" title="Editor backup">
       <p className="info">
-        One .json file with every patch and your instrument library. Restoring
-        one replaces everything in this editor.
+        One .json file with every patch, your instrument library and your
+        instrument bank. Restoring one replaces everything in this editor.
       </p>
       <div className="actions">
         <button type="button" className="plain" onClick={downloadBackup}>

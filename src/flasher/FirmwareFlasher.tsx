@@ -34,13 +34,7 @@ import {
   UNO_BOOT_BAUD,
 } from '../utils/serialBridge'
 import { flashUno } from '../utils/unoLoader'
-import {
-  BankError,
-  bankIds,
-  bankSummary,
-  isShippedBank,
-  withUserBank,
-} from './bank'
+import { BankError, bankIds, bankSummary, withUserBank } from './bank'
 import {
   appOnly,
   type Catalog,
@@ -132,7 +126,6 @@ export default function FirmwareFlasher({
   const [bankError, setBankError] = useState<string | null>(null)
   const [imageError, setImageError] = useState<string | null>(null)
   const snap = useSnapshot(state)
-  const bankShipped = isShippedBank(snap.bank, DEFAULT_BANK_IDS)
   const bankKey = JSON.stringify(snap.bank)
   const busy = status?.kind === 'busy'
   const flashing = busy || midiStep !== null
@@ -486,10 +479,8 @@ export default function FirmwareFlasher({
         </div>
         <span className="label">Bank</span>
         <div className="field">
-          <span className={bankError ? 'warn' : 'info'}>
-            {bankShipped
-              ? 'factory instrument bank'
-              : `your instrument bank (${bankSummary(snap.bank, DEFAULT_BANK_IDS)})`}
+          <span className={bankError ? 'warn' : 'info'} data-ui="flash-bank">
+            {bankSummary(snap.bank, DEFAULT_BANK_IDS)}
           </span>
         </div>
         {route === 'midi' && entry && !entry.autoEnter && (

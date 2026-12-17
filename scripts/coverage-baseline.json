@@ -7,8 +7,8 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.19,
-      "lines": 6532,
+      "line": 98.23,
+      "lines": 6657,
       "missed": 118
     },
     "files": {
@@ -34,7 +34,7 @@
       },
       "src/flasher/bank.ts": {
         "line": 100,
-        "lines": 95,
+        "lines": 107,
         "missed": 0
       },
       "src/flasher/firmwareCatalog.ts": {
@@ -112,6 +112,11 @@
         "lines": 4,
         "missed": 0
       },
+      "src/utils/bankFile.ts": {
+        "line": 100,
+        "lines": 82,
+        "missed": 0
+      },
       "src/utils/bootProtocol.gen.ts": {
         "line": 100,
         "lines": 29,
@@ -148,8 +153,8 @@
         "missed": 0
       },
       "src/utils/download.ts": {
-        "line": 53.33,
-        "lines": 15,
+        "line": 63.16,
+        "lines": 19,
         "missed": 7
       },
       "src/utils/eepromLayout.gen.ts": {
@@ -249,7 +254,7 @@
       },
       "src/utils/persist.ts": {
         "line": 100,
-        "lines": 241,
+        "lines": 268,
         "missed": 0
       },
       "src/utils/readDmp.ts": {
@@ -333,6 +338,7 @@
       "src/audio/patterns.ts",
       "src/audio/preview.ts",
       "src/backup.ts",
+      "src/bank-files.ts",
       "src/card-actions.tsx",
       "src/channel.tsx",
       "src/context.tsx",

@@ -221,7 +221,7 @@ const state = {
   settings: {},
   library,
   bindings: [[], [], []],
-  bank: { size: 8, overrides: {} },
+  bank: { size: 8, overrides: {}, name: '', file: '' },
 }
 assert.ok(
   restoreState(state, factory, { settings: {} }).ok,
