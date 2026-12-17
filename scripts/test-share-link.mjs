@@ -4,7 +4,6 @@
  * is rejected whole, never half-loaded.
  */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { ChannelParamEnum, OperatorParamEnum } from '../src/enums.ts'
 import { crc32_push } from '../src/utils/checksum.ts'
 import { getParamMeta } from '../src/utils/paramsHelpers.ts'
@@ -35,15 +34,14 @@ import {
   sceneLinkFromUrl,
   sceneLinkUrl,
 } from '../src/utils/shareLink.ts'
+import { FACTORY_SOUNDS } from './factory-bank.mjs'
 
 let passed = 0
 const ok = (name) => {
   passed++
   console.log(`ok - ${name}`)
 }
-const factory = JSON.parse(
-  readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-)
+const factory = FACTORY_SOUNDS
 const split = ({ name, ...inst }) => ({ name, inst })
 const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
 

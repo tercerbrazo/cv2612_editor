@@ -4,6 +4,7 @@ import { PreviewButton } from './audio/PreviewButton'
 import {
   assignFromChannel,
   assignFromLibrary,
+  categoryOf,
   channelName,
   renameInstrument,
   sceneLetter,
@@ -20,6 +21,11 @@ import {
   ShareNotice,
   shareUi,
 } from './share-notice'
+import {
+  ALL_CATEGORIES,
+  CATEGORIES,
+  toCategoryFilter,
+} from './utils/categories'
 import { XButton } from './x-button'
 
 const LibraryBrowser = () => {
@@ -34,7 +40,11 @@ const LibraryBrowser = () => {
       ?.scrollIntoView({ block: 'nearest' })
   }, [ui.highlight])
 
-  const entries = Object.values(snap.library)
+  const entries = Object.values(snap.library).filter(
+    (e) =>
+      snap.browserCategory === ALL_CATEGORIES ||
+      categoryOf(e) === snap.browserCategory,
+  )
   const factory = entries.filter((e) => e.system)
   const yours = entries.filter((e) => !e.system)
 
@@ -169,25 +179,7 @@ const PasteLink = () => {
   )
 }
 
-const categories = [
-  'ALL',
-  'ARP',
-  'BASS',
-  'BELL',
-  'BRASS',
-  'DRONE',
-  'DRUM',
-  'KEYS',
-  'LEAD',
-  'METAL',
-  'NOISE',
-  'ORG',
-  'PAD',
-  'PLUCK',
-  'SFX',
-  'STR',
-  'USER',
-]
+const categories = [ALL_CATEGORIES, ...CATEGORIES]
 
 export const Browser = () => {
   const snap = useSnapshot(state)
@@ -223,7 +215,7 @@ export const Browser = () => {
                 <span>Category:</span>
                 <select
                   onChange={(ev) => {
-                    state.browserCategory = ev.target.value
+                    state.browserCategory = toCategoryFilter(ev.target.value)
                   }}
                   value={snap.browserCategory}
                 >

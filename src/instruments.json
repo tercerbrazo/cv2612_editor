@@ -58,6 +58,7 @@
   },
   {
     "name": "2OP Pads",
+    "category": "PAD",
     "fms": 4,
     "fb": 0,
     "al": 4,
@@ -115,6 +116,7 @@
   },
   {
     "name": "2OP Sawtooth Lead",
+    "category": "LEAD",
     "fms": 0,
     "fb": 7,
     "al": 4,
@@ -172,6 +174,7 @@
   },
   {
     "name": "2OP Square Lead",
+    "category": "LEAD",
     "fms": 0,
     "fb": 7,
     "al": 4,
@@ -229,6 +232,7 @@
   },
   {
     "name": "Additive Chimes A",
+    "category": "BELL",
     "fms": 0,
     "fb": 0,
     "al": 7,
@@ -286,6 +290,7 @@
   },
   {
     "name": "Additive Chimes B",
+    "category": "BELL",
     "fms": 0,
     "fb": 0,
     "al": 7,
@@ -343,6 +348,7 @@
   },
   {
     "name": "Additive Square",
+    "category": "LEAD",
     "fms": 0,
     "fb": 0,
     "al": 7,
@@ -400,6 +406,7 @@
   },
   {
     "name": "Aquanet Lead",
+    "category": "LEAD",
     "fms": 0,
     "fb": 6,
     "al": 3,
@@ -457,6 +464,7 @@
   },
   {
     "name": "Brass Section",
+    "category": "BRASS",
     "fms": 1,
     "fb": 7,
     "al": 3,
@@ -514,6 +522,7 @@
   },
   {
     "name": "Chimes A",
+    "category": "BELL",
     "fms": 0,
     "fb": 6,
     "al": 6,
@@ -571,6 +580,7 @@
   },
   {
     "name": "Chimes B",
+    "category": "BELL",
     "fms": 0,
     "fb": 6,
     "al": 6,
@@ -628,6 +638,7 @@
   },
   {
     "name": "Chimes C",
+    "category": "BELL",
     "fms": 0,
     "fb": 6,
     "al": 6,
@@ -685,6 +696,7 @@
   },
   {
     "name": "Church Organ A",
+    "category": "ORG",
     "fms": 0,
     "fb": 6,
     "al": 6,
@@ -742,6 +754,7 @@
   },
   {
     "name": "Church Organ B",
+    "category": "ORG",
     "fms": 0,
     "fb": 7,
     "al": 6,
@@ -799,6 +812,7 @@
   },
   {
     "name": "Church Organ C",
+    "category": "ORG",
     "fms": 0,
     "fb": 7,
     "al": 6,
@@ -856,6 +870,7 @@
   },
   {
     "name": "Clean Guitar",
+    "category": "PLUCK",
     "fms": 0,
     "fb": 0,
     "al": 1,
@@ -913,6 +928,7 @@
   },
   {
     "name": "CurrentAffair Lead",
+    "category": "LEAD",
     "fms": 0,
     "fb": 6,
     "al": 2,
@@ -970,6 +986,7 @@
   },
   {
     "name": "DX Piano 01",
+    "category": "KEYS",
     "fms": 0,
     "fb": 0,
     "al": 1,
@@ -1027,6 +1044,7 @@
   },
   {
     "name": "DX Piano 02",
+    "category": "KEYS",
     "fms": 0,
     "fb": 0,
     "al": 1,
@@ -1084,6 +1102,7 @@
   },
   {
     "name": "DX Piano 03",
+    "category": "KEYS",
     "fms": 0,
     "fb": 0,
     "al": 1,
@@ -1141,6 +1160,7 @@
   },
   {
     "name": "ElectricBass",
+    "category": "BASS",
     "fms": 0,
     "fb": 0,
     "al": 2,
@@ -1198,6 +1218,7 @@
   },
   {
     "name": "Electro Bass",
+    "category": "BASS",
     "fms": 0,
     "fb": 5,
     "al": 1,
@@ -1255,6 +1276,7 @@
   },
   {
     "name": "FeedLead 2",
+    "category": "LEAD",
     "fms": 0,
     "fb": 7,
     "al": 1,
@@ -1312,6 +1334,7 @@
   },
   {
     "name": "FeedLead 3",
+    "category": "LEAD",
     "fms": 0,
     "fb": 7,
     "al": 1,
@@ -1369,6 +1392,7 @@
   },
   {
     "name": "Harp",
+    "category": "PLUCK",
     "fms": 0,
     "fb": 0,
     "al": 1,
@@ -1426,6 +1450,7 @@
   },
   {
     "name": "Harpsichord",
+    "category": "KEYS",
     "fms": 0,
     "fb": 0,
     "al": 1,
@@ -1483,6 +1508,7 @@
   },
   {
     "name": "Jazz Fretless Bass",
+    "category": "BASS",
     "fms": 0,
     "fb": 4,
     "al": 2,
@@ -1540,6 +1566,7 @@
   },
   {
     "name": "MonsterLead",
+    "category": "LEAD",
     "fms": 0,
     "fb": 7,
     "al": 1,
@@ -1597,6 +1624,7 @@
   },
   {
     "name": "Orch 01",
+    "category": "STR",
     "fms": 1,
     "fb": 7,
     "al": 2,
@@ -1654,6 +1682,7 @@
   },
   {
     "name": "Orch 02",
+    "category": "STR",
     "fms": 1,
     "fb": 7,
     "al": 2,
@@ -1711,6 +1740,7 @@
   },
   {
     "name": "Orch 03",
+    "category": "STR",
     "fms": 1,
     "fb": 7,
     "al": 2,
@@ -1768,6 +1798,7 @@
   },
   {
     "name": "Overdrive Lead 01",
+    "category": "LEAD",
     "fms": 2,
     "fb": 6,
     "al": 2,
@@ -1825,6 +1856,7 @@
   },
   {
     "name": "Overdrive Lead 02",
+    "category": "LEAD",
     "fms": 0,
     "fb": 6,
     "al": 2,
@@ -1882,6 +1914,7 @@
   },
   {
     "name": "Picked Electric Bass",
+    "category": "BASS",
     "fms": 0,
     "fb": 7,
     "al": 2,
@@ -1939,6 +1972,7 @@
   },
   {
     "name": "Potsnpan Bass",
+    "category": "BASS",
     "fms": 0,
     "fb": 6,
     "al": 2,
@@ -1996,6 +2030,7 @@
   },
   {
     "name": "Sines Pad",
+    "category": "PAD",
     "fms": 0,
     "fb": 0,
     "al": 7,
@@ -2053,6 +2088,7 @@
   },
   {
     "name": "SyncLead",
+    "category": "LEAD",
     "fms": 0,
     "fb": 7,
     "al": 1,
@@ -2110,6 +2146,7 @@
   },
   {
     "name": "Synth Bass 01",
+    "category": "BASS",
     "fms": 7,
     "fb": 6,
     "al": 2,
@@ -2167,6 +2204,7 @@
   },
   {
     "name": "Synth Brass",
+    "category": "BRASS",
     "fms": 2,
     "fb": 6,
     "al": 2,
@@ -2224,6 +2262,7 @@
   },
   {
     "name": "Trumpet",
+    "category": "BRASS",
     "fms": 1,
     "fb": 7,
     "al": 5,
@@ -2281,6 +2320,7 @@
   },
   {
     "name": "Vibraphone",
+    "category": "BELL",
     "fms": 0,
     "fb": 0,
     "al": 5,
@@ -2338,6 +2378,7 @@
   },
   {
     "name": "Solid Bass",
+    "category": "BASS",
     "fms": 3,
     "fb": 6,
     "al": 2,
@@ -2395,6 +2436,7 @@
   },
   {
     "name": "Slap Bass",
+    "category": "BASS",
     "fms": 0,
     "fb": 3,
     "al": 0,

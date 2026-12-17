@@ -1,0 +1,141 @@
+// The library's Category filter: what src/instruments.json says, read by the app's one reader.
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { BANK_LR } from '../src/flasher/bank.ts'
+import {
+  ALL_CATEGORIES,
+  CATEGORIES,
+  factoryCategory,
+  toCategoryFilter,
+  USER_CATEGORY,
+} from '../src/utils/categories.ts'
+import { encodeChannel } from '../src/utils/channelBytes.ts'
+import {
+  factoryCategories,
+  factoryId,
+  factoryLibrary,
+  INIT_INSTRUMENT_ID,
+} from '../src/utils/persist.ts'
+import { encodeInstrumentLink } from '../src/utils/shareLink.ts'
+import { FACTORY_JSON } from './factory-bank.mjs'
+
+let checks = 0
+const ok = (label) => {
+  checks++
+  console.log(`ok - ${label}`)
+}
+
+// by 1-based position in the file; Init (1) has none
+const BY_POSITION = {
+  LEAD: [3, 4, 7, 8, 17, 23, 24, 28, 32, 33, 37],
+  BASS: [21, 22, 27, 34, 35, 38, 42, 43],
+  BELL: [5, 6, 10, 11, 12, 41],
+  KEYS: [18, 19, 20, 26],
+  ORG: [13, 14, 15],
+  BRASS: [9, 39, 40],
+  STR: [29, 30, 31],
+  PAD: [2, 36],
+  PLUCK: [16, 25],
+}
+{
+  assert.equal(FACTORY_JSON.length, 43, 'the factory file has 43 entries')
+  const counts = {}
+  FACTORY_JSON.forEach((e, i) => {
+    const c = factoryCategory(e.name, e.category)
+    const want = Object.entries(BY_POSITION).find(([, at]) =>
+      at.includes(i + 1),
+    )?.[0]
+    assert.equal(c, want ?? null, `${i + 1} ${e.name}: category ${c}`)
+    counts[c ?? 'none'] = (counts[c ?? 'none'] ?? 0) + 1
+  })
+  assert.deepEqual(counts, {
+    none: 1,
+    PAD: 2,
+    LEAD: 11,
+    BELL: 6,
+    BRASS: 3,
+    ORG: 3,
+    PLUCK: 2,
+    KEYS: 4,
+    BASS: 8,
+    STR: 3,
+  })
+  assert.equal(
+    Object.values(counts).reduce((a, b) => a + b),
+    43,
+    'every entry counted once',
+  )
+  const byId = factoryCategories(FACTORY_JSON)
+  assert.equal(byId[INIT_INSTRUMENT_ID], undefined, 'Init has no category')
+  assert.equal(
+    Object.values(byId).filter((c) => c === 'BASS').length,
+    8,
+    'BASS lists exactly 8 factory instruments',
+  )
+  ok(
+    `43 factory entries: 42 in 9 categories (BASS ${counts.BASS}, LEAD ${counts.LEAD}), Init in none`,
+  )
+}
+
+{
+  const one = (category) => [{ ...FACTORY_JSON[1], category }]
+  for (const bad of ['LEADS', 'lead', '', 7, USER_CATEGORY])
+    assert.throws(
+      () => factoryLibrary(one(bad)),
+      /src\/instruments\.json: 2OP Pads has category/,
+      `${JSON.stringify(bad)} is refused in the factory file`,
+    )
+  for (const c of CATEGORIES.filter((c) => c !== USER_CATEGORY))
+    assert.doesNotThrow(() => factoryLibrary(one(c)))
+  assert.equal(toCategoryFilter(''), ALL_CATEGORIES)
+  assert.equal(toCategoryFilter('nope'), ALL_CATEGORIES)
+  assert.equal(toCategoryFilter('BASS'), 'BASS')
+  ok(
+    'an unknown category, or USER, stops the factory file from loading; a stale saved filter shows ALL',
+  )
+}
+
+// the category is library metadata: no sound, link or bank byte carries it
+{
+  const lib = factoryLibrary(FACTORY_JSON)
+  assert.ok(
+    Object.values(lib).every((e) => !('category' in e.instrument)),
+    'a factory sound carries its category',
+  )
+  const h = createHash('sha256')
+  for (const e of Object.values(lib)) {
+    h.update(encodeInstrumentLink(e.name, e.instrument))
+    h.update(Buffer.from(encodeChannel(e.instrument, BANK_LR)))
+  }
+  // the 43 factory links and bank bytes before the category field existed
+  assert.equal(
+    h.digest('hex'),
+    'e29b47dbc85c4efcba9cc1b6179254bce6570c671d472b82275e66a68b84f01e',
+    'adding categories changed a factory share link or bank image byte',
+  )
+  assert.equal(factoryId(FACTORY_JSON[0].name), INIT_INSTRUMENT_ID)
+  ok('factory share links and bank bytes are byte for byte what they were')
+}
+
+// scripts read the factory file only through factory-bank.mjs, which strips the metadata
+{
+  const files = readdirSync('scripts').filter((f) => /\.m?js$/.test(f))
+  assert.ok(files.length > 30, `read ${files.length} scripts`)
+  const raw = files.filter(
+    (f) =>
+      f !== 'factory-bank.mjs' &&
+      /['"`](\.\.\/)?src\/instruments\.json['"`]/.test(
+        readFileSync(join('scripts', f), 'utf8'),
+      ),
+  )
+  assert.deepEqual(
+    raw,
+    [],
+    'a script reads src/instruments.json itself: use FACTORY_SOUNDS from factory-bank.mjs',
+  )
+  ok(`${files.length} scripts read the factory file through factory-bank.mjs`)
+}
+
+console.log(`${checks} categories checks passed`)

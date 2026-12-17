@@ -59,6 +59,7 @@ import {
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { buildStateMessages } from '../src/utils/syncMessages.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
+import { FACTORY_JSON, FACTORY_SOUNDS } from './factory-bank.mjs'
 import {
   randomFurnace,
   rng,
@@ -615,9 +616,7 @@ ok(
   )
 
   // a shared-link card: Escape is «Not now», nothing joins the library
-  const lib = JSON.parse(
-    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-  )
+  const lib = FACTORY_SOUNDS
   const libBefore = await js(
     `JSON.stringify(JSON.parse(localStorage.getItem(${SK.lastState})).library)`,
   )
@@ -1550,6 +1549,48 @@ ok(
   ok('pb: one control writes both bend ranges')
 }
 
+// Category narrows the library; a save from before categories (filter '') shows all of it
+{
+  await open(fixtureV15)
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
+  const CATEGORY = `document.querySelector('#browser nav select')`
+  const names = () =>
+    js(
+      `[...document.querySelectorAll('#browser .instrument-entry a')].map((a) => a.textContent)`,
+    )
+  const mine = Object.values(JSON.parse(fixtureV15).library)
+    .filter((e) => !e.system)
+    .map((e) => e.name)
+  await until('the library', async () => (await names()).length || null)
+  assert.equal(await js(`${CATEGORY}.value`), 'ALL')
+  assert.equal(
+    (await names()).length,
+    FACTORY_SOUNDS.length + mine.length,
+    'ALL lists every factory and user instrument',
+  )
+  const show = async (c) => {
+    await js(
+      `(() => { const s = ${CATEGORY}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(c)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+    await sleep(200)
+    return (await names()).sort()
+  }
+  const bass = FACTORY_JSON.filter((e) => e.category === 'BASS').map(
+    (e) => e.name,
+  )
+  assert.equal(bass.length, 8)
+  assert.deepEqual(
+    await show('BASS'),
+    bass.sort(),
+    'BASS lists its 8, no other',
+  )
+  assert.deepEqual(await show('USER'), mine.sort(), 'USER lists the user’s own')
+  assert.deepEqual(await show('ARP'), [], 'a category nothing is in lists none')
+  assert.equal((await show('ALL')).length, FACTORY_SOUNDS.length + mine.length)
+  await click(`document.querySelector('#browser button[title="Close"]')`)
+  ok('Category: BASS lists its 8 factory instruments, USER the user’s own')
+}
+
 await open(fixtureV15)
 await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
 const rows = await js(
@@ -1936,9 +1977,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     )
     assert.equal(await libSize(), n0, 'a bad link adds nothing')
 
-    const lib = JSON.parse(
-      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-    )
+    const lib = FACTORY_SOUNDS
     // altered, so neither matches a factory entry (an identical one would be reused)
     const { name: _n, ...bell } = { ...lib[3], fb: (lib[3].fb + 1) % 8 }
     await paste(`  ${instrumentLinkUrl(`${ORIGIN}/`, 'Pasted Bell', bell)}  `)
@@ -2949,9 +2988,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
 // a link card adds its instrument; 🔗 links a saved library entry, whatever its name length
 {
   await open(null)
-  const lib = JSON.parse(
-    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-  )
+  const lib = FACTORY_SOUNDS
   const { name: _n, ...harp } = { ...lib[5], fb: (lib[5].fb + 3) % 8 }
   const library = () =>
     js(`JSON.parse(localStorage.getItem(${SK.lastState})).library`)
@@ -4859,11 +4896,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ),
   )
   const st = await saved()
-  const lib = factoryLibrary(
-    JSON.parse(
-      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-    ),
-  )
+  const lib = factoryLibrary(FACTORY_SOUNDS)
   const ids = defaultBankIds(lib)
   const want = withUserBank(base, st.bank, ids, st.library, INIT_INSTRUMENT_ID)
   const flash = syxToFlash(frames)
@@ -5162,9 +5195,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     )
   // a fresh profile saves nothing until a change; a link opened there must not either
   const mineSound = {
-    ...JSON.parse(
-      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-    )[5],
+    ...FACTORY_SOUNDS[5],
     al: 1,
     fb: 6,
   }
@@ -5384,9 +5415,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
 // button rows, clipped text, the font scale, contrast, overlaps, dialogs' way out, action rows
 {
   const lib = Object.fromEntries(
-    JSON.parse(
-      readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-    ).map(({ name, ...instrument }, i) => [
+    FACTORY_SOUNDS.map(({ name, ...instrument }, i) => [
       `f${i}`,
       { id: `f${i}`, name, system: true, instrument },
     ]),
@@ -5976,9 +6005,7 @@ const openPage = async () => {
   )
 
   // the loss this guards against: edit in A, add from a link in B, edit in A again
-  const lib = JSON.parse(
-    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-  )
+  const lib = FACTORY_SOUNDS
   await setValue(tab1, 70)
   await settle()
   const tabB = await openPage()
@@ -6074,9 +6101,7 @@ const openPage = async () => {
 // Paste link in the library browser opens the card the address bar would; Ctrl+V does too
 {
   await open(null)
-  const lib = JSON.parse(
-    readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-  )
+  const lib = FACTORY_SOUNDS
   // unselected: a click on the selected cell opens the library
   await click(`document.querySelectorAll('.instruments-matrix td.cell')[4]`)
   await until('a saved state', () =>

@@ -36,6 +36,7 @@ import {
   INIT_INSTRUMENT_ID,
   restoreState,
 } from '../src/utils/persist.ts'
+import { FACTORY_SOUNDS } from './factory-bank.mjs'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 let groups = 0
@@ -44,7 +45,7 @@ const ok = (what) => {
   console.log(`ok - ${what}`)
 }
 
-const factory = JSON.parse(read('../src/instruments.json'))
+const factory = FACTORY_SOUNDS
 const library = factoryLibrary(factory)
 const ids = defaultBankIds(library)
 const shipped = ids.map((id) => library[id].instrument)

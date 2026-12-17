@@ -13,6 +13,7 @@ import {
   decodeInstrumentLink,
   encodeInstrumentLink,
 } from '../src/utils/shareLink.ts'
+import { FACTORY_SOUNDS } from './factory-bank.mjs'
 import {
   randomFurnace,
   rng,
@@ -25,7 +26,7 @@ import {
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
-const factory = JSON.parse(read('../src/instruments.json'))
+const factory = FACTORY_SOUNDS
 export const library = factoryLibrary(factory)
 export const defaultIds = defaultBankIds(library)
 const init = library[INIT_INSTRUMENT_ID].instrument
