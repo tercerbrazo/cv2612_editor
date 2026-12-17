@@ -6592,7 +6592,7 @@ const openPage = async () => {
   )
   await moduleMatchesEditor('after the remedy')
 
-  // the user's own sound: Init plays MUL 2 like the test tone
+  // the user's own sound: Init plays CONCERT_MUL like the test tone
   await runIt('Also measure my current sound')
   const mine = await js(
     `[...document.querySelectorAll('.tuning-check .verdict h4')][1]?.textContent ?? ''`,

@@ -32,6 +32,7 @@ import {
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import {
   CENTS_PER_COUNT,
+  CONCERT_MUL,
   packCv,
   TABLE_TRIM_CENTS,
 } from '../src/utils/pitchModel.ts'
@@ -319,13 +320,19 @@ const run = (f, capture = CAPTURE, ctx = CTX) =>
 // --- the user's sound ------------------------------------------------------
 {
   const mod = toResults(TEST_NOTES.map((n) => reading(n, 6)))
-  const mul1 = {
+  const octaveDown = {
     ...TEST_INSTRUMENT,
-    operators: TEST_INSTRUMENT.operators.map((o) => ({ ...o, mul: 1 })),
+    operators: TEST_INSTRUMENT.operators.map((o) => ({
+      ...o,
+      mul: CONCERT_MUL - 1,
+    })),
   }
   const low = toResults(TEST_NOTES.map((n) => reading(n, 6 - 1200)))
-  const v = soundVerdict(mod, low, mul1, 0)
-  ok(v.ok && /MUL/.test(v.title), `MUL 1 an octave down: ${v.title}`)
+  const v = soundVerdict(mod, low, octaveDown, 0)
+  ok(
+    v.ok && /MUL/.test(v.title),
+    `MUL ${CONCERT_MUL - 1} (an octave below CONCERT_MUL ${CONCERT_MUL}) reads as MUL: ${v.title}`,
+  )
   const det = {
     ...TEST_INSTRUMENT,
     operators: TEST_INSTRUMENT.operators.map((o, i) =>

@@ -92,7 +92,7 @@ export const fmtC = (c: number, digits = 1) =>
 // ---------------------------------------------------------------------------
 // what is sent
 
-// One sine: S1 alone at TL 0, MUL 2 (the table's concert pitch), detune centre, no LFO.
+// One sine: S1 alone at TL 0, CONCERT_MUL, detune centre, no LFO.
 export const TEST_INSTRUMENT: Instrument = {
   al: 7,
   fb: 0,
