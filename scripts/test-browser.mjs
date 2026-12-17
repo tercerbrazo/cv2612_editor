@@ -37,6 +37,7 @@ import { encodeChannel } from '../src/utils/channelBytes.ts'
 import { followMessage, releaseMessage } from '../src/utils/follow.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
+import { NAME_MAX } from '../src/utils/names.ts'
 import { getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import {
@@ -3056,8 +3057,12 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   if (!(await js(`!!document.querySelector('#browser')`)))
     await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
-  const row = `[...document.querySelectorAll('.instruments-list nav')].find((n) => n.textContent.includes(${JSON.stringify(long)}))`
-  await until('the saved entry listed', () => js(`!!${row} || null`))
+  // a save from before the name rule loads the name cut to it, and links it under that name
+  const cut = long.slice(0, NAME_MAX)
+  const row = `[...document.querySelectorAll('.instruments-list nav')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(cut)})`
+  await until('the saved entry listed under its cut name', () =>
+    js(`!!${row} || null`),
+  )
   await click(
     `${row}.querySelector('button[title="${TITLE.shareLibraryEntry}"]')`,
   )
