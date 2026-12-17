@@ -9,15 +9,20 @@ import {
   COMMANDS_CHANNEL,
   MidiCommands,
   OPERATOR_PARAMS,
-  TRANSPOSE_CENTER,
-  TUNING_CENTER,
 } from './enums'
 import { defaultAt } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
 import { NOT_OWNER, onTakeOver, ownsEditor } from './tab-owner'
 import { askName } from './utils/askName'
-import { followUi, lastCell, restoreLastCell } from './utils/lastCell'
+import { initialSettings } from './utils/defaultSettings'
+import { factoryState } from './utils/factoryReset'
+import {
+  followUi,
+  lastCell,
+  lastSelected,
+  restoreLastCell,
+} from './utils/lastCell'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -76,32 +81,7 @@ const sendMidiCmd = (cmd: MidiCommands, val = 127) => {
 const emptySequence = () =>
   Array.from({ length: 6 }).map((_) => Array.from({ length: 16 }).map((_) => 0))
 
-// staircase default: voice v on step v, mirrors firmware DEFAULT_SETTINGS
-const initialSequence = Array.from({ length: 6 }).map((_, v) =>
-  Array.from({ length: 16 }).map((_, j) => (j === v ? 1 : 0)),
-)
-
 const initialInstrument = initialLibrary[INIT_INSTRUMENT_ID].instrument
-
-const initialSettings = {
-  // mirrors the firmware's DEFAULT_SETTINGS: a fresh editor and a fresh
-  // module must agree, or the very first CRC check reads as a mismatch
-  lb: 127,
-  tr: TRANSPOSE_CENTER,
-  pm: 0,
-  tu: TUNING_CENTER,
-  rc: 16,
-  stp: 5, // firmware DEFAULT_SETTINGS.sequence_steps (last index, 0..5)
-  vs: 64,
-  portamento: 0,
-  pbu: 12,
-  pbd: 12,
-  mmx: 2,
-  mmy: 2,
-  mmz: 2,
-  qz: 0,
-  sequence: initialSequence,
-}
 
 const createPatch = (name: string) =>
   blankPatch(initialInstrument, crypto.randomUUID(), name)
@@ -461,10 +441,32 @@ const resetOperator = (op: OperatorId) => {
 // after the queue drains: a CRC taken while an edit waits would differ from what the module holds
 const sendCrc32 = () => MidiIO.sendWhenIdle(() => crcMessages(state))
 
-const saveState = () => {
+// a save while edits are still queued would store a half-sent state
+const saveState = async () => {
   state.bindingId = undefined
+  await MidiIO.whenIdle()
   sendMidiCmd(MidiCommands.SAVE_STATE)
-  sendCrc32()
+  await sendCrc32()
+}
+
+// the module's patches, settings and bindings back to a fresh EEPROM's, kept as a new editor
+// patch; the calibration is not part of the sync, so it stays
+const resetModuleToFactory = async (name: string) => {
+  const next = factoryState(
+    state,
+    crypto.randomUUID(),
+    freeName(
+      Object.values(state.patches).map((p) => p.name),
+      name,
+    ),
+  )
+  state.settings = next.settings
+  state.bindings = next.bindings
+  state.patches[next.pid] = next.patches[next.pid]
+  state.pid = next.pid
+  for (const [ch, cc, val] of buildStateMessages(next))
+    MidiIO.sendCC(ch, cc, val)
+  await saveState()
 }
 
 // Captures the module's own resting levels (pitch, X/Y/Z, trimmer centres)
@@ -658,10 +660,10 @@ const fillScene = (from: ChannelRef, sid: number): boolean =>
 // Ctrl+C / Ctrl+V between cells: the copy keeps unsaved edits
 let copied: Channel | null = null
 
-// the first selected cell; its name and the copy, for the clipboard link
+// the cell the 🔗 links: its name and the copy, for the clipboard link
 const copySelected = (): { name: string; sound: Channel } | null => {
-  const s = state.selection[0]
-  if (!s) return null
+  if (!state.selection.length) return null
+  const s = lastSelected(state.selection)
   copied = deepClone(state.patches[state.pid].scenes[s.sid].channels[s.cid])
   return { name: channelName(copied, state.library), sound: copied }
 }
@@ -849,6 +851,7 @@ export {
   pasteSharedScene,
   renameInstrument,
   resetBank,
+  resetModuleToFactory,
   resetOperator,
   saveState,
   sceneCells,

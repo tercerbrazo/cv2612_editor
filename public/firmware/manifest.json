@@ -1,5 +1,6 @@
 {
   "bootloader": "bootloader.hex",
+  "uno": "uno-combo.hex",
   "firmwares": [
     {
       "id": "v2.5-739e40b",

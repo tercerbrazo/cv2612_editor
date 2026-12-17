@@ -1,5 +1,6 @@
-// Every user-facing editor surface is explained in the tutorial: each System panel and each
-// Patch/Instrument bar action carries a data-ui marker on the text that explains it.
+// Every user-facing editor surface is explained in the tutorial: each System panel, each
+// Patch/Instrument bar action and each control marked data-ui in src/ has a data-ui marker
+// on the text that explains it.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { TITLE } from '../src/section-actions.ts'
@@ -38,7 +39,22 @@ assert.deepEqual(
   'the TITLE keys read from the text differ from the imported TITLE',
 )
 
-const surfaces = [...panels, ...actions]
+// controls marked in the code itself: data-ui="…" on an element; counted twice so a marker
+// written another way (template, spread) fails here instead of escaping
+const controls = sources.flatMap(([, text]) =>
+  [...text.matchAll(/\sdata-ui="([a-z][\w-]*)"/g)].map((m) => m[1]),
+)
+const controlAttrs = sources.reduce(
+  (n, [, text]) => n + (text.match(/data-ui=/g) ?? []).length,
+  0,
+)
+assert.equal(
+  controls.length,
+  controlAttrs,
+  `${controlAttrs} data-ui attributes in src/ but ${controls.length} literal ids read`,
+)
+
+const surfaces = [...panels, ...actions, ...controls]
 assert.equal(
   new Set(surfaces).size,
   surfaces.length,
@@ -74,5 +90,5 @@ assert.deepEqual(
 for (const [id, why] of Object.entries(LEFT_OUT))
   console.log(`  left out: ${id}: ${why}`)
 console.log(
-  `ok - manual coverage: ${panels.length} panels and ${actions.length} bar actions, ${surfaces.length - Object.keys(LEFT_OUT).length} explained, ${Object.keys(LEFT_OUT).length} left out on purpose`,
+  `ok - manual coverage: ${panels.length} panels, ${actions.length} bar actions and ${controls.length} marked controls, ${surfaces.length - Object.keys(LEFT_OUT).length} explained, ${Object.keys(LEFT_OUT).length} left out on purpose`,
 )
