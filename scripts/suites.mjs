@@ -44,6 +44,7 @@ export const SUITES = [
   ['bank-e2e', 'node', TS, 'scripts/test-bank-e2e.mjs'],
   ['instrument-oracle', 'node', TS, 'scripts/test-instrument-oracle.mjs'],
   ['io-roundtrip', 'node', TS, 'scripts/test-io-roundtrip.mjs'],
+  ['tuning', 'node', TS, 'scripts/test-tuning.mjs'],
   ['chip-layout', 'node', TS, 'scripts/test-chip-layout.mjs'],
   ['crc-vectors', 'node', 'scripts/gen-crc-vectors.mjs'],
   ['sync-stream', 'node', TS, 'scripts/gen-sync-stream.mjs'],

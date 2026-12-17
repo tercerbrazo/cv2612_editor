@@ -1,5 +1,6 @@
 import React from 'react'
 import { TRANSPOSE_CENTER, TUNING_CENTER } from '../enums'
+import { CENTS_PER_COUNT } from '../utils/pitchModel'
 import { bendDisplay, fmtCents, fmtHz, noteName } from './format'
 import {
   centsOffset,
@@ -56,7 +57,7 @@ export const VoicesPanel = ({
       <div className="decomp">
         <span className="lbl">pitch breakdown (common to all voices):</span>{' '}
         pitch {fmtCents(pitchDevCents(st.pitchRaw, st.pitchRest))} | tune{' '}
-        {fmtCents((st.tu - TUNING_CENTER) * 12.5)} | transpose{' '}
+        {fmtCents((st.tu - TUNING_CENTER) * CENTS_PER_COUNT)} | transpose{' '}
         {`${st.tr - TRANSPOSE_CENTER >= 0 ? '+' : ''}${st.tr - TRANSPOSE_CENTER}st`}{' '}
         | bend {bendDisplay(st.bend)}
       </div>

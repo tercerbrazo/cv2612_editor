@@ -7,9 +7,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.23,
-      "lines": 6657,
-      "missed": 118
+      "line": 98.16,
+      "lines": 7387,
+      "missed": 136
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -26,6 +26,16 @@
         "line": 98.51,
         "lines": 335,
         "missed": 5
+      },
+      "src/diagnostics/pitch.ts": {
+        "line": 100,
+        "lines": 167,
+        "missed": 0
+      },
+      "src/diagnostics/tuning.ts": {
+        "line": 96.41,
+        "lines": 502,
+        "missed": 18
       },
       "src/enums.ts": {
         "line": 100,
@@ -74,7 +84,7 @@
       },
       "src/monitor/frames.ts": {
         "line": 99.64,
-        "lines": 553,
+        "lines": 558,
         "missed": 2
       },
       "src/monitor/parsers.ts": {
@@ -257,6 +267,16 @@
         "lines": 268,
         "missed": 0
       },
+      "src/utils/pitchModel.gen.ts": {
+        "line": 100,
+        "lines": 10,
+        "missed": 0
+      },
+      "src/utils/pitchModel.ts": {
+        "line": 100,
+        "lines": 31,
+        "missed": 0
+      },
       "src/utils/readDmp.ts": {
         "line": 100,
         "lines": 60,
@@ -313,8 +333,8 @@
         "missed": 0
       },
       "src/utils/syncMessages.ts": {
-        "line": 97.75,
-        "lines": 89,
+        "line": 98.08,
+        "lines": 104,
         "missed": 2
       },
       "src/utils/unoLoader.ts": {
@@ -342,6 +362,13 @@
       "src/card-actions.tsx",
       "src/channel.tsx",
       "src/context.tsx",
+      "src/diagnostics/Diagnostic.tsx",
+      "src/diagnostics/Diagnostics.tsx",
+      "src/diagnostics/TuningChart.tsx",
+      "src/diagnostics/TuningCheck.tsx",
+      "src/diagnostics/capture.ts",
+      "src/diagnostics/runTuning.ts",
+      "src/diagnostics/verdict.ts",
       "src/dropdown.tsx",
       "src/envelope.tsx",
       "src/escape.ts",
@@ -397,7 +424,6 @@
       "src/utils/factoryReset.ts",
       "src/utils/factorySeeds.gen.ts",
       "src/utils/pickFile.ts",
-      "src/utils/pitchModel.gen.ts",
       "src/utils/serialBridge.ts",
       "src/x-button.tsx"
     ]

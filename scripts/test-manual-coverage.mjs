@@ -12,6 +12,7 @@ import {
 
 // surfaces the tutorial leaves out on purpose: id → reason (printed on every run)
 const LEFT_OUT = {
+  'tuning-check': 'admin-only (#admin) until measured on a real module',
   'cmd:TOGGLE_DEBUG':
     'telemetry stream for the bench Monitor and its bridge, not a player feature',
   'setting:PORTAMENTO':
