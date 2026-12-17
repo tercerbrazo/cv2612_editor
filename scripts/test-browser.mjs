@@ -6708,6 +6708,52 @@ const openPage = async () => {
   )
 }
 
+// a full storage: the edit is kept in the page and the user is told, with a backup to download
+{
+  await open(null)
+  const ALG = (n) =>
+    `document.querySelector('.algo-strip button[aria-label="algorithm ${n}"]')`
+  const notice = () =>
+    js(`document.querySelector('.storage-notice')?.textContent ?? null`)
+  await click(ALG(5))
+  await sleep(300)
+  assert.equal(await notice(), null, 'fixture: no notice while saving works')
+  // fill the origin: another app on it, or a library grown to the quota
+  await js(
+    `(() => { let s = 'x'.repeat(1 << 20), n = 0; for (;;) { try { localStorage.setItem('zz-fill-' + n++, s) } catch { s = s.slice(s.length >> 1); if (s.length < 8) break } } })()`,
+  )
+  // a second selected cell: the save grows past what is left
+  await click(
+    `document.querySelectorAll('.instruments-matrix tbody tr')[1].querySelectorAll('td.cell')[1]`,
+    2,
+  )
+  const said = await until('the storage notice', notice).catch(() => null)
+  await js(
+    `Object.keys(localStorage).filter((k) => k.startsWith('zz-fill-')).forEach((k) => localStorage.removeItem(k))`,
+  )
+  assert.match(
+    said ?? 'no notice',
+    /^Your changes are not being saved: the browser refused to store them \(QuotaExceededError/,
+    'an edit the browser refused to store must say so',
+  )
+  assert.equal(
+    await js(
+      `[...document.querySelectorAll('.storage-notice button')].map((b) => b.textContent).join()`,
+    ),
+    'Download backup',
+  )
+  // every key that failed is written again: the selection and the last clicked cell
+  await click(
+    `document.querySelectorAll('.instruments-matrix tbody tr')[0].querySelectorAll('td.cell')[0]`,
+  )
+  await until('the notice gone once the saves succeed', async () =>
+    (await notice()) === null ? true : null,
+  )
+  ok(
+    'a full storage: the next edit shows «Your changes are not being saved» with Download backup; saves that succeed later clear it',
+  )
+}
+
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
 console.log(
   `browser: ${groups} groups passed, no page errors; ${leavePrompts.length} leave-page prompts accepted, after groups ${leavePrompts.join(', ') || '-'}`,

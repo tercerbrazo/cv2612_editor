@@ -16,6 +16,7 @@ import SceneCard from './scene-card'
 import Sequencer from './sequencer'
 import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
+import { StorageNotice } from './storage-notice'
 import { inertIf, TabNotice, useReadOnly } from './tab-notice'
 import { TooltipLayer } from './tooltip'
 import {
@@ -181,6 +182,7 @@ const App = () => {
       <Header admin={admin} />
       <LiveBadge toEditor={() => open('editor')} />
       <RescueNotice />
+      <StorageNotice />
       <TabNotice />
       <ShareNotice editorShown={activeView === 'editor'} />
       <TooltipLayer />

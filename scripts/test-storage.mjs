@@ -16,8 +16,15 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const { default: MidiIO } = await import('../src/midi-io.ts')
-const { STORAGE_KEY, panelOpenKey, isOwnerKey, writeItem, removeItem } =
-  await import('../src/utils/storage.ts')
+const {
+  STORAGE_KEY,
+  panelOpenKey,
+  isOwnerKey,
+  readItem,
+  writeItem,
+  removeItem,
+  storageUi,
+} = await import('../src/utils/storage.ts')
 const { tabOwner } = await import('../src/tab-owner.ts')
 
 let n = 0
@@ -82,6 +89,54 @@ ok('the owning tab writes them', () => {
     assert.equal(writeItem(STORAGE_KEY[k], 'v'), true)
     assert.equal(saved.get(STORAGE_KEY[k]), 'v')
   }
+})
+
+ok(
+  'a full storage: the write says false and the failure is reported, then cleared',
+  () => {
+    tabOwner.owns = true
+    const real = globalThis.localStorage.setItem
+    const quota = Object.assign(new Error('exceeded the quota'), {
+      name: 'QuotaExceededError',
+    })
+    globalThis.localStorage.setItem = () => {
+      throw quota
+    }
+    let ok = true
+    assert.doesNotThrow(() => {
+      ok = writeItem(STORAGE_KEY.lastState, '{"big":1}')
+    }, 'a full storage threw out of writeItem: the valtio subscriber dies, nothing says why')
+    assert.equal(ok, false, 'a refused write reported as saved')
+    assert.match(
+      storageUi.failed[STORAGE_KEY.lastState] ?? '',
+      /QuotaExceededError/,
+      'the failure is not reported to the user',
+    )
+    globalThis.localStorage.setItem = real
+    assert.equal(writeItem(STORAGE_KEY.lastState, '{}'), true)
+    assert.deepEqual(storageUi.failed, {}, 'a write that succeeds clears it')
+  },
+)
+
+ok('blocked storage: reads and removes report too, never throw', () => {
+  const { getItem, removeItem: rm } = globalThis.localStorage
+  const denied = Object.assign(new Error('denied'), { name: 'SecurityError' })
+  globalThis.localStorage.getItem = () => {
+    throw denied
+  }
+  globalThis.localStorage.removeItem = () => {
+    throw denied
+  }
+  assert.equal(readItem(STORAGE_KEY.speedPreset), null)
+  assert.equal(removeItem(STORAGE_KEY.speedPreset), false)
+  assert.match(storageUi.failed[STORAGE_KEY.speedPreset] ?? '', /SecurityError/)
+  globalThis.localStorage.getItem = getItem
+  globalThis.localStorage.removeItem = rm
+  assert.equal(
+    readItem(STORAGE_KEY.speedPreset),
+    saved.get(STORAGE_KEY.speedPreset) ?? null,
+  )
+  assert.deepEqual(storageUi.failed, {})
 })
 
 const root = new URL('..', import.meta.url).pathname
