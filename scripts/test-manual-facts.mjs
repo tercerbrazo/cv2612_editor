@@ -130,7 +130,7 @@ assert.match(
   'the modes lab must read fw-data voices.axes',
 )
 const typed = labCode.match(
-  /\b(MONO|DUO|TRIO|CHORD|SEQ|RAND|POLY)\s*:\s*['"`][xyzXYZ]{1,3}['"`]|\b(MONO|DUO|TRIO|CHORD|SEQ|RAND|POLY)\s*:\s*\{\s*[xyz]\s*:/,
+  /\b(MONO|DUO|TRIO|CHORD|SEQ|RAND|POLY|MULTI)\s*:\s*['"`][xyzXYZ]{1,3}['"`]|\b(MONO|DUO|TRIO|CHORD|SEQ|RAND|POLY|MULTI)\s*:\s*\{\s*[xyz]\s*:/,
 )
 assert.equal(
   typed,
