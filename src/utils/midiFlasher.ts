@@ -1,5 +1,6 @@
 // Flashing the firmware over MIDI through the CV2612 SysEx bootloader. Mirrors
 // cv2612_fw bootloader/fw2syx.py; scripts/fixtures/boot-vector.* pin the bytes.
+
 import { NOT_OWNER, ownsEditor } from '../tab-owner.ts'
 import {
   BOOT_CMD_COMMIT,
@@ -16,6 +17,7 @@ import {
   BOOT_SYX_MFR_BYTES,
 } from './bootProtocol.gen.ts'
 import { parseIntelHex } from './ispFlasher.ts'
+import { paceSleep } from './pace.ts'
 
 export const BYTE_MS = 10 / 31.25 // one byte on the 31250-baud wire
 // The DIN link has no flow control: never hand the interface bytes faster
@@ -121,15 +123,13 @@ interface MidiFlashResult {
   seconds: number
 }
 
-const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-
 // One-way: the module cannot answer, its LED is the only feedback
 // (blue waiting, cyan/blue per page, red = rejected, green = committed).
 export async function flashOverMidi(
   out: MidiSink,
   frames: number[][],
   onProgress: (done: number, total: number) => void,
-  sleep: (ms: number) => Promise<void> = realSleep,
+  sleep: (ms: number) => Promise<void> = paceSleep,
 ): Promise<MidiFlashResult> {
   const t0 = performance.now()
   await enterBootloader(out, sleep)
@@ -140,7 +140,7 @@ export async function flashOverMidi(
 // A module already in the bootloader ignores this message, so it is always safe to send.
 export async function enterBootloader(
   out: MidiSink,
-  sleep: (ms: number) => Promise<void> = realSleep,
+  sleep: (ms: number) => Promise<void> = paceSleep,
 ) {
   out.send(enterBootloaderMsg())
   await sleep(ENTER_WAIT_MS)
@@ -150,7 +150,7 @@ export async function sendFrames(
   out: MidiSink,
   frames: number[][],
   onProgress: (done: number, total: number) => void,
-  sleep: (ms: number) => Promise<void> = realSleep,
+  sleep: (ms: number) => Promise<void> = paceSleep,
 ): Promise<MidiFlashResult> {
   const t0 = performance.now()
   let bytes = 0

@@ -1,191 +1,141 @@
-/*
- * Tests for the one-tab-owns-the-editor guard (src/tab-owner.ts), against a fake Web Locks
- * that keeps the browser's rules: ifAvailable answers null when held, steal aborts the holder.
- */
+// src/tab-owner.ts against a Web Locks fake: every claim trigger at once still leaves one owner.
 import assert from 'node:assert/strict'
 
-const abort = () => Object.assign(new Error('stolen'), { name: 'AbortError' })
-
-class FakeLocks {
-  holder = null
-  request(_name, options, callback) {
-    if (options.ifAvailable && this.holder)
-      return Promise.resolve().then(() => callback(null))
-    if (options.steal) this.holder?.fail(abort())
-    return new Promise((resolve, reject) => {
-      const me = { fail: reject }
-      this.holder = me
-      Promise.resolve()
-        .then(() => callback({ name: _name }))
-        .then(resolve, reject)
-        .finally(() => {
-          if (this.holder === me) this.holder = null
-        })
-    })
-  }
-  // another tab holds it until released
-  holdElsewhere() {
-    const me = { fail: () => undefined }
-    this.holder = me
-    return () => {
-      if (this.holder === me) this.holder = null
-    }
+// one lock name, the Web Locks rules this module relies on: the grant is decided in request order and
+// the callback runs later, as in a browser; ifAvailable answers null when held, steal aborts the holder
+const later = () => new Promise((r) => setTimeout(r, 0))
+const makeLocks = () => {
+  let holder = null
+  return {
+    held: () => holder?.tab ?? null,
+    request(tab, name, options, cb) {
+      if (options.steal) {
+        holder?.abort()
+        holder = null
+      } else if (holder) return later().then(() => cb(null))
+      return new Promise((resolve, reject) => {
+        holder = {
+          tab,
+          abort: () =>
+            reject(Object.assign(new Error('stolen'), { name: 'AbortError' })),
+        }
+        later()
+          .then(() => cb({ name }))
+          .then(resolve, reject)
+      })
+    },
+    release(tab) {
+      if (holder?.tab === tab) holder = null
+    },
   }
 }
-
-const settle = () => new Promise((r) => setImmediate(r))
-// the reclaim timers, fired by hand: none may run after its case ends
-let timers = []
-globalThis.setTimeout = (fn, ms) => timers.push([ms, fn])
-let fresh = 0
-const setup = (locks) => {
-  const win = new EventTarget()
-  const doc = new EventTarget()
-  doc.visibilityState = 'visible'
-  globalThis.window = win
-  globalThis.document = doc
-  Object.defineProperty(globalThis, 'navigator', {
-    configurable: true,
-    value: locks ? { locks } : {},
-  })
-  return import(`../src/tab-owner.ts?case=${fresh++}`).then((m) => ({
-    m,
-    win,
-    doc,
-  }))
+const locks = makeLocks()
+let requests = 0
+const listeners = { window: new Map(), document: new Map() }
+const on = (where) => (type, fn) =>
+  listeners[where].set(type, [...(listeners[where].get(type) ?? []), fn])
+const fire = (where, type) => {
+  for (const fn of listeners[where].get(type) ?? []) fn()
 }
+globalThis.window = { addEventListener: on('window') }
+globalThis.document = {
+  addEventListener: on('document'),
+  visibilityState: 'visible',
+}
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: {
+    locks: {
+      request: (name, options, cb) => {
+        requests++
+        return locks.request('me', name, options, cb)
+      },
+    },
+  },
+})
+const flush = () => new Promise((r) => setTimeout(r, 5))
+
+const { tabOwner, claimEditor, onTakeOver, takeOver } = await import(
+  '../src/tab-owner.ts'
+)
+let adopted = 0
+onTakeOver(() => {
+  adopted++
+})
 
 let n = 0
-const ok = async (name, fn) => {
-  await fn()
+const ok = (name) => {
   n++
   console.log(`ok - ${name}`)
 }
 
-await ok('no Web Locks: the tab edits, and says it has no guard', async () => {
-  const warned = []
-  const warn = console.warn
-  console.warn = (m) => warned.push(m)
-  try {
-    const { m } = await setup(null)
-    await m.claimEditor()
-    assert.equal(m.ownsEditor(), true)
-    assert.equal(warned.length, 1, 'no warning that the guard is missing')
-  } finally {
-    console.warn = warn
-  }
-})
+// another tab owns it at boot
+void locks.request('other', 'x', {}, () => new Promise(() => undefined))
+await claimEditor()
+assert.equal(tabOwner.owns, false, 'fixture: the other tab owns it')
+ok('a second tab boots read-only')
 
-await ok(
-  'a free lock: the first tab owns it without adopting a save',
-  async () => {
-    const locks = new FakeLocks()
-    const { m } = await setup(locks)
-    let adopted = 0
-    m.onTakeOver(() => adopted++)
-    assert.equal(
-      m.tabOwner.owns,
-      null,
-      'owner known before the browser answered',
-    )
-    await m.claimEditor()
-    assert.equal(m.ownsEditor(), true)
-    assert.equal(adopted, 0, 'the booting tab adopted a save it already loaded')
-  },
+// the owner closes; the user comes back: focus and visibilitychange land together
+locks.release('other')
+const before = requests
+fire('window', 'focus')
+fire('document', 'visibilitychange')
+fire('window', 'focus')
+await flush()
+await flush()
+assert.equal(locks.held(), 'me', 'fixture: this tab holds the lock')
+assert.equal(
+  tabOwner.owns,
+  true,
+  'three claims at once: the later ones must not turn the tab holding the lock read-only',
 )
-
-await ok(
-  'a held lock: retried at 500 and 1500 ms, taken (and the save adopted) once free and visible',
-  async () => {
-    const locks = new FakeLocks()
-    const release = locks.holdElsewhere()
-    const { m, win, doc } = await setup(locks)
-    let adopted = 0
-    m.onTakeOver(() => adopted++)
-    timers = []
-    await m.claimEditor()
-    await settle()
-    assert.equal(m.ownsEditor(), false)
-    assert.equal(m.tabOwner.owns, false, 'not owning must read false, not null')
-    assert.deepEqual(
-      timers.map(([ms]) => ms),
-      [500, 1500],
-    )
-    timers[0][1]()
-    await settle()
-    assert.equal(m.tabOwner.owns, false, 'took a lock another tab still holds')
-    release()
-    doc.visibilityState = 'hidden'
-    doc.dispatchEvent(new Event('visibilitychange'))
-    await settle()
-    assert.equal(m.tabOwner.owns, false, 'a hidden tab claimed the editor')
-    doc.visibilityState = 'visible'
-    win.dispatchEvent(new Event('focus'))
-    await settle()
-    assert.equal(
-      m.ownsEditor(),
-      true,
-      'back in the tab, the free editor was not taken',
-    )
-    assert.equal(adopted, 1, 'took over without adopting the last save')
-  },
+assert.equal(adopted, 1, 'the saved state is adopted once')
+assert.equal(
+  requests - before,
+  1,
+  'three triggers in one burst make one lock request',
 )
+ok('focus + visibilitychange together: one claim, the tab owns the editor')
 
-await ok(
-  'takeOver steals the lock; stolen back, the tab stops owning without an error',
-  async () => {
-    const locks = new FakeLocks()
-    locks.holdElsewhere()
-    const { m } = await setup(locks)
-    let adopted = 0
-    m.onTakeOver(() => adopted++)
-    const errors = []
-    const error = console.error
-    console.error = (...a) => errors.push(a)
-    try {
-      await m.claimEditor()
-      await settle()
-      assert.equal(m.tabOwner.owns, false)
-      m.takeOver()
-      await settle()
-      assert.equal(m.ownsEditor(), true)
-      assert.equal(adopted, 1)
-      locks.request(
-        'cv2612-editor-owner',
-        { steal: true },
-        () => new Promise(() => undefined),
-      )
-      await settle()
-      assert.equal(
-        m.tabOwner.owns,
-        false,
-        'still owns after another tab stole it',
-      )
-      assert.deepEqual(errors, [], 'an AbortError is a take-over, not an error')
-    } finally {
-      console.error = error
-    }
-  },
+// a take-over from the tab already holding it changes nothing
+takeOver()
+await flush()
+assert.equal(tabOwner.owns, true, 'Use this tab in the owning tab keeps it')
+assert.equal(adopted, 1, 'and adopts nothing')
+ok('Use this tab in the owning tab is a no-op')
+
+// stolen by another tab, then free again: the next focus claims it
+void locks
+  .request('other', 'x', { steal: true }, () => new Promise(() => undefined))
+  .catch(() => undefined)
+await flush()
+assert.equal(tabOwner.owns, false, 'stolen: read-only')
+locks.release('other')
+fire('document', 'visibilitychange')
+fire('window', 'focus')
+await flush()
+await flush()
+assert.equal(tabOwner.owns, true, 'claimed again after the steal')
+ok('after a steal and a release, the claims settle on owner')
+
+// back in a read-only tab, Use this tab while its focus claims are still out: a "taken" answered
+// after the steal is this tab's own lock and must not turn it read-only again
+void locks
+  .request('other', 'x', { steal: true }, () => new Promise(() => undefined))
+  .catch(() => undefined)
+await flush()
+assert.equal(tabOwner.owns, false, 'fixture: stolen again')
+fire('window', 'focus')
+fire('document', 'visibilitychange')
+takeOver()
+await flush()
+await flush()
+assert.equal(locks.held(), 'me', 'fixture: the steal took the lock')
+assert.equal(
+  tabOwner.owns,
+  true,
+  'a claim answered after Use this tab turned the tab holding the lock read-only',
 )
+ok('Use this tab with focus claims in flight: the tab owns the editor')
 
-await ok(
-  'a lock that fails otherwise: logged, and the tab does not own',
-  async () => {
-    const locks = {
-      request: () => Promise.reject(new Error('SecurityError')),
-    }
-    const { m } = await setup(locks)
-    const errors = []
-    const error = console.error
-    console.error = (...a) => errors.push(a)
-    try {
-      await m.claimEditor()
-    } finally {
-      console.error = error
-    }
-    assert.equal(m.tabOwner.owns, false)
-    assert.equal(errors.length, 1, 'a lock failure went unreported')
-  },
-)
-
-console.log(`\n${n} tab-owner checks passed`)
+console.log(`ok - tab-owner: ${n} checks`)

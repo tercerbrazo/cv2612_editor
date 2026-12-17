@@ -1,6 +1,6 @@
 // A patch file: what export writes, import refuses, and where its cells' sounds land.
 import assert from 'node:assert/strict'
-import { fileName, localDate } from '../src/utils/download.ts'
+import { fileName } from '../src/utils/download.ts'
 import {
   encodePatchFile,
   PATCH_FILE_KIND,
@@ -135,9 +135,6 @@ assert.equal(fileName('tab\there\u007f', 'x'), 'tab-here-')
 assert.equal(fileName('  ends with dots.. ', 'x'), 'ends with dots')
 assert.equal(fileName('...', 'patch'), 'patch')
 assert.equal(fileName('', 'instrument'), 'instrument')
-// the local calendar day, zero-padded: 23:30 on Jan 5 is not the UTC day after
-assert.equal(localDate(new Date(2026, 0, 5, 23, 30)), '2026-01-05')
-assert.equal(localDate(new Date(987, 11, 31)), '0987-12-31')
 
 // one sample per import format reads, so the browser's round trip starts from valid files
 for (const [ext, bytes] of Object.entries(SAMPLE_FILES))

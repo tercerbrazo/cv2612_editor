@@ -31,6 +31,7 @@ import {
 } from './eepromLayout.gen.ts'
 import { errorText } from './errorText.ts'
 import { FW_STAMP_PREFIX } from './firmwareVersion.gen.ts'
+import { paceSleep } from './pace.ts'
 
 interface FlashablePort {
   readable: ReadableStream<Uint8Array> | null
@@ -287,8 +288,7 @@ export class Stk500 {
     }
   }
   // 0: yield to pending reads only (the simulated-chip tests)
-  private sleep = (ms: number) =>
-    ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve()
+  private sleep = (ms: number) => (ms > 0 ? paceSleep(ms) : Promise.resolve())
   private async take(n: number, timeoutMs: number): Promise<number[]> {
     const dl = Date.now() + timeoutMs
     while (this.buf.length < n && Date.now() < dl)

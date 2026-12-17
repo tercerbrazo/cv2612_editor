@@ -5,6 +5,7 @@ import MidiOutputSelect, { useMidiOutId } from '../flasher/MidiOutputSelect'
 import Panel from '../flasher/Panel'
 import MidiIO from '../midi-io'
 import { sendCaptureRests } from '../monitor/stimuli'
+import { lastSelected } from '../utils/lastCell'
 import { TUNING_CENTER } from '../utils/settingsLimits.gen'
 import { settingMessage } from '../utils/syncMessages'
 import { listInputs, openInput } from './capture'
@@ -127,7 +128,7 @@ export default function TuningCheck() {
       setChange(compareRuns(before, meanResidual(after), which).text)
     })
 
-  const sel = snap.selection[0]
+  const sel = lastSelected(snap.selection)
   const checkSound = () =>
     run.start(async (progress, signal) => {
       if (!module || !sel) return

@@ -5,12 +5,19 @@ import type {
   SceneParamEnum,
   SettingParamEnum,
 } from './enums'
+import type { Name } from './utils/names'
 
 declare global {
   type SceneId = 0 | 1 | 2 | 3
   type ChannelId = 0 | 1 | 2 | 3 | 4 | 5
   type OperatorId = 0 | 1 | 2 | 3
   type BindingId = 0 | 1 | 2 // x | y | z
+
+  // no index or destructuring: selection[0] is not the edited cell when several are selected
+  type CellSelection = Omit<
+    ChannelRef[],
+    number | 'at' | typeof Symbol.iterator
+  >
 
   type ChannelRef = {
     sid: SceneId
@@ -48,7 +55,7 @@ declare global {
 
   type LibraryEntry = {
     id: string
-    name: string
+    name: Name
     system: boolean
     instrument: Instrument
   }
@@ -70,7 +77,7 @@ declare global {
 
   type Patch = {
     id: string
-    name: string
+    name: Name
     scenes: [Scene, Scene, Scene, Scene]
     routing: [Routing, Routing, Routing, Routing, Routing, Routing]
   }
@@ -87,8 +94,8 @@ declare global {
     // currently selected patch id
     pid: string
 
-    // current scenes/channels selection
-    selection: ChannelRef[]
+    // current scenes/channels selection; the edited cell is lastSelected's (utils/lastCell)
+    selection: CellSelection
     browserOn: boolean
     browserType: 'library' | 'patch'
     browserCategory: import('./utils/categories').CategoryFilter

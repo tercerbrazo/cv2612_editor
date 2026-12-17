@@ -10,19 +10,27 @@ globalThis.localStorage = {
   setItem: (k, v) => saved.set(k, String(v)),
   removeItem: (k) => saved.delete(k),
 }
+const usbPort = (id) => ({ id, name: id, state: 'connected', send() {} })
+const midiOutputs = new Map([
+  ['usb-2', usbPort('usb-2')],
+  ['usb-1', usbPort('usb-1')],
+])
+const access = { outputs: midiOutputs, inputs: new Map() }
 Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
-  value: { requestMIDIAccess: async () => ({ outputs: new Map() }) },
+  value: { requestMIDIAccess: async () => access },
 })
 
 const { default: MidiIO } = await import('../src/midi-io.ts')
+await new Promise((r) => setTimeout(r, 20))
 const {
   STORAGE_KEY,
   panelOpenKey,
   isOwnerKey,
+  readItem,
   writeItem,
   removeItem,
-  loadMidiOutId,
+  storageUi,
 } = await import('../src/utils/storage.ts')
 const { tabOwner } = await import('../src/tab-owner.ts')
 
@@ -33,18 +41,55 @@ const ok = (name, fn) => {
   console.log(`ok - ${name}`)
 }
 
-ok('selecting an output saves it', () => {
-  MidiIO.setMidiOutId('usb-1')
+ok('picking an output saves it', () => {
+  MidiIO.chooseMidiOut('usb-1')
   assert.equal(saved.get(STORAGE_KEY.midiOutId), 'usb-1')
+  assert.equal(MidiIO.getMidiOutId(), 'usb-1')
 })
 
-ok('the empty selection keeps the saved output', () => {
-  MidiIO.setMidiOutId('')
+ok('a briefly absent device keeps the saved output', () => {
+  midiOutputs.delete('usb-1')
+  access.onstatechange()
   assert.equal(MidiIO.getMidiOutId(), '', 'the selection itself is cleared')
   assert.equal(
     saved.get(STORAGE_KEY.midiOutId),
     'usb-1',
     'a briefly absent device erased the saved output',
+  )
+})
+
+ok('a device back is selected again, in the same event that lists it', () => {
+  const atEvent = []
+  const off = MidiIO.sub('midiStateChanged', ({ outputs }) =>
+    atEvent.push([outputs.map((o) => o.id).join(), MidiIO.getMidiOutId()]),
+  )
+  atEvent.length = 0
+  midiOutputs.set('usb-1', usbPort('usb-1'))
+  access.onstatechange()
+  off()
+  assert.deepEqual(
+    atEvent,
+    [['usb-2,usb-1', 'usb-1']],
+    'a view saw the device back while the selection still said none: Live let go of it and took it again',
+  )
+})
+
+ok('Not Connected is a pick too: saved, and kept across a reload', () => {
+  MidiIO.chooseMidiOut('')
+  assert.equal(MidiIO.getMidiOutId(), '')
+  assert.equal(
+    saved.get(STORAGE_KEY.midiOutId),
+    '',
+    'Not Connected was not saved: a reload picks the old device again',
+  )
+  midiOutputs.delete('usb-1')
+  access.onstatechange()
+  midiOutputs.set('usb-1', usbPort('usb-1'))
+  access.onstatechange()
+  assert.equal(
+    MidiIO.getMidiOutId(),
+    '',
+    'a replug does not undo Not Connected',
   )
 })
 
@@ -92,16 +137,52 @@ ok('the owning tab writes them', () => {
   }
 })
 
-ok('a blocked storage loads no saved output instead of throwing', () => {
-  const getItem = globalThis.localStorage.getItem
+ok(
+  'a full storage: the write says false and the failure is reported, then cleared',
+  () => {
+    tabOwner.owns = true
+    const real = globalThis.localStorage.setItem
+    const quota = Object.assign(new Error('exceeded the quota'), {
+      name: 'QuotaExceededError',
+    })
+    globalThis.localStorage.setItem = () => {
+      throw quota
+    }
+    let ok = true
+    assert.doesNotThrow(() => {
+      ok = writeItem(STORAGE_KEY.lastState, '{"big":1}')
+    }, 'a full storage threw out of writeItem: the valtio subscriber dies, nothing says why')
+    assert.equal(ok, false, 'a refused write reported as saved')
+    assert.match(
+      storageUi.failed[STORAGE_KEY.lastState] ?? '',
+      /QuotaExceededError/,
+      'the failure is not reported to the user',
+    )
+    globalThis.localStorage.setItem = real
+    assert.equal(writeItem(STORAGE_KEY.lastState, '{}'), true)
+    assert.deepEqual(storageUi.failed, {}, 'a write that succeeds clears it')
+  },
+)
+
+ok('blocked storage: reads and removes report too, never throw', () => {
+  const { getItem, removeItem: rm } = globalThis.localStorage
+  const denied = Object.assign(new Error('denied'), { name: 'SecurityError' })
   globalThis.localStorage.getItem = () => {
-    throw new Error('SecurityError')
+    throw denied
   }
-  try {
-    assert.equal(loadMidiOutId(), null)
-  } finally {
-    globalThis.localStorage.getItem = getItem
+  globalThis.localStorage.removeItem = () => {
+    throw denied
   }
+  assert.equal(readItem(STORAGE_KEY.speedPreset), null)
+  assert.equal(removeItem(STORAGE_KEY.speedPreset), false)
+  assert.match(storageUi.failed[STORAGE_KEY.speedPreset] ?? '', /SecurityError/)
+  globalThis.localStorage.getItem = getItem
+  globalThis.localStorage.removeItem = rm
+  assert.equal(
+    readItem(STORAGE_KEY.speedPreset),
+    saved.get(STORAGE_KEY.speedPreset) ?? null,
+  )
+  assert.deepEqual(storageUi.failed, {})
 })
 
 const root = new URL('..', import.meta.url).pathname

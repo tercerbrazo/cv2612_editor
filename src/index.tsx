@@ -9,7 +9,7 @@ import { reloadWhenIdle } from './utils/appUpdate'
 // the injected registerSW.js never reloads: an open page kept the old build after a deploy
 registerSW({
   immediate: true,
-  onNeedReload: () => reloadWhenIdle(() => window.location.reload()),
+  onNeedReload: () => reloadWhenIdle(() => window.location.reload(), MidiIO),
 })
 
 // leaving mid-SYNC leaves the module half-written; a read-only tab sends nothing to lose

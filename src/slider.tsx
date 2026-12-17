@@ -61,7 +61,7 @@ const Slider = ({
     ev.preventDefault()
     write(parseInt(ev.target.value, 10))
   }
-  // mixed cells show the first one's value; a primary press there fires no change, so commit it
+  // mixed cells show the edited (last clicked) one's value; a primary press there fires no change, so commit it
   // (only that: Tab, right-click or a learn-mode click must leave the cells alone)
   const pressed = useRef(false)
   const onPointerDown = (ev: PointerEvent<HTMLInputElement>) => {

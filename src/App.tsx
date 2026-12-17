@@ -13,9 +13,11 @@ import Patch, { LiveBadge } from './patch'
 import PatchCard from './patch-card'
 import { RescueNotice } from './rescue-notice'
 import SceneCard from './scene-card'
+import { SendCutNotice } from './send-cut-notice'
 import Sequencer from './sequencer'
 import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
+import { StorageNotice } from './storage-notice'
 import { inertIf, TabNotice, useReadOnly } from './tab-notice'
 import { TooltipLayer } from './tooltip'
 import {
@@ -181,7 +183,9 @@ const App = () => {
       <Header admin={admin} />
       <LiveBadge toEditor={() => open('editor')} />
       <RescueNotice />
+      <StorageNotice />
       <TabNotice />
+      <SendCutNotice />
       <ShareNotice editorShown={activeView === 'editor'} />
       <TooltipLayer />
       <InstrumentCard />
