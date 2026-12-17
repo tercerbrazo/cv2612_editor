@@ -56,6 +56,40 @@
   {
     "q": "¿Cómo sé si mi módulo se actualiza por MIDI o por ISP?",
     "anchor": "bootloader-midi",
-    "must": ["azul → cian → verde", "hay que actualizarlo por ISP"]
+    "must": ["azul → cian → verde", "hay que grabarlo una vez por ICSP"]
+  },
+  {
+    "q": "¿Pierdo la calibración si actualizo?",
+    "anchor": "calibracion-se-mantiene",
+    "must": [
+      "sobrevive a las actualizaciones de firmware, por MIDI o por ICSP",
+      "La calibración se mantiene siempre; para cambiarla, recalibrá."
+    ]
+  },
+  {
+    "q": "¿Cómo programo un módulo nuevo?",
+    "anchor": "pasos-icsp",
+    "must": [
+      "Load the programmer sketch onto the Uno",
+      "Conectá el Uno al conector de programación J1",
+      "Calibrate rests"
+    ]
+  },
+  {
+    "q": "¿Qué hago si se cortó el update?",
+    "anchor": "corte-icsp",
+    "must": [
+      "el editor dice cómo quedó el módulo y qué hacer",
+      "powers up blue",
+      "volvé a apretar Flash firmware por ICSP"
+    ]
+  },
+  {
+    "q": "¿Qué hago si se cortó el update por MIDI?",
+    "anchor": "corte-midi",
+    "must": [
+      "mantené apretado el botón y prendé",
+      "Volvé a apretar Flash firmware"
+    ]
   }
 ]

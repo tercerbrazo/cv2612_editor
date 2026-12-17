@@ -678,18 +678,45 @@
 <section id="update">
   <h2><span class="silk num"></span>Firmware y calibración</h2>
   <h3 id="calibrar-los-reposos">Calibración</h3>
-  <p class="prose">La calibración (reposos de las entradas, centro de los trimmers y rango de X·Y·Z) se guarda aparte: sobrevive a las actualizaciones de firmware y al reset de fábrica. Sin calibrar, el módulo usa reposos genéricos.</p>
-  <p class="prose" data-ui="calibration">Para recalibrar los reposos: abrí el editor en modo admin (agregá <span class="mono">#admin</span> a la dirección), desenchufá todos los CV, centrá los tres trimmers y, en <span class="ui">System</span>, apretá <span class="ui">Calibrate rests</span>. El rango de X·Y·Z se calibra aparte, con el Monitor del editor y un puente de telemetría.</p>
+  <p class="prose" id="calibracion-se-mantiene">La calibración (reposos de las entradas, centro de los trimmers y rango de X·Y·Z) se guarda aparte: sobrevive a las actualizaciones de firmware, por MIDI o por ICSP, y al reset de fábrica. <b>La calibración se mantiene siempre; para cambiarla, recalibrá.</b> Ninguna opción del editor la borra. Sin calibrar, el módulo usa reposos genéricos.</p>
+  <p class="prose" data-ui="calibration">Para recalibrar los reposos: desenchufá todos los CV, centrá los tres trimmers y, en <span class="ui">System</span> › <span class="ui">Calibrate rests</span>, marcá la casilla y apretá <span class="ui">Calibrate rests</span>. Va por MIDI: el módulo captura en una fracción de segundo y no puede confirmarlo. Lo que esté patcheado mientras captura queda como reposo y desafina el módulo. El rango de X·Y·Z se calibra aparte, con el Monitor del editor y un puente de telemetría.</p>
   <h3 id="actualizar-el-firmware">Actualizar el firmware</h3>
-  <p class="prose" data-ui="firmware">Por MIDI, desde <span class="ui">System</span> en el editor, con el mismo cable: sin abrir el case ni programadores. Tus patches se conservan. Necesitás una interfaz USB-MIDI y un adaptador de DIN a TRS de 3,5 mm con el cableado del MIDI IN del módulo (de fábrica, Arturia, tipo B).</p>
+  <p class="prose" data-ui="firmware flash-path">En <span class="ui">System</span> › <span class="ui">Flash firmware</span>, lo primero es decir qué módulo tenés:</p>
+  <ul class="prose">
+    <li><span class="ui">Module in use — update over MIDI</span>: el módulo ya tiene firmware CV2612 y prende. Es el camino de siempre; conserva patches, ajustes y calibración.</li>
+    <li><span class="ui">New module or recovery — program over ICSP</span>: un módulo que nunca se programó, o uno al que el MIDI ya no llega. Hace falta un Arduino Uno conectado al conector de programación del módulo.</li>
+  </ul>
+  <h3 id="update-midi">Módulo en uso: por MIDI</h3>
+  <p class="prose">Con el mismo cable MIDI: sin abrir el case ni programadores. Necesitás una interfaz USB-MIDI y un adaptador de DIN a TRS de 3,5 mm con el cableado del MIDI IN del módulo (de fábrica, Arturia, tipo B).</p>
   <ol class="prose steps">
     <li>Conectá la salida MIDI de la compu al MIDI IN del módulo. En el editor (Chrome o Edge), entrá a <span class="ui">System</span> y elegí esa salida en <span class="ui">MIDI output</span>.</li>
-    <li>En <span class="ui">Flash firmware</span>, elegí la versión en <span class="ui">Firmware</span>. El editor muestra cuánto tarda: unos minutos.</li>
+    <li>En <span class="ui">Flash firmware</span>, dejá elegido <span class="ui">Module in use — update over MIDI</span> y elegí la versión en <span class="ui">Firmware</span>. El editor muestra cuánto tarda: unos minutos.</li>
     <li>Apretá <span class="ui">Flash firmware</span> y no toques nada hasta que termine. El módulo no contesta por MIDI; avisa el LED: <b>azul</b> esperando, <b>cian y azul</b> grabando, <b>verde</b> listo, <b>rojo</b> volvé a apretar <span class="ui">Flash firmware</span>.</li>
     <li>En verde, el módulo arranca con el firmware nuevo.</li>
   </ol>
-  <p class="prose"><b>Si algo sale mal</b> (corte de luz, cable desconectado, LED en rojo), no pasa nada: apagá el rack, mantené apretado el botón y prendé; el LED queda en azul, esperando. Volvé a apretar <span class="ui">Flash firmware</span>. Lo mismo con un firmware viejo que no entra solo al modo de actualización; el editor avisa cuando hace falta.</p>
-  <p class="prose" id="bootloader-midi"><b>¿Se actualiza por MIDI?</b> Desde la versión de firmware que incluya esta señal, un módulo con el bootloader MIDI muestra al encenderlo, después del arcoíris, una pasada azul → cian → verde (<span data-fw="bootsigtotal">600 ms</span>). Si no la ves, el módulo arranca normal, pero hay que actualizarlo por ISP, con un programador.</p>
+  <p class="prose" id="corte-midi"><b>Si algo sale mal</b> (corte de luz, cable desconectado, LED en rojo), no pasa nada: apagá el rack, mantené apretado el botón y prendé; el LED queda en azul, esperando. Volvé a apretar <span class="ui">Flash firmware</span>. Lo mismo con un firmware viejo que no entra solo al modo de actualización; el editor avisa cuando hace falta.</p>
+  <p class="prose" id="bootloader-midi"><b>¿Se actualiza por MIDI?</b> Desde la versión de firmware que incluya esta señal, un módulo con el bootloader MIDI muestra al encenderlo, después del arcoíris, una pasada azul → cian → verde (<span data-fw="bootsigtotal">600 ms</span>). Si no la ves, el módulo arranca normal, pero hay que grabarlo una vez por ICSP (abajo); desde ahí, se actualiza por MIDI.</p>
+  <h3 id="update-icsp">Módulo nuevo o recuperación: por ICSP con un Arduino Uno</h3>
+  <p class="prose" id="programar-modulo-nuevo">Todo desde la página del editor, en Chrome o Edge: no hay que instalar nada. Graba el firmware con el bootloader MIDI, así las próximas actualizaciones van por MIDI.</p>
+  <ol class="prose steps" id="pasos-icsp">
+    <li data-ui="load-uno-sketch">Preparar el Uno (una sola vez por Uno): enchufalo por USB. En <span class="ui">System</span> › <span class="ui">Flash firmware</span>, elegí <span class="ui">New module or recovery — program over ICSP</span> y apretá <span class="ui">Load the programmer sketch onto the Uno</span>; Chrome pide elegir el puerto del Uno. Cuando termina, el Uno es un programador.</li>
+    <li>Conectá el Uno al conector de programación J1 del módulo: pin 1 (MISO) al D12, pin 2 (+5 V) al 5V, pin 3 (SCK) al D13, pin 4 (MOSI) al D11, pin 5 (RESET) al D10 y pin 6 (GND) al GND. Con el rack apagado, el Uno alimenta el micro por ese conector.</li>
+    <li data-ui="flash-eeprom">En <span class="ui">Memory</span>, elegí qué pasa con la memoria del módulo: <span class="ui">Keep everything</span> (de fábrica: patches, ajustes y bindings quedan como estaban) o <span class="ui">Reset patches and settings to factory</span> (vuelven los patches, los ajustes y los bindings de fábrica). En las dos, la calibración se mantiene.</li>
+    <li>Elegí la versión en <span class="ui">Firmware</span> y apretá <span class="ui">Flash firmware</span>. Tarda unos minutos; la barra muestra el bootloader, la grabación y la verificación.</li>
+    <li>Al terminar, el editor dice qué quedó grabado. Si el módulo no tenía calibración, lo avisa: hacé <a href="#calibrar-los-reposos">Calibrate rests</a>.</li>
+  </ol>
+  <p class="prose" data-ui="read-module module-report"><b>¿Qué tiene el módulo?</b> <span class="ui">Read module</span> lee por ICSP sin grabar nada y muestra un informe: el reloj (si no es el cristal de 16 MHz, el firmware no puede correr), la versión de firmware, si tiene bootloader MIDI, si tiene calibración y si sus patches están en el formato del firmware.</p>
+  <p class="prose" data-ui="reset-eeprom-icsp"><span class="ui">Reset patches and settings only (no firmware)</span> vuelve patches, ajustes y bindings a fábrica sin tocar el firmware, por ICSP. La calibración se mantiene. Con un módulo que responde por MIDI es más simple <a href="#reset-de-fabrica">Reset to factory</a>.</p>
+  <div id="corte-icsp">
+  <p class="prose"><b>Si se corta a mitad</b> (cable, USB, corte de luz), el editor dice cómo quedó el módulo y qué hacer:</p>
+  <ul class="prose">
+    <li><i>Nothing on the module changed</i>: no se tocó nada; revisá el cable y volvé a probar.</li>
+    <li><i>The MIDI bootloader is in place: the module powers up blue</i>: al prenderlo el LED queda en azul, esperando. Terminá con <span class="ui">Module in use — update over MIDI</span>, o volvé a grabar por ICSP.</li>
+    <li><i>The module has no working firmware now</i>: el módulo no arranca y el MIDI no le llega; volvé a apretar <span class="ui">Flash firmware</span> por ICSP.</li>
+  </ul>
+  </div>
+  <h3 id="reset-de-fabrica">Reset to factory, por MIDI</h3>
+  <p class="prose" data-ui="factory-reset factory-reset-midi">En <span class="ui">System</span> › <span class="ui">Reset to factory</span>: marcá la casilla y apretá <span class="ui">Reset to factory</span>. Reemplaza los patches, los ajustes y los bindings guardados en el módulo por los de fábrica; el firmware queda como está y la calibración se mantiene. El editor abre el patch de fábrica como un patch nuevo y conserva los tuyos. Al terminar, el LED parpadea en verde (coincide con el editor) y queda amarillo un instante: se guardó.</p>
   <p class="prose">Actualizá editor y firmware juntos: el chequeo de sincronización puede cambiar entre versiones, y un lado viejo contra uno nuevo da rojo aunque suene igual.</p>
 </section>
 
@@ -724,7 +751,17 @@
     <article>
       <h3 id="despues-de-actualizar-el-modulo-no-arran">Después de actualizar, el módulo no arranca o el LED quedó en rojo</h3>
       <p><b>Causa</b>Se cortó la grabación del firmware (cable, corte de luz, otra pestaña usando el MIDI).</p>
-      <p><b>Arreglo</b>Apagá el rack, mantené apretado el botón y prendé (LED azul). En <span class="ui">System</span>, volvé a apretar <span class="ui">Flash firmware</span>.</p>
+      <p><b>Arreglo</b>Apagá el rack, mantené apretado el botón y prendé (LED azul). En <span class="ui">System</span>, volvé a apretar <span class="ui">Flash firmware</span>. Si el LED no se prende en azul, grabalo por ICSP (<a href="#update-icsp">Módulo nuevo o recuperación</a>).</p>
+    </article>
+    <article>
+      <h3 id="grabe-por-linea-de-comandos-y-no-arranca">Grabé el firmware por línea de comandos y el módulo no arranca</h3>
+      <p><b>Causa</b>Un módulo nuevo sale con el reloj interno a 1 MHz; una grabación que no cambia ese ajuste deja un firmware que no puede correr, aunque diga «verified».</p>
+      <p><b>Arreglo</b>Grabalo desde <span class="ui">System</span> con <span class="ui">New module or recovery — program over ICSP</span>: pone el reloj del cristal. <span class="ui">Read module</span> muestra cómo está el reloj.</p>
+    </article>
+    <article>
+      <h3 id="despues-de-un-flasheo-perdi-la-calibracion">Después de un flasheo viejo perdí la calibración</h3>
+      <p><b>Causa</b>Algunas herramientas de grabación anteriores borraban toda la memoria, calibración incluida. Las del editor ya no lo hacen.</p>
+      <p><b>Arreglo</b>Recalibrá: <span class="ui">System</span> › <a href="#calibrar-los-reposos">Calibrate rests</a>.</p>
     </article>
     <article>
       <h3 id="edite-todo-en-el-editor-apague-y-se-perd">Edité todo en el editor, apagué y se perdió</h3>
