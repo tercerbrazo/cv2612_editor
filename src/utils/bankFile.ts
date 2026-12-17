@@ -1,10 +1,9 @@
 // A bank as its own .json file: each position's name and sound, so it loads without the
 // library it was saved from. One reader for every place that opens one.
 import { BANK_CAPACITY } from './defaultBank.gen.ts'
+import { checkName, cutName } from './names.ts'
 import {
   checkInstrument,
-  checkName,
-  cutName,
   type SharedInstrument,
   toShared,
 } from './shareLink.ts'

@@ -1,3 +1,4 @@
+import React from 'react'
 import { proxy, type Snapshot, subscribe, useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import {
@@ -14,6 +15,7 @@ import { defaultAt, userBankEntries } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
 import { NOT_OWNER, onTakeOver, ownsEditor } from './tab-owner'
+import { EDITED_MARK, UserName } from './user-name'
 import { askName } from './utils/askName'
 import { type BankFile, placeBank } from './utils/bankFile'
 import {
@@ -29,6 +31,7 @@ import {
   lastSelected,
   restoreLastCell,
 } from './utils/lastCell'
+import { copyName, freeName, type Name, toName } from './utils/names'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -51,13 +54,9 @@ import {
   restoreState,
   withBankOf,
 } from './utils/persist'
+import { keepUnreadable } from './utils/rescue'
 import { sameInstrument } from './utils/sameInstrument'
-import {
-  copyName,
-  freeName,
-  placeInLibrary,
-  type SharedScene,
-} from './utils/shareLink'
+import { placeInLibrary, type SharedScene } from './utils/shareLink'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 import { buildStateMessages, crcMessages } from './utils/syncMessages'
 
@@ -113,11 +112,14 @@ const initialState: State = {
   bank: { size: DEFAULT_BANK_IDS.length, overrides: {}, name: '', file: '' },
   patches: initialPatches,
   pid: initialPatch.id,
-  selection: [{ sid: 0, cid: 0 }],
+  selection: [{ sid: 0, cid: 0 } as ChannelRef],
   browserOn: false,
   browserCategory: ALL_CATEGORIES,
   browserType: 'library',
 }
+
+// false while a save this tab cannot read could not be kept aside: lastState is then never written over
+let keptAside = true
 
 const getInitialState = (): State => {
   const boot = bootFrom(
@@ -126,14 +128,16 @@ const getInitialState = (): State => {
     { settings: initialSettings },
     () => deepClone(initialState),
   )
-  if (boot.unreadable !== null) {
+  keptAside = boot.unreadable === null || keepUnreadable(boot.unreadable)
+  if (boot.unreadable !== null)
     console.error('saved state not loaded:', boot.reason)
-    if (readItem(STORAGE_KEY.lastStateUnreadable) === null)
-      writeItem(STORAGE_KEY.lastStateUnreadable, boot.unreadable)
-  }
   if (boot.adjusted?.length)
     console.warn(
       `settings outside the module's range, loaded as the module stores them: ${boot.adjusted.join(', ')}`,
+    )
+  if (boot.renamed?.length)
+    console.warn(
+      `names outside the name rule, renamed: ${boot.renamed.join(', ')}`,
     )
   if (boot.dangling)
     console.warn(
@@ -145,7 +149,7 @@ const getInitialState = (): State => {
 const state = proxy(getInitialState())
 
 subscribe(state, () => {
-  writeItem(STORAGE_KEY.lastState, JSON.stringify(state))
+  if (keptAside) writeItem(STORAGE_KEY.lastState, JSON.stringify(state))
 })
 
 // a reload keeps Live and the cell it plays, the last one clicked
@@ -440,9 +444,7 @@ const unbindAxis = (modulator: BindingId) => {
 const syncMidi = () => {
   // the message list IS the protocol — see utils/syncMessages.ts, shared
   // with the wire-level tests against the firmware's native suite
-  for (const [ch, cc, val] of buildStateMessages(state)) {
-    MidiIO.sendCC(ch, cc, val)
-  }
+  MidiIO.sendSync(buildStateMessages(state))
   sendCrc32()
 }
 
@@ -517,8 +519,9 @@ const useParam = (id: Param, op: OperatorId) => {
   const snap = useSnapshot(state)
 
   let ccHint = 'mixed CCs'
+  const target = lastSelected(snap.selection)
   if (snap.selection.length === 1) {
-    const { sid, cid } = snap.selection[0]
+    const { sid, cid } = target
     const { ch, cc } = getParamMidiCc(id, sid, cid, op)
     ccHint = `CC ${ch}:${cc}`
   }
@@ -526,22 +529,24 @@ const useParam = (id: Param, op: OperatorId) => {
   const selectedChannels = snap.selection.map((s) => {
     return snap.patches[snap.pid].scenes[s.sid].channels[s.cid]
   })
+  const targetChannel =
+    snap.patches[snap.pid].scenes[target.sid].channels[target.cid]
 
   if (isSettingParam(id)) {
     const value = snap.settings[id]
     return { ccHint, value, mixed: false }
   } else if (isSceneParam(id)) {
-    const value = snap.patches[state.pid].scenes[snap.selection[0].sid][id]
+    const value = snap.patches[state.pid].scenes[target.sid][id]
     const mixed = snap.selection.some(
       (s) => snap.patches[state.pid].scenes[s.sid][id] !== value,
     )
     return { ccHint, value, mixed }
   } else if (isChannelParam(id)) {
-    const value = selectedChannels[0][id]
+    const value = targetChannel[id]
     const mixed = selectedChannels.some((c) => c[id] !== value)
     return { ccHint, value, mixed }
   } else if (isOperatorParam(id)) {
-    const value = selectedChannels[0].operators[op][id]
+    const value = targetChannel.operators[op][id]
     const mixed = selectedChannels.some((c) => c.operators[op][id] !== value)
     return { ccHint, value, mixed }
   } else {
@@ -550,7 +555,9 @@ const useParam = (id: Param, op: OperatorId) => {
   }
 }
 
-function addToLibrary(name: string, inst?: Instrument) {
+// the library's one way in: a name that breaks the rule throws, never lands as an entry
+function addToLibrary(raw: string, inst?: Instrument) {
+  const name = toName(raw)
   const instrument = deepClone(inst ? inst : initialInstrument)
   const id = crypto.randomUUID()
 
@@ -594,11 +601,19 @@ function isChannelDirty(ch: Snapshot<Channel>, lib: Snapshot<Library>) {
 }
 
 const channelName = (ch: Snapshot<Channel>, lib: Snapshot<Library>) =>
-  `${lib[ch.origin].name}${isChannelDirty(ch, lib) ? ' (*)' : ''}`
+  `${lib[ch.origin].name}${isChannelDirty(ch, lib) ? EDITED_MARK : ''}`
+
+export const ChannelName = ({
+  ch,
+  lib,
+}: {
+  ch: Snapshot<Channel>
+  lib: Snapshot<Library>
+}) => <UserName name={lib[ch.origin].name} edited={isChannelDirty(ch, lib)} />
 
 // false when the user keeps unsaved edits in one of the cells
 const fillCells = (
-  cells: readonly ChannelRef[],
+  cells: CellSelection,
   sound: Channel,
   where = 'the selected cells',
 ): boolean => {
@@ -611,7 +626,9 @@ const fillCells = (
   )
     return false
   const copy = deepClone(sound)
-  for (const s of cells) scenes[s.sid].channels[s.cid] = deepClone(copy)
+  cells.forEach((s) => {
+    scenes[s.sid].channels[s.cid] = deepClone(copy)
+  })
   return true
 }
 
@@ -623,10 +640,9 @@ const sceneCells = (sid: number): ChannelRef[] =>
   )
 
 // the scene whose six cells are exactly the selection, as a double-click on its letter selects
-const selectedScene = (sel: readonly ChannelRef[]): SceneId | null => {
-  const sid = sel[0]?.sid
-  return sid !== undefined &&
-    sel.length === CH_IDXS.length &&
+const selectedScene = (sel: CellSelection): SceneId | null => {
+  const { sid } = lastSelected(sel)
+  return sel.length === CH_IDXS.length &&
     CH_IDXS.every((cid) => sel.some((s) => s.sid === sid && s.cid === cid))
     ? sid
     : null
@@ -726,7 +742,7 @@ const assignFromChannel = (sid: number, cid: number): boolean =>
 // a patch file's patch, added under a free name and selected; its cells keep their sound
 const importPatchFile = (
   file: PatchFile,
-  nameAs: (taken: string[], name: string) => string = freeName,
+  nameAs: (taken: string[], name: string) => Name = freeName,
 ): { patch: string; added: string[] } => {
   const added: string[] = []
   const patch = placeOrigins(
@@ -855,6 +871,8 @@ const loadBackup = (raw: string): string | null => {
       'This backup is from before the instrument bank: your current bank is kept.',
     restored.adjusted.length &&
       `Settings outside the module's range load as the module stores them: ${restored.adjusted.join(', ')}.`,
+    restored.renamed.length &&
+      `Names that are blank, too long or hold control characters load renamed: ${restored.renamed.join(', ')}.`,
     restored.dangling &&
       `${restored.dangling} references to an instrument that is not in it: those cells show Init, those bank slots play their factory instrument.`,
   ].filter(Boolean)

@@ -3,7 +3,8 @@ import { isShippedBank } from './flasher/bank'
 import { say } from './share-notice'
 import { askName } from './utils/askName'
 import { encodeBankFile, readBankFile } from './utils/bankFile'
-import { downloadBlob, fileName, localDate } from './utils/download'
+import { downloadBlob, fileName } from './utils/download'
+import { localDate } from './utils/localDate'
 import { pickTextFile } from './utils/pickFile'
 
 export const saveBank = () => {
@@ -13,7 +14,7 @@ export const saveBank = () => {
   state.bank.name = file.name
   downloadBlob(
     new Blob([JSON.stringify(file, null, 1)], { type: 'application/json' }),
-    `${fileName(file.name, 'bank')} ${localDate()}.json`,
+    `${fileName(file.name, 'bank')} ${localDate(new Date())}.json`,
   )
 }
 

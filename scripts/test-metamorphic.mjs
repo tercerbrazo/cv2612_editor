@@ -13,6 +13,7 @@ import { ALL_CATEGORIES } from '../src/utils/categories.ts'
 import { calculate_crc32 } from '../src/utils/checksum.ts'
 import { DEFAULT_BANK } from '../src/utils/defaultBank.gen.ts'
 import { heardDetune } from '../src/utils/detune.ts'
+import { copyName, freeName } from '../src/utils/names.ts'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -34,10 +35,8 @@ import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import { sameInstrument } from '../src/utils/sameInstrument.ts'
 import { SETTING_PARAM_MIDI_CC } from '../src/utils/settingsCC.ts'
 import {
-  copyName,
   decodeInstrumentLink,
   encodeInstrumentLink,
-  freeName,
   placeInLibrary,
 } from '../src/utils/shareLink.ts'
 import { buildSyncMessages } from '../src/utils/syncMessages.ts'
@@ -259,7 +258,7 @@ const randomState = (user = 'u') => {
     '🎹 Keys',
     '日本語の音色',
     'é',
-    'tab\there',
+    'two  spaces',
     'x'.repeat(60),
     `${'x'.repeat(58)}🎹`,
     '🎹'.repeat(60),

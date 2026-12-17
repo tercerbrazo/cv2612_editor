@@ -1,14 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { saveState, sendCrc32, syncMidi } from './context'
 import { MidiField } from './midi-field'
 import { MidiIn } from './midi-in'
 import MidiIO, { type SpeedPreset } from './midi-io'
-import {
-  loadMidiOutId,
-  readItem,
-  STORAGE_KEY,
-  writeItem,
-} from './utils/storage'
+import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 
 const activityDuration = 80
 
@@ -24,14 +19,10 @@ const NO_OUT_HINT = 'Pick a MIDI Out first'
 
 const Midi = () => {
   const [speed, setSpeed] = useState('normal')
-  const [midiOutId, setMidiOutId] = useState('-')
+  // MidiIO picks: this only shows its selection and passes the user's pick on
+  const [midiOutId, setMidiOutId] = useState(MidiIO.getMidiOutId)
   const [midiOuts, setMidiOuts] = useState<MIDIOutput[]>([])
-  const knownOutIdsRef = useRef('')
   const [midiOutActivity, setMidiOutActivity] = useState(false)
-
-  useEffect(() => {
-    if (midiOutId !== '-') MidiIO.setMidiOutId(midiOutId)
-  }, [midiOutId])
 
   useEffect(() => {
     const speed = (readItem(STORAGE_KEY.speedPreset) || 'normal') as SpeedPreset
@@ -48,19 +39,8 @@ const Midi = () => {
   useEffect(() => {
     const unsubMidiStateChanged = MidiIO.sub(
       'midiStateChanged',
-      ({ outputs }) => {
-        // compare by id: stringifying host MIDIOutput objects yields '{}',
-        // which made the unplug-to-empty transition invisible
-        const ids = outputs.map((a) => a.id).join()
-        if (knownOutIdsRef.current !== ids) {
-          knownOutIdsRef.current = ids
-          const mOut = loadMidiOutId() || ''
-          setMidiOutId(outputs.some((a) => a.id === mOut) ? mOut : '')
-          setMidiOuts(outputs)
-        }
-      },
+      ({ outputs }) => setMidiOuts(outputs),
     )
-    // a selection made elsewhere (System, Programmer) must show here too
     const unsubMidiOutSelected = MidiIO.sub('midiOutSelected', ({ id }) =>
       setMidiOutId(id),
     )
@@ -84,7 +64,7 @@ const Midi = () => {
         <select
           className={noOut ? 'out no-out' : 'out'}
           value={midiOutId}
-          onChange={(ev) => setMidiOutId(ev.target.value)}
+          onChange={(ev) => MidiIO.chooseMidiOut(ev.target.value)}
         >
           <option key="" value="">
             Not Connected

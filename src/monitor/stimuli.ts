@@ -8,6 +8,7 @@
 import { COMMANDS_CHANNEL, MidiCommands } from '../enums'
 import MidiIO from '../midi-io'
 import { MOD_W_CC, SCENE_W_CC } from '../utils/morphScenes.gen'
+import { paceEvery } from '../utils/pace'
 import { getParamMeta, getParamMidiCc } from '../utils/paramsHelpers'
 import { CONCERT_MUL } from '../utils/pitchModel'
 import { cleanStateCCs } from '../utils/settingsCC'
@@ -94,12 +95,12 @@ export const runNoteSweep = (onNote: (n: number | null) => void): Runner => {
   let current: number | null = NOTE_SWEEP_FROM
   noteOn(current)
   onNote(current)
-  const id = setInterval(() => {
+  const stop = paceEvery(NOTE_SWEEP_MS, () => {
     if (current === null) return
     noteOff(current)
     const next = current + NOTE_SWEEP_STEP
     if (next > NOTE_SWEEP_TO) {
-      clearInterval(id)
+      stop()
       current = null
       onNote(null)
       return
@@ -107,10 +108,10 @@ export const runNoteSweep = (onNote: (n: number | null) => void): Runner => {
     current = next
     noteOn(current)
     onNote(current)
-  }, NOTE_SWEEP_MS)
+  })
   return {
     cancel: () => {
-      clearInterval(id)
+      stop()
       if (current !== null) noteOff(current)
       current = null
       onNote(null)
@@ -127,18 +128,18 @@ const BEND_TICK_MS = 40
 export const runBendRamp = (onDone: () => void): Runner => {
   const t0 = performance.now()
   sendBend(BEND_CENTER)
-  const id = setInterval(() => {
+  const stop = paceEvery(BEND_TICK_MS, () => {
     const k = Math.min(1, (performance.now() - t0) / BEND_MS)
     sendBend(BEND_CENTER + Math.round(k * (BEND_MAX - BEND_CENTER)))
     if (k >= 1) {
-      clearInterval(id)
+      stop()
       sendBend(BEND_CENTER)
       onDone()
     }
-  }, BEND_TICK_MS)
+  })
   return {
     cancel: () => {
-      clearInterval(id)
+      stop()
       sendBend(BEND_CENTER)
       onDone()
     },

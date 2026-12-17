@@ -1,3 +1,4 @@
+import { NAME_RULE, nameOf } from './names.ts'
 import {
   CURRENT_VERSION,
   INIT_INSTRUMENT_ID,
@@ -57,7 +58,17 @@ export function readPatchFile(
     !Object.values(v.sources).every((s) => isSourceShape(s, init))
   )
     return { ok: false, reason: 'The patch file is incomplete or corrupt.' }
-  return { ok: true, file: v as PatchFile }
+  const file = v as PatchFile
+  const names = [
+    file.patch.name,
+    ...Object.values(file.sources).map((s) => s.name),
+  ]
+  if (names.some((n) => nameOf(n) === null))
+    return {
+      ok: false,
+      reason: `The patch file holds a blank name (${NAME_RULE}).`,
+    }
+  return { ok: true, file }
 }
 
 // each cell's origin in this library: kept when known, else the file's sound placed
