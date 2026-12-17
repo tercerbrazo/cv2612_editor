@@ -6,10 +6,11 @@ import { state } from './context'
 import { MidiField } from './midi-field'
 import MidiIO from './midi-io'
 import { say } from './share-notice'
+import { lastSelected } from './utils/lastCell'
 
 // the instrument being edited, as the preview plays it
 export const edited = () => {
-  const { sid, cid } = state.selection[0]
+  const { sid, cid } = lastSelected(state.selection)
   return deepClone(state.patches[state.pid].scenes[sid].channels[cid])
 }
 

@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio'
 import { CardActions } from './card-actions'
 import { sceneLetter, state } from './context'
 import { dismissPendingScene, pastePendingScene, shareUi } from './share-notice'
+import { UserName } from './user-name'
 import { sameInstrument } from './utils/sameInstrument'
 
 const SCENE_IDS = [0, 1, 2, 3] as const
@@ -48,8 +49,10 @@ const SceneCard = () => {
                 return (
                   // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
                   <td key={cid}>
-                    {src.name}
-                    {sameInstrument(ch, src.instrument) ? '' : ' (*)'}
+                    <UserName
+                      name={src.name}
+                      edited={!sameInstrument(ch, src.instrument)}
+                    />
                   </td>
                 )
               })}
@@ -58,8 +61,9 @@ const SceneCard = () => {
         </table>
 
         <p className="card-note">
-          It replaces the scene you pick in patch {snap.patches[snap.pid].name},
-          LFO included; Undo or Ctrl+Z brings that scene back.{' '}
+          It replaces the scene you pick in patch{' '}
+          <UserName name={snap.patches[snap.pid].name} />, LFO included; Undo or
+          Ctrl+Z brings that scene back.{' '}
           {count === 1
             ? 'Its instrument joins your library, reused if you already have it with the same name and sound.'
             : 'Its instruments join your library; one you already have, same name and sound, is reused.'}

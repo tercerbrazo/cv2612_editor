@@ -1,10 +1,12 @@
 // Interface self-test: the MIDI OUT patched into its own IN echoes what an update would send.
+
 import { BOOT_SYX_MFR_BYTES } from './bootProtocol.gen.ts'
 import {
   ENTER_WAIT_MS,
   enterBootloaderMsg,
   frameDelayMs,
 } from './midiFlasher.ts'
+import { paceSleep } from './pace.ts'
 
 export const PROBE_MFR = [0x00, 0x00, 0x00] // an id neither the firmware nor the bootloader matches
 export const PROBE_FRAMES = 20
@@ -105,8 +107,6 @@ interface MidiOutputLike {
   send(data: number[]): void
 }
 
-const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-
 // Paced exactly like flashOverMidi, so a pass means the update traffic gets through.
 export async function runLoopback(
   out: MidiOutputLike,
@@ -114,7 +114,7 @@ export async function runLoopback(
   probes: number[][],
   // biome-ignore lint/suspicious/noEmptyBlockStatements: no listener, nothing to report
   onProgress: (done: number, total: number) => void = () => {},
-  sleep: (ms: number) => Promise<void> = realSleep,
+  sleep: (ms: number) => Promise<void> = paceSleep,
 ): Promise<LoopbackReport> {
   const got: number[][] = []
   let noteBack = false

@@ -2,6 +2,7 @@
 // well-formed or refused with a message. A raw exception, or a value outside its range, fails.
 import assert from 'node:assert/strict'
 import { CHANNEL_PARAMS, OPERATOR_PARAMS } from '../src/enums.ts'
+import { freeName } from '../src/utils/names.ts'
 import { getParamMeta } from '../src/utils/paramsHelpers.ts'
 import {
   encodePatchFile,
@@ -17,7 +18,7 @@ import {
 } from '../src/utils/persist.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import { sameInstrument } from '../src/utils/sameInstrument.ts'
-import { freeName, placeInLibrary } from '../src/utils/shareLink.ts'
+import { placeInLibrary } from '../src/utils/shareLink.ts'
 import { FACTORY_SOUNDS } from './factory-bank.mjs'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 
@@ -125,7 +126,7 @@ patch.scenes[0].channels[0] = {
 patch.scenes[1].channels[1] = { ...mine.instrument, origin: mine.id }
 const patchDoc = encodePatchFile(patch, library)
 const PATCH_REASONS =
-  /^(Not a valid JSON file\.|Not a CV2612 patch file\.|Saved by editor version .+|The patch file is incomplete or corrupt\.)$/
+  /^(Not a valid JSON file\.|Not a CV2612 patch file\.|Saved by editor version .+|The patch file is incomplete or corrupt\.|The patch file holds a blank name \(.+\)\.)$/
 let patchOk = 0
 let patchRefused = 0
 const patchOutOfRange = []
@@ -265,12 +266,20 @@ for (let r = 0; r < ROUNDS; r++) {
 }
 
 // --- names: a placed sound never takes a taken name, and is reused only when its name and sound match
-// a link cuts names to 60 code points; an entry placed on a clash carries " (n)"
-const cut60 = (n) => [...n.trim()].slice(0, 60).join('')
+// a link cuts names to 60 code points; an entry placed on a clash carries " (n)", within the 60
+const cut60 = (n) => [...n.trim()].slice(0, 60).join('').trim()
 const nameMatches = (entry, name) => {
-  const [e, n] = [cut60(entry), cut60(name)]
-  return e === n || (e.startsWith(n) && /^ \(\d+\)$/.test(e.slice(n.length)))
+  const n = cut60(name)
+  const m = /^(.*) \((\d+)\)$/u.exec(entry)
+  if (cut60(entry) === n) return true
+  if (!m) return false
+  const short = [...n]
+    .slice(0, 60 - m[2].length - 3)
+    .join('')
+    .trimEnd()
+  return cut60(m[1]) === n || m[1] === short
 }
+let blankRefused = 0
 for (let r = 0; r < ROUNDS; r++) {
   const entries = Array.from({ length: 1 + int(6) }, (_, i) => ({
     id: `e${i}`,
@@ -288,7 +297,16 @@ for (let r = 0; r < ROUNDS; r++) {
   }))
   const inst = { ...init, al: int(8) }
   const name = pick(['Bass', 'Bass (2)', '', 'Bell 😀', 'new'])
-  const placed = placeInLibrary(entries, name, inst)
+  let placed
+  try {
+    placed = placeInLibrary(entries, name, inst)
+  } catch (e) {
+    assert.equal(name, '', `names round ${r}: ${e}`)
+    assert.match(e.message, /^name must be 1-60 characters$/)
+    blankRefused++
+    continue
+  }
+  assert.notEqual(name, '', `names round ${r}: a blank name was placed`)
   if ('reuse' in placed)
     assert.ok(
       sameInstrument(
@@ -322,7 +340,7 @@ for (let r = 0; r < ROUNDS; r++) {
 }
 
 console.log(
-  `file fuzz seed ${SEED}: patch ${patchOk} read / ${patchRefused} refused; instrument ${instOk} / ${instRefused}; backup ${backupOk} / ${backupRefused}; ${ROUNDS} name placements`,
+  `file fuzz seed ${SEED}: patch ${patchOk} read / ${patchRefused} refused; instrument ${instOk} / ${instRefused}; backup ${backupOk} / ${backupRefused}; ${ROUNDS} name placements, ${blankRefused} blank ones refused`,
 )
 // open gap, closed by range checks in restoreState/isPatchShape: printed, not hidden
 for (const [what, list] of [
