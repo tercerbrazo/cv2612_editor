@@ -258,7 +258,7 @@ if (args[0] === '--least') {
 const [suite, dir] = args
 assert.ok(
   SUITES.includes(suite) && dir,
-  'usage: coverage.mjs unit|browser DIR [--update | --report]',
+  'usage: coverage.mjs unit|browser DIR [--update | --report | --missed FILE,...]',
 )
 // line attribution follows the bundler and V8: a stale node_modules measured 9855 browser lines, CI 10713
 const LOCK = readFileSync(new URL('yarn.lock', ROOT), 'utf8')
@@ -293,6 +293,16 @@ console.log(
   `${suite}: ${total.line}% of ${total.lines} lines in ${Object.keys(measured).length} files (${scripts} scripts); ${notLoaded.length} src files never loaded`,
 )
 printLeast()
+const missedOf = args[args.indexOf('--missed') + 1]
+if (args.includes('--missed')) {
+  for (const path of missedOf.split(',')) {
+    const f = files.get(path)
+    assert.ok(f, `${path}: not measured by the ${suite} suite`)
+    for (const [n, hit] of [...f.lines].sort((a, b) => a[0] - b[0]))
+      if (!hit) console.log(`${path}:${n}  ${f.text[n - 1].trim()}`)
+  }
+  process.exit(0)
+}
 if (args.includes('--report')) process.exit(0)
 
 const base = JSON.parse(readFileSync(BASELINE, 'utf8'))

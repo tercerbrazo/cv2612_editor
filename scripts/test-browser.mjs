@@ -279,19 +279,23 @@ const cdpSend = (method, params = {}) =>
   })
 // precise coverage resets on each take: take it before every navigation, sum them at the end
 const coverage = []
+const PRECISE = { callCount: true, detailed: true }
 const takeCoverage = async () =>
   coverage.push(...(await cdpSend('Profiler.takePreciseCoverage')).result)
 const cdp = async (method, params = {}) => {
   if (COVERAGE_DIR && (method === 'Page.navigate' || method === 'Page.reload'))
     await takeCoverage()
+  // under precise coverage a page navigated straight to the next keeps its Wasm memory:
+  // Instance() hits OOM after 127 manual loads. Passing through about:blank and a GC frees it.
+  if (COVERAGE_DIR && method === 'Page.navigate') {
+    await cdpSend('Page.navigate', { url: 'about:blank' })
+    await cdpSend('HeapProfiler.collectGarbage')
+  }
   return cdpSend(method, params)
 }
 if (COVERAGE_DIR) {
   await cdpSend('Profiler.enable')
-  await cdpSend('Profiler.startPreciseCoverage', {
-    callCount: true,
-    detailed: true,
-  })
+  await cdpSend('Profiler.startPreciseCoverage', PRECISE)
   // a page that reloads itself (restore, an update) would take its counts with it: pause it on the way out
   await cdpSend('Debugger.enable')
   await cdpSend('DOMDebugger.setEventListenerBreakpoint', {
@@ -5407,9 +5411,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       async () => {
         await fresh()
         await toView('Tutorial')
-        await until('the tutorial', () =>
+        // sections parse before the labs' modules run and fill their buttons: wait for load
+        await until('the tutorial, its labs running', () =>
           js(
-            `document.querySelector('iframe')?.contentDocument?.querySelectorAll('section').length || null`,
+            `(() => { const d = document.querySelector('iframe')?.contentDocument; return (d?.readyState === 'complete' && d.querySelectorAll('section').length) || null })()`,
           ),
         )
       },
@@ -5568,7 +5573,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   console.log(
     `browser: UI audit allowlisted, with reasons:\n${[...allowedSeen].map(([k, why]) => `  ${k} — ${why}`).join('\n')}`,
   )
-  assert.deepEqual(bad, [], `UI invariants broken:\n${bad.join('\n')}`)
+  assert.deepEqual(
+    bad,
+    [],
+    `UI invariants broken:\n${bad.join('\n')}${errors.length ? `\npage errors so far, likely the cause:\n${errors.join('\n')}` : ''}`,
+  )
   assert.equal(totals.states, 2 * STATES.length)
   ok(
     `UI invariants on ${STATES.length} views, cards, popups and notices at 1400 and 390 px: ${totals.buttons} buttons in ${totals.rows} rows, ${totals.texts} texts (clipping, ${FONT_SCALE.length}-size scale, WCAG contrast), ${totals.controls} controls without overlap, ${totals.dialogs} dialogs closing on Escape, ${totals.actionRows} action rows aligned; ${allowedSeen.size} allowlisted`,
