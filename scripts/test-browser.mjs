@@ -932,8 +932,9 @@ ok(
     )
   const [patchBar, instBar] = [await bar('patch'), await bar('instrument')]
   assert.deepEqual(
-    patchBar.slice(0, 2).map((g) => g.map((b) => b.label)),
+    patchBar.slice(0, 3).map((g) => g.map((b) => b.label)),
     [
+      ['delete'],
       ['rename', 'duplicate', 'new'],
       ['export', 'import', 'share link'],
     ],
@@ -3485,6 +3486,61 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   ok(
     'Patch 🔗 copies scene B (unsaved edits included) when B alone is selected, else the patch; the scene card pastes it over C leaving A/B/D and routing alone; Undo and Ctrl+Z restore C, not after an edit to C, not from a text field',
+  )
+}
+
+// Delete patch: asks by name, moves to the neighbour first, never deletes the last one
+{
+  await open(null)
+  const DEL = `document.querySelector('nav.section-bar button[title="${TITLE.deletePatch}"]')`
+  const NEW = `document.querySelector('nav.section-bar button[title="${TITLE.createPatch}"]')`
+  const names = () =>
+    js(
+      `[...document.querySelector('nav.section-bar select').options].map((o) => o.text)`,
+    )
+  const current = () =>
+    js(
+      `(() => { const s = document.querySelector('nav.section-bar select'); return s.options[s.selectedIndex].text })()`,
+    )
+  const stored = async () =>
+    Object.values(
+      JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)).patches,
+    ).map((p) => p.name)
+  const only = (await names())[0]
+  assert.equal((await names()).length, 1, 'a fresh editor has one patch')
+  assert.ok(await js(`${DEL}.disabled`), 'the last patch cannot be deleted')
+  await js(`window.prompt = () => 'Second'`)
+  await click(NEW)
+  await js(`window.prompt = () => 'Third'`)
+  await click(NEW)
+  assert.deepEqual(await names(), [only, 'Second', 'Third'])
+  assert.ok(!(await js(`${DEL}.disabled`)), 'enabled with more than one patch')
+  await js(
+    `window.__asked = []; window.confirm = (m) => { window.__asked.push(m); return false }`,
+  )
+  await click(DEL)
+  assert.deepEqual(await js('window.__asked'), ['Delete the patch "Third"?'])
+  assert.deepEqual(await names(), [only, 'Second', 'Third'], 'cancel keeps it')
+  await js(`window.confirm = () => true`)
+  await click(DEL)
+  assert.deepEqual(await names(), [only, 'Second'])
+  assert.equal(await current(), 'Second', 'moves to the previous patch')
+  await js(
+    `(() => { const s = document.querySelector('nav.section-bar select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, s.options[0].value); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await click(DEL)
+  assert.deepEqual(await names(), ['Second'])
+  assert.equal(await current(), 'Second', 'the first one moves to the next')
+  assert.deepEqual(
+    await until('the saved state drops the patch', async () => {
+      const s = await stored()
+      return s.length === 1 ? s : null
+    }),
+    ['Second'],
+  )
+  assert.ok(await js(`${DEL}.disabled`), 'disabled again at one patch')
+  ok(
+    'Delete patch: confirm by name, cancel keeps it, moves to the neighbour, saved state follows, the last one stays',
   )
 }
 
