@@ -1,0 +1,220 @@
+// The built editor in a headless Chrome with a fresh profile, driven over CDP.
+// CHROME=/path overrides the lookup; without a Chrome it fails, never skips.
+import { execFileSync, spawn } from 'node:child_process'
+import {
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+export async function until(what, fn, ms = 10000) {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = await fn().catch(() => undefined)
+    if (v !== undefined && v !== null && v !== false) return v
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await sleep(50)
+  }
+}
+
+function findChrome() {
+  if (process.env.CHROME) return process.env.CHROME
+  for (const name of [
+    'google-chrome',
+    'google-chrome-stable',
+    'chromium',
+    'chromium-browser',
+  ])
+    try {
+      return execFileSync('which', [name], { encoding: 'utf8' }).trim()
+    } catch {}
+  throw new Error('no Chrome/Chromium on PATH; set CHROME=/path/to/chrome')
+}
+
+export async function startBrowser({ port }) {
+  const origin = `http://127.0.0.1:${port}`
+  const work = mkdtempSync(join(tmpdir(), 'cv2612-browser-'))
+  const procs = []
+  const start = (name, cmd, args) => {
+    const log = join(work, `${name}.log`)
+    const child = spawn(cmd, args, {
+      stdio: ['ignore', openSync(log, 'w'), openSync(log, 'a')],
+      detached: true,
+    })
+    procs.push(child)
+    return (what, fn, ms) =>
+      until(
+        what,
+        async () => (child.exitCode !== null ? 'exited' : fn()),
+        ms,
+      ).then(
+        (v) => {
+          if (v === 'exited')
+            throw new Error(
+              `${name} exited before ${what}:\n${readFileSync(log, 'utf8').slice(-2000)}`,
+            )
+          return v
+        },
+        (e) => {
+          throw new Error(
+            `${name}: ${e.message}\n${readFileSync(log, 'utf8').slice(-2000)}`,
+          )
+        },
+      )
+  }
+  const close = () => {
+    for (const p of procs)
+      try {
+        process.kill(-p.pid, 'SIGKILL')
+      } catch {}
+    rmSync(work, { recursive: true, force: true })
+  }
+  process.on('exit', close)
+  for (const sig of ['SIGINT', 'SIGTERM'])
+    process.on(sig, () => process.exit(1))
+
+  const VITE = new URL('../node_modules/vite/bin/vite.js', import.meta.url)
+    .pathname
+  const outDir = join(work, 'dist')
+  execFileSync(
+    process.execPath,
+    [VITE, 'build', '--outDir', outDir, '--logLevel', 'error'],
+    { stdio: 'inherit' },
+  )
+  const vite = start('vite preview', process.execPath, [
+    VITE,
+    'preview',
+    '--outDir',
+    outDir,
+    '--port',
+    String(port),
+    '--strictPort',
+    '--host',
+    '127.0.0.1',
+  ])
+  await vite('vite preview', () => fetch(origin).then((r) => r.ok))
+
+  const profile = join(work, 'profile')
+  const chrome = start('chrome', findChrome(), [
+    '--headless=new',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${profile}`,
+    '--no-first-run',
+    '--mute-audio',
+    '--window-size=1400,900',
+    'about:blank',
+  ])
+  const portFile = join(profile, 'DevToolsActivePort')
+  await chrome(
+    'the DevTools port',
+    async () =>
+      existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n'),
+    30000,
+  )
+  const devPort = readFileSync(portFile, 'utf8').split('\n')[0]
+  const target = await chrome('a page target', () =>
+    fetch(`http://127.0.0.1:${devPort}/json/list`)
+      .then((r) => r.json())
+      .then((l) => l.find((t) => t.type === 'page')),
+  )
+  const ws = new WebSocket(target.webSocketDebuggerUrl)
+  await new Promise((r, j) => {
+    ws.onopen = r
+    ws.onerror = j
+  })
+  let nextId = 1
+  const pending = new Map()
+  const console_ = []
+  const exceptions = []
+  const requests = []
+  ws.onmessage = (m) => {
+    const msg = JSON.parse(m.data)
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id)
+      pending.delete(msg.id)
+      msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result)
+    } else if (msg.method === 'Page.javascriptDialogOpening') {
+      console.error(
+        `the page opened a ${msg.params.type} dialog: ${msg.params.message}`,
+      )
+      process.exit(1)
+    } else if (msg.method === 'Runtime.exceptionThrown')
+      exceptions.push(
+        msg.params.exceptionDetails.exception?.description ??
+          msg.params.exceptionDetails.text,
+      )
+    else if (msg.method === 'Runtime.consoleAPICalled')
+      console_.push(
+        `${msg.params.type}: ${msg.params.args.map((a) => a.value ?? a.description ?? '').join(' ')}`,
+      )
+    else if (msg.method === 'Network.responseReceived')
+      requests.push(
+        `${msg.params.response.status} ${msg.params.response.url.replace(origin, '')}`,
+      )
+  }
+  const cdp = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = nextId++
+      const timer = setTimeout(() => {
+        pending.delete(id)
+        reject(new Error(`${method} got no answer in 15 s`))
+      }, 15000)
+      pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer)
+          resolve(v)
+        },
+        reject: (e) => {
+          clearTimeout(timer)
+          reject(e)
+        },
+      })
+      ws.send(JSON.stringify({ id, method, params }))
+    })
+  await cdp('Runtime.enable')
+  await cdp('Network.enable')
+  await cdp('Page.enable')
+  const js = async (expression) => {
+    const r = await cdp('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    })
+    if (r.exceptionDetails)
+      throw new Error(
+        `page threw: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`,
+      )
+    return r.result.value
+  }
+  const screenshot = async (file, width = 1400) => {
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: width < 600,
+    })
+    await sleep(150)
+    const { data } = await cdp('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: true,
+    })
+    writeFileSync(file, Buffer.from(data, 'base64'))
+    await cdp('Emulation.clearDeviceMetricsOverride')
+  }
+  return {
+    origin,
+    cdp,
+    js,
+    screenshot,
+    console: console_,
+    exceptions,
+    requests,
+    close,
+  }
+}

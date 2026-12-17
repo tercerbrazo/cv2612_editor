@@ -146,7 +146,7 @@ const Midi = () => {
             onClick={(ev) => {
               ev.preventDefault()
               if (noOut) return
-              saveState()
+              void saveState()
             }}
           >
             SAVE STATE

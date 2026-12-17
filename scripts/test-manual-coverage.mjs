@@ -1,5 +1,5 @@
 // Every user-facing editor surface and firmware behaviour is explained in the tutorial: each
-// System panel, bar action, MIDI command, setting, play mode and LED event carries a data-ui marker.
+// System panel, bar action, data-ui control in src/, MIDI command, setting, play mode and LED event has a marker.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { TITLE } from '../src/section-actions.ts'
@@ -109,7 +109,22 @@ const fwTopics = [
   ...Object.keys(LED_EVENTS).map((n) => `led:${n}`),
 ]
 
-const surfaces = [...panels, ...actions, ...fwTopics]
+// controls marked in the code itself: data-ui="…" on an element; counted twice so a marker
+// written another way (template, spread) fails here instead of escaping
+const controls = sources.flatMap(([, text]) =>
+  [...text.matchAll(/\sdata-ui="([a-z][\w-]*)"/g)].map((m) => m[1]),
+)
+const controlAttrs = sources.reduce(
+  (n, [, text]) => n + (text.match(/data-ui=/g) ?? []).length,
+  0,
+)
+assert.equal(
+  controls.length,
+  controlAttrs,
+  `${controlAttrs} data-ui attributes in src/ but ${controls.length} literal ids read`,
+)
+
+const surfaces = [...panels, ...actions, ...controls, ...fwTopics]
 assert.equal(
   new Set(surfaces).size,
   surfaces.length,
@@ -193,5 +208,5 @@ for (const [id, why] of Object.entries(UNDOCUMENTED))
   console.log(`  UNDOCUMENTED: ${id}: ${why}`)
 const skipped = Object.keys(LEFT_OUT).length + Object.keys(UNDOCUMENTED).length
 console.log(
-  `ok - manual coverage: ${panels.length} panels, ${actions.length} bar actions, ${commands.length} commands, ${settings.length} settings, ${modes.length} play modes, ${Object.keys(LED_EVENTS).length} LED events; ${surfaces.length - skipped} explained, ${Object.keys(LEFT_OUT).length} left out on purpose, ${Object.keys(UNDOCUMENTED).length} undocumented`,
+  `ok - manual coverage: ${panels.length} panels, ${actions.length} bar actions, ${controls.length} marked controls, ${commands.length} commands, ${settings.length} settings, ${modes.length} play modes, ${Object.keys(LED_EVENTS).length} LED events; ${surfaces.length - skipped} explained, ${Object.keys(LEFT_OUT).length} left out on purpose, ${Object.keys(UNDOCUMENTED).length} undocumented`,
 )

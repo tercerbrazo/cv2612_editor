@@ -26,6 +26,7 @@ import {
   imageFromHex,
   parseCatalog,
 } from '../src/flasher/firmwareCatalog.ts'
+import { flashLabel } from '../src/flasher/routes.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
@@ -232,6 +233,7 @@ await new Promise((r, j) => {
 let nextId = 1
 const pending = new Map()
 const errors = []
+const leavePrompts = []
 ws.onmessage = (m) => {
   const msg = JSON.parse(m.data)
   if (msg.id && pending.has(msg.id)) {
@@ -241,6 +243,13 @@ ws.onmessage = (m) => {
   } else if (msg.method === 'Debugger.paused' && COVERAGE_DIR) {
     // the beforeunload breakpoint below: the leaving page's counts, before it goes
     takeCoverage().then(() => cdpSend('Debugger.resume'))
+  } else if (
+    msg.method === 'Page.javascriptDialogOpening' &&
+    msg.params.type === 'beforeunload'
+  ) {
+    // the leave-page prompt: left as a user who leaves anyway, and counted
+    leavePrompts.push(groups)
+    cdp('Page.handleJavaScriptDialog', { accept: true })
   } else if (msg.method === 'Page.javascriptDialogOpening') {
     // a prompt/confirm/alert freezes the page; fail with its text instead of hanging
     console.error(
@@ -2099,6 +2108,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     .toUpperCase()
   lines[hit] = `:${body}${cks}`
   writeFileSync(noHeader, lines.join('\n'))
+  // the ICSP path: over MIDI, "pick a MIDI output" would be the blocker shown first
+  await click(
+    `document.querySelectorAll('[data-ui="flash-path"] label.path input')[1]`,
+  )
   const { root } = await cdp('DOM.getDocument')
   const { nodeId } = await cdp('DOM.querySelector', {
     nodeId: root.nodeId,
@@ -2132,7 +2145,13 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     async () => (/bank/.test((await state()).blocker) ? null : true),
   )
   // every System section folds, and stays folded across a reload
-  const PANELS = ['bank', 'firmware', 'calibration', 'editor-data']
+  const PANELS = [
+    'bank',
+    'firmware',
+    'calibration',
+    'factory-reset',
+    'editor-data',
+  ]
   const folded = (which) => PANELS.map((p) => `flasher ${p}:${p !== which}`)
   const shown = () =>
     js(
@@ -3026,9 +3045,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await setSel('.system-midi select', 'out1')
   await setSel('select[aria-label="Bank position 1"]', 'sys_slap_bass')
   await until('Flash enabled', () =>
-    js(`${button('Flash firmware')}?.disabled === false || null`),
+    js(`${button(flashLabel('midi'))}?.disabled === false || null`),
   )
-  await js(`${button('Flash firmware')}.click()`)
+  await js(`${button(flashLabel('midi'))}.click()`)
   await until('the send step', () =>
     js(`!!${button('Yes, send the firmware')} || null`),
   )
@@ -3052,7 +3071,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'back on System the flash is still shown',
   )
   assert.equal(
-    await js(`${button('Flash firmware')}?.disabled`),
+    await js(`${button(flashLabel('midi'))}?.disabled`),
     true,
     'no second flash while one runs',
   )
@@ -3098,7 +3117,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ),
   )
   assert.equal(
-    await js(`${button('Flash firmware')}.disabled`),
+    await js(`${button(flashLabel('midi'))}.disabled`),
     true,
     'Flash disabled when the image cannot load',
   )
@@ -4989,7 +5008,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const fw = await js(
     `[...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Firmware').nextElementSibling.querySelector('select').value`,
   )
-  const flashBtn = `[...document.querySelectorAll('.flasher .actions button.primary')].find((b) => b.textContent === 'Flash firmware')`
+  const flashBtn = `[...document.querySelectorAll('.flasher .actions button.primary')].find((b) => b.textContent === ${JSON.stringify(flashLabel('midi'))})`
   await until('Flash firmware enabled', () =>
     js(`${flashBtn} && !${flashBtn}.disabled || null`),
   )
@@ -5687,6 +5706,11 @@ const openPage = async () => {
       const v = await view(t)
       return v.banner !== null && v.inert ? v : null
     })
+  // what a close or reload dispatches; busy is the MIDI Out light, lit while the queue drains
+  const leaving = (t) =>
+    t.js(
+      `(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return { asks: e.defaultPrevented, busy: !!document.querySelector('.midi-panel i.active') } })()`,
+    )
   const load = async (t, url = `${ORIGIN}/`) => {
     await t.cdp('Page.navigate', { url })
     await until('the editor', () => t.js(EDITOR))
@@ -5787,13 +5811,39 @@ const openPage = async () => {
   )
   await readOnly(tab2, 'tab 2 still read-only: a reload hands nothing over')
 
+  await until('tab 1 with nothing left to send', async () => {
+    const l = await leaving(tab1)
+    return l.busy ? null : l
+  })
+  assert.equal(
+    (await leaving(tab1)).asks,
+    false,
+    'closing the owner with an empty MIDI Out queue asks nothing',
+  )
+
   // a SYNC in flight when tab 2 takes over: tab 1 stops at the take-over, what it queued stays queued
   await js('window.__sent = []')
   await js(`document.querySelector('a[title="Sync MIDI"]').click()`)
   await until('the sync under way', () =>
     js('window.__sent.length > 3 || null'),
   )
+  assert.deepEqual(
+    await leaving(tab1),
+    { asks: true, busy: true },
+    'closing the owner mid-SYNC asks before leaving',
+  )
+  assert.equal(
+    (await leaving(tab2)).asks,
+    false,
+    'closing the read-only tab during the SYNC asks nothing',
+  )
   await takeOverIn(tab2)
+  await readOnly(tab1, 'tab 1 read-only once taken over mid-SYNC')
+  assert.deepEqual(
+    await leaving(tab1),
+    { asks: false, busy: true },
+    'its queue still draining, the robbed tab asks nothing: none of it goes out',
+  )
   assert.equal(
     (await owner(tab2, 'tab 2 to own the editor')).value,
     '60',
@@ -5910,11 +5960,40 @@ const openPage = async () => {
     'and A edits on from what B saved',
   )
   await tabB.close()
+  // the real prompt, behind a user gesture (it needs one): a reload mid-SYNC asks, an idle one not
+  const prompts = leavePrompts.length
+  const gesture = (expression) =>
+    cdp('Runtime.evaluate', { expression, userGesture: true })
+  const SYNC = `document.querySelector('a[title="Sync MIDI"]').click()`
+  await gesture(SYNC)
+  await until('the sync under way', () =>
+    js('window.__sent.length > 3 || null'),
+  )
+  await reloaded(() => cdp('Page.reload'), 'tab 1 reloaded mid-SYNC', EDITOR)
+  assert.equal(
+    leavePrompts.length,
+    prompts + 1,
+    'a reload mid-SYNC brings up the leave-page prompt',
+  )
+  await gesture(SYNC)
+  await until('the second sync under way', () =>
+    js('window.__sent.length > 3 || null'),
+  )
+  await until('tab 1 idle after its SYNC', async () => {
+    const l = await leaving(tab1)
+    return l.busy ? null : l
+  })
+  await reloaded(() => cdp('Page.reload'), 'tab 1 reloaded idle', EDITOR)
+  assert.equal(
+    leavePrompts.length,
+    prompts + 1,
+    'a reload with the queue empty brings up none',
+  )
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
     identifier: fake.identifier,
   })
   ok(
-    'two tabs: the second opens read-only with the banner, saves and sends nothing; a reload keeps the owner; Use this tab takes over with the saved state and turns the other read-only; a closed owner frees it; edit in A + add from a link in B + edit in A loses nothing',
+    'two tabs: the second opens read-only with the banner, saves and sends nothing; a reload keeps the owner; Use this tab takes over with the saved state and turns the other read-only; a closed owner frees it; only the owner with MIDI still queued asks before leaving; edit in A + add from a link in B + edit in A loses nothing',
   )
 }
 
@@ -6132,13 +6211,64 @@ const openPage = async () => {
     'another link opens its card even right after a cell copy',
   )
   await notNow()
+  // several cells selected: Ctrl+C copies the last one clicked, the one the 🔗 links
+  const CELL = (i) =>
+    `document.querySelectorAll('.instruments-matrix td.cell')[${i}]`
+  await click(CELL(5))
+  await click(CELL(2), 2)
+  await until('cells 5 and 2 selected', () =>
+    js(
+      `(${CELL(5)}.classList.contains('active') && ${CELL(2)}.classList.contains('active') && document.querySelectorAll('.instruments-matrix td.cell.active').length === 2) || null`,
+    ),
+  )
+  await js('document.activeElement?.blur()')
+  await ctrl('c')
+  await sleep(300)
+  const multiLink = await clipboardText()
+  await js('window.__copied = []')
+  await click(
+    `document.querySelector('section.instrument nav.section-bar button[aria-label="share link"]')`,
+  )
+  assert.equal(
+    await until('the 🔗 link of the selection', () =>
+      js('window.__copied[0] ?? null'),
+    ),
+    multiLink,
+    'with two cells selected, Ctrl+C and the 🔗 link the same cell',
+  )
+  const s3 = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  const { origin: o2, ...sound2 } = s3.patches[s3.pid].scenes[0].channels[2]
+  assert.deepEqual(
+    instrumentLinkFromUrl(multiLink),
+    { name: s3.library[o2].name, instrument: sound2 },
+    'the last cell clicked (2), not the first selected (5)',
+  )
+  assert.notDeepEqual(
+    s3.patches[s3.pid].scenes[0].channels[2],
+    s3.patches[s3.pid].scenes[0].channels[5],
+    'fixture: cells 2 and 5 hold different sounds',
+  )
+  await click(CELL(3))
+  await click(CELL(4), 2)
+  await js('document.activeElement?.blur()')
+  await ctrl('v')
+  await until('both cells filled', async () => {
+    const s = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+    const c = s.patches[s.pid].scenes[0].channels
+    const want = JSON.stringify(s3.patches[s3.pid].scenes[0].channels[2])
+    return JSON.stringify(c[3]) === want && JSON.stringify(c[4]) === want
+      ? true
+      : null
+  })
   ok(
-    "Paste link: the whole link or its query opens the instrument, patch or scene card the address bar would, the scene paste keeps its Undo; text that is no link and broken links are rejected with the address bar's words; Ctrl+V of a link opens its card; Ctrl+C on a cell puts its 🔗 link on the clipboard (bit-exact, edits included), and Ctrl+V of that same link pastes the cell",
+    "Paste link: the whole link or its query opens the instrument, patch or scene card the address bar would, the scene paste keeps its Undo; text that is no link and broken links are rejected with the address bar's words; Ctrl+V of a link opens its card; Ctrl+C on a cell puts its 🔗 link on the clipboard (bit-exact, edits included), and Ctrl+V of that same link pastes the cell; with several selected, Ctrl+C copies the last clicked, as the 🔗 does, and Ctrl+V fills every selected cell",
   )
 }
 
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
-console.log(`browser: ${groups} groups passed, no page errors`)
+console.log(
+  `browser: ${groups} groups passed, no page errors; ${leavePrompts.length} leave-page prompts accepted, after groups ${leavePrompts.join(', ') || '-'}`,
+)
 if (COVERAGE_DIR) await writeCoverage()
 ws.close()
 process.exit(0)

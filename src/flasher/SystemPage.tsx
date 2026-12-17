@@ -2,6 +2,7 @@ import React from 'react'
 import BankPanel from './BankPanel'
 import CalibrationPanel from './CalibrationPanel'
 import EditorDataPanel from './EditorDataPanel'
+import FactoryResetPanel from './FactoryResetPanel'
 import FirmwareFlasher from './FirmwareFlasher'
 import MidiOutputSelect from './MidiOutputSelect'
 
@@ -18,8 +19,8 @@ export default function SystemPage({ admin }: { admin: boolean }) {
       </div>
       <BankPanel />
       <FirmwareFlasher admin={admin} ownMidiOutput={false} />
-      {/* factory step: a capture with a cable plugged detunes the unit */}
-      {admin && <CalibrationPanel />}
+      <CalibrationPanel />
+      <FactoryResetPanel />
       <EditorDataPanel />
     </div>
   )

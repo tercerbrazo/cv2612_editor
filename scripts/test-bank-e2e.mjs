@@ -26,7 +26,7 @@ import {
   firmware,
   userLibrary,
 } from './bank-cases.mjs'
-import { fakeArduinoIsp, withFastTimers } from './fake-arduinoisp.mjs'
+import { programmerRig } from './fake-isp-chip.mjs'
 import { syxToFlash } from './syx-decode.mjs'
 
 let groups = 0
@@ -114,10 +114,10 @@ ok(
 )
 
 // (b) ISP over a simulated ArduinoISP: app only and with the bootloader, EEPROM kept and factory
-await withFastTimers(async () => {
+{
   const runs = [
-    [BANK_CASES[3], (i) => appOnly(i), 'keep'],
-    [BANK_CASES[4], (i) => withBootloader(i, boot), 'factory'],
+    [BANK_CASES[3], (i) => appOnly(i, boot), 'keep'],
+    [BANK_CASES[4], (i) => withBootloader(i, boot), 'reset'],
   ]
   for (const [[name, bank], shape, eeprom] of runs) {
     const want = expectedSlots(bank).map((e) =>
@@ -126,21 +126,25 @@ await withFastTimers(async () => {
     const img = shape(
       withUserBank(base, bank, defaultIds, userLibrary, INIT_INSTRUMENT_ID),
     )
-    const { port, chip } = fakeArduinoIsp()
-    const r = await flashFirmware(port, img.mem, () => {}, eeprom)
-    assert.equal(r.verifyBad, 0)
-    assert.equal(chip.erased, 1, 'one chip erase')
+    const { port, chip } = await programmerRig()
+    await flashFirmware(port, img.mem, () => {}, eeprom)
+    assert.equal(chip.erases, 1, 'one chip erase')
+    assert.deepEqual(
+      chip.unexpected,
+      [],
+      'commands a real ArduinoISP would not take',
+    )
     assert.equal(
       hex(chip.flash),
       hex(img.mem),
       `${name}: the chip's flash != the image`,
     )
     assert.deepEqual(bankIn(chip.flash).slots, want, `${name}: bank over ISP`)
-    assert.equal(chip.fuses.low, 0xff, 'the 16 MHz crystal fuse')
+    assert.equal(chip.lfuse, 0xff, 'the 16 MHz crystal fuse')
   }
   ok(
     'ISP: the simulated chip holds the image byte for byte, app only and with the bootloader',
   )
-})
+}
 
 console.log(`bank-e2e: ${groups} groups passed (firmware ${firmware.id})`)

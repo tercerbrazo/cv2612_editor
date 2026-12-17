@@ -5,9 +5,10 @@ import { readdirSync } from 'node:fs'
 
 import { SUITES } from './suites.mjs'
 
-// not unit suites: the browser one needs a built app and Chrome (npm run test:browser)
+// not unit suites: the browser ones need a built app and Chrome (npm run test:browser, test:browser-flash)
 const ELSEWHERE = new Set([
   'scripts/test-browser.mjs',
+  'scripts/test-browser-flash.mjs',
   // its own CI step: runs suites against mutants
   'scripts/test-mutations.mjs',
 ])
