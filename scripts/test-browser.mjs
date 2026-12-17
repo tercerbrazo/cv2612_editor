@@ -1269,6 +1269,7 @@ ok(
     alone.B1,
     'with A1 and B1 selected and B1 clicked last, the sliders show B1 (the edited cell), not A1',
   )
+  await click(cell(3, 5))
   await click(cell(0, 0))
   assert.equal(await selected(), 'A1')
   // the instrument picker asks before an arrow key throws away unsaved edits

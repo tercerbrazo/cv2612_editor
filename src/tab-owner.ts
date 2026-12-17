@@ -16,7 +16,7 @@ export const onTakeOver = (adopt: () => void) => {
   adoptSaved = adopt
 }
 
-// true while this tab's lock callback holds the lock: a claim answered "taken" meanwhile is its own echo
+// true while this tab's lock callback holds the lock: Use this tab there has nothing to take
 let holding = false
 // one ifAvailable claim in flight at a time (a second finds this tab's own lock taken); one asked
 // meanwhile runs once it settles, so a lock freed in between is not missed
@@ -28,7 +28,7 @@ const request = (options: LockOptions, adopt: boolean, answered?: () => void) =>
     .request(LOCK, options, (lock) => {
       answered?.()
       if (!lock) {
-        if (!holding) tabOwner.owns = false
+        tabOwner.owns = false
         return
       }
       holding = true
