@@ -25,7 +25,7 @@ const stray = files
 assert.deepEqual(
   stray.map(([f, n, l]) => `${f}:${n} ${l.trim()}`),
   [],
-  'a popup reads Escape itself instead of useEscape',
+  'a popup reads Escape itself instead of usePopupEscape/useNoticeEscape',
 )
 assert.equal(
   readFileSync(OWNER, 'utf8').match(/'Escape'/g)?.length,

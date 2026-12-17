@@ -91,7 +91,7 @@ declare global {
     selection: ChannelRef[]
     browserOn: boolean
     browserType: 'library' | 'patch'
-    browserCategory: string
+    browserCategory: import('./utils/categories').CategoryFilter
 
     // mapping parameters?
     bindingId?: BindingId

@@ -23,6 +23,7 @@ import * as EL from '../src/utils/eepromLayout.gen.ts'
 import { parseIntelHex } from '../src/utils/ispFlasher.ts'
 import { defaultBankIds, factoryLibrary } from '../src/utils/persist.ts'
 import { startBrowser, until } from './browser-harness.mjs'
+import { FACTORY_JSON } from './factory-bank.mjs'
 import { makeFakeUno, powerUp } from './fake-isp-chip.mjs'
 
 const K = { ...BP, ...EL }
@@ -349,14 +350,7 @@ try {
 
   // a bank file loaded in Instrument bank is the bank the ICSP flash writes
   {
-    const lib = factoryLibrary(
-      JSON.parse(
-        readFileSync(
-          new URL('../src/instruments.json', import.meta.url),
-          'utf8',
-        ),
-      ),
-    )
+    const lib = factoryLibrary(FACTORY_JSON)
     const positions = defaultBankIds(lib)
       .slice(0, 9)
       .reverse()

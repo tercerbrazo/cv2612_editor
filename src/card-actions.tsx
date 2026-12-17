@@ -1,6 +1,6 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
-import { useEscape } from './escape'
+import { usePopupEscape } from './escape'
 import { UseThisTab } from './tab-notice'
 import { tabOwner } from './tab-owner'
 
@@ -17,7 +17,7 @@ export const CardActions = ({
   actions: CardAction[]
   onDismiss: () => void
 }) => {
-  useEscape(onDismiss)
+  usePopupEscape(onDismiss)
   const readOnly = useSnapshot(tabOwner).owns === false
   return (
     <footer className="card-actions">
