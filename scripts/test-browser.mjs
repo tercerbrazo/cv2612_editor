@@ -6251,9 +6251,14 @@ const openPage = async () => {
       reason,
     )
     assert.deepEqual(await js(CARDS), [], `${text} opens no card`)
-    await click(
-      `document.querySelector('#browser button[title="Close"]')`,
-    ).catch(() => undefined)
+    assert.deepEqual(
+      await js(
+        `({ open: !!document.querySelector('#browser'), field: ${FIELD}?.value ?? null })`,
+      ),
+      { open: true, field: text },
+      `${text}: the library stays open with the field as pasted, beside the reason`,
+    )
+    await click(`document.querySelector('#browser button[title="Close"]')`)
   }
   assert.equal(await libSize(), n0, 'a rejected link adds nothing')
 

@@ -75,23 +75,38 @@ export function openSharedLinkOnce() {
   openLinkUrl(href)
 }
 
+type LinkCards = Pick<
+  typeof shareUi,
+  'pending' | 'pendingPatch' | 'pendingScene'
+>
+
+// every card a link carries, or why it carries none: decoded before anything on screen changes
+function decodeLinkUrl(href: string): LinkCards | string {
+  const decode = <T,>(what: string, from: (url: string) => T): T | string => {
+    try {
+      return from(href)
+    } catch (e) {
+      return `This link is not a valid ${what}: ${(e as Error).message}`
+    }
+  }
+  const pending = decode('instrument', instrumentLinkFromUrl)
+  if (typeof pending === 'string') return pending
+  const pendingPatch = decode('patch', patchLinkFromUrl)
+  if (typeof pendingPatch === 'string') return pendingPatch
+  const pendingScene = decode('scene', sceneLinkFromUrl)
+  if (typeof pendingScene === 'string') return pendingScene
+  return { pending, pendingPatch, pendingScene }
+}
+
 // A valid link opens its card; nothing joins the library or the patches until the user asks.
-function openLinkUrl(href: string) {
-  try {
-    shareUi.pending = instrumentLinkFromUrl(href)
-  } catch (e) {
-    say(`This link is not a valid instrument: ${(e as Error).message}`, true)
+function openLinkUrl(href: string): boolean {
+  const cards = decodeLinkUrl(href)
+  if (typeof cards === 'string') {
+    say(cards, true)
+    return false
   }
-  try {
-    shareUi.pendingPatch = patchLinkFromUrl(href)
-  } catch (e) {
-    say(`This link is not a valid patch: ${(e as Error).message}`, true)
-  }
-  try {
-    shareUi.pendingScene = sceneLinkFromUrl(href)
-  } catch (e) {
-    say(`This link is not a valid scene: ${(e as Error).message}`, true)
-  }
+  Object.assign(shareUi, cards)
+  return true
 }
 
 // a whole link, or its query (?i=…, p=…); null for text that is neither
@@ -123,8 +138,8 @@ export function openPastedLink(text: string): boolean {
     )
     return false
   }
+  if (!openLinkUrl(url)) return false
   state.browserOn = false // the browser would cover the card
-  openLinkUrl(url)
   return true
 }
 
