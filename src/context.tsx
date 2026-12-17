@@ -51,6 +51,7 @@ import {
   restoreState,
   withBankOf,
 } from './utils/persist'
+import { keepUnreadable } from './utils/rescue'
 import { sameInstrument } from './utils/sameInstrument'
 import {
   copyName,
@@ -119,6 +120,9 @@ const initialState: State = {
   browserType: 'library',
 }
 
+// false while a save this tab cannot read could not be kept aside: lastState is then never written over
+let keptAside = true
+
 const getInitialState = (): State => {
   const boot = bootFrom(
     readItem(STORAGE_KEY.lastState),
@@ -126,11 +130,9 @@ const getInitialState = (): State => {
     { settings: initialSettings },
     () => deepClone(initialState),
   )
-  if (boot.unreadable !== null) {
+  keptAside = boot.unreadable === null || keepUnreadable(boot.unreadable)
+  if (boot.unreadable !== null)
     console.error('saved state not loaded:', boot.reason)
-    if (readItem(STORAGE_KEY.lastStateUnreadable) === null)
-      writeItem(STORAGE_KEY.lastStateUnreadable, boot.unreadable)
-  }
   if (boot.adjusted?.length)
     console.warn(
       `settings outside the module's range, loaded as the module stores them: ${boot.adjusted.join(', ')}`,
@@ -145,7 +147,7 @@ const getInitialState = (): State => {
 const state = proxy(getInitialState())
 
 subscribe(state, () => {
-  writeItem(STORAGE_KEY.lastState, JSON.stringify(state))
+  if (keptAside) writeItem(STORAGE_KEY.lastState, JSON.stringify(state))
 })
 
 // a reload keeps Live and the cell it plays, the last one clicked

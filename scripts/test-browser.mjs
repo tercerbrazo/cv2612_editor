@@ -6915,6 +6915,98 @@ const openPage = async () => {
   )
 }
 
+// an older editor tab taking over a newer save: the save is kept aside beside an earlier one, and said
+{
+  const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
+  const v14 = JSON.stringify({ ...JSON.parse(fixtureV15), version: 14 })
+  await open(null)
+  await js(`localStorage.setItem(${SK.unreadable}, ${JSON.stringify(v14)})`)
+  await reloaded(() => cdp('Page.reload'), 'the editor', EDITOR)
+  await click(
+    `document.querySelector('.algo-strip button[aria-label="algorithm 5"]')`,
+  )
+  await until('a save', () => js(`localStorage.getItem(${SK.lastState})`))
+  const other = await openPage()
+  await other.cdp('Page.navigate', { url: `${ORIGIN}/` })
+  await until('the editor in the other tab', () => other.js(EDITOR))
+  await until('the other tab read-only', () =>
+    other.js(`!!document.querySelector('.tab-notice') || null`),
+  )
+  // this tab stands for a newer editor: it saves a version this build cannot read
+  await js(
+    `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState})); s.version = ${CURRENT + 1}; s.patches[s.pid].name = 'MY WORK'; localStorage.setItem(${SK.lastState}, JSON.stringify(s)) })()`,
+  )
+  await other.js(
+    `[...document.querySelectorAll('.tab-notice button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
+  )
+  await until('the other tab owns it', () =>
+    other.js(`!document.querySelector('.tab-notice') || null`),
+  )
+  const kept = () =>
+    other.js(
+      `[localStorage.getItem(${SK.unreadable}), localStorage.getItem(${JSON.stringify(STORAGE_KEY.lastStateUnreadableMore)})].join('\\n')`,
+    )
+  const notice = await until('the rescue notice after the take-over', () =>
+    other.js(`document.querySelector('.rescue-notice')?.textContent ?? null`),
+  ).catch(() => null)
+  assert.match(
+    notice ?? 'no notice',
+    /^2 saved editor states could not be loaded here/,
+    'the take-over set the newer save aside without a word',
+  )
+  // an edit saves the fresh state over lastState: the newer save must still be kept
+  await other.js(
+    `document.querySelector('.algo-strip button[aria-label="algorithm 1"]').click()`,
+  )
+  await sleep(400)
+  const after = await kept()
+  assert.ok(
+    after.includes('MY WORK'),
+    'the newer save is gone: the older tab wrote over it and kept nothing',
+  )
+  assert.ok(after.startsWith(`${v14}\n`), 'and the earlier one kept')
+
+  // no room to keep it aside: then lastState itself is never written over
+  await cdp('Page.bringToFront')
+  await js(
+    `[...document.querySelectorAll('.tab-notice button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
+  )
+  await until('this tab owns it', () =>
+    js(`!document.querySelector('.tab-notice') || null`),
+  )
+  await js(
+    `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState})); s.version = ${CURRENT + 1}; s.patches[s.pid].name = 'MY OTHER WORK'; localStorage.setItem(${SK.lastState}, JSON.stringify(s)) })()`,
+  )
+  await other.js(
+    `(() => { let s = 'x'.repeat(1 << 20), n = 0; for (;;) { try { localStorage.setItem('zz-fill-' + n++, s) } catch { s = s.slice(s.length >> 1); if (s.length < 8) break } } })()`,
+  )
+  await other.js(
+    `[...document.querySelectorAll('.tab-notice button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
+  )
+  await until('the other tab owns it again', () =>
+    other.js(`!document.querySelector('.tab-notice') || null`),
+  )
+  await other.js(`localStorage.removeItem('zz-fill-0')`)
+  await other.js(
+    `document.querySelector('.algo-strip button[aria-label="algorithm 2"]').click()`,
+  )
+  await sleep(400)
+  const last = await other.js(`localStorage.getItem(${SK.lastState})`)
+  await other.js(
+    `Object.keys(localStorage).filter((k) => k.startsWith('zz-fill-')).forEach((k) => localStorage.removeItem(k))`,
+  )
+  assert.ok(
+    last.includes('MY OTHER WORK'),
+    'a newer save that could not be kept aside was written over',
+  )
+  await other.close()
+  await cdp('Page.bringToFront')
+  await open(null)
+  ok(
+    'an older tab taking over a newer save keeps it aside beside an earlier one and shows the rescue notice; with no room to keep it, it never writes over it',
+  )
+}
+
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
 console.log(
   `browser: ${groups} groups passed, no page errors; ${leavePrompts.length} leave-page prompts accepted, after groups ${leavePrompts.join(', ') || '-'}`,

@@ -7,6 +7,7 @@ const KEYS = {
   lastState: ['lastState', 'owner'],
   // a save this editor cannot read is kept here, never overwritten, until the user downloads or dismisses it
   lastStateUnreadable: ['lastState.unreadable', 'shared'],
+  lastStateUnreadableMore: ['lastState.unreadable.more', 'shared'],
   midiInId: ['midiInId', 'shared'],
   midiOutId: ['midiOutId', 'shared'],
   onModule: ['cv2612.onModule', 'owner'],
