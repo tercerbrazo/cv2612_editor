@@ -4336,6 +4336,25 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     1,
     'a click on the badge sends nothing: it leads to the Live button',
   )
+  // the notice blocks nothing, so an Escape the grid uses is the grid's: it trims the selection first
+  await toTab('Editor')
+  await pick(3, 1, 2)
+  await key('Escape')
+  await until('the Escape trimmed the selection to one cell', async () =>
+    (await js(
+      `document.querySelectorAll('.instruments-matrix td.cell.active').length`,
+    )) === 1
+      ? true
+      : null,
+  )
+  assert.deepEqual(
+    await notices(),
+    [TITLE.liveOn],
+    'the Escape that trimmed a two-cell selection left the Live notice up',
+  )
+  await settle()
+  // those two picks re-sent D; the checks below count CC1 from the one before them
+  await js('window.__cc1.splice(1)')
   await key('Escape')
   await until('the Live notice closed by Escape', async () =>
     (await notices()).length === 0 ? true : null,

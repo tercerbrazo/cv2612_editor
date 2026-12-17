@@ -10,7 +10,7 @@ import {
   sceneLetter,
   state,
 } from './context'
-import { useEscape } from './escape'
+import { usePopupEscape } from './escape'
 import { Action } from './icons'
 import { exportLibrary } from './instrument-files'
 import { TITLE } from './section-actions'
@@ -191,8 +191,8 @@ export const Browser = () => {
     state.browserType = 'library'
   }
   // the browser first: Copy from Patch sits on top of it
-  useEscape(closeAction, snap.browserOn)
-  useEscape(backToLibrary, snap.browserOn && snap.browserType === 'patch')
+  usePopupEscape(closeAction, snap.browserOn)
+  usePopupEscape(backToLibrary, snap.browserOn && snap.browserType === 'patch')
 
   if (!snap.browserOn) return null
 
