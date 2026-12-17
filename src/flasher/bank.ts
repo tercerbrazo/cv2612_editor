@@ -75,7 +75,7 @@ export function withBank(img: Image, bank: readonly Instrument[]): Image {
 // slot -> library id where the user's bank differs from the shipped one; kept past `size`
 // so shrinking and growing the bank back brings the choices back
 export type BankOverrides = Record<number, string>
-export type UserBank = { overrides: BankOverrides; size: number }
+export type UserBank = { overrides: BankOverrides; size: number; file?: string }
 
 // the shipped instrument at a slot; past the shipped bank, Init
 export const defaultAt = (
@@ -116,21 +116,34 @@ export function withUserBank(
   return withBank(img, userBankInstruments(bank, defaultIds, library, initId))
 }
 
+// each position's library entry: its name and sound
+export const userBankEntries = (
+  bank: UserBank,
+  defaultIds: readonly string[],
+  library: Library,
+  initId: string,
+) => bankIds(bank, defaultIds, library, initId).map((id) => library[id])
+
 export const userBankInstruments = (
   bank: UserBank,
   defaultIds: readonly string[],
   library: Library,
   initId: string,
-) =>
-  bankIds(bank, defaultIds, library, initId).map((id) => library[id].instrument)
+) => userBankEntries(bank, defaultIds, library, initId).map((e) => e.instrument)
 
 // one line for the panel and the flasher: what goes into the module
 export function bankSummary(
   bank: UserBank,
   defaultIds: readonly string[],
 ): string {
-  if (isShippedBank(bank, defaultIds)) return 'factory bank'
-  const changed = changedSlots(bank)
-  const size = `${bank.size} position${bank.size === 1 ? '' : 's'}`
-  return changed === 0 ? size : `${size}, ${changed} changed`
+  if (isShippedBank(bank, defaultIds))
+    return ['factory bank', bank.file].filter(Boolean).join(' · ')
+  return [
+    'your bank',
+    bank.file,
+    `${bank.size} position${bank.size === 1 ? '' : 's'}`,
+    `${changedSlots(bank)} changed from factory`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }

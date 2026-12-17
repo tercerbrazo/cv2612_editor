@@ -16,3 +16,9 @@ export const fileName = (name: string, fallback: string): string =>
     .join('')
     .replace(/[. ]+$/, '')
     .trim() || fallback
+
+// YYYY-MM-DD in the user's time zone, for file names (toISOString is UTC: a day off at night)
+export const localDate = (d = new Date()): string =>
+  [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+    .map((n, i) => String(n).padStart(i ? 2 : 4, '0'))
+    .join('-')

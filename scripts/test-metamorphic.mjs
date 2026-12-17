@@ -150,7 +150,7 @@ const randomState = (user = 'u') => {
       ),
     },
     library,
-    bank: { size: DEFAULT_BANK.length, overrides: {} },
+    bank: { size: DEFAULT_BANK.length, overrides: {}, name: '', file: '' },
     patches,
     pid: 'p0',
     selection: [{ sid: 0, cid: 0 }],

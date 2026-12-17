@@ -101,6 +101,12 @@ declare global {
 
     // instrument bank written into the module: how many positions, and slot -> library id where it
     // differs from the shipped bank (kept past size, so growing the bank back restores them)
-    bank: { size: number; overrides: Record<number, string> }
+    bank: {
+      size: number
+      overrides: Record<number, string>
+      name: string
+      // the bank file it was loaded from; '' once edited
+      file: string
+    }
   }
 }
