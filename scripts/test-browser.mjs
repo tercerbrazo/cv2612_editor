@@ -243,8 +243,19 @@ ws.onmessage = (m) => {
     pending.delete(msg.id)
     msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result)
   } else if (msg.method === 'Debugger.paused' && COVERAGE_DIR) {
-    // the beforeunload breakpoint below: the leaving page's counts, before it goes
-    takeCoverage().then(() => cdpSend('Debugger.resume'))
+    // the beforeunload breakpoint below: the leaving page's counts, before it goes; a
+    // dispatched (untrusted) one only probes the prompt, and pausing on each poll starves the page
+    cdpSend('Debugger.evaluateOnCallFrame', {
+      callFrameId: msg.params.callFrames[0].callFrameId,
+      expression: 'window.event?.isTrusted !== false',
+      returnByValue: true,
+    })
+      .then(
+        (r) => r.result.value,
+        () => true,
+      )
+      .then((trusted) => trusted && takeCoverage())
+      .then(() => cdpSend('Debugger.resume'))
   } else if (
     msg.method === 'Page.javascriptDialogOpening' &&
     msg.params.type === 'beforeunload'
@@ -1462,6 +1473,26 @@ ok(
     'the ? does not reload the page',
   )
   assert.equal(await js(`location.pathname + location.hash`), '/manual#mod')
+  const frameHash = `document.querySelector('iframe.manual-frame').contentWindow.location.hash`
+  await js(`location.hash = '#feedback'`)
+  await until('a pasted section reaching the tutorial', () =>
+    js(`${frameHash} === '#feedback' || null`),
+  )
+  await js(`${frameHash} = '#algoritmos'`)
+  await until('the section the tutorial reports, in the URL', () =>
+    js(`location.pathname + location.hash === '/manual#algoritmos' || null`),
+  )
+  assert.ok(await js(`window.__stayed === true`), 'a section change reloaded')
+  const activeView = `document.querySelector('nav.view-tabs a.active')?.textContent.trim()`
+  await js(`location.hash = '#programmer'`)
+  await until('a legacy #programmer link turned into #admin', () =>
+    js(`location.hash === '#admin' || null`),
+  )
+  assert.equal(await js(activeView), 'System', '#programmer opens System')
+  ok(
+    'on /manual a pasted section scrolls the tutorial and its section lands in the URL; #programmer becomes #admin on System',
+  )
+  await js(`location.hash = ''`)
   await toView('Editor')
   assert.equal(await axisText('y'), 'bind · 0', 'none unbinds that axis')
   assert.ok(await js(`!document.querySelector('.learn-hint')`))

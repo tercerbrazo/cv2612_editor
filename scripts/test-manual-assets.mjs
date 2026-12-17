@@ -83,6 +83,16 @@ assert.deepEqual(
 const audioJs = [...modules.keys()].filter((p) => p.endsWith('/audio.js'))
 assert.equal(audioJs.length, 1, 'the scan must reach audio.js')
 
+// a button its script labels later is an empty box until then (and in every audit that runs first)
+const buttons = [...html.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)]
+const blank = buttons
+  .filter(
+    (m) => !m[1].replace(/<[^>]*>/g, '').trim() && !/aria-label=/.test(m[0]),
+  )
+  .map((m) => m[0].slice(0, 80))
+assert.deepEqual(blank, [], 'buttons shipped without a label')
+assert.ok(buttons.length > 10, `scanned ${buttons.length} buttons`)
+
 assert.ok(
   modules.size >= 10 && styles.size === 1,
   `loaded ${modules.size} modules and ${styles.size} stylesheets: the scan is not following the page`,
