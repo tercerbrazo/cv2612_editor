@@ -63,6 +63,15 @@ full = false
 assert.deepEqual(rescue.saves, [v14, v18])
 ok('a save the browser refuses to keep says so')
 
+const v19 = JSON.stringify({ version: 19, patches: { later: 'LATER WORK' } })
+assert.equal(keepUnreadable(v19), true)
+assert.deepEqual(
+  rescue.saves,
+  [v14, v18, v19],
+  'a third unreadable save took the place of the second',
+)
+ok('a third joins the other two')
+
 dropUnreadable()
 assert.deepEqual(rescue.saves, [])
 assert.equal(saved.has(STORAGE_KEY.lastStateUnreadable), false)
