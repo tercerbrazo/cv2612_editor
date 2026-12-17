@@ -10,11 +10,12 @@ import {
   MidiCommands,
   OPERATOR_PARAMS,
 } from './enums'
-import { defaultAt } from './flasher/bank'
+import { defaultAt, userBankEntries } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
 import { NOT_OWNER, onTakeOver, ownsEditor } from './tab-owner'
 import { askName } from './utils/askName'
+import { type BankFile, placeBank } from './utils/bankFile'
 import { initialSettings } from './utils/defaultSettings'
 import { factoryState } from './utils/factoryReset'
 import {
@@ -41,6 +42,7 @@ import {
   factoryLibrary,
   INIT_INSTRUMENT_ID,
   restoreState,
+  withBankOf,
 } from './utils/persist'
 import { sameInstrument } from './utils/sameInstrument'
 import {
@@ -97,7 +99,7 @@ const initialState: State = {
   bindings: [[], [], []],
   settings: initialSettings,
   library: initialLibrary,
-  bank: { size: DEFAULT_BANK_IDS.length, overrides: {} },
+  bank: { size: DEFAULT_BANK_IDS.length, overrides: {}, name: '', file: '' },
   patches: initialPatches,
   pid: initialPatch.id,
   selection: [{ sid: 0, cid: 0 }],
@@ -630,14 +632,42 @@ const assignFromLibrary = (id: string): boolean =>
 const setBankSlot = (slot: number, id: string) => {
   if (id === shippedAt(slot)) delete state.bank.overrides[slot]
   else state.bank.overrides[slot] = id
+  state.bank.file = ''
 }
 
 const setBankSize = (size: number) => {
   state.bank.size = size
+  state.bank.file = ''
 }
 
 const resetBank = () => {
-  state.bank = { size: DEFAULT_BANK_IDS.length, overrides: {} }
+  state.bank = {
+    size: DEFAULT_BANK_IDS.length,
+    overrides: {},
+    name: '',
+    file: '',
+  }
+}
+
+// each position's name and sound, for a bank file
+const bankPositions = () =>
+  userBankEntries(
+    state.bank,
+    DEFAULT_BANK_IDS,
+    state.library,
+    INIT_INSTRUMENT_ID,
+  )
+
+// the file's bank replaces this one; its sounds go into the library (reused when already there)
+const loadBankFile = (file: BankFile, from: string): { added: string[] } => {
+  const added: string[] = []
+  const placed = placeBank(file, shippedAt, (name, instrument) => {
+    const r = addSharedInstrument(name, deepClone(instrument))
+    if (!r.reused) added.push(state.library[r.id].name)
+    return r.id
+  })
+  state.bank = { ...placed, name: file.name, file: from }
+  return { added }
 }
 
 // one cell's sound, unsaved edits included, into another; asks before dropping edits there
@@ -809,6 +839,8 @@ const loadBackup = (raw: string): string | null => {
   })
   if (!restored.ok) return `Backup not loaded: ${restored.reason}.`
   const notes = [
+    !restored.hasBank &&
+      'This backup is from before the instrument bank: your current bank is kept.',
     restored.adjusted.length &&
       `Settings outside the module's range load as the module stores them: ${restored.adjusted.join(', ')}.`,
     restored.dangling &&
@@ -826,7 +858,12 @@ const loadBackup = (raw: string): string | null => {
   }
   // reload must immediately follow the write: the state subscribe rewrites
   // lastState on any mutation, which would clobber the backup before navigation
-  writeItem(STORAGE_KEY.lastState, JSON.stringify(parsed))
+  writeItem(
+    STORAGE_KEY.lastState,
+    JSON.stringify(
+      restored.hasBank ? parsed : withBankOf(restored.state, state),
+    ),
+  )
   window.location.reload()
   return null
 }
@@ -836,6 +873,7 @@ export {
   addToLibrary,
   assignFromChannel,
   assignFromLibrary,
+  bankPositions,
   bindAll,
   channelName,
   clearSequence,
@@ -847,6 +885,7 @@ export {
   importPatchFile,
   isChannelDirty,
   loadBackup,
+  loadBankFile,
   pasteSelected,
   pasteSharedScene,
   renameInstrument,

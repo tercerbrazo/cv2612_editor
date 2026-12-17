@@ -50,7 +50,16 @@ export const MIGRATIONS: readonly Migration[] = [
     bank: { size: DEFAULT_BANK.length, overrides: {} },
     version: 17,
   }),
+  // 18: the bank remembers its name and the bank file it was loaded from
+  (s) => ({
+    ...s,
+    bank: s.bank && { ...s.bank, name: '', file: '' },
+    version: 18,
+  }),
 ]
+
+// saves (and backups) older than this carry no bank
+export const BANK_SINCE_VERSION = 17
 
 // a version exists only through its migration, so bumping it without one cannot be written
 export const CURRENT_VERSION = OLDEST_READABLE + MIGRATIONS.length
@@ -189,12 +198,20 @@ const isRestorableState = (
     Number.isInteger(bank.size) &&
     bank.size >= 0 &&
     bank.size <= BANK_CAPACITY &&
-    isRecord(bank.overrides)
+    isRecord(bank.overrides) &&
+    typeof bank.name === 'string' &&
+    typeof bank.file === 'string'
   )
 }
 
 type Restored =
-  | { ok: true; state: State; dangling: number; adjusted: string[] }
+  | {
+      ok: true
+      state: State
+      dangling: number
+      adjusted: string[]
+      hasBank: boolean
+    }
   | { ok: false; reason: string }
 
 // Migrates, validates, then takes the factory bank from this build and the user's own entries
@@ -249,7 +266,12 @@ export function restoreState(
       return keep
     }),
   )
-  const bank = { size: s.bank.size, overrides }
+  const bank = {
+    size: s.bank.size,
+    overrides,
+    name: s.bank.name,
+    file: s.bank.file,
+  }
   const settings = clampSettings(
     { ...defaults.settings, ...s.settings },
     defaults.settings,
@@ -257,6 +279,7 @@ export function restoreState(
   return {
     ok: true,
     dangling,
+    hasBank: v >= BANK_SINCE_VERSION,
     adjusted: Object.entries(settings)
       .filter(([k, v]) => k in s.settings && s.settings[k] !== v)
       .map(([k, v]) => `${k} ${s.settings[k]}→${v}`),
@@ -312,4 +335,20 @@ export function bootFrom(
         adjusted: r.adjusted,
       }
     : { state: fresh(), unreadable: raw, reason: r.reason }
+}
+
+// a backup from before the bank keeps the bank in use, with the library entries it plays
+export function withBankOf(
+  restored: State,
+  current: Pick<State, 'bank' | 'library'>,
+): State {
+  const library = { ...restored.library }
+  for (const id of Object.values(current.bank.overrides))
+    if (!(id in library) && current.library[id])
+      library[id] = current.library[id]
+  return {
+    ...restored,
+    library,
+    bank: { ...current.bank, overrides: { ...current.bank.overrides } },
+  }
 }

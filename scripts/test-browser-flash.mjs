@@ -5,18 +5,23 @@
  * SHOTS_DIR=dir keeps a screenshot per step (1400 and 390 px). npm run test:browser-flash
  */
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { COMMANDS_CHANNEL, MidiCommands } from '../src/enums.ts'
+import { BANK_LR, readBank } from '../src/flasher/bank.ts'
 import {
   bootloaderFromHex,
   imageFromHex,
   withBootloader,
 } from '../src/flasher/firmwareCatalog.ts'
 import { flashLabel } from '../src/flasher/routes.ts'
+import { encodeBankFile } from '../src/utils/bankFile.ts'
 import * as BP from '../src/utils/bootProtocol.gen.ts'
+import { encodeChannel } from '../src/utils/channelBytes.ts'
 import * as EL from '../src/utils/eepromLayout.gen.ts'
 import { parseIntelHex } from '../src/utils/ispFlasher.ts'
+import { defaultBankIds, factoryLibrary } from '../src/utils/persist.ts'
 import { startBrowser, until } from './browser-harness.mjs'
 import { makeFakeUno, powerUp } from './fake-isp-chip.mjs'
 
@@ -341,6 +346,62 @@ try {
   ok(
     'module in use: Keep everything / Reset to factory / Reset only each say what the chip shows; calibration bytes identical',
   )
+
+  // a bank file loaded in Instrument bank is the bank the ICSP flash writes
+  {
+    const lib = factoryLibrary(
+      JSON.parse(
+        readFileSync(
+          new URL('../src/instruments.json', import.meta.url),
+          'utf8',
+        ),
+      ),
+    )
+    const positions = defaultBankIds(lib)
+      .slice(0, 9)
+      .reverse()
+      .map((id, i) => ({
+        name: `Loaded ${i + 1}`,
+        instrument: {
+          ...lib[id].instrument,
+          fb: (lib[id].instrument.fb + 1) % 8,
+        },
+      }))
+    const path = join(
+      mkdtempSync(join(tmpdir(), 'cv2612-bank-')),
+      'icsp bank.json',
+    )
+    writeFileSync(path, JSON.stringify(encodeBankFile('ICSP set', positions)))
+    await cdp('Page.setInterceptFileChooserDialog', { enabled: true })
+    const chooser = b.next('Page.fileChooserOpened')
+    await click(
+      `[...document.querySelectorAll('.bank .actions button')].find((b) => b.textContent === 'Load bank…')`,
+    )
+    const { backendNodeId } = await chooser
+    await cdp('DOM.setFileInputFiles', { backendNodeId, files: [path] })
+    const line =
+      'your bank · icsp bank.json · 9 positions · 9 changed from factory'
+    await until('the loaded bank on the Bank line', () =>
+      js(
+        `[...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Bank').nextElementSibling.textContent === ${JSON.stringify(line)} || null`,
+      ),
+    )
+    await shot('bank-file-loaded')
+    await setRig({ unoFlash: 'sketch' })
+    await click(radio('Keep everything'))
+    await click(button(flashLabel('icsp')))
+    s = await done('the flash with the loaded bank', 120000)
+    assert.match(s, /✅ Firmware flashed over ICSP/)
+    const hex = (x) => Buffer.from(x).toString('hex')
+    assert.deepEqual(
+      readBank((await chip()).flash).map(hex),
+      positions.map((p) => hex(encodeChannel(p.instrument, BANK_LR))),
+      'the chip holds the loaded file, position by position',
+    )
+    ok(
+      `Load bank… in Instrument bank: the Bank line reads "${line}" and the ICSP flash writes those 9 positions into the chip`,
+    )
+  }
 
   // unplugged mid-flash: in the app pages -> blue; in the bootloader -> ICSP again
   for (const [where, at, text, state] of [

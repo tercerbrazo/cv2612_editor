@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
@@ -30,6 +30,7 @@ import { flashLabel } from '../src/flasher/routes.ts'
 import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
+import { readBankFile } from '../src/utils/bankFile.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
@@ -1759,8 +1760,8 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     async () => (await state()).changed === 1 || null,
   )
   let s = await state()
-  assert.equal(s.panel, '42 positions, 1 changed')
-  assert.equal(s.flasher, 'your instrument bank (42 positions, 1 changed)')
+  assert.equal(s.panel, 'your bank · 42 positions · 1 changed from factory')
+  assert.equal(s.flasher, s.panel, 'Flash firmware names the same bank')
   assert.doesNotMatch(
     s.blocker,
     /bank/,
@@ -1768,7 +1769,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.deepEqual(
     s.saved,
-    { size: 42, overrides: { 6: firstId } },
+    { size: 42, overrides: { 6: firstId }, name: '', file: '' },
     'saved as one override',
   )
   await click(`${SLOT(6)}.querySelector('button.preview')`)
@@ -1809,8 +1810,8 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     js(`document.querySelectorAll('.bank-slot').length === 5 || null`),
   )
   s = await state()
-  assert.equal(s.panel, '5 positions')
-  assert.equal(s.flasher, 'your instrument bank (5 positions)')
+  assert.equal(s.panel, 'your bank · 5 positions · 0 changed from factory')
+  assert.equal(s.flasher, s.panel)
   await reloaded(
     () => cdp('Page.reload'),
     'the 5-position bank after a reload',
@@ -3664,6 +3665,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'the backup holds every patch',
   )
   assert.deepEqual(backup.library, state.library, 'and the library')
+  assert.deepEqual(backup.bank, state.bank, 'and the instrument bank')
   await click(
     `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
   )
@@ -3697,6 +3699,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'restore brings every patch back',
   )
   assert.deepEqual(restored.library, backup.library, 'and the library')
+  assert.deepEqual(restored.bank, backup.bank, 'and the bank')
   // broken files: the page says which file and why, and nothing changes
   const notice = () =>
     js(
@@ -4876,6 +4879,269 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       encodeChannel(inst, BANK_LR),
       `position ${Number(pos) + 1}`,
     )
+  // Instrument bank › Save bank… / Load bank…: the file round trips, Flash firmware names the
+  // loaded bank and flashes it; a broken file changes nothing; an old backup keeps the bank
+  {
+    const hex = (b) => Buffer.from(b).toString('hex')
+    const downloads = join(work, 'bank-downloads')
+    mkdirSync(downloads, { recursive: true })
+    await cdp('Browser.setDownloadBehavior', {
+      behavior: 'allow',
+      downloadPath: downloads,
+    })
+    await cdp('Page.setInterceptFileChooserDialog', { enabled: true })
+    const choose = async (what, action, files) => {
+      const opened = new Promise((resolve) => {
+        const on = (m) => {
+          const d = JSON.parse(m.data)
+          if (d.method !== 'Page.fileChooserOpened') return
+          ws.removeEventListener('message', on)
+          resolve(d.params)
+        }
+        ws.addEventListener('message', on)
+      })
+      await action()
+      const { backendNodeId } = await until(
+        `the file chooser for ${what}`,
+        () => Promise.race([opened, sleep(100).then(() => null)]),
+      )
+      await cdp('DOM.setFileInputFiles', { backendNodeId, files })
+    }
+    const bankButton = (t) =>
+      `[...document.querySelectorAll('.bank .actions button')].find((b) => b.textContent === ${JSON.stringify(t)})`
+    const flashRow = () =>
+      js(
+        `[...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Bank').nextElementSibling.textContent`,
+      )
+    const notice = () =>
+      js(
+        `(() => { const n = document.querySelector('.share-notice'); return n && [n.classList.contains('error'), n.querySelector('span').textContent] })()`,
+      )
+    const dismiss = () =>
+      js(`document.querySelector('.share-notice button')?.click()`)
+    await click(
+      `[...document.querySelectorAll('.flasher button.primary')].find((b) => b.textContent === 'Yes')`,
+    )
+
+    const before = (await saved()).bank
+    await js(
+      `window.__asked = null; window.prompt = (_, d) => ((window.__asked = d), 'Live set')`,
+    )
+    await click(bankButton('Save bank…'))
+    const path = await until('the bank file on disk', async () => {
+      const done = readdirSync(downloads).filter(
+        (n) => !n.endsWith('.crdownload'),
+      )
+      return done.length === 1 ? join(downloads, done[0]) : null
+    })
+    const now = new Date()
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((n) => String(n).padStart(2, '0'))
+      .join('-')
+    const fileName = basename(path)
+    assert.equal(fileName, `Live set ${today}.json`, 'bank name, local date')
+    assert.equal(await js('window.__asked'), 'My bank', 'the name offered')
+    const text = readFileSync(path, 'utf8')
+    const read = readBankFile(text)
+    assert.ok(read.ok, read.reason)
+    assert.equal(read.file.name, 'Live set')
+    assert.equal(read.file.positions.length, before.size)
+    for (const [pos, inst] of Object.entries(placed))
+      assert.deepEqual(
+        encodeChannel(read.file.positions[pos].instrument, BANK_LR),
+        encodeChannel(inst, BANK_LR),
+        `the file's position ${Number(pos) + 1}`,
+      )
+
+    // back to factory, then Load bank… puts the file's bank back, reusing the library's sounds
+    await click(bankButton('Restore factory bank'))
+    await until(
+      'the factory bank',
+      async () => (await flashRow()) === 'factory bank' || null,
+    )
+    const libSize = Object.keys((await saved()).library).length
+    await choose('Load bank…', () => click(bankButton('Load bank…')), [path])
+    const loaded = await until('the loaded bank', async () => {
+      const b = (await saved()).bank
+      return b.file === fileName ? b : null
+    })
+    assert.deepEqual(loaded, {
+      size: before.size,
+      overrides: before.overrides,
+      name: 'Live set',
+      file: fileName,
+    })
+    assert.equal(
+      Object.keys((await saved()).library).length,
+      libSize,
+      'every sound was already in the library',
+    )
+    assert.deepEqual(await notice(), [
+      false,
+      `Loaded bank Live set: ${before.size} positions`,
+    ])
+    const changed = Object.keys(before.overrides).filter(
+      (s) => Number(s) < before.size,
+    ).length
+    const line = `your bank · ${fileName} · ${before.size} positions · ${changed} changed from factory`
+    assert.equal(await flashRow(), line, 'Flash firmware names the file')
+    assert.equal(
+      await js(`document.querySelector('.bank .actions .info').textContent`),
+      line,
+    )
+    if (process.env.BANK_SHOTS) {
+      mkdirSync(process.env.BANK_SHOTS, { recursive: true })
+      await cdp('Emulation.setDeviceMetricsOverride', {
+        width: 1400,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
+      await dismiss()
+      for (const [name, sel] of [
+        ['bank-section', `document.querySelector('details.bank')`],
+        ['flash-bank-row', `document.querySelector('details.firmware .grid')`],
+      ]) {
+        const r = await js(
+          `(() => { const e = ${sel}; e.scrollIntoView({ block: 'start' }); const t = e.getBoundingClientRect(); return { x: t.x + scrollX, y: t.y + scrollY, width: t.width, height: Math.min(t.height, 1600) } })()`,
+        )
+        const shot = await cdp('Page.captureScreenshot', {
+          format: 'png',
+          clip: { ...r, scale: 1 },
+          captureBeyondViewport: true,
+        })
+        writeFileSync(
+          join(process.env.BANK_SHOTS, `${name}-1400.png`),
+          Buffer.from(shot.data, 'base64'),
+        )
+      }
+      await cdp('Emulation.clearDeviceMetricsOverride')
+    }
+
+    // the MIDI update now carries the file's positions
+    await js('window.__syx = []')
+    await until('Flash firmware enabled', () =>
+      js(`${flashBtn} && !${flashBtn}.disabled || null`),
+    )
+    await click(flashBtn)
+    await until('the blue-LED question', () => js(`!!${sendBtn} || null`))
+    await click(sendBtn)
+    await until(
+      'the pages sent',
+      () =>
+        js(
+          `/Firmware sent over MIDI/.test(document.querySelector('.flasher .status')?.textContent ?? '') || null`,
+        ),
+      120000,
+    )
+    const flash2 = syxToFlash((await js('window.__syx')).slice(1))
+    const st2 = await saved()
+    assert.equal(
+      hex(flash2.slice(0, BOOT_START)),
+      hex(
+        withUserBank(
+          base,
+          st2.bank,
+          ids,
+          st2.library,
+          INIT_INSTRUMENT_ID,
+        ).mem.slice(0, BOOT_START),
+      ),
+    )
+    assert.deepEqual(
+      readBank(flash2).map(hex),
+      read.file.positions.map((p) => hex(encodeChannel(p.instrument, BANK_LR))),
+      'the module would hold the loaded file, position by position',
+    )
+    await click(
+      `[...document.querySelectorAll('.flasher button.primary')].find((b) => b.textContent === 'Yes')`,
+    )
+
+    // broken files: refused with the reason, the bank stays
+    const broken = JSON.parse(text)
+    broken.positions[0].operators[0].ar = 99
+    for (const [name, body, reason] of [
+      ['cut bank.json', text.slice(0, 200), 'Not a valid JSON file.'],
+      [
+        'bad bank.json',
+        JSON.stringify(broken),
+        'Position 1: operator 1: ar must be an integer 0-31, got 99.',
+      ],
+    ]) {
+      await dismiss()
+      const p = join(work, name)
+      writeFileSync(p, body)
+      await choose(name, () => click(bankButton('Load bank…')), [p])
+      assert.deepEqual(
+        await until(`the ${name} refusal`, async () => {
+          const n = await notice()
+          return n?.[0] ? n : null
+        }),
+        [true, `${name}: ${reason} Your bank is unchanged.`],
+      )
+      assert.deepEqual((await saved()).bank, loaded, `${name}: bank kept`)
+    }
+
+    // an edit: the file no longer describes the bank; loading over it asks first
+    await js(
+      `(() => { const s = document.querySelectorAll('.bank-slot')[0].querySelector('select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(ids[5])}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+    const edited = await until('the edit saved', async () => {
+      const b = (await saved()).bank
+      return b.file === '' ? b : null
+    })
+    assert.equal(edited.name, 'Live set', 'the name stays')
+    assert.doesNotMatch(await flashRow(), /\.json/)
+    await js(
+      `window.__asked = []; window.confirm = (m) => (window.__asked.push(m), false)`,
+    )
+    await choose('Load bank… declined', () => click(bankButton('Load bank…')), [
+      path,
+    ])
+    await until('the question', () => js('window.__asked.length || null'))
+    assert.deepEqual(await js('window.__asked'), [
+      `Replace your instrument bank with "Live set" (${fileName})?`,
+    ])
+    assert.deepEqual((await saved()).bank, edited, 'declined: nothing changes')
+
+    // Editor backup › Restore… of a backup from before the bank: the bank in use stays
+    await js(
+      `window.confirm = (m) => (sessionStorage.setItem('asked', m), true)`,
+    )
+    const oldBackup = join(work, 'backup-v15.json')
+    writeFileSync(oldBackup, fixtureV15)
+    await reloaded(
+      () =>
+        choose(
+          'the old backup',
+          () =>
+            click(
+              `[...document.querySelectorAll('.editor-data button')].find((b) => b.textContent === 'Restore…')`,
+            ),
+          [oldBackup],
+        ),
+      'the editor after the restore',
+      `document.readyState === 'complete' && document.querySelectorAll('.bank-slot').length > 0`,
+    )
+    const after = await saved()
+    assert.equal(after.version, CURRENT)
+    assert.match(
+      await js(`sessionStorage.getItem('asked')`),
+      /\n\nThis backup is from before the instrument bank: your current bank is kept\./,
+      'the restore question says the bank stays',
+    )
+    assert.deepEqual(after.bank, edited, 'the bank in use is kept')
+    for (const id of Object.values(edited.overrides))
+      assert.ok(after.library[id], `the bank's instrument ${id} is kept`)
+    assert.deepEqual(
+      Object.keys(after.patches).sort(),
+      Object.keys(JSON.parse(fixtureV15).patches).sort(),
+      "the backup's patches",
+    )
+    ok(
+      `bank file: Save bank… writes "${fileName}" (local date) with the ${before.size} positions; Load bank… brings back the same bank reusing the library, Flash firmware shows "${line}" and the MIDI update carries it; 2 broken files refused with the reason, the bank kept; an edit drops the file name and a load over it asks; an old backup keeps the bank`,
+    )
+  }
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
     identifier: fake.identifier,
   })
