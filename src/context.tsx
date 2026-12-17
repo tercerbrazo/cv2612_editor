@@ -15,6 +15,7 @@ import {
 import { defaultAt } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
+import { NOT_OWNER, onTakeOver, ownsEditor } from './tab-owner'
 import { askName } from './utils/askName'
 import { followUi, lastCell, restoreLastCell } from './utils/lastCell'
 import {
@@ -164,6 +165,28 @@ subscribe(lastCell, () => {
   writeItem(STORAGE_KEY.lastCell, JSON.stringify(lastCell.ref))
 })
 
+// the ops it makes are not edits: the module already holds what the last owner sent it
+let adopting = false
+
+onTakeOver(() => {
+  dropSceneUndo()
+  if (readItem(STORAGE_KEY.lastState) !== JSON.stringify(state)) {
+    const saved = getInitialState()
+    adopting = true
+    for (const k of Object.keys(state))
+      if (!(k in saved)) Reflect.deleteProperty(state, k)
+    Object.assign(state, saved)
+    queueMicrotask(() => {
+      adopting = false
+    })
+  }
+  followUi.live = readItem(STORAGE_KEY.live) === '1'
+  lastCell.ref = restoreLastCell(
+    readItem(STORAGE_KEY.lastCell),
+    state.selection,
+  )
+})
+
 const syncInstrument = (
   sid: SceneId,
   cid: ChannelId,
@@ -185,6 +208,7 @@ const syncInstrument = (
 }
 
 vanillaSubscribe(state, (ops) => {
+  if (adopting) return
   ops.forEach((op) => {
     const [type, oppath, value, prev] = op
     const path = oppath as string[]
@@ -624,11 +648,12 @@ const fillScene = (from: ChannelRef, sid: number): boolean =>
 // Ctrl+C / Ctrl+V between cells: the copy keeps unsaved edits
 let copied: Channel | null = null
 
-const copySelected = (): string | null => {
+// the first selected cell; its name and the copy, for the clipboard link
+const copySelected = (): { name: string; sound: Channel } | null => {
   const s = state.selection[0]
   if (!s) return null
   copied = deepClone(state.patches[state.pid].scenes[s.sid].channels[s.cid])
-  return channelName(copied, state.library)
+  return { name: channelName(copied, state.library), sound: copied }
 }
 
 // how many cells took the copy; 0 = nothing copied yet or the user kept their edits
@@ -757,6 +782,7 @@ const undoScenePaste = (): boolean => {
 }
 
 const loadBackup = (raw: string): string | null => {
+  if (!ownsEditor()) return `Backup not loaded: ${NOT_OWNER}.`
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
