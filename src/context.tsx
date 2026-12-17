@@ -17,7 +17,12 @@ import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
 import { NOT_OWNER, onTakeOver, ownsEditor } from './tab-owner'
 import { askName } from './utils/askName'
-import { followUi, lastCell, restoreLastCell } from './utils/lastCell'
+import {
+  followUi,
+  lastCell,
+  lastSelected,
+  restoreLastCell,
+} from './utils/lastCell'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -658,10 +663,10 @@ const fillScene = (from: ChannelRef, sid: number): boolean =>
 // Ctrl+C / Ctrl+V between cells: the copy keeps unsaved edits
 let copied: Channel | null = null
 
-// the first selected cell; its name and the copy, for the clipboard link
+// the cell the 🔗 links: its name and the copy, for the clipboard link
 const copySelected = (): { name: string; sound: Channel } | null => {
-  const s = state.selection[0]
-  if (!s) return null
+  if (!state.selection.length) return null
+  const s = lastSelected(state.selection)
   copied = deepClone(state.patches[state.pid].scenes[s.sid].channels[s.cid])
   return { name: channelName(copied, state.library), sound: copied }
 }
