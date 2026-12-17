@@ -201,6 +201,14 @@ export type PatchFrame = {
  */
 
 import { CHANNEL_T_LEN } from '../utils/channelBytes.ts'
+import {
+  CENTS_PER_COUNT,
+  CV_NOTE_OFFSET,
+  CV_PER_OCTAVE,
+  CV_PER_SEMITONE,
+  noteCv,
+  PITCH_REST_DEADBAND,
+} from '../utils/pitchModel.ts'
 export const decodePatchChannel = (b: Uint8Array): PatchChannelState => ({
   al: b[0] & 7,
   fb: (b[0] >> 3) & 7,
@@ -228,17 +236,15 @@ export const decodePatchChannel = (b: Uint8Array): PatchChannelState => ({
 // pitch CV math — the firmware's unified pitch model: 8 CV counts per
 // semitone, 96 per octave; A4 (MIDI 69, 440Hz) sits at cv = 456
 // ---------------------------------------------------------------------------
-const CV_PER_SEMITONE = 8
-const CV_PER_OCTAVE = 96
-const CV_A4 = 456
-const CENTS_PER_COUNT = 12.5 // 100 cents / 8 counts
+const CV_A4 = noteCv(69)
 
 /* final pitch CV → frequency in Hz */
 export const freqHz = (cv: number): number =>
   440 * 2 ** ((cv - CV_A4) / CV_PER_OCTAVE)
 
 /* MIDI note → the CV that note alone would produce (no CV/tune/transpose) */
-export const baseCv = (note: number): number => (note - 12) * CV_PER_SEMITONE
+export const baseCv = (note: number): number =>
+  (note - CV_NOTE_OFFSET) * CV_PER_SEMITONE
 
 /*
  * Everything non-MIDI shifting a voice — analog CV, tuning, transpose, bend,
@@ -250,8 +256,6 @@ export const centsOffset = (cv: number, note: number): number =>
 
 /* Rest assumed when the firmware predates the calibrated-rest keyframe */
 const PITCH_REST_FALLBACK = 50
-/* The firmware clamps a deviation this small to zero (pitch_deviation()) */
-const PITCH_REST_DEADBAND = 1
 
 /*
  * Cents the pitch input contributes, mirroring the firmware's rest deadband:

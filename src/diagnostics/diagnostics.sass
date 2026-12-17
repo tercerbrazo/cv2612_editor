@@ -1,0 +1,100 @@
+@use "../theme" as *
+
+$value-x: 122px
+
+#app details.flasher .diagnostic
+  > p.info
+    margin: 0 0 10px
+  .change
+    margin: 10px 0 0 $value-x
+    color: $white
+  .verdict
+    margin: 12px 0 0 $value-x
+    padding: 10px 14px
+    border: 1px solid $grey-27
+    border-left: 3px solid $amber
+    &.ok
+      border-left-color: $primary
+    h4
+      margin: 0 0 6px
+      font-size: 1.1em
+      color: $white
+    ul, ol
+      margin: 0 0 8px
+      padding-left: 1.2em
+      li
+        margin: 3px 0
+    .evidence
+      color: $grey-80
+    .budget
+      margin: 0 0 6px
+      color: $grey-53
+    .cause
+      margin: 0 0 6px
+      color: $grey-80
+    .verdict-details
+      margin-top: 8px
+      > summary
+        cursor: pointer
+        color: $grey-60
+        font-weight: normal
+      &[open] > summary
+        margin-bottom: 6px
+      .tuning-chart
+        margin: 0 0 8px
+    .remedy
+      display: flex
+      flex-wrap: wrap
+      align-items: center
+      gap: 6px 12px
+      margin-top: 8px
+      > label
+        flex-basis: 100%
+  .tuning-chart
+    margin: 12px 0 0 $value-x
+    max-width: 520px
+    svg
+      width: 100%
+      height: auto
+      display: block
+    .band
+      fill: rgba($primary, 0.12)
+    .grid
+      stroke: $grey-20
+    .zero
+      stroke: $grey-47
+    .model
+      fill: none
+      stroke: $grey-60
+      stroke-width: 2
+      stroke-dasharray: 4 3
+    .dot
+      fill: $cyan
+      stroke: $black
+      stroke-width: 2
+    .tick, .missing
+      fill: $grey-60
+      font-size: 10px
+    .missing
+      fill: $red
+      font-size: 14px
+    figcaption
+      display: flex
+      flex-wrap: wrap
+      gap: 0 14px
+      color: $grey-53
+      > span
+        white-space: nowrap
+      .key
+        display: inline-block
+        width: 10px
+        height: 10px
+        vertical-align: middle
+        &.dot
+          border-radius: 50%
+          background: $cyan
+        &.model
+          height: 0
+          border-top: 2px dashed $grey-60
+        &.band
+          background: rgba($primary, 0.12)
