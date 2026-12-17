@@ -59,14 +59,19 @@ export function VerdictCard({
   verdict,
   budget,
   budgetNote,
+  details,
   children,
 }: {
   verdict: Verdict
   budget?: Budget
   // what the comparison already removes exactly, so it is not in the budget
   budgetNote?: string
+  // shown under Details, before the evidence
+  details?: React.ReactNode
+  // the remedy controls
   children?: React.ReactNode
 }) {
+  const actions = verdict.ok ? null : children
   return (
     <section
       className={`verdict ${verdict.ok ? 'ok' : 'problem'}`}
@@ -75,26 +80,44 @@ export function VerdictCard({
       <h4 data-kind={verdict.kind}>
         <span aria-hidden>{verdict.ok ? '✓' : '!'}</span> {verdict.title}
       </h4>
-      <ul className="evidence">
-        {verdict.evidence.map((e) => (
-          <li key={e}>{e}</li>
-        ))}
-      </ul>
-      {verdict.todo.length > 0 && (
+      {!verdict.ok && (
+        <p className="cause">
+          {verdict.cause} {verdict.todo.length > 0 && 'Try in order:'}
+        </p>
+      )}
+      {actions}
+      {!verdict.ok && !children && verdict.todo.length > 0 && (
         <ol className="todo">
           {verdict.todo.map((t) => (
             <li key={t}>{t}</li>
           ))}
         </ol>
       )}
-      {budget && (
-        <p className="budget">
-          Expected error ±{budget.reduce((s, b) => s + b.cents, 0).toFixed(1)}{' '}
-          c: {budget.map((b) => `${b.label} ${b.cents.toFixed(1)}`).join(', ')}.
-          {budgetNote && ` ${budgetNote}.`}
-        </p>
-      )}
-      {children}
+      <details className="verdict-details">
+        <summary>Details</summary>
+        {details}
+        <ul className="evidence">
+          {verdict.evidence.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+        {children && verdict.todo.length > 0 && (
+          <ol className="todo">
+            {verdict.todo.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ol>
+        )}
+        {budget && (
+          <p className="budget">
+            Expected error ±{budget.reduce((s, b) => s + b.cents, 0).toFixed(1)}{' '}
+            c:{' '}
+            {budget.map((b) => `${b.label} ${b.cents.toFixed(1)}`).join(', ')}.
+            {budgetNote && ` ${budgetNote}.`}
+          </p>
+        )}
+        {verdict.ok && children}
+      </details>
     </section>
   )
 }

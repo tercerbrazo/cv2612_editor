@@ -6077,12 +6077,55 @@ const openPage = async () => {
   const before = await js(`localStorage.getItem(${SK.lastState})`)
 
   // a unit that plays the firmware's frequencies exactly
+  // the verdict box shows only the title, the cause and the remedies; the numbers wait under Details
+  const box = () =>
+    js(
+      `(() => { const v = document.querySelector('.tuning-check .verdict'); const d = v.querySelector('details.verdict-details'); return { lines: v.innerText.split('\\n').map((l) => l.trim()).filter(Boolean), open: d.open, hidden: d.textContent } })()`,
+    )
+  const shoot = async (name) => {
+    if (!process.env.TUNING_SHOT_DIR) return
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width: 1400,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    const r = await js(
+      `(() => { const t = document.querySelector('details.tuning-check').getBoundingClientRect(); return { x: t.x + scrollX, y: t.y + scrollY, width: t.width, height: t.height } })()`,
+    )
+    const shot = await cdp('Page.captureScreenshot', {
+      format: 'png',
+      clip: { ...r, scale: 1 },
+      captureBeyondViewport: true,
+    })
+    writeFileSync(
+      join(process.env.TUNING_SHOT_DIR, `tuning-${name}.png`),
+      Buffer.from(shot.data, 'base64'),
+    )
+    await cdp('Emulation.clearDeviceMetricsOverride')
+  }
   await runIt('Check tuning')
   assert.match(
     await verdict(),
     /^in-tune: /,
     'the firmware model itself reads in tune',
   )
+  {
+    const b = await box()
+    assert.equal(b.lines.length, 2, `pass box: ${b.lines.join(' | ')}`)
+    assert.match(
+      b.lines[0],
+      /^✓ In tune: every note within ±\d+ c of the firmware$/,
+    )
+    assert.equal(b.lines[1], 'Details')
+    assert.equal(b.open, false, 'Details starts closed')
+    assert.match(
+      b.hidden,
+      /Per note vs A4 = 440 Hz/,
+      'Details holds the readings',
+    )
+    await shoot('pass')
+  }
   const c = await js('window.__constraints.audio')
   assert.deepEqual(
     [c.echoCancellation, c.noiseSuppression, c.autoGainControl, c.deviceId],
@@ -6104,9 +6147,37 @@ const openPage = async () => {
   const off = await verdict()
   assert.match(
     off,
-    /^offset: .*\+50\.\d c/,
+    /^offset: ! The whole module is \+50 c sharp \(every note the same\)$/,
     `a constant +50 c reads as an offset: ${off}`,
   )
+  {
+    const b = await box()
+    assert.deepEqual(
+      [b.lines.length, b.lines[0], b.lines.slice(2)],
+      [
+        6,
+        '! The whole module is +50 c sharp (every note the same)',
+        [
+          'All CV cables are unplugged and the three trimmers are centered',
+          'Recalibrate rests and measure again',
+          'Centre fine tuning and measure again',
+          'Details',
+        ],
+      ],
+      `fail box: ${b.lines.join(' | ')}`,
+    )
+    assert.match(b.lines[1], /^Most likely .*Try in order:$/, b.lines[1])
+    assert.equal(b.open, false, 'Details starts closed')
+    for (const what of [
+      /Per note vs A4 = 440 Hz/,
+      /Against the firmware's own frequencies/,
+      /step\(s\) of 12\.5 c/,
+      /The editor last sent transpose/,
+      /Expected error ±/,
+    ])
+      assert.match(b.hidden, what, `Details holds ${what}`)
+    await shoot('fail')
+  }
   assert.equal(
     await js(`${button('Recalibrate rests and measure again')}.disabled`),
     true,

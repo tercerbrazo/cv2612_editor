@@ -6,6 +6,8 @@ export type Verdict<
   kind: Kind
   ok: boolean
   title: string
+  // one line naming the most likely cause; empty when ok
+  cause: string
   evidence: string[]
   todo: string[]
   remedies: Remedy[]

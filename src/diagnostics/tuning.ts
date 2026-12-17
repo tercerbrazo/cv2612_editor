@@ -271,6 +271,7 @@ export function classify(
   const v = (
     kind: Kind,
     title: string,
+    cause: string,
     evidence: string[],
     todo: string[] = [],
     remedies: Remedy[] = [],
@@ -278,6 +279,7 @@ export function classify(
     kind,
     ok: kind === 'in-tune',
     title,
+    cause,
     evidence,
     todo,
     remedies,
@@ -287,6 +289,7 @@ export function classify(
     return v(
       'clock',
       'The audio input runs at a different rate than the browser thinks',
+      'Most likely the interface and the computer are set to different sample rates.',
       [
         `The browser reads ${capture.sampleRate} samples/s but receives ${Math.round(capture.deliveredRate)} per second of the computer's clock (${(clockDev * 100).toFixed(2)} %, tolerance ${CLOCK_TOLERANCE * 100} %).`,
         `Every pitch would read ${fmtC(-pctCents(clockDev * 100))} off for this reason alone, so no tuning verdict is given.`,
@@ -304,6 +307,7 @@ export function classify(
     return v(
       'no-signal',
       'No test note reached the input',
+      "Most likely the module isn't getting MIDI, or OUT 1 isn't reaching this input.",
       [
         `Signal above the noise floor per note: ${snrs.join(', ')} (needed: ${SNR_MIN_DB} dB).`,
         `Input noise floor: ${capture.noiseDb.map((d) => `${d.toFixed(0)} dBFS`).join(' / ')}.`,
@@ -317,6 +321,7 @@ export function classify(
     return v(
       'partial',
       'Some test notes did not come through cleanly',
+      'Most likely the input gain: too low for some notes, or clipping.',
       [
         `Signal above the noise floor per note: ${snrs.join(', ')} (needed: ${SNR_MIN_DB} dB).`,
         ...results
@@ -336,6 +341,7 @@ export function classify(
       return v(
         'channel',
         `Input ${gap > 0 ? 2 : 1} gets ${Math.abs(gap).toFixed(0)} dB less than input ${gap > 0 ? 1 : 2}`,
+        'A module output or the cable to that input: from here they look the same.',
         [
           `The test sound goes to both outputs at the same level; one input reads ${Math.abs(gap).toFixed(1)} dB lower on average (threshold ${CHANNEL_GAP_DB} dB).`,
           'From here a dead output and an unpatched cable look the same.',
@@ -351,6 +357,7 @@ export function classify(
     return v(
       'unstable',
       'The pitch moves while a note is held',
+      'Most likely something patched into V/OCT, or a pitch rest stored at the edge of its deadband.',
       [
         `Spread inside a note: ${wobbly.map((r) => `${NOTE_NAMES[r.note]} ±${r.spreadCents.toFixed(1)} c`).join(', ')} (a held test note stays within ±${WOBBLE_CENTS} c).`,
         `The test sound has no LFO, so the movement comes from the pitch input: one V/OCT count is ${CENTS_PER_COUNT} c.`,
@@ -369,6 +376,7 @@ export function classify(
     return v(
       'scale',
       `The error grows by ${fmtC(fit.slope)} per octave`,
+      "Most likely the measurement: MIDI notes can't make a slope on the module.",
       [
         `Per note vs A4 = 440 Hz: ${per}.`,
         `Slope ${fmtC(fit.slope, 2)}/octave (threshold ${SLOPE_CENTS_PER_OCTAVE.toFixed(2)} c/octave).`,
@@ -382,6 +390,7 @@ export function classify(
     return v(
       'jitter',
       'Notes disagree with each other by more than the table allows',
+      'Most likely one bad reading.',
       [
         `Per note vs A4 = 440 Hz: ${per}.`,
         `Largest note off the common line: ${fit.jitter.toFixed(1)} c (allowed ${JITTER_CENTS} c: the table puts each note within 0.1 c, the estimator adds ${BUDGET.estimatorCents} c).`,
@@ -407,12 +416,17 @@ export function classify(
       : `The editor last sent transpose ${ctx.transpose - TRANSPOSE_CENTER} and fine tuning ${ctx.tuning - TUNING_CENTER} steps: ${fmtC(settingsC)} of this offset.`
   if (Math.abs(r) <= budget) {
     const ambiguous = Math.abs(r) >= BUDGET.smallestRestCents - budget
+    const worst = Math.max(
+      ...heard.map((n) => Math.abs((n.residual as number) - settingsC)),
+    )
     return v(
       'in-tune',
-      Math.abs(r) <= BUDGET.resonatorInitialCents
-        ? `In tune within the resonator's tolerance (${fmtC(r)})`
-        : `Off by ${fmtC(r)}, inside what the resonator allows`,
+      `In tune: every note within ±${Math.max(1, Math.ceil(Math.round(worst * 10) / 10))} c of the firmware`,
+      '',
       [
+        Math.abs(r) <= BUDGET.resonatorInitialCents
+          ? `Within the resonator's factory tolerance (${fmtC(r)}).`
+          : `Off by ${fmtC(r)}, inside what the resonator allows with temperature and age.`,
         ...common,
         settingsLine,
         `Unexplained by settings: ${fmtC(r)}; the resonator allows up to ±${BUDGET.resonatorWorstCents.toFixed(1)} c (±${BUDGET.resonatorInitialCents.toFixed(1)} c from the factory, the rest with temperature and age).`,
@@ -446,7 +460,13 @@ export function classify(
     todo.push(
       'The clock fuse is wrong: reflash the firmware from Firmware on this page (the flasher sets the fuse).',
     )
-    return v('offset', 'The module runs on the wrong clock', evidence, todo)
+    return v(
+      'offset',
+      'The module runs on the wrong clock',
+      'Most likely the clock fuse: the module runs on its internal RC oscillator.',
+      evidence,
+      todo,
+    )
   }
   const rate = [RATE_MISMATCH_CENTS, -RATE_MISMATCH_CENTS].find((c) =>
     near(fit.mean, c, BUDGET.resonatorWorstCents),
@@ -481,7 +501,18 @@ export function classify(
     )
     remedies.push('centre-tuning')
   }
-  return v('offset', `Every note is ${fmtC(r)} off`, evidence, todo, remedies)
+  const cause =
+    ctx.tuning !== TUNING_CENTER
+      ? `Most likely fine tuning (${ctx.tuning - TUNING_CENTER} step(s) of ${CENTS_PER_COUNT} c sent), else the stored pitch rest.`
+      : `Most likely the stored pitch rest (${Math.abs(steps)} ADC count(s) of ${CENTS_PER_COUNT} c), else fine tuning set on the module.`
+  return v(
+    'offset',
+    `The whole module is ${fmtC(r, 0)} ${r > 0 ? 'sharp' : 'flat'} (every note the same)`,
+    cause,
+    evidence,
+    todo,
+    remedies,
+  )
 }
 
 // After a remedy: the offset before and after, and what the change proves.
@@ -558,20 +589,27 @@ export function soundVerdict(
   const v = (
     ok: boolean,
     title: string,
+    cause: string,
     evidence: string[],
     todo: string[] = [],
   ): TuningVerdict => ({
     kind: ok ? 'in-tune' : 'offset',
     ok,
     title,
+    cause,
     evidence,
     todo,
     remedies: [],
   })
   if (pairs.length === 0)
-    return v(false, 'Your sound could not be measured', [
-      'No note of your sound gave a stable pitch: a sound without a clear fundamental (noise, bells, fast LFO) has no single pitch to compare.',
-    ])
+    return v(
+      false,
+      'Your sound could not be measured',
+      'Most likely a sound with no clear fundamental.',
+      [
+        'No note of your sound gave a stable pitch: a sound without a clear fundamental (noise, bells, fast LFO) has no single pitch to compare.',
+      ],
+    )
   const diffs = pairs.map(([m, x]) => cents(x.hz as number, m.hz as number))
   const mean = diffs.reduce((a, b) => a + b, 0) / diffs.length
   const rest = mean - s.mulCents
@@ -598,6 +636,7 @@ export function soundVerdict(
       s.mulCents === 0
         ? 'Your sound plays exactly where the module does'
         : `Your sound plays ${fmtC(s.mulCents, 0)} from the test tone, all of it from MUL`,
+      '',
       evidence,
     )
   evidence.push(
@@ -606,6 +645,9 @@ export function soundVerdict(
   return v(
     false,
     `Your sound is ${fmtC(rest)} off the module's own pitch`,
+    s.detuned.length || s.vibrato
+      ? 'Most likely the instrument itself: detune or vibrato in its data.'
+      : 'Nothing in the instrument data explains it.',
     evidence,
     s.detuned.length || s.vibrato
       ? [

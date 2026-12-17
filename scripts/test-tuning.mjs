@@ -217,12 +217,19 @@ const run = (f, capture = CAPTURE, ctx = CTX) =>
 {
   const v = run((n) => reading(n, 2))
   ok(v.kind === 'in-tune' && v.ok, `+2 c is in tune: ${v.kind}`)
+  ok(v.title === 'In tune: every note within ±2 c of the firmware', v.title)
 }
 {
   // four counts of rest error
   const v = run((n) => reading(n, 4 * CENTS_PER_COUNT))
   ok(v.kind === 'offset' && !v.ok, `+50 c: ${v.kind}`)
-  ok(v.title.includes('+50.0'), v.title)
+  ok(
+    v.title === 'The whole module is +50 c sharp (every note the same)',
+    v.title,
+  )
+  ok(/stored pitch rest \(4 ADC/.test(v.cause), v.cause)
+  const flat = run((n) => reading(n, -4 * CENTS_PER_COUNT))
+  ok(/is −50 c flat/.test(flat.title), flat.title)
   ok(v.remedies.includes('recalibrate'), 'offset offers recalibration')
   ok(
     v.evidence.some((e) => /4 step/.test(e)),

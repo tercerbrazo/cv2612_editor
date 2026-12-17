@@ -27,6 +27,11 @@ import {
   uniformPatch,
 } from './tuning'
 
+const REMEDY_LABEL: Record<Remedy, string> = {
+  recalibrate: 'Recalibrate rests and measure again',
+  'centre-tuning': 'Centre fine tuning and measure again',
+}
+
 // the module needs this long to capture its rests before the next note
 const CAPTURE_SETTLE_MS = 500
 
@@ -192,10 +197,6 @@ export default function TuningCheck() {
         <RunStatus run={run} />
         {module && verdict && (
           <>
-            <TuningChart
-              results={module.results}
-              band={BUDGET.resonatorWorstCents}
-            />
             {change && (
               <p className="change" role="status">
                 {change}
@@ -205,38 +206,39 @@ export default function TuningCheck() {
               verdict={verdict}
               budget={errorBudget(module.clockDev)}
               budgetNote={`Not in it, because subtracted exactly: the firmware's fnum rounding (under 0.9 c) and its table trim (${fmtC(BUDGET.tableTrimCents)})`}
+              details={
+                <TuningChart
+                  results={module.results}
+                  band={BUDGET.resonatorWorstCents}
+                />
+              }
             >
-              {verdict.remedies.includes('recalibrate') && (
+              {verdict.remedies.length > 0 && (
                 <div className="remedy">
-                  <label className="choice">
-                    <input
-                      type="checkbox"
-                      checked={restsReady}
-                      onChange={(e) => setRestsReady(e.target.checked)}
-                    />
-                    All CV cables are unplugged and the three trimmers are
-                    centered
-                  </label>
-                  <button
-                    type="button"
-                    className="plain"
-                    disabled={!restsReady || run.running}
-                    onClick={() => remedy('recalibrate')}
-                  >
-                    Recalibrate rests and measure again
-                  </button>
-                </div>
-              )}
-              {verdict.remedies.includes('centre-tuning') && (
-                <div className="remedy">
-                  <button
-                    type="button"
-                    className="plain"
-                    disabled={run.running}
-                    onClick={() => remedy('centre-tuning')}
-                  >
-                    Centre fine tuning and measure again
-                  </button>
+                  {verdict.remedies.includes('recalibrate') && (
+                    <label className="choice">
+                      <input
+                        type="checkbox"
+                        checked={restsReady}
+                        onChange={(e) => setRestsReady(e.target.checked)}
+                      />
+                      All CV cables are unplugged and the three trimmers are
+                      centered
+                    </label>
+                  )}
+                  {[...new Set(verdict.remedies)].map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className="plain"
+                      disabled={
+                        run.running || (r === 'recalibrate' && !restsReady)
+                      }
+                      onClick={() => remedy(r)}
+                    >
+                      {REMEDY_LABEL[r]}
+                    </button>
+                  ))}
                 </div>
               )}
             </VerdictCard>

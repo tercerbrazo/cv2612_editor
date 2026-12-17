@@ -29,12 +29,27 @@ $value-x: 122px
     .budget
       margin: 0 0 6px
       color: $grey-53
+    .cause
+      margin: 0 0 6px
+      color: $grey-80
+    .verdict-details
+      margin-top: 8px
+      > summary
+        cursor: pointer
+        color: $grey-60
+        font-weight: normal
+      &[open] > summary
+        margin-bottom: 6px
+      .tuning-chart
+        margin: 0 0 8px
     .remedy
       display: flex
       flex-wrap: wrap
       align-items: center
       gap: 6px 12px
       margin-top: 8px
+      > label
+        flex-basis: 100%
   .tuning-chart
     margin: 12px 0 0 $value-x
     max-width: 520px
