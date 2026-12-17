@@ -188,17 +188,17 @@ const syncInstrument = (
   sid: SceneId,
   cid: ChannelId,
   inst: Instrument,
-  prevInst: Instrument,
+  prevInst: Instrument | undefined,
 ) => {
   for (const id of CHANNEL_PARAMS) {
-    if (inst[id] === prevInst[id]) continue
+    if (inst[id] === prevInst?.[id]) continue
     sendMidiParam(id, sid, cid, 0, inst[id])
   }
   for (const oid of OP_IDXS) {
     const operator = inst.operators[oid]
-    const prevOperator = prevInst.operators[oid]
+    const prevOperator = prevInst?.operators[oid]
     for (const id of OPERATOR_PARAMS) {
-      if (operator[id] === prevOperator[id]) continue
+      if (operator[id] === prevOperator?.[id]) continue
       sendMidiParam(id, sid, cid, oid, operator[id])
     }
   }
@@ -295,21 +295,22 @@ vanillaSubscribe(state, (ops) => {
     }
 
     if (path[0] === 'pid') {
+      // the ops are batched: a patch deleted right after leaving it is gone, so send it all
       const patch = state.patches[value as string]
-      const prevPatch = state.patches[prev as string]
+      const prevPatch = state.patches[prev as string] as Patch | undefined
       for (const cid of CH_IDXS) {
-        if (patch.routing[cid] === prevPatch.routing[cid]) continue
+        if (patch.routing[cid] === prevPatch?.routing[cid]) continue
         sendMidiParam('lr', 0, cid, 0, patch.routing[cid])
       }
       for (const sid of SC_IDXS) {
         const scene = patch.scenes[sid]
-        const prevScene = prevPatch.scenes[sid]
-        if (scene.lfo !== prevScene.lfo) {
+        const prevScene = prevPatch?.scenes[sid]
+        if (scene.lfo !== prevScene?.lfo) {
           sendMidiParam('lfo', sid, 0, 0, scene.lfo)
         }
         for (const cid of CH_IDXS) {
           const channel = scene.channels[cid]
-          const prevChannel = prevScene.channels[cid]
+          const prevChannel = prevScene?.channels[cid]
           syncInstrument(sid, cid, channel, prevChannel)
         }
       }

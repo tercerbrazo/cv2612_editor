@@ -692,14 +692,15 @@ async function session(seed) {
     ],
     [
       2,
-      'patch new/duplicate/rename',
+      'patch new/duplicate/rename/delete',
       async () => {
-        const which = pick(['new', 'duplicate', 'rename'])
+        const which = pick(['new', 'duplicate', 'rename', 'delete'])
         await window_answer(true, rnd() < 0.8 ? `P${int(5)}` : null)
         const t = {
           new: TITLE.createPatch,
           duplicate: TITLE.copyPatch,
           rename: TITLE.renamePatch,
+          delete: TITLE.deletePatch,
         }[which]
         return (
           (await click(
