@@ -21,7 +21,7 @@ export default function SystemPage({ admin }: { admin: boolean }) {
       <FirmwareFlasher admin={admin} ownMidiOutput={false} />
       {/* factory step: a capture with a cable plugged detunes the unit */}
       {admin && <CalibrationPanel />}
-      <Diagnostics />
+      {admin && <Diagnostics />}
       <EditorDataPanel />
     </div>
   )

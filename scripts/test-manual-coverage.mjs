@@ -6,7 +6,7 @@ import { TITLE } from '../src/section-actions.ts'
 
 // surfaces the tutorial leaves out on purpose: id → reason (printed on every run)
 const LEFT_OUT = {
-  'tuning-check': 'its manual section is proposed, not written yet',
+  'tuning-check': 'admin-only (#admin) until measured on a real module',
 }
 
 const SRC = new URL('../src/', import.meta.url)

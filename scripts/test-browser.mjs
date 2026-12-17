@@ -6046,6 +6046,18 @@ const openPage = async () => {
     assert.ok(last.size > 200, `${what}: only ${last.size} CCs seen`)
   }
   await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await until('the public System page', () =>
+    js(`!!document.querySelector('details.flasher.firmware') || null`),
+  )
+  assert.equal(
+    await js(`document.querySelectorAll('.tuning-check').length`),
+    0,
+    'the tuning check is admin-only until measured on a module: absent without #admin',
+  )
+  await cdp('Page.navigate', { url: `${ORIGIN}/system#admin` })
+  await until('the tuning check under #admin', () =>
+    js(`!!document.querySelector('details.flasher.tuning-check') || null`),
+  )
   await until('the MIDI output', () =>
     js(
       `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
@@ -6131,7 +6143,7 @@ const openPage = async () => {
     identifier: fake.identifier,
   })
   ok(
-    'tuning check: raw input on the chosen device; in tune, +50 c offset and its recalibration confirmed as 4 counts, the user sound compared; state byte-identical and every CC back to the editor value',
+    'tuning check: absent without #admin; raw input on the chosen device; in tune, +50 c offset and its recalibration confirmed as 4 counts, the user sound compared; state byte-identical and every CC back to the editor value',
   )
 }
 
