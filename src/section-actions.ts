@@ -10,6 +10,7 @@ export const TITLE = {
   renamePatch: 'Rename the patch',
   copyPatch: 'Duplicate the patch',
   createPatch: 'New patch',
+  deletePatch: 'Delete this patch (the last one stays)',
   exportPatch: 'Export this patch to a .json file',
   importPatch: 'Import a patch .json file as a new patch',
   sharePatch:
