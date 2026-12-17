@@ -5946,8 +5946,57 @@ const openPage = async () => {
     'another link opens its card even right after a cell copy',
   )
   await notNow()
+  // several cells selected: Ctrl+C copies the last one clicked, the one the 🔗 links
+  const CELL = (i) =>
+    `document.querySelectorAll('.instruments-matrix td.cell')[${i}]`
+  await click(CELL(5))
+  await click(CELL(2), 2)
+  await until('cells 5 and 2 selected', () =>
+    js(
+      `(${CELL(5)}.classList.contains('active') && ${CELL(2)}.classList.contains('active') && document.querySelectorAll('.instruments-matrix td.cell.active').length === 2) || null`,
+    ),
+  )
+  await js('document.activeElement?.blur()')
+  await ctrl('c')
+  await sleep(300)
+  const multiLink = await clipboardText()
+  await js('window.__copied = []')
+  await click(
+    `document.querySelector('section.instrument nav.section-bar button[aria-label="share link"]')`,
+  )
+  assert.equal(
+    await until('the 🔗 link of the selection', () =>
+      js('window.__copied[0] ?? null'),
+    ),
+    multiLink,
+    'with two cells selected, Ctrl+C and the 🔗 link the same cell',
+  )
+  const s3 = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+  const { origin: o2, ...sound2 } = s3.patches[s3.pid].scenes[0].channels[2]
+  assert.deepEqual(
+    instrumentLinkFromUrl(multiLink),
+    { name: s3.library[o2].name, instrument: sound2 },
+    'the last cell clicked (2), not the first selected (5)',
+  )
+  assert.notDeepEqual(
+    s3.patches[s3.pid].scenes[0].channels[2],
+    s3.patches[s3.pid].scenes[0].channels[5],
+    'fixture: cells 2 and 5 hold different sounds',
+  )
+  await click(CELL(3))
+  await click(CELL(4), 2)
+  await js('document.activeElement?.blur()')
+  await ctrl('v')
+  await until('both cells filled', async () => {
+    const s = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+    const c = s.patches[s.pid].scenes[0].channels
+    const want = JSON.stringify(s3.patches[s3.pid].scenes[0].channels[2])
+    return JSON.stringify(c[3]) === want && JSON.stringify(c[4]) === want
+      ? true
+      : null
+  })
   ok(
-    "Paste link: the whole link or its query opens the instrument, patch or scene card the address bar would, the scene paste keeps its Undo; text that is no link and broken links are rejected with the address bar's words; Ctrl+V of a link opens its card; Ctrl+C on a cell puts its 🔗 link on the clipboard (bit-exact, edits included), and Ctrl+V of that same link pastes the cell",
+    "Paste link: the whole link or its query opens the instrument, patch or scene card the address bar would, the scene paste keeps its Undo; text that is no link and broken links are rejected with the address bar's words; Ctrl+V of a link opens its card; Ctrl+C on a cell puts its 🔗 link on the clipboard (bit-exact, edits included), and Ctrl+V of that same link pastes the cell; with several selected, Ctrl+C copies the last clicked, as the 🔗 does, and Ctrl+V fills every selected cell",
   )
 }
 
