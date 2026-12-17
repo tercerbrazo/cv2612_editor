@@ -78,7 +78,7 @@ function user(size, overrides = {}) {
   assert.equal(DEFAULT_BANK.length, 42)
   assert.equal(
     factory.length,
-    43,
+    70,
     'the library keeps every factory instrument, the one left off the dial included',
   )
   assert.ok(
@@ -171,7 +171,7 @@ function user(size, overrides = {}) {
   for (const [what, [mem, why]] of Object.entries(cases))
     assert.throws(() => findBank(mem), why, what)
   assert.throws(
-    () => withBank(img, factory),
+    () => withBank(img, factory.slice(0, 43)),
     /holds up to 42 instruments, your bank has 43/,
   )
   ok(

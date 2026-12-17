@@ -1578,17 +1578,17 @@ ok(
   const bass = FACTORY_JSON.filter((e) => e.category === 'BASS').map(
     (e) => e.name,
   )
-  assert.equal(bass.length, 8)
+  assert.equal(bass.length, 11)
   assert.deepEqual(
     await show('BASS'),
     bass.sort(),
-    'BASS lists its 8, no other',
+    'BASS lists its 11, no other',
   )
   assert.deepEqual(await show('USER'), mine.sort(), 'USER lists the user’s own')
   assert.deepEqual(await show('ARP'), [], 'a category nothing is in lists none')
   assert.equal((await show('ALL')).length, FACTORY_SOUNDS.length + mine.length)
   await click(`document.querySelector('#browser button[title="Close"]')`)
-  ok('Category: BASS lists its 8 factory instruments, USER the user’s own')
+  ok('Category: BASS lists its 11 factory instruments, USER the user’s own')
 }
 
 await open(fixtureV15)
@@ -1600,7 +1600,11 @@ assert.ok(
   rows.includes('Fixture Bass'),
   'the v15 user instrument is in the library',
 )
-assert.equal(rows.length, 44, "43 factory instruments + the user's")
+assert.equal(
+  rows.length,
+  FACTORY_SOUNDS.length + 1,
+  "the factory instruments + the user's",
+)
 ok('a version 15 save opens with its user instrument and the factory bank')
 
 // every row's ▶ is visible, and the row does not shift when its other buttons appear

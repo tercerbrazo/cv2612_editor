@@ -48,7 +48,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
 {
   assert.equal(
     factory.length,
-    43,
+    70,
     'the factory bank changed size: update this test on purpose',
   )
   for (const entry of factory) {

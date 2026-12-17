@@ -39,8 +39,28 @@ const BY_POSITION = {
   PAD: [2, 36],
   PLUCK: [16, 25],
 }
+// the community patches, appended after the original 43
+const COMMUNITY = [
+  'DRUM',
+  'LEAD',
+  'BASS',
+  'BELL',
+  'PAD',
+  'PLUCK',
+  'DRONE',
+  'METAL',
+  'SFX',
+]
+COMMUNITY.forEach((c, k) => {
+  BY_POSITION[c] = [
+    ...(BY_POSITION[c] ?? []),
+    44 + 3 * k,
+    45 + 3 * k,
+    46 + 3 * k,
+  ]
+})
 {
-  assert.equal(FACTORY_JSON.length, 43, 'the factory file has 43 entries')
+  assert.equal(FACTORY_JSON.length, 70, 'the factory file has 70 entries')
   const counts = {}
   FACTORY_JSON.forEach((e, i) => {
     const c = factoryCategory(e.name, e.category)
@@ -52,30 +72,34 @@ const BY_POSITION = {
   })
   assert.deepEqual(counts, {
     none: 1,
-    PAD: 2,
-    LEAD: 11,
-    BELL: 6,
+    PAD: 5,
+    LEAD: 14,
+    BELL: 9,
     BRASS: 3,
     ORG: 3,
-    PLUCK: 2,
+    PLUCK: 5,
     KEYS: 4,
-    BASS: 8,
+    BASS: 11,
     STR: 3,
+    DRUM: 3,
+    DRONE: 3,
+    METAL: 3,
+    SFX: 3,
   })
   assert.equal(
     Object.values(counts).reduce((a, b) => a + b),
-    43,
+    70,
     'every entry counted once',
   )
   const byId = factoryCategories(FACTORY_JSON)
   assert.equal(byId[INIT_INSTRUMENT_ID], undefined, 'Init has no category')
   assert.equal(
     Object.values(byId).filter((c) => c === 'BASS').length,
-    8,
-    'BASS lists exactly 8 factory instruments',
+    11,
+    'BASS lists exactly 11 factory instruments',
   )
   ok(
-    `43 factory entries: 42 in 9 categories (BASS ${counts.BASS}, LEAD ${counts.LEAD}), Init in none`,
+    `70 factory entries: 69 in 13 categories (BASS ${counts.BASS}, LEAD ${counts.LEAD}), Init in none`,
   )
 }
 
@@ -105,7 +129,13 @@ const BY_POSITION = {
     'a factory sound carries its category',
   )
   const h = createHash('sha256')
-  for (const e of Object.values(lib)) {
+  const first = Object.values(lib).slice(0, 43)
+  assert.deepEqual(
+    first.map((e) => e.name),
+    FACTORY_JSON.slice(0, 43).map((e) => e.name),
+    'the original 43 keep their places, in file order',
+  )
+  for (const e of first) {
     h.update(encodeInstrumentLink(e.name, e.instrument))
     h.update(Buffer.from(encodeChannel(e.instrument, BANK_LR)))
   }
@@ -117,6 +147,19 @@ const BY_POSITION = {
   )
   assert.equal(factoryId(FACTORY_JSON[0].name), INIT_INSTRUMENT_ID)
   ok('factory share links and bank bytes are byte for byte what they were')
+}
+
+// no two factory entries share a name or an id, whatever the case
+{
+  const lib = factoryLibrary(FACTORY_JSON)
+  assert.equal(
+    Object.keys(lib).length,
+    FACTORY_JSON.length,
+    'two entries share an id',
+  )
+  const folded = FACTORY_JSON.map((e) => e.name.toLowerCase())
+  assert.equal(new Set(folded).size, folded.length, 'two entries share a name')
+  ok(`${FACTORY_JSON.length} factory names and ids, all distinct`)
 }
 
 // scripts read the factory file only through factory-bank.mjs, which strips the metadata
