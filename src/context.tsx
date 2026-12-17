@@ -439,9 +439,7 @@ const unbindAxis = (modulator: BindingId) => {
 const syncMidi = () => {
   // the message list IS the protocol — see utils/syncMessages.ts, shared
   // with the wire-level tests against the firmware's native suite
-  for (const [ch, cc, val] of buildStateMessages(state)) {
-    MidiIO.sendCC(ch, cc, val)
-  }
+  MidiIO.sendSync(buildStateMessages(state))
   sendCrc32()
 }
 

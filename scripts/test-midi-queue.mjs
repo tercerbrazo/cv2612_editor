@@ -25,7 +25,10 @@ Object.defineProperty(globalThis, 'navigator', {
     requestMIDIAccess: async () => ({ outputs, inputs: new Map() }),
   },
 })
-const { default: MidiIO } = await import('../src/midi-io.ts')
+// the storage events another tab's writes raise
+globalThis.window = new EventTarget()
+const { default: MidiIO, sendCut } = await import('../src/midi-io.ts')
+const { STORAGE_KEY } = await import('../src/utils/storage.ts')
 const { tabOwner } = await import('../src/tab-owner.ts')
 await new Promise((r) => setTimeout(r, 20))
 
@@ -161,4 +164,62 @@ assert.equal(
 console.log(
   'ok - a CRC sent once the queue drains goes to the device the state went to',
 )
+// taken over mid-SYNC: the queue stops here, this tab says so and hands what it lost to the new owner
+reset()
+sendCut.here = null
+MidiIO.chooseMidiOut('a')
+MidiIO.sendSync(Array.from({ length: 30 }, (_, i) => [0, 20 + i, 3]))
+await new Promise((r) => setTimeout(r, 40))
+const before = sent.a.length
+assert.ok(
+  before > 0 && before < 30,
+  `fixture: the SYNC under way (${before} out)`,
+)
+tabOwner.owns = false
+await new Promise((r) => setTimeout(r, 0))
+assert.equal(
+  MidiIO.outBusy(),
+  false,
+  'the queue of a tab taken over is dropped',
+)
+assert.deepEqual(
+  sendCut.here,
+  { messages: 30 - before, sync: true },
+  'a SYNC cut short by a take-over said nothing in the tab that sent it',
+)
+assert.deepEqual(
+  JSON.parse(saved.get(STORAGE_KEY.sendCut) ?? 'null'),
+  { messages: 30 - before, sync: true },
+  'and the tab taking over is not told',
+)
+await new Promise((r) => setTimeout(r, 100))
+assert.equal(sent.a.length, before, 'nothing more goes out')
+MidiIO.sendRaw([0x90, 60, 100])
+assert.equal(
+  sendCut.here.messages,
+  31 - before,
+  'a raw message refused after the take-over is counted too',
+)
+console.log(
+  'ok - a take-over mid-SYNC: the queue is dropped, counted, said and handed on',
+)
+
+// the new owner hears it from the storage event, and only an owner does
+sendCut.there = null
+const land = () => {
+  const e = new Event('storage')
+  e.key = STORAGE_KEY.sendCut
+  e.newValue = JSON.stringify({ messages: 7, sync: true })
+  window.dispatchEvent(e)
+}
+land()
+assert.equal(sendCut.there, null, 'a read-only tab offers nothing')
+tabOwner.owns = true
+land()
+assert.deepEqual(
+  sendCut.there,
+  { messages: 7, sync: true },
+  'the tab that took over is not told a SYNC was cut short',
+)
+console.log('ok - the tab that took over learns the SYNC was cut short')
 process.exit(0)

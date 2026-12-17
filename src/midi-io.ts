@@ -1,8 +1,11 @@
-import { ownsEditor } from './tab-owner.ts'
+import { proxy } from 'valtio'
+import { subscribe } from 'valtio/vanilla'
+import { ownsEditor, tabOwner } from './tab-owner.ts'
 import { paceAfter } from './utils/pace.ts'
 import { COMMANDS_CHANNEL } from './utils/settingsCC.ts'
 import {
   loadMidiOutId,
+  onSharedWrite,
   readItem,
   STORAGE_KEY,
   saveMidiOutId,
@@ -183,6 +186,53 @@ const whenIdle = (): Promise<void> =>
 const queue = new Map<string, { out: string; msg: number[] }>()
 let pump: (() => void) | undefined
 const outBusy = (): boolean => queue.size > 0
+// a SYNC is in the queue until it drains
+let syncQueued = false
+
+// MIDI that never reached the module because the editor moved to another tab: `here` is what this
+// tab could not send, `there` what the tab this one took over from could not
+export type SendCut = { messages: number; sync: boolean }
+export const sendCut = proxy<{ here: SendCut | null; there: SendCut | null }>({
+  here: null,
+  there: null,
+})
+
+// the one way a send is dropped for not owning the editor: counted and said, never silent
+const cut = (messages: number, sync: boolean) => {
+  const was = sendCut.here
+  sendCut.here = {
+    messages: (was?.messages ?? 0) + messages,
+    sync: !!was?.sync || sync,
+  }
+}
+
+// taken over: what is queued stays here, said in this tab and passed to the new owner
+const dropQueue = () => {
+  const n = queue.size
+  const sync = syncQueued
+  queue.clear()
+  syncQueued = false
+  pump?.()
+  pump = undefined
+  if (!n) return
+  cut(n, sync)
+  writeItem(STORAGE_KEY.sendCut, JSON.stringify({ messages: n, sync }))
+  pub('midiOutProgress', { done: true })
+}
+subscribe(tabOwner, () => {
+  if (tabOwner.owns === false) dropQueue()
+})
+
+// the tab that lost the editor says what it could not send; the owner offers it again
+onSharedWrite(STORAGE_KEY.sendCut, (raw) => {
+  if (!ownsEditor() || raw === null) return
+  try {
+    const { messages, sync } = JSON.parse(raw) as SendCut
+    sendCut.there = { messages: Number(messages) || 0, sync: !!sync }
+  } catch {
+    // another build's value: nothing to offer
+  }
+})
 
 const tick = () => {
   pump = undefined
@@ -191,9 +241,11 @@ const tick = () => {
   const [key, { out: id, msg }] = head.value
   queue.delete(key)
   if (outBusy()) pump = paceAfter(getInterval(), tick)
+  else syncQueued = false
   try {
     const out = state.ma?.outputs.get(id)
-    if (out && out.state === 'connected' && ownsEditor()) out.send(msg)
+    if (!ownsEditor()) cut(1, false)
+    else if (out && out.state === 'connected') out.send(msg)
   } finally {
     pub('midiOutProgress', { done: !outBusy() })
   }
@@ -207,7 +259,11 @@ const sendCCTo = (
   number: number,
   value: number,
 ): boolean => {
-  if (!ownsEditor() || !state.ma?.outputs.get(id)) return false
+  if (!state.ma?.outputs.get(id)) return false
+  if (!ownsEditor()) {
+    if (tabOwner.owns === false) cut(1, false)
+    return false
+  }
   // commands on channel 16 differ by value, so a value is not a newer copy of another
   const key = `${id}-${channel}-${number}${channel === COMMANDS_CHANNEL ? `-${value}` : ''}`
   // data bytes capped to 7 bits: a high bit would read as a status byte downstream
@@ -220,6 +276,12 @@ const sendCCTo = (
 
 const sendCC = (channel: number, number: number, value: number) =>
   sendCCTo(state.midiOutId, channel, number, value)
+
+// the whole state: marked, so a take-over mid-way says a SYNC was cut short
+const sendSync = (messages: [number, number, number][]) => {
+  for (const [ch, cc, val] of messages) sendCC(ch, cc, val)
+  if (outBusy()) syncQueued = true
+}
 
 // built once the queue is empty, for the device selected now: a VERIFY outlives a MIDI Out change
 const sendWhenIdle = async (build: () => [number, number, number][]) => {
@@ -235,7 +297,11 @@ const sendWhenIdle = async (build: () => [number, number, number][]) => {
  */
 const sendRaw = (msg: number[]) => {
   const midiOut = state.ma?.outputs.get(state.midiOutId)
-  if (!midiOut || midiOut.state !== 'connected' || !ownsEditor()) return
+  if (!midiOut || midiOut.state !== 'connected') return
+  if (!ownsEditor()) {
+    if (tabOwner.owns === false) cut(1, false)
+    return
+  }
   // same 7-bit cap as sendCC, status byte untouched
   midiOut.send(msg.map((b, i) => (i === 0 ? b : b & 0x7f)))
 }
@@ -262,6 +328,7 @@ export default {
   setMidiInId,
   setSpeedPreset,
   sendCC,
+  sendSync,
   sendCCTo,
   sendWhenIdle,
   sendRaw,

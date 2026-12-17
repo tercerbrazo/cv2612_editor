@@ -13,6 +13,7 @@ import Patch, { LiveBadge } from './patch'
 import PatchCard from './patch-card'
 import { RescueNotice } from './rescue-notice'
 import SceneCard from './scene-card'
+import { SendCutNotice } from './send-cut-notice'
 import Sequencer from './sequencer'
 import { openSharedLinkOnce, ShareNotice } from './share-notice'
 import Slider from './slider'
@@ -184,6 +185,7 @@ const App = () => {
       <RescueNotice />
       <StorageNotice />
       <TabNotice />
+      <SendCutNotice />
       <ShareNotice editorShown={activeView === 'editor'} />
       <TooltipLayer />
       <InstrumentCard />

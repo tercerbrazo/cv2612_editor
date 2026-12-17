@@ -29,6 +29,7 @@ import {
 import { flashLabel } from '../src/flasher/routes.ts'
 import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
+import { SEND_SYNC } from '../src/send-cut.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
 import { readBankFile } from '../src/utils/bankFile.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
@@ -6831,6 +6832,86 @@ const openPage = async () => {
   await js(`localStorage.removeItem(${JSON.stringify(STORAGE_KEY.midiOutId)})`)
   ok(
     'MIDI Out: Not Connected survives a reload and sends nothing; a device unplugged and back with Live on hears no release, one take',
+  )
+}
+
+// a take-over mid-SYNC: both tabs say the SYNC was cut short; the new owner sends it again only when asked
+{
+  const FAKE_OUT = `(() => {
+    window.__sent = []
+    const out = { id: 'tout', name: 'Tab Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+    const ma = { inputs: new Map(), outputs: new Map([['tout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+    navigator.requestMIDIAccess = async () => ma
+  })()`
+  const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
+  const NOTICE = `document.querySelector('.send-cut-notice')?.textContent ?? null`
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: FAKE_OUT,
+  })
+  await open(null)
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'tout'); localStorage.setItem(${JSON.stringify(STORAGE_KEY.speedPreset)}, 'slow')`,
+  )
+  await reloaded(() => cdp('Page.reload'), 'the editor after reload', EDITOR)
+  const other = await openPage()
+  await other.cdp('Page.addScriptToEvaluateOnNewDocument', { source: FAKE_OUT })
+  await other.cdp('Page.navigate', { url: `${ORIGIN}/` })
+  await until('the editor in the other tab', () => other.js(EDITOR))
+  await until('the other tab read-only', () =>
+    other.js(`!!document.querySelector('.tab-notice') || null`),
+  )
+  await cdp('Page.bringToFront')
+  await js('window.__sent = []')
+  await js(`document.querySelector('a[title="Sync MIDI"]').click()`)
+  await until('the SYNC under way', () =>
+    js('window.__sent.length > 3 || null'),
+  )
+  assert.equal(
+    await other.js(NOTICE),
+    null,
+    'fixture: no notice before the take-over',
+  )
+  await other.js(
+    `[...document.querySelectorAll('.tab-notice button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
+  )
+  const there = await until("the new owner's notice", () =>
+    other.js(NOTICE),
+  ).catch(() => null)
+  const here = await until("the old owner's notice", () => js(NOTICE)).catch(
+    () => null,
+  )
+  assert.match(
+    there ?? 'no notice',
+    /^A SYNC from the other tab was cut short when this tab took over/,
+    'the tab that took over says nothing of the SYNC it cut short',
+  )
+  assert.match(
+    here ?? 'no notice',
+    /^A SYNC from this tab did not reach the module: the editor is open in another tab/,
+    'the tab taken over says nothing of the SYNC it could not finish',
+  )
+  await sleep(500)
+  assert.equal(
+    await other.js('window.__sent.length'),
+    0,
+    'the new owner resends nothing on its own',
+  )
+  await other.js(
+    `[...document.querySelectorAll('.send-cut-notice button')].find((b) => b.textContent === ${JSON.stringify(SEND_SYNC)}).click()`,
+  )
+  await until('the SYNC sent again from the new owner', () =>
+    other.js('window.__sent.length > 3 || null'),
+  )
+  assert.equal(await other.js(NOTICE), null, 'Send SYNC closes the notice')
+  await other.close()
+  await js(
+    `localStorage.removeItem(${JSON.stringify(STORAGE_KEY.speedPreset)})`,
+  )
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    'a take-over mid-SYNC: the old owner says its SYNC did not reach the module, the new owner says it was cut short and sends it again only on Send SYNC',
   )
 }
 

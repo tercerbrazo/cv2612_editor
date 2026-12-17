@@ -13,6 +13,8 @@ const KEYS = {
   live: ['cv2612.follow', 'owner'], // its first name: a saved choice carries over
   lastCell: ['cv2612.lastCell', 'owner'],
   speedPreset: ['speedPreset', 'shared'],
+  // what a tab taken over mid-send could not send; the new owner reads it as it lands
+  sendCut: ['cv2612.sendCut', 'shared'],
 } as const satisfies Record<string, readonly [string, 'owner' | 'shared']>
 
 type Keys = typeof KEYS
@@ -86,3 +88,14 @@ export const loadMidiOutId = (): string | null =>
 // the user's pick only (MidiIO.chooseMidiOut): a device briefly absent never reaches here
 export const saveMidiOutId = (id: string): boolean =>
   writeItem(STORAGE_KEY.midiOutId, id)
+
+// another tab wrote `key` (the browser's storage event never fires in the writing tab)
+export const onSharedWrite = (
+  key: StorageKey,
+  fn: (value: string | null) => void,
+): void => {
+  if (typeof window === 'undefined') return // node, no other tab to write
+  window.addEventListener('storage', (e) => {
+    if (e.key === key) fn(e.newValue)
+  })
+}
