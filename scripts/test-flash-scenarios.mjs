@@ -148,6 +148,11 @@ for (const [sname, mk] of Object.entries(START))
     const before = r.chip.eeprom.slice()
     await r.port.open({ baudRate: 38400 })
     const res = await flashFirmware(r.port, IMG, noop, mode)
+    assert.deepEqual(
+      r.chip.unexpected,
+      [],
+      `${sname} / ${mode}: commands a real ArduinoISP would not take`,
+    )
     const tag = `${sname} / ${mode}`
     assert.deepEqual([...r.chip.flash], [...IMG], `${tag}: flash`)
     assert.equal(

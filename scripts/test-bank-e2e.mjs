@@ -129,6 +129,11 @@ ok(
     const { port, chip } = await programmerRig()
     await flashFirmware(port, img.mem, () => {}, eeprom)
     assert.equal(chip.erases, 1, 'one chip erase')
+    assert.deepEqual(
+      chip.unexpected,
+      [],
+      'commands a real ArduinoISP would not take',
+    )
     assert.equal(
       hex(chip.flash),
       hex(img.mem),

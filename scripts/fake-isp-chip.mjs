@@ -13,6 +13,10 @@ export function makeFakeUno(K, opts = {}) {
   const INSYNC = 0x14
   const OK = 0x10
   const SPI_HZ = 1e6 / 6 // ArduinoISP SPI_CLOCK
+  // (byte 1 << 8 | byte 2) of the serial-programming instructions: erase, fuse and lock read/write
+  const KNOWN_UNIVERSAL = new Set([
+    0xac80, 0x5000, 0x5808, 0x5800, 0x5008, 0xaca0, 0xaca8, 0xace0, 0xaca4,
+  ])
   const OPTIBOOT_MS = opts.optibootMs ?? 1000
   const clockHz = (l) => {
     const cksel = l & 0x0f
@@ -28,13 +32,15 @@ export function makeFakeUno(K, opts = {}) {
     eeprom: new Uint8Array(opts.eeprom ?? new Uint8Array(1024).fill(0xff)),
     lfuseWrites: [], // [value, flash at that moment]
     erases: 0,
+    unexpected: [], // commands a real ArduinoISP + 328PB would not take
     connected: opts.connected ?? true, // the ICSP cable on the module
   }
   const uno = {
     flash: new Uint8Array(opts.unoFlash ?? new Uint8Array(32768).fill(0xff)),
     sketch: opts.unoSketch ?? null, // the programmer sketch's image, to know when it runs
   }
-  // fault: { kind: 'cut' | 'unplug' | 'flip' | 'garbage', at: n-th unit (page, EEPROM chunk, fuse write, erase) }
+  // fault: { kind: 'cut' | 'unplug' | 'flip' | 'garbage', at: n-th unit (page, EEPROM chunk, fuse write,
+  // erase), on: 'page' to count flash pages only }; flipAt: byte address of a page whose first bit won't stick
   const fault = { ...(opts.fault ?? {}), units: 0, tripped: false }
   const log = []
   const alive = () =>
@@ -61,8 +67,9 @@ export function makeFakeUno(K, opts = {}) {
     log.push(['rx', ...bytes])
     push(bytes)
   }
-  const unit = () => {
+  const unit = (flashPage = false) => {
     if (!fault.kind || fault.tripped) return false
+    if (fault.on === 'page' && !flashPage) return false
     if (++fault.units < fault.at) return false
     fault.tripped = true
     if (fault.kind === 'unplug') {
@@ -115,6 +122,7 @@ export function makeFakeUno(K, opts = {}) {
       case 0x50:
       case 0x51:
       case 0x42:
+      case 0x45:
         return reply()
       case 0x75:
         return reply(spi(0x1e), spi(0x95), spi(0x16))
@@ -135,6 +143,8 @@ export function makeFakeUno(K, opts = {}) {
         if (x === 0x50 && y === 0x08) return reply(0xf7)
         if (x === 0x58 && y === 0x08) return reply(chip.hfuse)
         if (x === 0x58 && y === 0x00) return reply(chip.lock | 0xc0)
+        if (!KNOWN_UNIVERSAL.has((x << 8) | y))
+          chip.unexpected.push([0x56, x, y])
         if (x === 0xac && y === 0xa0) {
           chip.lfuseWrites.push([d, chip.flash.slice()])
           chip.lfuse = d
@@ -145,7 +155,7 @@ export function makeFakeUno(K, opts = {}) {
       case 0x64: {
         const n = (c[1] << 8) | c[2]
         const data = c.slice(4, 4 + n)
-        if (unit()) return
+        if (unit(c[3] === 0x46)) return
         if (!alive()) return reply()
         if (c[3] === 0x46) {
           const base = addr * 2
@@ -156,6 +166,7 @@ export function makeFakeUno(K, opts = {}) {
             fault.flipped = true
             chip.flash[base] ^= 0x01
           }
+          if (base === opts.flipAt) chip.flash[base] ^= 0x01
         } else chip.eeprom.set(data, addr * 2)
         return reply()
       }
@@ -165,6 +176,7 @@ export function makeFakeUno(K, opts = {}) {
         return reply(...[...src.slice(addr * 2, addr * 2 + n)].map(spi))
       }
       default:
+        chip.unexpected.push([c[0]])
         return reply()
     }
   }
