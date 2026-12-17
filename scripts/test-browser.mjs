@@ -31,6 +31,7 @@ import { flashLabel } from '../src/flasher/routes.ts'
 import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
+import { MANUAL_FILE } from '../src/use-hash-view.ts'
 import { readBankFile } from '../src/utils/bankFile.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
@@ -444,6 +445,10 @@ const unfold = async () => {
     ),
   )
 }
+// the tutorial's own document, loaded and its modules run: the iframe's first about:blank
+// is also 'complete', and the src attribute is set before the load starts
+const tutorialLoaded = (hash = '') =>
+  `(() => { const w = document.querySelector('iframe.manual-frame')?.contentWindow; return (w?.location.pathname === ${JSON.stringify(MANUAL_FILE)} && w.location.hash === ${JSON.stringify(hash)} && w.document.readyState === 'complete') || null })()`
 const toView = async (name) => {
   const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
   for (let attempt = 1; ; attempt++) {
@@ -1475,7 +1480,7 @@ ok(
   await until('tutorial frame at #mod', () =>
     js(
       // input sent while the frame is still loading never reaches the page
-      `(() => { const f = document.querySelector('iframe.manual-frame'); return ((f?.getAttribute('src') ?? '').endsWith('#mod') && f.contentDocument?.readyState === 'complete') || null })()`,
+      tutorialLoaded('#mod'),
     ),
   )
   assert.ok(
@@ -5744,9 +5749,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
         await toView('Tutorial')
         // sections parse before the labs' modules run and fill their buttons: wait for load
         await until('the tutorial, its labs running', () =>
-          js(
-            `(() => { const d = document.querySelector('iframe')?.contentDocument; return (d?.readyState === 'complete' && d.querySelectorAll('section').length) || null })()`,
-          ),
+          js(tutorialLoaded()),
         )
       },
     ],
