@@ -2,13 +2,21 @@ import { registerSW } from 'virtual:pwa-register'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
-import { claimEditor } from './tab-owner'
+import MidiIO from './midi-io'
+import { claimEditor, ownsEditor } from './tab-owner'
 import { reloadWhenIdle } from './utils/appUpdate'
 
 // the injected registerSW.js never reloads: an open page kept the old build after a deploy
 registerSW({
   immediate: true,
   onNeedReload: () => reloadWhenIdle(() => window.location.reload()),
+})
+
+// leaving mid-SYNC leaves the module half-written; a read-only tab sends nothing to lose
+window.addEventListener('beforeunload', (e) => {
+  if (!MidiIO.outBusy() || !ownsEditor()) return
+  e.preventDefault()
+  e.returnValue = true // Chrome < 119 ignores preventDefault here
 })
 
 const container = document.getElementById('app')

@@ -58,10 +58,13 @@ const reset = () => {
 // a SYNC sent twice: the second copy replaces every queued CC
 reset()
 const N = 40
+assert.equal(MidiIO.outBusy(), false, 'an empty queue is not busy')
 for (let i = 0; i < N; i++) MidiIO.sendCC(0, 10 + i, 1)
+assert.equal(MidiIO.outBusy(), true, 'a queued CC makes it busy')
 await new Promise((r) => setTimeout(r, 30))
 for (let i = 0; i < N; i++) MidiIO.sendCC(0, 10 + i, 2)
 await MidiIO.whenIdle()
+assert.equal(MidiIO.outBusy(), false, 'busy no more once the last CC is out')
 const g = gaps(sent.a)
 const values = sent.a.filter((s) => s.m[2] === 2).map((s) => s.m[1])
 assert.deepEqual(

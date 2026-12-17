@@ -158,7 +158,7 @@ const getAccessError = (): string | null => state.accessError
 // resolves once every queued CC has gone out: what the module holds then is what the editor sent
 const whenIdle = (): Promise<void> =>
   new Promise((resolve) => {
-    if (queue.size === 0) return resolve()
+    if (!outBusy()) return resolve()
     const off = sub('midiOutProgress', ({ done }) => {
       if (!done) return
       off()
@@ -170,6 +170,7 @@ const whenIdle = (): Promise<void> =>
 // moves to the back with its new value (an on/off command after a clear must not jump ahead of it)
 const queue = new Map<string, { out: string; msg: number[] }>()
 let pump: ReturnType<typeof setTimeout> | undefined
+const outBusy = (): boolean => queue.size > 0
 
 const tick = () => {
   pump = undefined
@@ -177,12 +178,12 @@ const tick = () => {
   if (head.done) return
   const [key, { out: id, msg }] = head.value
   queue.delete(key)
-  if (queue.size) pump = setTimeout(tick, getInterval())
+  if (outBusy()) pump = setTimeout(tick, getInterval())
   try {
     const out = state.ma?.outputs.get(id)
     if (out && out.state === 'connected' && ownsEditor()) out.send(msg)
   } finally {
-    pub('midiOutProgress', { done: queue.size === 0 })
+    pub('midiOutProgress', { done: !outBusy() })
   }
 }
 
@@ -253,6 +254,7 @@ export default {
   sendWhenIdle,
   sendRaw,
   whenIdle,
+  outBusy,
   getMidiOutName,
   getMidiOutId,
   getOutputs,
