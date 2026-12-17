@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { NOT_OWNER, ownsEditor } from '../tab-owner'
 import { errorText } from '../utils/errorText'
 import { memToFrames } from '../utils/midiFlasher'
 import {
@@ -53,6 +54,7 @@ export default function InterfaceTest({
     setError(null)
     const out = access?.outputs.get(outputId)
     if (!out) return setError('pick a MIDI output first')
+    if (!ownsEditor()) return setError(NOT_OWNER)
     if (!chosen)
       return setError('this computer shows no MIDI input to listen on')
     setBusy(true)

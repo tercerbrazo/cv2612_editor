@@ -26,7 +26,24 @@ Object.defineProperty(globalThis, 'navigator', {
   },
 })
 const { default: MidiIO } = await import('../src/midi-io.ts')
+const { tabOwner } = await import('../src/tab-owner.ts')
 await new Promise((r) => setTimeout(r, 20))
+
+// a tab that does not own the editor queues and sends nothing: CC, CC to a named device, raw
+for (const owns of [null, false]) {
+  tabOwner.owns = owns
+  MidiIO.setMidiOutId('a')
+  assert.equal(
+    MidiIO.sendCCTo('b', 0, 1, 2),
+    false,
+    `owns=${owns}: nothing queued`,
+  )
+  MidiIO.sendCC(0, 1, 2)
+  MidiIO.sendRaw([0x90, 60, 100])
+  await new Promise((r) => setTimeout(r, 100))
+  assert.deepEqual([sent.a, sent.b], [[], []], `owns=${owns}: nothing sent`)
+}
+tabOwner.owns = true
 
 const NORMAL_MS = 8
 MidiIO.setSpeedPreset('normal')

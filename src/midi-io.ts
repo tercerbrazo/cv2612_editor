@@ -1,3 +1,4 @@
+import { ownsEditor } from './tab-owner.ts'
 import { COMMANDS_CHANNEL } from './utils/settingsCC.ts'
 import {
   loadMidiOutId,
@@ -179,7 +180,7 @@ const tick = () => {
   if (queue.size) pump = setTimeout(tick, getInterval())
   try {
     const out = state.ma?.outputs.get(id)
-    if (out && out.state === 'connected') out.send(msg)
+    if (out && out.state === 'connected' && ownsEditor()) out.send(msg)
   } finally {
     pub('midiOutProgress', { done: queue.size === 0 })
   }
@@ -193,7 +194,7 @@ const sendCCTo = (
   number: number,
   value: number,
 ): boolean => {
-  if (!state.ma?.outputs.get(id)) return false
+  if (!ownsEditor() || !state.ma?.outputs.get(id)) return false
   // commands on channel 16 differ by value, so a value is not a newer copy of another
   const key = `${id}-${channel}-${number}${channel === COMMANDS_CHANNEL ? `-${value}` : ''}`
   // data bytes capped to 7 bits: a high bit would read as a status byte downstream
@@ -221,7 +222,7 @@ const sendWhenIdle = async (build: () => [number, number, number][]) => {
  */
 const sendRaw = (msg: number[]) => {
   const midiOut = state.ma?.outputs.get(state.midiOutId)
-  if (!midiOut || midiOut.state !== 'connected') return
+  if (!midiOut || midiOut.state !== 'connected' || !ownsEditor()) return
   // same 7-bit cap as sendCC, status byte untouched
   midiOut.send(msg.map((b, i) => (i === 0 ? b : b & 0x7f)))
 }
