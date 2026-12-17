@@ -133,8 +133,10 @@ export async function startBrowser({ port }) {
   const console_ = []
   const exceptions = []
   const requests = []
+  const listeners = new Set()
   ws.onmessage = (m) => {
     const msg = JSON.parse(m.data)
+    for (const fn of listeners) fn(msg)
     if (msg.id && pending.has(msg.id)) {
       const { resolve, reject } = pending.get(msg.id)
       pending.delete(msg.id)
@@ -207,10 +209,21 @@ export async function startBrowser({ port }) {
     writeFileSync(file, Buffer.from(data, 'base64'))
     await cdp('Emulation.clearDeviceMetricsOverride')
   }
+  // the next event named `method`, e.g. Page.fileChooserOpened
+  const next = (method) =>
+    new Promise((resolve) => {
+      const fn = (msg) => {
+        if (msg.method !== method) return
+        listeners.delete(fn)
+        resolve(msg.params)
+      }
+      listeners.add(fn)
+    })
   return {
     origin,
     cdp,
     js,
+    next,
     screenshot,
     console: console_,
     exceptions,
