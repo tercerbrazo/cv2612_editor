@@ -9,7 +9,7 @@ import { COMMANDS_CHANNEL, MidiCommands } from '../enums'
 import MidiIO from '../midi-io'
 import { MOD_W_CC, SCENE_W_CC } from '../utils/morphScenes.gen'
 import { getParamMeta, getParamMidiCc } from '../utils/paramsHelpers'
-import { CONCERT_MUL } from '../utils/pitchModel.gen'
+import { CONCERT_MUL } from '../utils/pitchModel'
 import { cleanStateCCs } from '../utils/settingsCC'
 import { CAPTURE_RESTS_VALUE } from './calibration'
 

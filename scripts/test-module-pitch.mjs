@@ -103,6 +103,14 @@ assert.equal(
   1,
   'MUL 1 plays the note in every YM2612 tool the editor imports from',
 )
+const init = JSON.parse(readFileSync('src/instruments.json', 'utf8')).find(
+  (i) => i.name === 'Init',
+)
+assert.deepEqual(
+  init.operators.map((o) => o.mul),
+  [CONCERT_MUL, CONCERT_MUL, CONCERT_MUL, CONCERT_MUL],
+  'Init is the plain sine on the note: the Tuning check measures it against its test tone',
+)
 console.log(
-  `module pitch: ${NOTES.length} notes, ${checks + 1} checks, module = preview = concert at MUL ${CONCERT_MUL}`,
+  `module pitch: ${NOTES.length} notes, ${checks + 2} checks, module = preview = concert at MUL ${CONCERT_MUL}`,
 )
