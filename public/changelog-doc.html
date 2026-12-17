@@ -13,6 +13,7 @@
   <a class="brand" href="/">CV2612</a>
   <div class="part">Firmware</div>
   <ol>
+    <li><a href="#v2.6">v2.6 beta</a></li>
     <li><a href="#v2.5">v2.5 beta</a></li>
     <li><a href="#v2.4">v2.4 beta</a></li>
     <li><a href="#v2.3">v2.3</a></li>
@@ -29,6 +30,21 @@
     <h1>CV<span>2612</span></h1>
     <p class="tag">Qué cambia en cada versión del firmware del módulo y en el editor, de la más nueva a la más vieja. El firmware se actualiza desde la pestaña <b>System</b> del editor, por el jack MIDI IN.</p>
   </div>
+</section>
+
+<section id="v2.6">
+  <h2>v2.6 <span class="silk">4f9ea91 · 16/12/2026 · beta</span></h2>
+  <h3>Módulo</h3>
+  <ul class="prose">
+    <li><b>Afinación estándar del YM2612</b>: un operador en MUL 1 toca la nota, como en Furnace, DefleMask, los .dmp/.tfi y la vista previa del editor. Los instrumentos importados suenan a su altura original.</li>
+    <li><b>Init</b> es una senoidal pura en la nota, y las semillas <b>Solid Bass</b> y <b>Slap Bass</b> quedan al mismo volumen que el resto del banco.</li>
+  </ul>
+  <h3>Al actualizar</h3>
+  <ul class="prose">
+    <li><b>Todo lo que tenías en el módulo suena una octava más arriba.</b></li>
+    <li>Las notas por encima de G#8 (MIDI 117 a 127) tocan todas la nota más aguda del chip.</li>
+    <li>v2.6 es una beta, como v2.4 y v2.5: sólo aparece en el selector de firmware de <b>System</b> en modo admin, hasta probarla en el módulo. La versión estable sigue siendo v2.3.</li>
+  </ul>
 </section>
 
 <section id="v2.5">

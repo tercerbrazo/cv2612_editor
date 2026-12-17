@@ -45,6 +45,7 @@ import {
   factoryLibrary,
   INIT_INSTRUMENT_ID,
 } from '../src/utils/persist.ts'
+import { CONCERT_MUL } from '../src/utils/pitchModel.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import {
@@ -84,6 +85,8 @@ import {
   recountPage,
 } from './ui-audit.mjs'
 
+// Init is a sine on the note: every operator at the module's concert MUL
+const INIT_OP = new RegExp(`^×${CONCERT_MUL} 0 0 `)
 // BROWSER_TEST_PORT: run beside another checkout's test
 const PORT = Number(process.env.BROWSER_TEST_PORT) || 4612
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -1529,9 +1532,9 @@ ok(
   )
   const after = await until('OP2 reset', async () => {
     const o = await ops()
-    return /^×2 0 0 /.test(o[1]) ? o : null
+    return INIT_OP.test(o[1]) ? o : null
   }).catch(async () => ops())
-  assert.match(after[1], /^×2 0 0 /, `OP2 back to Init: ${after[1]}`)
+  assert.match(after[1], INIT_OP, `OP2 back to Init: ${after[1]}`)
   assert.deepEqual(
     [after[0], after[2], after[3]],
     [before[0], before[2], before[3]],
@@ -1546,7 +1549,7 @@ ok(
     async () => (await cellName()) === 'Init' || null,
   )
   for (const o of await ops())
-    assert.match(o, /^×2 0 0 /, `every operator Init: ${o}`)
+    assert.match(o, INIT_OP, `every operator Init: ${o}`)
   ok(
     'operator columns: numbered, shape-only envelopes, pictures inert, × resets one operator',
   )

@@ -8,6 +8,8 @@
 import { COMMANDS_CHANNEL, MidiCommands } from '../enums'
 import MidiIO from '../midi-io'
 import { MOD_W_CC, SCENE_W_CC } from '../utils/morphScenes.gen'
+import { getParamMeta, getParamMidiCc } from '../utils/paramsHelpers'
+import { CONCERT_MUL } from '../utils/pitchModel'
 import { cleanStateCCs } from '../utils/settingsCC'
 import { CAPTURE_RESTS_VALUE } from './calibration'
 
@@ -23,7 +25,7 @@ export const sendCleanState = () => {
 
 // "Sine patch": a single sine carrier on patch A, channel 1 (MIDI ch0)
 // A single pure sine: AL=7 (4 parallel carriers) with only op0 audible, FB=0,
-// MUL=1, constant-amplitude envelope, and every LFO path (AMS/FMS/op AM + the
+// MUL=CONCERT_MUL, constant-amplitude envelope, and every LFO path (AMS/FMS/op AM + the
 // global LFO in sendSinePatch) forced off so a stale patch can't add vibrato.
 const SINE_PATCH: [number, number][] = [
   [11, 112],
@@ -37,7 +39,10 @@ const SINE_PATCH: [number, number][] = [
   [18, 0],
   [19, 120],
   [20, 0],
-  [21, 8],
+  [
+    getParamMidiCc('mul', 0, 0, 0).cc,
+    CONCERT_MUL << (7 - getParamMeta('mul').bits),
+  ],
   [22, 0],
   [23, 0],
   [24, 0],
