@@ -21,6 +21,7 @@ const SUITES = [
   ['catalog', 'node', 'scripts/test-catalog.mjs'],
   ['changelog', 'node', 'scripts/test-changelog.mjs'],
   ['share-link', 'node', TS, 'scripts/test-share-link.mjs'],
+  ['module-pitch', 'node', TS, 'scripts/test-module-pitch.mjs'],
   ['algorithm-drawing', 'node', TS, 'scripts/test-algorithm-drawing.mjs'],
   ['voice-alloc', 'node', TS, 'scripts/test-voice-alloc.mjs'],
   ['settings-options', 'node', TS, 'scripts/test-settings-options.mjs'],
