@@ -16,6 +16,7 @@ import {
 } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
 import { OP_TO_DIGIT } from '../src/utils/carriers.ts'
+import { CONCERT_MUL } from '../src/utils/pitchModel.gen.ts'
 
 const V = 'vendor/nuked-opn2'
 const load = async (path) =>
@@ -128,7 +129,7 @@ try {
 }
 
 const op = (tl) => ({
-  mul: 1,
+  mul: CONCERT_MUL,
   tl,
   ar: 31,
   d1: 0,
