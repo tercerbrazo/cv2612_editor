@@ -118,4 +118,24 @@ await flush()
 assert.equal(tabOwner.owns, true, 'claimed again after the steal')
 ok('after a steal and a release, the claims settle on owner')
 
+// back in a read-only tab, Use this tab while its focus claims are still out: a "taken" answered
+// after the steal is this tab's own lock and must not turn it read-only again
+void locks
+  .request('other', 'x', { steal: true }, () => new Promise(() => undefined))
+  .catch(() => undefined)
+await flush()
+assert.equal(tabOwner.owns, false, 'fixture: stolen again')
+fire('window', 'focus')
+fire('document', 'visibilitychange')
+takeOver()
+await flush()
+await flush()
+assert.equal(locks.held(), 'me', 'fixture: the steal took the lock')
+assert.equal(
+  tabOwner.owns,
+  true,
+  'a claim answered after Use this tab turned the tab holding the lock read-only',
+)
+ok('Use this tab with focus claims in flight: the tab owns the editor')
+
 console.log(`ok - tab-owner: ${n} checks`)
