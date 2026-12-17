@@ -436,9 +436,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 77.92,
-      "lines": 11557,
-      "missed": 2552
+      "line": 78.48,
+      "lines": 12823,
+      "missed": 2760
     },
     "files": {
       "src/App.tsx": {
@@ -492,8 +492,8 @@
         "missed": 3
       },
       "src/audio/ym2612.js": {
-        "line": 98.9,
-        "lines": 272,
+        "line": 98.91,
+        "lines": 274,
         "missed": 3
       },
       "src/backup.ts": {
@@ -520,6 +520,46 @@
         "line": 91.48,
         "lines": 622,
         "missed": 53
+      },
+      "src/diagnostics/Diagnostic.tsx": {
+        "line": 90.32,
+        "lines": 93,
+        "missed": 9
+      },
+      "src/diagnostics/Diagnostics.tsx": {
+        "line": 100,
+        "lines": 9,
+        "missed": 0
+      },
+      "src/diagnostics/TuningChart.tsx": {
+        "line": 91.92,
+        "lines": 99,
+        "missed": 8
+      },
+      "src/diagnostics/TuningCheck.tsx": {
+        "line": 97.95,
+        "lines": 195,
+        "missed": 4
+      },
+      "src/diagnostics/capture.ts": {
+        "line": 96.81,
+        "lines": 94,
+        "missed": 3
+      },
+      "src/diagnostics/pitch.ts": {
+        "line": 88.02,
+        "lines": 167,
+        "missed": 20
+      },
+      "src/diagnostics/runTuning.ts": {
+        "line": 88.24,
+        "lines": 85,
+        "missed": 10
+      },
+      "src/diagnostics/tuning.ts": {
+        "line": 67.59,
+        "lines": 503,
+        "missed": 163
       },
       "src/dropdown.tsx": {
         "line": 100,
@@ -593,7 +633,7 @@
       },
       "src/flasher/SystemPage.tsx": {
         "line": 100,
-        "lines": 16,
+        "lines": 17,
         "missed": 0
       },
       "src/flasher/bank.ts": {
@@ -672,9 +712,9 @@
         "missed": 6
       },
       "src/midi-io.ts": {
-        "line": 93.44,
+        "line": 95.63,
         "lines": 183,
-        "missed": 12
+        "missed": 8
       },
       "src/midi.tsx": {
         "line": 94.44,
@@ -712,14 +752,14 @@
         "missed": 58
       },
       "src/monitor/Monitor.tsx": {
-        "line": 90.91,
+        "line": 91.52,
         "lines": 165,
-        "missed": 15
+        "missed": 14
       },
       "src/monitor/StimuliPanel.tsx": {
-        "line": 62.38,
+        "line": 63.37,
         "lines": 101,
-        "missed": 38
+        "missed": 37
       },
       "src/monitor/VoicesPanel.tsx": {
         "line": 84.62,
@@ -752,9 +792,9 @@
         "missed": 2
       },
       "src/monitor/frames.ts": {
-        "line": 73.35,
-        "lines": 439,
-        "missed": 117
+        "line": 72.94,
+        "lines": 436,
+        "missed": 118
       },
       "src/monitor/parsers.ts": {
         "line": 12.79,
@@ -762,9 +802,9 @@
         "missed": 75
       },
       "src/monitor/stimuli.ts": {
-        "line": 40.22,
+        "line": 43.48,
         "lines": 92,
-        "missed": 55
+        "missed": 52
       },
       "src/monitor/useTelemetry.ts": {
         "line": 67.78,
@@ -1021,6 +1061,16 @@
         "lines": 13,
         "missed": 0
       },
+      "src/utils/pitchModel.gen.ts": {
+        "line": 100,
+        "lines": 4,
+        "missed": 0
+      },
+      "src/utils/pitchModel.ts": {
+        "line": 100,
+        "lines": 11,
+        "missed": 0
+      },
       "src/utils/readDmp.ts": {
         "line": 76.67,
         "lines": 60,
@@ -1077,9 +1127,9 @@
         "missed": 3
       },
       "src/utils/syncMessages.ts": {
-        "line": 94.52,
-        "lines": 73,
-        "missed": 4
+        "line": 96.2,
+        "lines": 79,
+        "missed": 3
       },
       "src/utils/unoLoader.ts": {
         "line": 6.25,
@@ -1098,8 +1148,8 @@
       }
     },
     "notLoaded": [
+      "src/diagnostics/verdict.ts",
       "src/utils/fwContract.gen.ts",
-      "src/utils/pitchModel.gen.ts",
       "src/utils/settingsLimits.gen.ts"
     ]
   }

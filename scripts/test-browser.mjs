@@ -239,6 +239,9 @@ await new Promise((r, j) => {
 let nextId = 1
 const pending = new Map()
 const errors = []
+// coverage's about:blank stop runs the injected stubs too, outside a secure context
+let detour = false
+let detourErrors = 0
 const leavePrompts = []
 ws.onmessage = (m) => {
   const msg = JSON.parse(m.data)
@@ -273,7 +276,8 @@ ws.onmessage = (m) => {
       `test-browser: the page opened a ${msg.params.type} dialog: ${msg.params.message}`,
     )
     process.exit(1)
-  } else if (msg.method === 'Runtime.exceptionThrown')
+  } else if (msg.method === 'Runtime.exceptionThrown' && detour) detourErrors++
+  else if (msg.method === 'Runtime.exceptionThrown')
     errors.push(
       msg.params.exceptionDetails.exception?.description ??
         msg.params.exceptionDetails.text,
@@ -314,8 +318,10 @@ const cdp = async (method, params = {}) => {
   // under precise coverage a page navigated straight to the next keeps its Wasm memory:
   // Instance() hits OOM after 127 manual loads. Passing through about:blank and a GC frees it.
   if (COVERAGE_DIR && method === 'Page.navigate') {
+    detour = true
     await cdpSend('Page.navigate', { url: 'about:blank' })
     await cdpSend('HeapProfiler.collectGarbage')
+    detour = false
   }
   return cdpSend(method, params)
 }
@@ -1485,7 +1491,10 @@ ok(
   await js(`${frameHash} = '#algoritmos'`)
   await until('the section the tutorial reports, in the URL', () =>
     js(`location.pathname + location.hash === '/manual#algoritmos' || null`),
-  )
+  ).catch(async (e) => {
+    const at = await js(`[location.pathname + location.hash, ${frameHash}]`)
+    throw new Error(`${e.message}; editor at ${at[0]}, tutorial at ${at[1]}`)
+  })
   assert.ok(await js(`window.__stayed === true`), 'a section change reloaded')
   const activeView = `document.querySelector('nav.view-tabs a.active')?.textContent.trim()`
   await js(`location.hash = '#programmer'`)
@@ -6838,7 +6847,7 @@ const openPage = async () => {
 
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
 console.log(
-  `browser: ${groups} groups passed, no page errors; ${leavePrompts.length} leave-page prompts accepted, after groups ${leavePrompts.join(', ') || '-'}`,
+  `browser: ${groups} groups passed, no page errors (${detourErrors} on coverage's about:blank stop, not counted); ${leavePrompts.length} leave-page prompts accepted, after groups ${leavePrompts.join(', ') || '-'}`,
 )
 if (COVERAGE_DIR) await writeCoverage()
 ws.close()
