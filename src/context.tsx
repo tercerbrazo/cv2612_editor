@@ -16,6 +16,11 @@ import MidiIO from './midi-io'
 import { NOT_OWNER, onTakeOver, ownsEditor } from './tab-owner'
 import { askName } from './utils/askName'
 import { type BankFile, placeBank } from './utils/bankFile'
+import {
+  ALL_CATEGORIES,
+  type Category,
+  USER_CATEGORY,
+} from './utils/categories'
 import { initialSettings } from './utils/defaultSettings'
 import { factoryState } from './utils/factoryReset'
 import {
@@ -38,6 +43,8 @@ import {
   bootFrom,
   CURRENT_VERSION,
   defaultBankIds,
+  type FactoryEntry,
+  factoryCategories,
   factoryLibrary,
   INIT_INSTRUMENT_ID,
   restoreState,
@@ -64,9 +71,13 @@ const SC_IDXS = [0, 1, 2, 3] as const
 const CH_IDXS = [0, 1, 2, 3, 4, 5] as const
 const OP_IDXS = [0, 1, 2, 3] as const
 
-const initialLibrary: Library = factoryLibrary(
-  initialLibraryJson as unknown as (Instrument & { name: string })[],
-)
+const factoryJson = initialLibraryJson as unknown as FactoryEntry[]
+const initialLibrary: Library = factoryLibrary(factoryJson)
+const FACTORY_CATEGORIES = factoryCategories(factoryJson)
+
+// USER for what the user made or imported; a factory entry's own, or none
+export const categoryOf = (entry: Snapshot<LibraryEntry>): Category | null =>
+  entry.system ? (FACTORY_CATEGORIES[entry.id] ?? null) : USER_CATEGORY
 // the module's shipped dial; slot i plays it unless state.bank.overrides says otherwise
 const DEFAULT_BANK_IDS: readonly string[] = defaultBankIds(initialLibrary)
 const shippedAt = (slot: number) =>
@@ -107,7 +118,7 @@ const initialState: State = {
   pid: initialPatch.id,
   selection: [{ sid: 0, cid: 0 }],
   browserOn: false,
-  browserCategory: '',
+  browserCategory: ALL_CATEGORIES,
   browserType: 'library',
 }
 

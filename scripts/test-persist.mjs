@@ -25,9 +25,10 @@ import {
   TUNING_MAX,
   TUNING_MIN,
 } from '../src/utils/settingsLimits.gen.ts'
+import { FACTORY_SOUNDS } from './factory-bank.mjs'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
-const bank = JSON.parse(read('../src/instruments.json'))
+const bank = FACTORY_SOUNDS
 const factory = factoryLibrary(bank)
 const FRESH = { fresh: true }
 const fresh = () => FRESH
@@ -93,6 +94,12 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
   const s = r.state
   assert.equal(s.version, CURRENT_VERSION)
   assert.equal(r.dangling, 0, 'no channel lost its instrument')
+  assert.equal(v15.browserCategory, '', 'the fixture saved no category')
+  assert.equal(
+    s.browserCategory,
+    'ALL',
+    'a save from before categories shows the whole library, not none of it',
+  )
   const mineBefore = Object.values(v15.library).filter((e) => !e.system)
   const mineAfter = Object.values(s.library).filter((e) => !e.system)
   assert.equal(mineBefore.length, 1, 'the fixture has one user instrument')

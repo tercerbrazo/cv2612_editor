@@ -1,6 +1,5 @@
 // A patch file: what export writes, import refuses, and where its cells' sounds land.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { fileName, localDate } from '../src/utils/download.ts'
 import {
   encodePatchFile,
@@ -15,11 +14,10 @@ import {
   INIT_INSTRUMENT_ID,
 } from '../src/utils/persist.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
+import { FACTORY_SOUNDS } from './factory-bank.mjs'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 
-const bank = JSON.parse(
-  readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-)
+const bank = FACTORY_SOUNDS
 const factory = factoryLibrary(bank)
 const init = factory[INIT_INSTRUMENT_ID].instrument
 const [piano] = Object.values(factory).filter(

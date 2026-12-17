@@ -1,7 +1,6 @@
 // Thousands of damaged files through the real readers: each is either read into something
 // well-formed or refused with a message. A raw exception, or a value outside its range, fails.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { CHANNEL_PARAMS, OPERATOR_PARAMS } from '../src/enums.ts'
 import { getParamMeta } from '../src/utils/paramsHelpers.ts'
 import {
@@ -19,6 +18,7 @@ import {
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import { sameInstrument } from '../src/utils/sameInstrument.ts'
 import { freeName, placeInLibrary } from '../src/utils/shareLink.ts'
+import { FACTORY_SOUNDS } from './factory-bank.mjs'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 
 const SEED = Number(process.env.SEED ?? 1)
@@ -36,9 +36,7 @@ const rng = (() => {
 const int = (n) => Math.floor(rng() * n)
 const pick = (xs) => xs[int(xs.length)]
 
-const bank = JSON.parse(
-  readFileSync(new URL('../src/instruments.json', import.meta.url), 'utf8'),
-)
+const bank = FACTORY_SOUNDS
 const factory = factoryLibrary(bank)
 const init = factory[INIT_INSTRUMENT_ID].instrument
 const factoryEntries = Object.values(factory)

@@ -12,7 +12,7 @@ import {
   state,
   undoScenePaste,
 } from './context'
-import { useEscape } from './escape'
+import { useNoticeEscape } from './escape'
 import { TITLE } from './section-actions'
 import { ownsEditor } from './tab-owner'
 import type { PatchFile } from './utils/patchFile'
@@ -271,8 +271,8 @@ export const ShareNotice = ({
   const ui = useSnapshot(shareUi)
   const undo = useSnapshot(sceneUndo)
   const snap = useSnapshot(state)
-  // only the Live notice takes Escape: the others leave it to the grid
-  useEscape(() => say(''), !inBrowser && ui.text === TITLE.liveOn)
+  // only the Live notice takes Escape, after the grid's hold and selection
+  useNoticeEscape(() => say(''), !inBrowser && ui.text === TITLE.liveOn)
   if (!ui.text || (snap.browserOn && editorShown) !== inBrowser) return null
   return (
     <div className={`share-notice${ui.error ? ' error' : ''}`} role="status">
