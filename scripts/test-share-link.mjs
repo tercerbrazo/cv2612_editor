@@ -341,7 +341,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
     '🎹🎛️',
     'x'.repeat(60),
     'Órgano C',
-    'tab\there',
+    'two  spaces inside',
   ]
   for (let n = 0; n < 5000; n++) {
     const inst = Object.fromEntries(

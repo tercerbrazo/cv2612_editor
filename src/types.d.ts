@@ -5,6 +5,7 @@ import type {
   SceneParamEnum,
   SettingParamEnum,
 } from './enums'
+import type { Name } from './utils/names'
 
 declare global {
   type SceneId = 0 | 1 | 2 | 3
@@ -48,7 +49,7 @@ declare global {
 
   type LibraryEntry = {
     id: string
-    name: string
+    name: Name
     system: boolean
     instrument: Instrument
   }
@@ -70,7 +71,7 @@ declare global {
 
   type Patch = {
     id: string
-    name: string
+    name: Name
     scenes: [Scene, Scene, Scene, Scene]
     routing: [Routing, Routing, Routing, Routing, Routing, Routing]
   }

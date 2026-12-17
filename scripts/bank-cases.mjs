@@ -94,7 +94,8 @@ add('Zero ✓ 日本語 🎹', {
   operators: [op(0), op(0), op(0), op(0)],
 })
 add('Top', { al: 7, fb: 7, fms: 7, ams: 3, operators: [top, top, top, top] })
-add('x'.repeat(200), { ...init, al: 5 })
+// the longest name the library takes
+add('x'.repeat(60), { ...init, al: 5 })
 {
   const linked = decodeInstrumentLink(
     encodeInstrumentLink('Linked ✓', mine[1].instrument),

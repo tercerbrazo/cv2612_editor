@@ -1,5 +1,6 @@
 import { CHANNEL_PARAMS, OPERATOR_PARAMS } from '../enums.ts'
 import { ImportReport } from './importReport.ts'
+import { nameOf } from './names.ts'
 import { isParamValue } from './paramsHelpers.ts'
 import { readDmp } from './readDmp.ts'
 import { readFui } from './readFui.ts'
@@ -70,5 +71,10 @@ export function readInstrumentFile(
       `${fileName}: ${report.notes.length} values don't fit; this does not look like a .${ext} instrument`,
     )
   assertInRange(instrument)
-  return { name: fileName.slice(0, dot), instrument, notes: report.notes }
+  const name = nameOf(fileName.slice(0, dot))
+  if (name === null)
+    throw new Error(
+      `${fileName}: a file without a name before .${ext} names no instrument`,
+    )
+  return { name, instrument, notes: report.notes }
 }

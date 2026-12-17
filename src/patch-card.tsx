@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio'
 import { CardActions } from './card-actions'
 import { sceneLetter } from './context'
 import { addPendingPatch, dismissPendingPatch, shareUi } from './share-notice'
+import { UserName } from './user-name'
 import { sameInstrument } from './utils/sameInstrument'
 
 // A shared patch before it joins the patches: its grid by name, then decide.
@@ -23,7 +24,9 @@ const PatchCard = () => {
         <header>
           <div>
             <div className="card-kicker">Shared patch</div>
-            <h2>{patch.name}</h2>
+            <h2>
+              <UserName name={patch.name} />
+            </h2>
           </div>
         </header>
 
@@ -47,8 +50,10 @@ const PatchCard = () => {
                   return (
                     // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
                     <td key={cid}>
-                      {src.name}
-                      {sameInstrument(ch, src.instrument) ? '' : ' (*)'}
+                      <UserName
+                        name={src.name}
+                        edited={!sameInstrument(ch, src.instrument)}
+                      />
                     </td>
                   )
                 })}

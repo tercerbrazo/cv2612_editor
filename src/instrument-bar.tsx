@@ -19,8 +19,8 @@ import { TITLE } from './section-actions'
 import { copyCellLink } from './share-notice'
 import { askName } from './utils/askName'
 import { lastSelected } from './utils/lastCell'
+import { copyName } from './utils/names'
 import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
-import { copyName } from './utils/shareLink'
 
 // the instrument being edited: which cell, its name, and the actions on it
 const InstrumentBar = () => {

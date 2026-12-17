@@ -1,3 +1,4 @@
+import React from 'react'
 import { proxy, type Snapshot, subscribe, useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import {
@@ -14,6 +15,7 @@ import { defaultAt, userBankEntries } from './flasher/bank'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
 import { NOT_OWNER, onTakeOver, ownsEditor } from './tab-owner'
+import { EDITED_MARK, UserName } from './user-name'
 import { askName } from './utils/askName'
 import { type BankFile, placeBank } from './utils/bankFile'
 import {
@@ -29,6 +31,7 @@ import {
   lastSelected,
   restoreLastCell,
 } from './utils/lastCell'
+import { copyName, freeName, type Name, toName } from './utils/names'
 import {
   getParamBindingIndex,
   getParamMeta,
@@ -53,12 +56,7 @@ import {
 } from './utils/persist'
 import { keepUnreadable } from './utils/rescue'
 import { sameInstrument } from './utils/sameInstrument'
-import {
-  copyName,
-  freeName,
-  placeInLibrary,
-  type SharedScene,
-} from './utils/shareLink'
+import { placeInLibrary, type SharedScene } from './utils/shareLink'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 import { buildStateMessages, crcMessages } from './utils/syncMessages'
 
@@ -136,6 +134,10 @@ const getInitialState = (): State => {
   if (boot.adjusted?.length)
     console.warn(
       `settings outside the module's range, loaded as the module stores them: ${boot.adjusted.join(', ')}`,
+    )
+  if (boot.renamed?.length)
+    console.warn(
+      `names outside the name rule, renamed: ${boot.renamed.join(', ')}`,
     )
   if (boot.dangling)
     console.warn(
@@ -549,7 +551,9 @@ const useParam = (id: Param, op: OperatorId) => {
   }
 }
 
-function addToLibrary(name: string, inst?: Instrument) {
+// the library's one way in: a name that breaks the rule throws, never lands as an entry
+function addToLibrary(raw: string, inst?: Instrument) {
+  const name = toName(raw)
   const instrument = deepClone(inst ? inst : initialInstrument)
   const id = crypto.randomUUID()
 
@@ -593,7 +597,15 @@ function isChannelDirty(ch: Snapshot<Channel>, lib: Snapshot<Library>) {
 }
 
 const channelName = (ch: Snapshot<Channel>, lib: Snapshot<Library>) =>
-  `${lib[ch.origin].name}${isChannelDirty(ch, lib) ? ' (*)' : ''}`
+  `${lib[ch.origin].name}${isChannelDirty(ch, lib) ? EDITED_MARK : ''}`
+
+export const ChannelName = ({
+  ch,
+  lib,
+}: {
+  ch: Snapshot<Channel>
+  lib: Snapshot<Library>
+}) => <UserName name={lib[ch.origin].name} edited={isChannelDirty(ch, lib)} />
 
 // false when the user keeps unsaved edits in one of the cells
 const fillCells = (
@@ -725,7 +737,7 @@ const assignFromChannel = (sid: number, cid: number): boolean =>
 // a patch file's patch, added under a free name and selected; its cells keep their sound
 const importPatchFile = (
   file: PatchFile,
-  nameAs: (taken: string[], name: string) => string = freeName,
+  nameAs: (taken: string[], name: string) => Name = freeName,
 ): { patch: string; added: string[] } => {
   const added: string[] = []
   const patch = placeOrigins(
@@ -854,6 +866,8 @@ const loadBackup = (raw: string): string | null => {
       'This backup is from before the instrument bank: your current bank is kept.',
     restored.adjusted.length &&
       `Settings outside the module's range load as the module stores them: ${restored.adjusted.join(', ')}.`,
+    restored.renamed.length &&
+      `Names that are blank, too long or hold control characters load renamed: ${restored.renamed.join(', ')}.`,
     restored.dangling &&
       `${restored.dangling} references to an instrument that is not in it: those cells show Init, those bank slots play their factory instrument.`,
   ].filter(Boolean)

@@ -6657,6 +6657,9 @@ const openPage = async () => {
   })
   ok(
     'tuning check: absent without #admin; raw input on the chosen device; in tune, +50 c offset and its recalibration confirmed as 4 counts, the user sound compared; state byte-identical and every CC back to the editor value',
+  )
+}
+
 // MIDI Out keeps its pace in a hidden tab: Chrome runs a hidden page's timers once a second
 {
   const FAKE_OUT = `(() => {

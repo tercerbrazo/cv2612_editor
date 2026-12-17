@@ -15,9 +15,9 @@ import {
 import { useNoticeEscape } from './escape'
 import { TITLE } from './section-actions'
 import { ownsEditor } from './tab-owner'
+import { copyName, toName } from './utils/names'
 import type { PatchFile } from './utils/patchFile'
 import {
-  copyName,
   instrumentLinkFromUrl,
   instrumentLinkUrl,
   PATCH_PARAM,
@@ -175,7 +175,7 @@ export const sayPatchAdded = ({
 
 // a new patch, never over one: a taken name is named as Duplicate names a copy
 const linkedPatchName = (taken: string[], name: string) =>
-  taken.includes(name) ? copyName(taken, name) : name
+  taken.includes(name) ? copyName(taken, name) : toName(name)
 
 export function addPendingPatch() {
   if (!ownsEditor()) return

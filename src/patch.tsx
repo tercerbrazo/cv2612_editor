@@ -3,7 +3,7 @@ import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import { holdUi, stopHold } from './audio/hold'
 import {
-  channelName,
+  ChannelName,
   copyCell,
   copySelected,
   createPatch,
@@ -35,7 +35,7 @@ import { ownsEditor } from './tab-owner'
 import { askName } from './utils/askName'
 import { followMessage, releaseMessage } from './utils/follow'
 import { followUi, lastCell, lastSelected } from './utils/lastCell'
-import { copyName } from './utils/shareLink'
+import { copyName } from './utils/names'
 import { STORAGE_KEY, writeItem } from './utils/storage'
 
 const playScene = (sid: number, rc: number) => {
@@ -524,7 +524,7 @@ const Patch = () => {
                       setAnchor(null)
                     }}
                   >
-                    {channelName(ch, snap.library)}
+                    <ChannelName ch={ch} lib={snap.library} />
                     <Grip sid={sid as SceneId} cid={cid as ChannelId} />
                   </td>
                 )

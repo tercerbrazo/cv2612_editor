@@ -4,6 +4,14 @@
 // UTF-8 name, then a CRC-8 of everything before it.
 import { ChannelParamEnum, OperatorParamEnum } from '../enums.ts'
 import { crc32_push } from './checksum.ts'
+import {
+  checkName,
+  cutName,
+  freeName,
+  type Name,
+  numberedName,
+  toName,
+} from './names.ts'
 import { getParamMeta, isParamValue } from './paramsHelpers.ts'
 import { PATCH_FILE_KIND, type PatchFile } from './patchFile.ts'
 import { CURRENT_VERSION } from './persist.ts'
@@ -11,14 +19,11 @@ import { sameInstrument } from './sameInstrument.ts'
 
 export const SHARE_PARAM = 'i'
 const VERSION = '2'
-// in code points: a cut never splits a character, and encode and decode count alike
-const NAME_MAX = 60
-const codePoints = (s: string): string[] => [...s]
 
 const CHANNEL_KEYS = Object.values(ChannelParamEnum) as ChannelParam[]
 const OPERATOR_KEYS = Object.values(OperatorParamEnum) as OperatorParam[]
 
-export type SharedInstrument = { name: string; instrument: Instrument }
+export type SharedInstrument = { name: Name; instrument: Instrument }
 
 // Frozen wire layout of v2: changing an entry breaks every link already shared.
 // scripts/test-share-link.mjs checks it covers every parameter at its editor bit width.
@@ -148,14 +153,6 @@ function onlyKeys(
   if (extra.length) throw new Error(`${where}unknown field ${extra.join(', ')}`)
 }
 
-export function checkName(raw: unknown): string {
-  if (typeof raw !== 'string') throw new Error('name must be text')
-  const name = raw.trim()
-  if (!name || codePoints(name).length > NAME_MAX)
-    throw new Error(`name must be 1-${NAME_MAX} characters`)
-  return name
-}
-
 export function checkInstrument(raw: unknown): SharedInstrument {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw))
     throw new Error('not an instrument')
@@ -198,9 +195,6 @@ const READERS: Record<string, (bytes: Uint8Array) => unknown> = {
 
 const pick = (o: object, keys: readonly string[]) =>
   Object.fromEntries(keys.map((k) => [k, (o as Record<string, unknown>)[k]]))
-
-export const cutName = (name: string) =>
-  codePoints(name.trim()).slice(0, NAME_MAX).join('')
 
 // a library entry carries more than the link (its origin, a cell's routing), and its name may be longer
 export const toShared = (name: string, inst: Instrument): SharedInstrument =>
@@ -257,31 +251,28 @@ export function parseInstrumentLink(text: string): SharedInstrument {
   return decodeInstrumentLink(t)
 }
 
-// the first of `name`, `name (2)`, `name (3)`... that is not taken
-export function freeName(taken: Iterable<string>, name: string): string {
-  const used = new Set(taken)
-  let unique = name
-  for (let n = 2; used.has(unique); n++) unique = `${name} (${n})`
-  return unique
-}
-
-// a copy of `name`: its numbered suffix is dropped first, so a copy of "Bass (2)" is "Bass (3)"
-export const copyName = (taken: Iterable<string>, name: string): string =>
-  freeName(taken, name.replace(/ \(\d+\)$/, ''))
-
-// an entry named `name`, or the " (2)", " (3)"... placeInLibrary gave it on a clash
+// an entry named `name`, or the " (2)", " (3)"... placeInLibrary gave it on a clash; both sides
+// compare as a link carries them, the suffix taken off before the cut
 const sameName = (entry: string, name: string) => {
-  const [e, n] = [cutName(entry), cutName(name)]
-  return e === n || (e.startsWith(n) && /^ \(\d+\)$/.test(e.slice(n.length)))
+  const n = cutName(name)
+  if (cutName(entry) === n) return true
+  const numbered = / \((\d+)\)$/.exec(entry)
+  if (numbered === null) return false
+  // older entries kept the whole name before the suffix, past NAME_MAX
+  return (
+    numberedName(n, Number(numbered[1])) === entry ||
+    cutName(entry.slice(0, numbered.index)) === n
+  )
 }
 
 // where a shared instrument lands: an entry with its name and sound is reused, else it is added
 // under its name, " (2)", " (3)"... when taken; a link cuts names, so they compare cut
 export function placeInLibrary(
   entries: { id: string; name: string; instrument: Instrument }[],
-  name: string,
+  raw: string,
   inst: Instrument,
-): { reuse: string } | { name: string } {
+): { reuse: string } | { name: Name } {
+  const name = toName(raw)
   const same = entries.find(
     (e) => sameName(e.name, name) && sameInstrument(e.instrument, inst),
   )
@@ -489,7 +480,7 @@ function unpackPatchV1(bytes: Uint8Array): PatchFile {
     version: CURRENT_VERSION,
     patch: {
       id: '',
-      name: u.name,
+      name: toName(u.name),
       routing: u.routing as Patch['routing'],
       scenes: u.lfo.map((lfo, sid) => ({
         lfo,
@@ -562,7 +553,7 @@ function collectCells(
 export function encodePatchLink(patch: Patch, library: Library): string {
   const bytes = packCells({
     ...collectCells(patch.scenes, 0, library),
-    name: checkName(cutName(patch.name)),
+    name: toName(patch.name),
     routing: [...patch.routing],
   })
   return `${PATCH_VERSION}.${toB64url(bytes)}`
