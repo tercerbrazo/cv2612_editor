@@ -148,7 +148,9 @@ export function pasteEventLink(e: ClipboardEvent, own: string | null): boolean {
   const text = e.clipboardData?.getData('text/plain') ?? ''
   if (text === own) return false // the cell this tab copied: pasted as a cell, no card
   const url = pastedLinkUrl(text)
-  return url !== null && linkParamsIn(url) && openPastedLink(text)
+  if (url === null || !linkParamsIn(url)) return false
+  openPastedLink(text) // a link that fails to decode is still a link: said, never pasted as cells
+  return true
 }
 
 export function addPending() {
