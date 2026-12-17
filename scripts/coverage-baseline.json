@@ -7,8 +7,8 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.16,
-      "lines": 7387,
+      "line": 98.17,
+      "lines": 7431,
       "missed": 136
     },
     "files": {
@@ -29,7 +29,7 @@
       },
       "src/diagnostics/pitch.ts": {
         "line": 100,
-        "lines": 167,
+        "lines": 165,
         "missed": 0
       },
       "src/diagnostics/tuning.ts": {
@@ -135,6 +135,11 @@
       "src/utils/carriers.ts": {
         "line": 100,
         "lines": 13,
+        "missed": 0
+      },
+      "src/utils/categories.ts": {
+        "line": 100,
+        "lines": 31,
         "missed": 0
       },
       "src/utils/channelBytes.ts": {
@@ -264,17 +269,17 @@
       },
       "src/utils/persist.ts": {
         "line": 100,
-        "lines": 268,
+        "lines": 281,
         "missed": 0
       },
       "src/utils/pitchModel.gen.ts": {
         "line": 100,
-        "lines": 10,
+        "lines": 11,
         "missed": 0
       },
       "src/utils/pitchModel.ts": {
         "line": 100,
-        "lines": 31,
+        "lines": 32,
         "missed": 0
       },
       "src/utils/readDmp.ts": {
