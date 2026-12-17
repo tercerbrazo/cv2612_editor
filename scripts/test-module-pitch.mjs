@@ -21,6 +21,7 @@ import {
   CV_PER_SEMITONE,
   FNUM_SHIFT,
 } from '../src/utils/pitchModel.gen.ts'
+import { FACTORY_SOUNDS } from './factory-bank.mjs'
 
 const NOTES = [24, 36, 48, 60, 69, 72, 84, 96, 108]
 const TRIM_CENTS = -1200 * Math.log2(CLOCK_TRIM)
@@ -103,9 +104,7 @@ assert.equal(
   1,
   'MUL 1 plays the note in every YM2612 tool the editor imports from',
 )
-const init = JSON.parse(readFileSync('src/instruments.json', 'utf8')).find(
-  (i) => i.name === 'Init',
-)
+const init = FACTORY_SOUNDS.find((i) => i.name === 'Init')
 assert.deepEqual(
   init.operators.map((o) => o.mul),
   [CONCERT_MUL, CONCERT_MUL, CONCERT_MUL, CONCERT_MUL],

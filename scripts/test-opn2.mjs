@@ -17,12 +17,13 @@ import {
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
 import { OP_TO_DIGIT } from '../src/utils/carriers.ts'
 import { CONCERT_MUL } from '../src/utils/pitchModel.gen.ts'
+import { FACTORY_SOUNDS } from './factory-bank.mjs'
 
 const V = 'vendor/nuked-opn2'
 const load = async (path) =>
   (await WebAssembly.instantiate(readFileSync(path))).instance.exports
 const shipped = await load('src/audio/opn2.wasm')
-const library = JSON.parse(readFileSync('src/instruments.json', 'utf8'))
+const library = FACTORY_SOUNDS
 assert.ok(
   library.length > 40,
   `instruments.json has ${library.length} instruments`,

@@ -2,6 +2,11 @@
 // Pure: no DOM, so scripts/test-persist.mjs runs exactly this code.
 
 import { NUM_VOICES } from '../monitor/frames.ts'
+import {
+  type Category,
+  factoryCategory,
+  toCategoryFilter,
+} from './categories.ts'
 import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
 import {
   BINDING_INDEX_COUNT,
@@ -82,11 +87,13 @@ export function defaultBankIds(library: Library): string[] {
   return ids
 }
 
-export function factoryLibrary(
-  bank: readonly (Instrument & { name: string })[],
-): Library {
+// an entry of src/instruments.json: the sound, its name, and the library's category (metadata only)
+export type FactoryEntry = Instrument & { name: string; category?: unknown }
+
+export function factoryLibrary(bank: readonly FactoryEntry[]): Library {
   return Object.fromEntries(
-    bank.map(({ name, ...instrument }) => {
+    bank.map(({ name, category, ...instrument }) => {
+      factoryCategory(name, category)
       const id = factoryId(name)
       return [
         id,
@@ -100,6 +107,17 @@ export function factoryLibrary(
     }),
   )
 }
+
+// library id → category, for the factory entries that name one
+export const factoryCategories = (
+  bank: readonly FactoryEntry[],
+): Record<string, Category> =>
+  Object.fromEntries(
+    bank.flatMap(({ name, category }) => {
+      const c = factoryCategory(name, category)
+      return c ? [[factoryId(name), c]] : []
+    }),
+  )
 
 function remapOrigins(s: Raw, to: (id: string) => string): Raw {
   const patches = Object.fromEntries(
@@ -285,6 +303,7 @@ export function restoreState(
       .map(([k, v]) => `${k} ${s.settings[k]}→${v}`),
     state: {
       ...fixed,
+      browserCategory: toCategoryFilter(fixed.browserCategory),
       library,
       bank,
       settings,

@@ -56,6 +56,7 @@ const SUITES = [
   ['app-update', 'node', 'scripts/test-app-update.mjs'],
   ['midi-access', 'node', 'scripts/test-midi-access.mjs'],
   ['storage', 'node', TS, 'scripts/test-storage.mjs'],
+  ['categories', 'node', TS, 'scripts/test-categories.mjs'],
   ['error-handling', 'node', 'scripts/test-error-handling.mjs'],
   ['manual-svg', 'node', 'scripts/test-manual-svg.mjs'],
   ['manual-assets', 'node', 'scripts/test-manual-assets.mjs'],
