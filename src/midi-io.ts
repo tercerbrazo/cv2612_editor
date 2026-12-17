@@ -12,12 +12,15 @@ import {
 type SpeedPreset = 'turbo' | 'fast' | 'normal' | 'slow' | 'shitty'
 const state: {
   ma?: MIDIAccess
+  // the user's pick, saved: null never picked, '' Not Connected; midiOutId is it while connected
+  chosenOutId: string | null
   midiOutId: string
   midiInId: string
   speedPreset: SpeedPreset
   accessError: string | null
 } = {
   ma: undefined,
+  chosenOutId: null,
   midiOutId: '',
   midiInId: '',
   speedPreset: 'normal',
@@ -83,11 +86,20 @@ const sub = <T extends keyof EventMap>(event: T, callback: Callback<T>) => {
   }
 }
 
-const setMidiOutId = (midiOutId: string) => {
-  const changed = state.midiOutId !== midiOutId
-  state.midiOutId = midiOutId
-  if (changed) pub('midiOutSelected', { id: midiOutId })
-  saveMidiOutId(midiOutId)
+// the one place the selection changes: a device that comes or goes and the pick are seen together
+const selectOut = () => {
+  const chosen = state.chosenOutId
+  const id = chosen && state.ma?.outputs.get(chosen) ? chosen : ''
+  if (id === state.midiOutId) return
+  state.midiOutId = id
+  pub('midiOutSelected', { id })
+}
+
+// the user's pick, Not Connected ('') included; a device unplugged meanwhile is picked again when back
+const chooseMidiOut = (id: string) => {
+  state.chosenOutId = id
+  saveMidiOutId(id)
+  selectOut()
 }
 
 const setSpeedPreset = (speedPreset: SpeedPreset) => {
@@ -98,7 +110,7 @@ const refresh = () => {
   if (!state.ma) return
 
   const outputs = Array.from(state.ma.outputs.values())
-
+  selectOut()
   pub('midiStateChanged', {
     outputs,
   })
@@ -141,8 +153,7 @@ const init = async () => {
     ma.onstatechange = refresh
     // restore the last-picked output so a reload doesn't silently lose it —
     // telemetry can keep flowing and hide that stimuli have no output to send to
-    const saved = loadMidiOutId()
-    if (saved && ma.outputs.get(saved)) state.midiOutId = saved
+    state.chosenOutId = loadMidiOutId()
     state.midiInId = readItem(STORAGE_KEY.midiInId) ?? ''
     state.accessError = null
     refresh()
@@ -247,7 +258,7 @@ export type { SpeedPreset }
 export default {
   pub,
   sub,
-  setMidiOutId,
+  chooseMidiOut,
   setMidiInId,
   setSpeedPreset,
   sendCC,

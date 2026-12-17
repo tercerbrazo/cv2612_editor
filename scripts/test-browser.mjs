@@ -33,6 +33,7 @@ import { USE_THIS_TAB } from '../src/tab-owner.ts'
 import { readBankFile } from '../src/utils/bankFile.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
+import { followMessage, releaseMessage } from '../src/utils/follow.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { getParamMidiCc } from '../src/utils/paramsHelpers.ts'
@@ -6751,6 +6752,85 @@ const openPage = async () => {
   )
   ok(
     'a full storage: the next edit shows «Your changes are not being saved» with Download backup; saves that succeed later clear it',
+  )
+}
+
+// MIDI Out: «Not Connected» is a pick that survives a reload; a device unplugged and back is picked
+// again in the same render that lists it, so Live neither lets go of it nor takes it twice
+{
+  const TWO_OUTS = `(() => {
+    window.__sent = []
+    const mk = (id) => { const o = { id, name: 'Out ' + id, state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push([id, ...d]) }, open: async () => o, close: async () => o, addEventListener() {}, removeEventListener() {} }; return o }
+    const outs = { o1: mk('o1'), o2: mk('o2') }
+    const ma = { inputs: new Map(), outputs: new Map(Object.entries(outs)), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+    window.__unplug = (id) => { outs[id].state = 'disconnected'; ma.outputs.delete(id); ma.onstatechange?.({ port: outs[id] }) }
+    window.__replug = (id) => { outs[id].state = 'connected'; ma.outputs.set(id, outs[id]); ma.onstatechange?.({ port: outs[id] }) }
+    navigator.requestMIDIAccess = async () => ma
+  })()`
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: TWO_OUTS,
+  })
+  await open(null)
+  const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
+  await reloaded(() => cdp('Page.reload'), 'the editor with two Outs', EDITOR)
+  const pick = (v) =>
+    js(
+      `(() => { const s = document.querySelector('select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(v)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  const out = () => js(`document.querySelector('select.out').value`)
+  const ALG = (n) =>
+    `document.querySelector('.algo-strip button[aria-label="algorithm ${n}"]')`
+  await until('both Outs listed', () =>
+    js(`document.querySelectorAll('select.out option').length === 3 || null`),
+  )
+  await pick('o1')
+  await until('o1 picked', async () => ((await out()) === 'o1' ? true : null))
+  // Live on o1, o1 unplugged and back: no release, one take
+  const LIVE = `document.querySelector('nav.section-bar button[aria-label="live"]')`
+  await click(LIVE)
+  await sleep(400)
+  await js(`window.__unplug('o1')`)
+  await sleep(300)
+  await js('window.__sent = []')
+  await js(`window.__replug('o1')`)
+  await sleep(500)
+  const after = await js('window.__sent')
+  const release = ['o1', 0xb0 + releaseMessage()[0], releaseMessage()[1], 0]
+  assert.ok(
+    !after.some((m) => JSON.stringify(m) === JSON.stringify(release)),
+    `o1 back with Live on: it was sent a release of W, then taken again: ${JSON.stringify(after)}`,
+  )
+  assert.equal(
+    after.filter((m) => m[2] === followMessage(0, 0)[1]).length,
+    1,
+    `o1 back: Live takes W once: ${JSON.stringify(after)}`,
+  )
+  await click(LIVE)
+  await pick('')
+  await until('Not Connected picked', async () =>
+    (await out()) === '' ? true : null,
+  )
+  await reloaded(() => cdp('Page.reload'), 'the editor reloaded', EDITOR)
+  await until('both Outs listed after the reload', () =>
+    js(`document.querySelectorAll('select.out option').length === 3 || null`),
+  )
+  await sleep(300)
+  assert.equal(
+    await out(),
+    '',
+    'Not Connected picked, then a reload: the editor picked the old device again',
+  )
+  await js('window.__sent = []')
+  await click(ALG(5))
+  await sleep(400)
+  assert.deepEqual(await js('window.__sent'), [], 'and an edit went out to it')
+
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  await js(`localStorage.removeItem(${JSON.stringify(STORAGE_KEY.midiOutId)})`)
+  ok(
+    'MIDI Out: Not Connected survives a reload and sends nothing; a device unplugged and back with Live on hears no release, one take',
   )
 }
 

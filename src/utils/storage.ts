@@ -79,9 +79,10 @@ export const removeItem = (key: StorageKey): boolean =>
     false,
   )
 
+// null: never picked; '': the user picked Not Connected
 export const loadMidiOutId = (): string | null =>
   readItem(STORAGE_KEY.midiOutId)
 
-// '' is never stored: a statechange while the saved device is briefly absent would erase it for good
+// the user's pick only (MidiIO.chooseMidiOut): a device briefly absent never reaches here
 export const saveMidiOutId = (id: string): boolean =>
-  id !== '' && writeItem(STORAGE_KEY.midiOutId, id)
+  writeItem(STORAGE_KEY.midiOutId, id)
