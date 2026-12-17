@@ -222,12 +222,20 @@ await new Promise((r, j) => {
 let nextId = 1
 const pending = new Map()
 const errors = []
+const leavePrompts = []
 ws.onmessage = (m) => {
   const msg = JSON.parse(m.data)
   if (msg.id && pending.has(msg.id)) {
     const { resolve, reject } = pending.get(msg.id)
     pending.delete(msg.id)
     msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result)
+  } else if (
+    msg.method === 'Page.javascriptDialogOpening' &&
+    msg.params.type === 'beforeunload'
+  ) {
+    // the leave-page prompt: left as a user who leaves anyway, and counted
+    leavePrompts.push(groups)
+    cdp('Page.handleJavaScriptDialog', { accept: true })
   } else if (msg.method === 'Page.javascriptDialogOpening') {
     // a prompt/confirm/alert freezes the page; fail with its text instead of hanging
     console.error(
@@ -5767,6 +5775,11 @@ const openPage = async () => {
       const v = await view(t)
       return v.banner !== null && v.inert ? v : null
     })
+  // what a close or reload dispatches; busy is the MIDI Out light, lit while the queue drains
+  const leaving = (t) =>
+    t.js(
+      `(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return { asks: e.defaultPrevented, busy: !!document.querySelector('.midi-panel i.active') } })()`,
+    )
   const load = async (t, url = `${ORIGIN}/`) => {
     await t.cdp('Page.navigate', { url })
     await until('the editor', () => t.js(EDITOR))
@@ -5867,13 +5880,39 @@ const openPage = async () => {
   )
   await readOnly(tab2, 'tab 2 still read-only: a reload hands nothing over')
 
+  await until('tab 1 with nothing left to send', async () => {
+    const l = await leaving(tab1)
+    return l.busy ? null : l
+  })
+  assert.equal(
+    (await leaving(tab1)).asks,
+    false,
+    'closing the owner with an empty MIDI Out queue asks nothing',
+  )
+
   // a SYNC in flight when tab 2 takes over: tab 1 stops at the take-over, what it queued stays queued
   await js('window.__sent = []')
   await js(`document.querySelector('a[title="Sync MIDI"]').click()`)
   await until('the sync under way', () =>
     js('window.__sent.length > 3 || null'),
   )
+  assert.deepEqual(
+    await leaving(tab1),
+    { asks: true, busy: true },
+    'closing the owner mid-SYNC asks before leaving',
+  )
+  assert.equal(
+    (await leaving(tab2)).asks,
+    false,
+    'closing the read-only tab during the SYNC asks nothing',
+  )
   await takeOverIn(tab2)
+  await readOnly(tab1, 'tab 1 read-only once taken over mid-SYNC')
+  assert.deepEqual(
+    await leaving(tab1),
+    { asks: false, busy: true },
+    'its queue still draining, the robbed tab asks nothing: none of it goes out',
+  )
   assert.equal(
     (await owner(tab2, 'tab 2 to own the editor')).value,
     '60',
@@ -5990,11 +6029,40 @@ const openPage = async () => {
     'and A edits on from what B saved',
   )
   await tabB.close()
+  // the real prompt, behind a user gesture (it needs one): a reload mid-SYNC asks, an idle one not
+  const prompts = leavePrompts.length
+  const gesture = (expression) =>
+    cdp('Runtime.evaluate', { expression, userGesture: true })
+  const SYNC = `document.querySelector('a[title="Sync MIDI"]').click()`
+  await gesture(SYNC)
+  await until('the sync under way', () =>
+    js('window.__sent.length > 3 || null'),
+  )
+  await reloaded(() => cdp('Page.reload'), 'tab 1 reloaded mid-SYNC', EDITOR)
+  assert.equal(
+    leavePrompts.length,
+    prompts + 1,
+    'a reload mid-SYNC brings up the leave-page prompt',
+  )
+  await gesture(SYNC)
+  await until('the second sync under way', () =>
+    js('window.__sent.length > 3 || null'),
+  )
+  await until('tab 1 idle after its SYNC', async () => {
+    const l = await leaving(tab1)
+    return l.busy ? null : l
+  })
+  await reloaded(() => cdp('Page.reload'), 'tab 1 reloaded idle', EDITOR)
+  assert.equal(
+    leavePrompts.length,
+    prompts + 1,
+    'a reload with the queue empty brings up none',
+  )
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
     identifier: fake.identifier,
   })
   ok(
-    'two tabs: the second opens read-only with the banner, saves and sends nothing; a reload keeps the owner; Use this tab takes over with the saved state and turns the other read-only; a closed owner frees it; edit in A + add from a link in B + edit in A loses nothing',
+    'two tabs: the second opens read-only with the banner, saves and sends nothing; a reload keeps the owner; Use this tab takes over with the saved state and turns the other read-only; a closed owner frees it; only the owner with MIDI still queued asks before leaving; edit in A + add from a link in B + edit in A loses nothing',
   )
 }
 
@@ -6267,6 +6335,8 @@ const openPage = async () => {
 }
 
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
-console.log(`browser: ${groups} groups passed, no page errors`)
+console.log(
+  `browser: ${groups} groups passed, no page errors; ${leavePrompts.length} leave-page prompts accepted, after groups ${leavePrompts.join(', ') || '-'}`,
+)
 ws.close()
 process.exit(0)

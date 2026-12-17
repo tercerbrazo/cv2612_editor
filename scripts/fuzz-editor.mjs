@@ -171,6 +171,7 @@ await new Promise((r, j) => {
 let nextId = 0
 const pend = new Map()
 const pageErrors = []
+let leavePrompts = 0
 const consoleErrors = []
 ws.onmessage = (m) => {
   const d = JSON.parse(m.data)
@@ -186,7 +187,14 @@ ws.onmessage = (m) => {
     consoleErrors.push(
       `${d.params.type}: ${d.params.args.map((a) => a.value ?? a.description).join(' ')}`,
     )
-  if (d.method === 'Page.javascriptDialogOpening')
+  // the leave-page prompt of a reload mid-SYNC is the editor's; left as a user would, and counted
+  if (
+    d.method === 'Page.javascriptDialogOpening' &&
+    d.params.type === 'beforeunload'
+  ) {
+    leavePrompts++
+    cdp('Page.handleJavaScriptDialog', { accept: true })
+  } else if (d.method === 'Page.javascriptDialogOpening')
     pageErrors.push(`a native ${d.params.type} dialog: ${d.params.message}`)
   const p = pend.get(d.id)
   if (p) {
@@ -1347,6 +1355,7 @@ if (FW)
     }
   }
 const never = all.names.filter((n) => !all.used.has(n))
+console.log(`leave-page prompts accepted: ${leavePrompts}`)
 console.log(
   `actions used: ${[...all.used].map(([k, v]) => `${k} ${v}`).join(', ')}`,
 )
