@@ -1,7 +1,7 @@
 /*
  * Mutation check of the ICSP flash tests: each mutation breaks one rule of the flasher and
  * the suites must fail. A mutation that does not match exactly once is an error, not a skip.
- * npm run test:mutate-flash
+ * npm run test:mutate-flash (node suites), npm run test:mutate-flash -- --browser (System in Chrome)
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -88,11 +88,37 @@ const MUTATIONS = [
     'if (false)',
   ],
 ]
-const SUITES = [
+const NODE_SUITES = [
   ['node', ['scripts/test-flash-scenarios.mjs']],
   ['node', ['scripts/test-isp-fuses.mjs']],
   ['node', ['scripts/test-catalog.mjs']],
 ]
+// --browser: the System page's own mutations, against the built editor in Chrome (minutes each)
+const BROWSER = process.argv.includes('--browser')
+const UI = 'src/flasher/FirmwareFlasher.tsx'
+const BROWSER_MUTATIONS = [
+  [
+    'the button keeps the ICSP label on both routes',
+    UI,
+    '{flashLabel(route)}',
+    "{flashLabel('icsp')}",
+  ],
+  [
+    'the button keeps the MIDI label on both routes',
+    UI,
+    '{flashLabel(route)}',
+    "{flashLabel('midi')}",
+  ],
+]
+const SUITES = BROWSER
+  ? [
+      [
+        'node',
+        ['--experimental-transform-types', 'scripts/test-browser-flash.mjs'],
+      ],
+    ]
+  : NODE_SUITES
+const ACTIVE = BROWSER ? BROWSER_MUTATIONS : MUTATIONS
 const passes = () =>
   SUITES.every(([cmd, args]) => {
     try {
@@ -108,7 +134,7 @@ const passes = () =>
 
 if (!passes()) throw new Error('the suites fail unmutated: fix them first')
 const survived = []
-for (const [name, file, from, to] of MUTATIONS) {
+for (const [name, file, from, to] of ACTIVE) {
   const orig = readFileSync(file, 'utf8')
   const n = orig.split(from).length - 1
   if (n !== 1)
@@ -122,7 +148,5 @@ for (const [name, file, from, to] of MUTATIONS) {
     writeFileSync(file, orig)
   }
 }
-console.log(
-  `\n${MUTATIONS.length - survived.length}/${MUTATIONS.length} killed`,
-)
+console.log(`\n${ACTIVE.length - survived.length}/${ACTIVE.length} killed`)
 if (survived.length) process.exit(1)

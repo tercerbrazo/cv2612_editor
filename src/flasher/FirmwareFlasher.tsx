@@ -61,9 +61,9 @@ import MidiOutputSelect from './MidiOutputSelect'
 import { type OnModule, recordFlash } from './onModule'
 import { saveOnModule } from './onModuleStore'
 import Panel from './Panel'
+import { flashLabel, ROUTE_LABEL, type Route } from './routes'
 import './flasher.sass'
 
-type Route = 'icsp' | 'midi'
 // an image and the instrument names its bank holds, taken together
 type Flashable = { image: Image; names: string[] }
 type Source =
@@ -76,7 +76,6 @@ type Status = {
   total?: number
 }
 
-const ROUTE_LABEL: Record<Route, string> = { icsp: 'ICSP', midi: 'MIDI' }
 const ROUTE_TITLE: Record<Route, string> = {
   midi: 'Module in use — update over MIDI',
   icsp: 'New module or recovery — program over ICSP',
@@ -594,7 +593,7 @@ export default function FirmwareFlasher({
           disabled={busy || blocker !== null}
           onClick={() => void flash()}
         >
-          Flash firmware
+          {flashLabel(route)}
         </button>
         {blocker && !busy && <span className="info">{blocker}</span>}
         {route === 'icsp' && (

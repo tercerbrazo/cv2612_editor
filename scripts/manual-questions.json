@@ -81,7 +81,7 @@
     "must": [
       "el editor dice cómo quedó el módulo y qué hacer",
       "powers up blue",
-      "volvé a apretar Flash firmware por ICSP"
+      "volvé a apretar Flash over ICSP"
     ]
   },
   {
@@ -89,7 +89,7 @@
     "anchor": "corte-midi",
     "must": [
       "mantené apretado el botón y prendé",
-      "Volvé a apretar Flash firmware"
+      "Volvé a apretar Flash over MIDI"
     ]
   }
 ]

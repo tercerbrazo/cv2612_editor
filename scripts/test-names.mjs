@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { flashLabel, ROUTE_LABEL } from '../src/flasher/routes.ts'
 import { initialSettings } from '../src/utils/defaultSettings.ts'
 import { MOD_MODE_MENU, MOD_MODE_NAMES } from '../src/utils/modModes.ts'
 import { manualSources } from './manual-sources.mjs'
@@ -115,3 +116,21 @@ for (const ax of 'XYZ') {
 console.log(
   `names: ${MOD_MODE_NAMES.join(' / ')} across ${files.length} files, chart and manual`,
 )
+
+// the tutorial names the flash button as System shows it on each route
+{
+  const said = [
+    ...manual.matchAll(/<span class="ui">(Flash over [^<]+)<\/span>/g),
+  ].map((m) => m[1])
+  const labels = Object.keys(ROUTE_LABEL).map(flashLabel)
+  assert.deepEqual(
+    said.filter((t) => !labels.includes(t)),
+    [],
+    `the tutorial names a flash button System does not have (it has ${labels.join(', ')})`,
+  )
+  for (const l of labels)
+    assert.ok(said.includes(l), `the tutorial never names «${l}»`)
+  console.log(
+    `ok - the tutorial names the flash button ${said.length} times, as System shows it on both routes`,
+  )
+}

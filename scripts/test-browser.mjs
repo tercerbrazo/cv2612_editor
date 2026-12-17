@@ -25,6 +25,7 @@ import {
   imageFromHex,
   parseCatalog,
 } from '../src/flasher/firmwareCatalog.ts'
+import { flashLabel } from '../src/flasher/routes.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
@@ -2844,9 +2845,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await setSel('.system-midi select', 'out1')
   await setSel('select[aria-label="Bank position 1"]', 'sys_slap_bass')
   await until('Flash enabled', () =>
-    js(`${button('Flash firmware')}?.disabled === false || null`),
+    js(`${button(flashLabel('midi'))}?.disabled === false || null`),
   )
-  await js(`${button('Flash firmware')}.click()`)
+  await js(`${button(flashLabel('midi'))}.click()`)
   await until('the send step', () =>
     js(`!!${button('Yes, send the firmware')} || null`),
   )
@@ -2870,7 +2871,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'back on System the flash is still shown',
   )
   assert.equal(
-    await js(`${button('Flash firmware')}?.disabled`),
+    await js(`${button(flashLabel('midi'))}?.disabled`),
     true,
     'no second flash while one runs',
   )
@@ -2916,7 +2917,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ),
   )
   assert.equal(
-    await js(`${button('Flash firmware')}.disabled`),
+    await js(`${button(flashLabel('midi'))}.disabled`),
     true,
     'Flash disabled when the image cannot load',
   )
@@ -4807,7 +4808,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const fw = await js(
     `[...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Firmware').nextElementSibling.querySelector('select').value`,
   )
-  const flashBtn = `[...document.querySelectorAll('.flasher .actions button.primary')].find((b) => b.textContent === 'Flash firmware')`
+  const flashBtn = `[...document.querySelectorAll('.flasher .actions button.primary')].find((b) => b.textContent === ${JSON.stringify(flashLabel('midi'))})`
   await until('Flash firmware enabled', () =>
     js(`${flashBtn} && !${flashBtn}.disabled || null`),
   )

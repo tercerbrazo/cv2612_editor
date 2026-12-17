@@ -13,6 +13,7 @@ import {
   imageFromHex,
   withBootloader,
 } from '../src/flasher/firmwareCatalog.ts'
+import { flashLabel } from '../src/flasher/routes.ts'
 import * as BP from '../src/utils/bootProtocol.gen.ts'
 import * as EL from '../src/utils/eepromLayout.gen.ts'
 import { parseIntelHex } from '../src/utils/ispFlasher.ts'
@@ -173,7 +174,24 @@ try {
     true,
     'MIDI is the default path',
   )
+  const primary = () =>
+    js(
+      `document.querySelector('.flasher.firmware .actions button.primary').textContent`,
+    )
+  assert.equal(
+    await primary(),
+    flashLabel('midi'),
+    'the button names the MIDI route',
+  )
   await shot('paths-midi')
+  await click(path(1))
+  assert.equal(
+    await primary(),
+    flashLabel('icsp'),
+    'the button follows the route to ICSP',
+  )
+  await click(path(0))
+  assert.equal(await primary(), flashLabel('midi'), 'and back to MIDI')
   await click(path(1))
   assert.equal(
     await js(`!!${radio('Keep everything')}?.querySelector('input').checked`),
@@ -192,7 +210,7 @@ try {
     'no bootloader option for users',
   )
   for (const t of [
-    'Flash firmware',
+    flashLabel('icsp'),
     'Read module',
     'Reset patches and settings only (no firmware)',
     'Load the programmer sketch onto the Uno',
@@ -208,12 +226,12 @@ try {
   )
   await shot('paths-icsp')
   ok(
-    'System: two paths, MIDI by default; ICSP shows the two memory options, the calibration line and its tools; no bootloader option',
+    'System: two paths, MIDI by default, the button named after its route; ICSP shows the two memory options, the calibration line and its tools; no bootloader option',
   )
 
   // a Uno without the programmer sketch: refused, nothing touched; then loaded from the page
   await setRig({ unoFlash: null })
-  await click(button('Flash firmware'))
+  await click(button(flashLabel('icsp')))
   let s = await done('the refusal')
   let c = await chip()
   assert.match(s, /✕.*Nothing on the module changed\./)
@@ -241,7 +259,7 @@ try {
   assert.match(rep.Firmware, /^none/)
   assert.match(rep.Calibration, /^none/)
   await shot('read-virgin')
-  await click(button('Flash firmware'))
+  await click(button(flashLabel('icsp')))
   s = await done('the virgin flash', 120000)
   c = await chip()
   assert.match(
@@ -287,7 +305,7 @@ try {
       eeprom: before,
     })
     await click(radio(label))
-    await click(button('Flash firmware'))
+    await click(button(flashLabel('icsp')))
     s = await done(label, 120000)
     c = await chip()
     assert.match(s, wantText)
@@ -335,7 +353,7 @@ try {
     ],
   ]) {
     await setRig({ unoFlash: 'sketch', fault: { kind: 'unplug', at } })
-    await click(button('Flash firmware'))
+    await click(button(flashLabel('icsp')))
     s = await done(`unplug at ${where}`, 120000)
     c = await chip()
     assert.match(s, /✕/)
@@ -352,7 +370,7 @@ try {
 
   // leaving System mid-flash: the flash goes on and the page reports it on return
   await setRig({ unoFlash: 'sketch' })
-  await click(button('Flash firmware'))
+  await click(button(flashLabel('icsp')))
   await until(
     'the flash running',
     async () => /Flashing over ICSP/.test(await status()) || null,
