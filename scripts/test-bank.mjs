@@ -69,7 +69,7 @@ const image = () => {
 }
 const bytesOf = (inst) => Uint8Array.from(encodeChannel(inst, BANK_LR))
 function user(size, overrides = {}) {
-  return { size, overrides }
+  return { size, overrides, name: '', file: '' }
 }
 
 // the firmware's shipped dial, encoded by the editor, is byte for byte what the build put behind the header
@@ -268,10 +268,10 @@ function user(size, overrides = {}) {
   ].map((b) => bankSummary(b, ids))
   assert.deepEqual(summaries, [
     'factory bank',
-    '42 positions, 1 changed',
-    '5 positions',
-    '5 positions, 1 changed',
-    '1 position',
+    'your bank · 42 positions · 1 changed from factory',
+    'your bank · 5 positions · 0 changed from factory',
+    'your bank · 5 positions · 1 changed from factory',
+    'your bank · 1 position · 0 changed from factory',
   ])
   ok(
     'withUserBank: shipped sends the image as is; overrides, a smaller size and 0 positions go in; overrides past the size wait',

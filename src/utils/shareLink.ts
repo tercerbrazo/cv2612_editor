@@ -148,7 +148,7 @@ function onlyKeys(
   if (extra.length) throw new Error(`${where}unknown field ${extra.join(', ')}`)
 }
 
-function checkName(raw: unknown): string {
+export function checkName(raw: unknown): string {
   if (typeof raw !== 'string') throw new Error('name must be text')
   const name = raw.trim()
   if (!name || codePoints(name).length > NAME_MAX)
@@ -156,7 +156,7 @@ function checkName(raw: unknown): string {
   return name
 }
 
-function checkInstrument(raw: unknown): SharedInstrument {
+export function checkInstrument(raw: unknown): SharedInstrument {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw))
     throw new Error('not an instrument')
   const obj = raw as Record<string, unknown>
@@ -199,11 +199,11 @@ const READERS: Record<string, (bytes: Uint8Array) => unknown> = {
 const pick = (o: object, keys: readonly string[]) =>
   Object.fromEntries(keys.map((k) => [k, (o as Record<string, unknown>)[k]]))
 
-const cutName = (name: string) =>
+export const cutName = (name: string) =>
   codePoints(name.trim()).slice(0, NAME_MAX).join('')
 
 // a library entry carries more than the link (its origin, a cell's routing), and its name may be longer
-const toShared = (name: string, inst: Instrument): SharedInstrument =>
+export const toShared = (name: string, inst: Instrument): SharedInstrument =>
   checkInstrument({
     name: cutName(name),
     ...pick(inst, CHANNEL_KEYS),

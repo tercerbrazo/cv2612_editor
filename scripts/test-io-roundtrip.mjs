@@ -231,6 +231,8 @@ const patch = {
     bank: {
       size: 9,
       overrides: { 0: mine[0].id, 4: mine[3].id, 30: mine[1].id },
+      name: 'Live set',
+      file: 'Live set 2026-01-31.json',
     },
   }
   const back = restoreState(JSON.parse(JSON.stringify(state)), library, {
