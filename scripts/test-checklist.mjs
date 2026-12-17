@@ -12,6 +12,9 @@ import {
   formatReport,
 } from '../src/monitor/checklist.ts'
 
+// far from UTC, so a UTC date or hour cannot pass for the local one
+process.env.TZ = 'Pacific/Kiritimati'
+
 let passed = 0
 const check = (name, fn) => {
   fn()
@@ -185,10 +188,13 @@ check('report: PASS summary and per-step lines', () => {
       { name: 'Rest', pass: true, detail: 'rest aX:-2 aY:0 aZ:1 P:62' },
       { name: 'Trimmer X', pass: true, detail: 'min:-128 max:127' },
     ],
-    new Date('2026-07-25T12:00:00Z'),
+    new Date(2026, 6, 25, 12, 0),
   )
   assert.ok(text.includes('CV2612 unit test'))
-  assert.ok(text.includes('2026-07-25 12:00'))
+  assert.ok(
+    text.includes('2026-07-25 12:00'),
+    'the report is dated in the local time it ran at, not UTC',
+  )
   assert.ok(text.includes('[PASS] Rest'))
   assert.ok(text.includes('[PASS] Trimmer X'))
   assert.ok(text.includes('RESULT: PASS (2/2 steps OK)'))

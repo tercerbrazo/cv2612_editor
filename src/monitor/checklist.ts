@@ -6,6 +6,8 @@
  * collects samples and renders the results.
  */
 
+import { localDateTime } from '../utils/localDate.ts'
+
 // step 1 (rest sanity)
 const QUIET_PP_MAX = 4 // max peak-to-peak per attenuverter at rest
 const PITCH_REST_MIN = 40 // sane P raw range at rest
@@ -203,7 +205,7 @@ export const formatReport = (
   const failed = steps.filter((s) => !s.pass).length
   return [
     'CV2612 unit test',
-    when.toISOString().replace('T', ' ').slice(0, 16),
+    localDateTime(when),
     '----------------------------------------',
     ...steps.map(
       (s) =>

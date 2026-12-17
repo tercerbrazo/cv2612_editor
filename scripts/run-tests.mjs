@@ -59,6 +59,7 @@ const SUITES = [
   ['categories', 'node', TS, 'scripts/test-categories.mjs'],
   ['tab-owner', 'node', TS, 'scripts/test-tab-owner.mjs'],
   ['rescue', 'node', TS, 'scripts/test-rescue.mjs'],
+  ['local-date', 'node', TS, 'scripts/test-local-date.mjs'],
   ['name-rule', 'node', TS, 'scripts/test-name-rule.mjs'],
   ['user-name', 'node', 'scripts/test-user-name.mjs'],
   ['error-handling', 'node', 'scripts/test-error-handling.mjs'],
