@@ -6655,6 +6655,56 @@ const openPage = async () => {
   })
   ok(
     'tuning check: absent without #admin; raw input on the chosen device; in tune, +50 c offset and its recalibration confirmed as 4 counts, the user sound compared; state byte-identical and every CC back to the editor value',
+// MIDI Out keeps its pace in a hidden tab: Chrome runs a hidden page's timers once a second
+{
+  const FAKE_OUT = `(() => {
+    window.__sent = []
+    const out = { id: 'tout', name: 'Tab Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+    const ma = { inputs: new Map(), outputs: new Map([['tout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+    navigator.requestMIDIAccess = async () => ma
+  })()`
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: FAKE_OUT,
+  })
+  await open(null)
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'tout')`,
+  )
+  const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
+  await reloaded(() => cdp('Page.reload'), 'the editor after reload', EDITOR)
+  const rate = async () => {
+    await js('window.__sent = []')
+    await js(`document.querySelector('a[title="Sync MIDI"]').click()`)
+    await sleep(2000)
+    return (await js('window.__sent.length')) / 2
+  }
+  const visible = await rate()
+  await js(
+    `new Promise((r) => { const t = () => document.querySelector('.midi-panel i.active') ? setTimeout(t, 50) : r(); t() })`,
+  )
+  await sleep(1500) // the first SYNC drains
+  const front = await openPage()
+  await front.cdp('Page.bringToFront')
+  await until('the editor hidden behind another tab', () =>
+    js(`document.visibilityState === 'hidden' || null`),
+  )
+  await sleep(1500)
+  const hidden = await rate()
+  await cdp('Page.bringToFront')
+  await front.close()
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  assert.ok(
+    visible > 50,
+    `fixture: a visible tab sends ${visible} messages/s at the Normal speed`,
+  )
+  assert.ok(
+    hidden > visible / 2,
+    `a SYNC from a hidden tab crawls at ${hidden} messages/s against ${visible} visible: its pump runs on throttled page timers`,
+  )
+  ok(
+    `MIDI Out paced the same in a hidden tab (${hidden}/s) as in a visible one (${visible}/s)`,
   )
 }
 

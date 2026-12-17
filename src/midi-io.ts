@@ -1,4 +1,5 @@
 import { ownsEditor } from './tab-owner.ts'
+import { paceAfter } from './utils/pace.ts'
 import { COMMANDS_CHANNEL } from './utils/settingsCC.ts'
 import {
   loadMidiOutId,
@@ -169,7 +170,7 @@ const whenIdle = (): Promise<void> =>
 // One line, one message per tick, each bound to the device it was meant for: a CC queued again
 // moves to the back with its new value (an on/off command after a clear must not jump ahead of it)
 const queue = new Map<string, { out: string; msg: number[] }>()
-let pump: ReturnType<typeof setTimeout> | undefined
+let pump: (() => void) | undefined
 const outBusy = (): boolean => queue.size > 0
 
 const tick = () => {
@@ -178,7 +179,7 @@ const tick = () => {
   if (head.done) return
   const [key, { out: id, msg }] = head.value
   queue.delete(key)
-  if (outBusy()) pump = setTimeout(tick, getInterval())
+  if (outBusy()) pump = paceAfter(getInterval(), tick)
   try {
     const out = state.ma?.outputs.get(id)
     if (out && out.state === 'connected' && ownsEditor()) out.send(msg)
@@ -202,7 +203,7 @@ const sendCCTo = (
   const msg = [0xb0 + (channel & 0x0f), number & 0x7f, value & 0x7f]
   queue.delete(key)
   queue.set(key, { out: id, msg })
-  if (!pump) pump = setTimeout(tick, MINIMUM_THROTTLE)
+  if (!pump) pump = paceAfter(MINIMUM_THROTTLE, tick)
   return true
 }
 

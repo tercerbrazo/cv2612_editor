@@ -1,5 +1,7 @@
 // factory checklist ("Unit test"); the evaluators live in checklist.ts
+
 import React, { useEffect, useRef, useState } from 'react'
+import { paceAfter, paceSleep } from '../utils/pace'
 import {
   describeQuiet,
   describeSweep,
@@ -87,8 +89,6 @@ const STEPS: StepDef[] = [
   },
 ]
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
 export const ChecklistPanel = ({
   subscribe,
   getLatestNote,
@@ -121,7 +121,7 @@ export const ChecklistPanel = ({
       const left = ms - (performance.now() - t0)
       if (left <= 0 || !alive()) break
       setRemaining(Math.ceil(left / 1000))
-      await sleep(100)
+      await paceSleep(100)
     }
     setRemaining(0)
   }
@@ -156,7 +156,7 @@ export const ChecklistPanel = ({
     noteClickRef.current = () => {
       clicked = true
     }
-    while (alive() && !clicked) await sleep(100)
+    while (alive() && !clicked) await paceSleep(100)
     noteClickRef.current = null
     if (!alive()) return { name: step.name, pass: false, detail: 'cancelled' }
 
@@ -173,7 +173,7 @@ export const ChecklistPanel = ({
     let r = evalNoteChange(notes)
     while (alive() && !r.pass && performance.now() - t0 < step.durMs) {
       setRemaining(Math.ceil((step.durMs - (performance.now() - t0)) / 1000))
-      await sleep(100)
+      await paceSleep(100)
       r = evalNoteChange(notes)
     }
     setRemaining(0)
@@ -219,7 +219,7 @@ export const ChecklistPanel = ({
       .writeText(formatReport(results))
       .then(() => {
         setCopied(true)
-        setTimeout(() => setCopied(false), 1500)
+        paceAfter(1500, () => setCopied(false))
       })
       // clipboard blocked: show the report as text to copy by hand
       .catch(() => setCopyFailed(true))
