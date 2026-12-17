@@ -57,7 +57,13 @@ ws.onmessage = (m) => {
       d.params.exceptionDetails.exception?.description ??
         d.params.exceptionDetails.text,
     )
-  if (d.method === 'Page.javascriptDialogOpening')
+  // the leave-page prompt of a reload with MIDI still queued: left as a user would
+  if (
+    d.method === 'Page.javascriptDialogOpening' &&
+    d.params.type === 'beforeunload'
+  )
+    cdp('Page.handleJavaScriptDialog', { accept: true })
+  else if (d.method === 'Page.javascriptDialogOpening')
     errors.push(`a ${d.params.type} dialog: ${d.params.message}`)
   pend.get(d.id)?.(d.result ?? d.error)
   pend.delete(d.id)
