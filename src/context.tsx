@@ -112,7 +112,7 @@ const initialState: State = {
   bank: { size: DEFAULT_BANK_IDS.length, overrides: {}, name: '', file: '' },
   patches: initialPatches,
   pid: initialPatch.id,
-  selection: [{ sid: 0, cid: 0 }],
+  selection: [{ sid: 0, cid: 0 } as ChannelRef],
   browserOn: false,
   browserCategory: ALL_CATEGORIES,
   browserType: 'library',
@@ -518,8 +518,9 @@ const useParam = (id: Param, op: OperatorId) => {
   const snap = useSnapshot(state)
 
   let ccHint = 'mixed CCs'
+  const target = lastSelected(snap.selection)
   if (snap.selection.length === 1) {
-    const { sid, cid } = snap.selection[0]
+    const { sid, cid } = target
     const { ch, cc } = getParamMidiCc(id, sid, cid, op)
     ccHint = `CC ${ch}:${cc}`
   }
@@ -527,22 +528,24 @@ const useParam = (id: Param, op: OperatorId) => {
   const selectedChannels = snap.selection.map((s) => {
     return snap.patches[snap.pid].scenes[s.sid].channels[s.cid]
   })
+  const targetChannel =
+    snap.patches[snap.pid].scenes[target.sid].channels[target.cid]
 
   if (isSettingParam(id)) {
     const value = snap.settings[id]
     return { ccHint, value, mixed: false }
   } else if (isSceneParam(id)) {
-    const value = snap.patches[state.pid].scenes[snap.selection[0].sid][id]
+    const value = snap.patches[state.pid].scenes[target.sid][id]
     const mixed = snap.selection.some(
       (s) => snap.patches[state.pid].scenes[s.sid][id] !== value,
     )
     return { ccHint, value, mixed }
   } else if (isChannelParam(id)) {
-    const value = selectedChannels[0][id]
+    const value = targetChannel[id]
     const mixed = selectedChannels.some((c) => c[id] !== value)
     return { ccHint, value, mixed }
   } else if (isOperatorParam(id)) {
-    const value = selectedChannels[0].operators[op][id]
+    const value = targetChannel.operators[op][id]
     const mixed = selectedChannels.some((c) => c.operators[op][id] !== value)
     return { ccHint, value, mixed }
   } else {
@@ -609,7 +612,7 @@ export const ChannelName = ({
 
 // false when the user keeps unsaved edits in one of the cells
 const fillCells = (
-  cells: readonly ChannelRef[],
+  cells: CellSelection,
   sound: Channel,
   where = 'the selected cells',
 ): boolean => {
@@ -622,7 +625,9 @@ const fillCells = (
   )
     return false
   const copy = deepClone(sound)
-  for (const s of cells) scenes[s.sid].channels[s.cid] = deepClone(copy)
+  cells.forEach((s) => {
+    scenes[s.sid].channels[s.cid] = deepClone(copy)
+  })
   return true
 }
 
@@ -634,10 +639,9 @@ const sceneCells = (sid: number): ChannelRef[] =>
   )
 
 // the scene whose six cells are exactly the selection, as a double-click on its letter selects
-const selectedScene = (sel: readonly ChannelRef[]): SceneId | null => {
-  const sid = sel[0]?.sid
-  return sid !== undefined &&
-    sel.length === CH_IDXS.length &&
+const selectedScene = (sel: CellSelection): SceneId | null => {
+  const { sid } = lastSelected(sel)
+  return sel.length === CH_IDXS.length &&
     CH_IDXS.every((cid) => sel.some((s) => s.sid === sid && s.cid === cid))
     ? sid
     : null

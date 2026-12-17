@@ -481,7 +481,7 @@ const Patch = () => {
 
                       if (isClick && ev.shiftKey) {
                         // no click yet: span from the cell being edited
-                        const from = lastCell.ref ?? snap.selection[0]
+                        const from = lastSelected(snap.selection)
                         const next: Map<string, ChannelRef> = isExtend
                           ? new Map(
                               snap.selection.map((s) => [

@@ -13,6 +13,12 @@ declare global {
   type OperatorId = 0 | 1 | 2 | 3
   type BindingId = 0 | 1 | 2 // x | y | z
 
+  // no index or destructuring: selection[0] is not the edited cell when several are selected
+  type CellSelection = Omit<
+    ChannelRef[],
+    number | 'at' | typeof Symbol.iterator
+  >
+
   type ChannelRef = {
     sid: SceneId
     cid: ChannelId
@@ -88,8 +94,8 @@ declare global {
     // currently selected patch id
     pid: string
 
-    // current scenes/channels selection
-    selection: ChannelRef[]
+    // current scenes/channels selection; the edited cell is lastSelected's (utils/lastCell)
+    selection: CellSelection
     browserOn: boolean
     browserType: 'library' | 'patch'
     browserCategory: import('./utils/categories').CategoryFilter

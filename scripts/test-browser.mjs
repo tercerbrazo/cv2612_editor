@@ -1248,6 +1248,29 @@ ok(
     await js(`!document.querySelector('#browser')`),
     'a plain click on an unselected cell does not open the library',
   )
+  // over several cells, the sliders show the last clicked one's values, not the first selected's
+  const sliderValues = () =>
+    js(
+      `[...document.querySelectorAll('.channel input[type=range]')].map((i) => i.value).join(',')`,
+    )
+  await click(cell(1, 0))
+  const alone = { B1: await sliderValues() }
+  await click(cell(0, 0))
+  alone.A1 = await sliderValues()
+  assert.notEqual(
+    alone.A1,
+    alone.B1,
+    'A1 and B1 must differ for this check to mean anything',
+  )
+  await click(cell(1, 0), 2)
+  assert.equal(await selected(), 'A1 B1')
+  assert.equal(
+    await sliderValues(),
+    alone.B1,
+    'with A1 and B1 selected and B1 clicked last, the sliders show B1 (the edited cell), not A1',
+  )
+  await click(cell(0, 0))
+  assert.equal(await selected(), 'A1')
   // the instrument picker asks before an arrow key throws away unsaved edits
   const tl4 = (v) =>
     js(

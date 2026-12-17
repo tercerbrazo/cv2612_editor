@@ -25,7 +25,7 @@ import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 // the instrument being edited: which cell, its name, and the actions on it
 const InstrumentBar = () => {
   const snap = useSnapshot(state)
-  const { sid, cid } = snap.selection[0]
+  const { sid, cid } = lastSelected(snap.selection)
   const ch = snap.patches[snap.pid].scenes[sid].channels[cid]
   const origin = snap.library[ch.origin]
 

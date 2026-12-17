@@ -10,7 +10,7 @@ export const followUi = proxy({ live: false, sounding: null as number | null })
 // a saved cell counts only if it is one of the selected cells; anything else is ignored
 export const restoreLastCell = (
   raw: string | null,
-  selection: readonly ChannelRef[],
+  selection: CellSelection,
 ): ChannelRef | null => {
   let v: unknown
   try {
@@ -24,10 +24,11 @@ export const restoreLastCell = (
   return kept ? { sid: kept.sid, cid: kept.cid } : null
 }
 
-export const lastSelected = (selection: readonly ChannelRef[]): ChannelRef => {
+// the cell edits show and preview: the last clicked one, else the first selected
+export const lastSelected = (selection: CellSelection): ChannelRef => {
   const last = lastCell.ref
   return (
     selection.find((s) => last && s.sid === last.sid && s.cid === last.cid) ??
-    selection[0]
+    (selection as unknown as readonly ChannelRef[])[0]
   )
 }
