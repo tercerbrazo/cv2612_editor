@@ -30,7 +30,13 @@ export const TITLE = {
     'Rename: a factory instrument becomes your own copy under the new name',
   copyInstrument: 'Save as: these settings as a new library instrument',
   createInstrument: 'New instrument',
-  browse: 'Browse the instrument library',
+  browse:
+    'Instrument library: browse and audition sounds, and rename, duplicate, export, share, create and import them',
+  patchLibrary:
+    'Patch library: switch patches, start one from a kit, and rename, duplicate, export, share, delete, create and import them',
+  copyLibraryEntry: 'Duplicate: a copy of this instrument under a new name',
+  exportLibraryEntry:
+    'Export this library instrument as a .dmp file (DefleMask)',
   live: "Live: each cell you pick sends its scene (A–D) to the module, so you hear what you're editing. ▶ = last scene sent; if you turn the PATCH knob the module follows the knob until you pick a cell or a letter again. Switching Live off hands W back to the knob.",
   liveBadge: LIVE_SENTENCE,
   liveOn: `Live on: ${LIVE_SENTENCE}`,

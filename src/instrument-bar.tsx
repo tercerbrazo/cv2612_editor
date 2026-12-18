@@ -3,24 +3,19 @@ import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import { HoldButton, useStopHoldOnCellChange } from './audio/HoldButton'
 import {
-  addToLibrary,
   assignFromChannel,
   assignFromLibrary,
   channelName,
   isChannelDirty,
-  renameInstrument,
   sceneLetter,
   state,
 } from './context'
 import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
-import { exportInstrument, importInstruments } from './instrument-files'
+import { duplicateEntry } from './instrument-browser'
+import { InstrumentOptions } from './instrument-options'
 import { TITLE } from './section-actions'
-import { copyCellLink } from './share-notice'
-import { askName } from './utils/askName'
 import { lastSelected } from './utils/lastCell'
-import { copyName } from './utils/names'
-import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 
 // the instrument being edited: which cell, its name, and the actions on it
 const InstrumentBar = () => {
@@ -38,43 +33,12 @@ const InstrumentBar = () => {
   )
   // several cells that all come from one instrument show it; a mix shows —
   const shared = cells.every((c) => c.origin === ch.origin) ? ch.origin : ''
-  const libraryByName = Object.values(snap.library).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  )
 
   // a factory sound is never overwritten, only copied
   const applies = {
     save: !multiEdit && !origin.system && dirty,
-    saveAs: !multiEdit,
     revert: !multiEdit && dirty,
-  }
-
-  const duplicateAction = () => {
-    const ch = state.patches[state.pid].scenes[sid].channels[cid]
-
-    const taken = Object.values(state.library).map((e) => e.name)
-    const name = askName(
-      'Instrument name:',
-      copyName(taken, snap.library[ch.origin].name),
-    )
-    if (!name) {
-      return
-    }
-
-    const id = addToLibrary(name, ch)
-    ch.origin = id
-  }
-
-  const createAction = () => {
-    const name = askName('Instrument name:')
-    if (!name) {
-      return
-    }
-
-    const id = addToLibrary(name)
-    if (!multiEdit) {
-      state.patches[state.pid].scenes[sid].channels[cid].origin = id
-    }
+    saveAs: !multiEdit,
   }
 
   const saveAction = () => {
@@ -82,12 +46,6 @@ const InstrumentBar = () => {
       state.patches[state.pid].scenes[sid].channels[cid],
     )
     state.library[ch.origin].instrument = sound
-  }
-
-  const renameAction = () => {
-    const cell = state.patches[state.pid].scenes[sid].channels[cid]
-    const id = renameInstrument(cell.origin, cell)
-    if (id) cell.origin = id
   }
 
   const restoreAction = () => {
@@ -98,13 +56,13 @@ const InstrumentBar = () => {
     }
   }
 
-  const shareAction = () => {
-    const { sid, cid } = lastSelected(state.selection)
-    const cell = state.patches[state.pid].scenes[sid].channels[cid]
-    copyCellLink(cell)
-  }
+  const saveAsAction = () =>
+    duplicateEntry(
+      ch.origin,
+      state.patches[state.pid].scenes[sid].channels[cid],
+    )
 
-  const browseAction = () => {
+  const libraryAction = () => {
     state.browserOn = true
   }
 
@@ -141,13 +99,14 @@ const InstrumentBar = () => {
         onChange={(ev) => assignFromLibrary(ev.target.value)}
       >
         {!shared && <option value="">—</option>}
-        {libraryByName.map((e) => (
-          <option key={e.id} value={e.id}>
-            {e.id === ch.origin && !multiEdit
+        <InstrumentOptions
+          entries={Object.values(snap.library)}
+          nameOf={(e) =>
+            e.id === ch.origin && !multiEdit
               ? channelName(ch, snap.library)
-              : e.name}
-          </option>
-        ))}
+              : e.name
+          }
+        />
       </select>
       <span className="cell-ref">{where}</span>
       <div className="toolbar">
@@ -168,54 +127,24 @@ const InstrumentBar = () => {
             disabled={!applies.revert}
             onClick={restoreAction}
           />
-        </div>
-        <div className="group">
-          <Action
-            icon="rename"
-            title={origin.system ? TITLE.renameFactory : TITLE.renameInstrument}
-            disabled={multiEdit}
-            onClick={renameAction}
-          />
           <Action
             icon="copy"
             label="save as…"
             title={TITLE.copyInstrument}
             disabled={!applies.saveAs}
-            onClick={duplicateAction}
-          />
-          <Action
-            icon="create"
-            label="new"
-            title={TITLE.createInstrument}
-            onClick={createAction}
+            onClick={saveAsAction}
           />
         </div>
         <div className="group">
-          <Action
-            icon="export"
-            title={TITLE.exportInstrument}
-            disabled={multiEdit}
-            onClick={() =>
-              exportInstrument(
-                state.patches[state.pid].scenes[sid].channels[cid],
-                channelName(ch, snap.library),
-              )
-            }
-          />
-          <Action
-            icon="import"
-            title={`Import instruments into the library: ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`}
-            onClick={importInstruments}
-          />
-          <Action
-            icon="link"
-            label="share link"
-            title={TITLE.shareInstrument}
-            onClick={shareAction}
-          />
-        </div>
-        <div className="group">
-          <Action icon="browse" title={TITLE.browse} onClick={browseAction} />
+          <button
+            type="button"
+            className="text library"
+            aria-label="library"
+            title={TITLE.browse}
+            onClick={libraryAction}
+          >
+            Library
+          </button>
         </div>
       </div>
     </nav>

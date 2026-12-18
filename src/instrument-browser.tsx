@@ -2,12 +2,14 @@ import React, { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { PreviewButton } from './audio/PreviewButton'
 import {
-  addPatchPreset,
+  addToLibrary,
   applyScenePreset,
   assignFromChannel,
   assignFromLibrary,
   ChannelName,
   categoryOf,
+  channelName,
+  isChannelDirty,
   PRESETS,
   renameInstrument,
   sceneCells,
@@ -17,9 +19,14 @@ import {
 } from './context'
 import { usePopupEscape } from './escape'
 import { Action } from './icons'
-import { exportLibrary } from './instrument-files'
+import {
+  exportInstrument,
+  exportLibrary,
+  importInstruments,
+} from './instrument-files'
 import { TITLE } from './section-actions'
 import {
+  copyCellLink,
   copyShareLink,
   openPastedLink,
   PASTE_LINK_HELP,
@@ -28,6 +35,7 @@ import {
   shareUi,
 } from './share-notice'
 import { UserName } from './user-name'
+import { askName } from './utils/askName'
 import {
   ALL_CATEGORIES,
   BROWSER_TABS,
@@ -37,12 +45,18 @@ import {
   toCategoryFilter,
 } from './utils/categories'
 import { lastSelected } from './utils/lastCell'
+import { copyName } from './utils/names'
+import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { presetChannels } from './utils/scenePresets'
 import { XButton } from './x-button'
 
-// the browser's four columns, filled top to bottom
-const grid = <T,>(items: readonly T[], entry: (item: T) => React.ReactNode) => {
-  const cols = 4
+// the browser's columns, filled top to bottom; rows with actions take three, to keep their names
+export const ACTION_COLS = 3
+export const grid = <T,>(
+  items: readonly T[],
+  entry: (item: T) => React.ReactNode,
+  cols = 4,
+) => {
   const perCol = Math.ceil(items.length / cols)
   return (
     <div className="four-cols">
@@ -56,11 +70,42 @@ const grid = <T,>(items: readonly T[], entry: (item: T) => React.ReactNode) => {
   )
 }
 
+const IMPORT_TITLE = `Import instruments into the library: ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`
+
+// a copy under a new name; from a cell, its unsaved edits, and the cell then plays the copy
+export const duplicateEntry = (id: string, cell: Channel | null) => {
+  const taken = Object.values(state.library).map((e) => e.name)
+  const name = askName(
+    'Instrument name:',
+    copyName(taken, state.library[id].name),
+  )
+  if (!name) return
+  const copy = addToLibrary(name, cell ?? state.library[id].instrument)
+  if (cell) cell.origin = copy
+}
+
+// every selected cell plays this library instrument, unedited
+const selectionHolds = (id: string) =>
+  state.selection.every(({ sid, cid }) => {
+    const cell = state.patches[state.pid].scenes[sid].channels[cid]
+    return cell.origin === id && !isChannelDirty(cell, state.library)
+  })
+
+// a new Init instrument; one selected cell plays it
+const createInstrument = () => {
+  const name = askName('Instrument name:')
+  if (!name) return
+  const id = addToLibrary(name)
+  if (state.selection.length !== 1) return
+  const { sid, cid } = lastSelected(state.selection)
+  state.patches[state.pid].scenes[sid].channels[cid].origin = id
+}
+
 // a kit's ▶ plays its voices 1-6 in turn; a patch kit's, those of its scene A
-const kitVoices = (scene: string) =>
+export const kitVoices = (scene: string) =>
   presetChannels(PRESETS, scene, state.library)
 
-const presetEntry = (
+export const presetEntry = (
   name: string,
   title: string,
   scene: string,
@@ -97,10 +142,6 @@ const ScenePresets = () => {
     )
     shareUi.offersUndo = true
   }
-  const pickPatch = (preset: string) => {
-    const name = addPatchPreset(preset)
-    if (name) say(`New patch ${name}: ${preset}`)
-  }
 
   return (
     <div className="instruments-list" data-ui="kits">
@@ -113,15 +154,6 @@ const ScenePresets = () => {
           `Fill scene ${letter} with ${p.voices.map((v, i) => `${i + 1} ${v}`).join(', ')}`,
           p.name,
           () => pickScene(p.name),
-        ),
-      )}
-      <h4 className="library-section">Patch kits → a new patch</h4>
-      {grid(PRESETS.patches, (p) =>
-        presetEntry(
-          p.name,
-          `New patch with ${p.scenes.map((s, i) => `${sceneLetter(i)} ${s}`).join(', ')}`,
-          p.scenes[0],
-          () => pickPatch(p.name),
         ),
       )}
     </div>
@@ -146,39 +178,87 @@ const LibraryBrowser = ({ category }: { category: string }) => {
   const factory = entries.filter((e) => e.system)
   const yours = entries.filter((e) => !e.system)
 
-  const entry = (inst: (typeof entries)[number]) => (
-    <nav
-      className={`instrument-entry${inst.id === ui.highlight ? ' shared' : ''}`}
-      key={inst.id}
-    >
-      {/* biome-ignore lint/a11y/useValidAnchor: link used as a button; its handler calls preventDefault */}
-      <a
-        href="#"
-        title={inst.name}
-        onClick={(ev) => {
-          ev.preventDefault()
-          if (assignFromLibrary(inst.id)) state.browserOn = false
-        }}
+  // the row of the last clicked cell's sound acts on that cell, unsaved edits included;
+  // with several cells selected only its 🔗 does, as Ctrl+C
+  const { sid, cid } = lastSelected(snap.selection)
+  const cellOrigin = snap.patches[snap.pid].scenes[sid].channels[cid].origin
+  const single = snap.selection.length === 1
+  const editedCell = () => state.patches[state.pid].scenes[sid].channels[cid]
+
+  const entry = (inst: (typeof entries)[number]) => {
+    const current = inst.id === cellOrigin
+    const edited = current && single
+    return (
+      <nav
+        className={`instrument-entry${current ? ' current' : ''}${inst.id === ui.highlight ? ' shared' : ''}`}
+        key={inst.id}
       >
-        <UserName name={inst.name} />
-      </a>
-      <div className="toolbar">
-        <Action
-          icon="rename"
-          title={inst.system ? TITLE.renameFactory : TITLE.renameInstrument}
-          onClick={() => renameInstrument(inst.id)}
-        />
-        <PreviewButton id={inst.id} instrument={inst.instrument} />
-        <Action
-          icon="link"
-          title={TITLE.shareLibraryEntry}
-          onClick={() =>
-            copyShareLink(inst.name, state.library[inst.id].instrument)
-          }
-        />
-      </div>
-    </nav>
-  )
+        {/* biome-ignore lint/a11y/useValidAnchor: link used as a button; its handler calls preventDefault */}
+        <a
+          href="#"
+          title={inst.name}
+          aria-current={current || undefined}
+          onClick={(ev) => {
+            ev.preventDefault()
+            // a double click's second click: the first one already applied (or was declined)
+            if (ev.detail > 1) return
+            assignFromLibrary(inst.id)
+          }}
+          onDoubleClick={() => {
+            if (selectionHolds(inst.id)) state.browserOn = false
+          }}
+        >
+          <UserName name={inst.name} />
+        </a>
+        <div className="toolbar">
+          <PreviewButton id={inst.id} instrument={inst.instrument} />
+          <div className="row-actions">
+            <Action
+              icon="rename"
+              title={inst.system ? TITLE.renameFactory : TITLE.renameInstrument}
+              onClick={() => {
+                if (!edited) return void renameInstrument(inst.id)
+                const cell = editedCell()
+                const id = renameInstrument(cell.origin, cell)
+                if (id) cell.origin = id
+              }}
+            />
+            <Action
+              icon="copy"
+              label="duplicate"
+              title={TITLE.copyLibraryEntry}
+              onClick={() => duplicateEntry(inst.id, null)}
+            />
+            <Action
+              icon="export"
+              title={edited ? TITLE.exportInstrument : TITLE.exportLibraryEntry}
+              onClick={() =>
+                edited
+                  ? exportInstrument(
+                      editedCell(),
+                      channelName(editedCell(), state.library),
+                    )
+                  : exportInstrument(
+                      state.library[inst.id].instrument,
+                      inst.name,
+                    )
+              }
+            />
+            <Action
+              icon="link"
+              label="share link"
+              title={current ? TITLE.shareInstrument : TITLE.shareLibraryEntry}
+              onClick={() =>
+                current
+                  ? copyCellLink(editedCell())
+                  : copyShareLink(inst.name, state.library[inst.id].instrument)
+              }
+            />
+          </div>
+        </div>
+      </nav>
+    )
+  }
 
   return (
     <div className="instruments-list">
@@ -186,14 +266,14 @@ const LibraryBrowser = ({ category }: { category: string }) => {
         ? groupByCategory(factory, categoryOf).map((g) => (
             <React.Fragment key={g.category ?? ''}>
               {g.category && <h4 className="library-section">{g.category}</h4>}
-              {grid(g.entries, entry)}
+              {grid(g.entries, entry, ACTION_COLS)}
             </React.Fragment>
           ))
-        : grid(factory, entry)}
+        : grid(factory, entry, ACTION_COLS)}
       {yours.length > 0 && (
         <>
           <h4 className="library-section">Your instruments</h4>
-          {grid(yours, entry)}
+          {grid(yours, entry, ACTION_COLS)}
         </>
       )}
     </div>
@@ -230,7 +310,7 @@ const PatchBrowser = () => {
                     key={cid}
                     className={`cell`}
                     onClick={() => {
-                      if (assignFromChannel(sid, cid)) state.browserOn = false
+                      assignFromChannel(sid, cid)
                     }}
                   >
                     <ChannelName ch={ch} lib={snap.library} />
@@ -355,6 +435,17 @@ export const Browser = () => {
                   }}
                 />
               )}
+              <Action
+                icon="create"
+                label="new"
+                title={TITLE.createInstrument}
+                onClick={createInstrument}
+              />
+              <Action
+                icon="import"
+                title={IMPORT_TITLE}
+                onClick={importInstruments}
+              />
               <Action
                 icon="export"
                 label="export library"

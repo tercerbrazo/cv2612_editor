@@ -1,17 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
-import { deepClone } from 'valtio/utils'
 import { holdUi, stopHold } from './audio/hold'
 import {
   ChannelName,
   copyCell,
   copySelected,
-  createPatch,
   fillScene,
   pasteSelected,
   sceneCells,
   sceneLetter,
-  selectedScene,
   state,
   voiceCells,
 } from './context'
@@ -19,12 +16,12 @@ import { hasMidiOutput, useMidiOutId } from './flasher/MidiOutputSelect'
 import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
 import { Browser } from './instrument-browser'
+import { libraryUi } from './library-ui'
 import MidiIO from './midi-io'
-import { exportPatch, importPatch } from './patch-files'
+import { PatchLibrary } from './patch-library'
 import { TITLE } from './section-actions'
 import {
   cellLinkUrl,
-  copyPatchOrSceneLink,
   pasteEventLink,
   say,
   shareUi,
@@ -32,10 +29,8 @@ import {
 } from './share-notice'
 import { Stereo } from './stereo'
 import { ownsEditor } from './tab-owner'
-import { askName } from './utils/askName'
 import { followMessage, releaseMessage } from './utils/follow'
 import { followUi, lastCell, lastSelected } from './utils/lastCell'
-import { copyName } from './utils/names'
 import { STORAGE_KEY, writeItem } from './utils/storage'
 
 const playScene = (sid: number, rc: number) => {
@@ -119,7 +114,6 @@ export const LiveBadge = ({ toEditor }: { toEditor: () => void }) => {
 
 const NavBar = () => {
   const snap = useSnapshot(state)
-  const linkScene = selectedScene(snap.selection)
   const handlePatchChange: React.ChangeEventHandler<HTMLSelectElement> = (
     ev,
   ) => {
@@ -127,53 +121,10 @@ const NavBar = () => {
     state.pid = ev.target.value
   }
 
-  const createPatchAction = () => {
-    const name = askName('Patch name:')
-    if (!name) {
-      return
-    }
-
-    const patch = createPatch(name)
-
-    state.patches[patch.id] = deepClone(patch)
-    state.pid = patch.id
-  }
-
-  const copyPatchAction = () => {
-    const source = state.patches[state.pid]
-    const taken = Object.values(state.patches).map((p) => p.name)
-    const name = askName('Patch name:', copyName(taken, source.name))
-    if (!name) {
-      return
-    }
-    const id = crypto.randomUUID()
-    state.patches[id] = { ...deepClone(source), id, name }
-    state.pid = id
-  }
-
-  // switch first: the pid change syncs the module against the patch it leaves
-  const deletePatchAction = () => {
-    const ids = Object.keys(state.patches)
-    if (ids.length < 2) return
-    const id = state.pid
-    if (!window.confirm(`Delete the patch "${state.patches[id].name}"?`)) return
-    const at = ids.indexOf(id)
-    state.pid = ids[at > 0 ? at - 1 : 1]
-    delete state.patches[id]
-  }
-
-  const renamePatchAction = () => {
-    const name = askName('Patch name:', snap.patches[state.pid].name)
-    if (!name) {
-      return
-    }
-    state.patches[state.pid].name = name
-  }
-
   return (
     <nav className="section-bar">
       <span>Patch</span>
-      <select onChange={handlePatchChange} value={snap.pid}>
+      <select aria-label="patch" onChange={handlePatchChange} value={snap.pid}>
         {Object.values(snap.patches).map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}
@@ -181,59 +132,22 @@ const NavBar = () => {
         ))}
       </select>
       <div className="toolbar">
-        {/* under the Instrument bar's revert column */}
-        <div className="group">
-          <Action
-            icon="delete"
-            title={TITLE.deletePatch}
-            onClick={deletePatchAction}
-            disabled={Object.keys(snap.patches).length < 2}
-          />
-        </div>
-        <div className="group">
-          <Action
-            icon="rename"
-            title={TITLE.renamePatch}
-            onClick={renamePatchAction}
-          />
-          <Action
-            icon="copy"
-            label="duplicate"
-            title={TITLE.copyPatch}
-            onClick={copyPatchAction}
-          />
-          <Action
-            icon="create"
-            label="new"
-            title={TITLE.createPatch}
-            onClick={createPatchAction}
-          />
-        </div>
-        <div className="group">
-          <Action
-            icon="export"
-            title={TITLE.exportPatch}
-            onClick={exportPatch}
-          />
-          <Action
-            icon="import"
-            title={TITLE.importPatch}
-            onClick={importPatch}
-          />
-          <Action
-            icon="link"
-            label="share link"
-            title={
-              linkScene === null
-                ? TITLE.sharePatch
-                : TITLE.shareScene(sceneLetter(linkScene))
-            }
-            onClick={copyPatchOrSceneLink}
-          />
-        </div>
-        {/* in the Instrument bar's library column, so both rows line up */}
         <div className="group">
           <LiveButton />
+        </div>
+        {/* in the Instrument bar's Library column, so both rows line up */}
+        <div className="group">
+          <button
+            type="button"
+            className="text library"
+            aria-label="patch library"
+            title={TITLE.patchLibrary}
+            onClick={() => {
+              libraryUi.patchOn = true
+            }}
+          >
+            Library
+          </button>
         </div>
       </div>
     </nav>
@@ -361,6 +275,7 @@ const Patch = () => {
   return (
     <div className="instruments">
       <Browser />
+      <PatchLibrary />
       <NavBar />
       <table className="instruments-matrix">
         <thead>

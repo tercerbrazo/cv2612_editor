@@ -13,6 +13,7 @@ import {
   undoScenePaste,
 } from './context'
 import { useNoticeEscape } from './escape'
+import { libraryUi } from './library-ui'
 import { TITLE } from './section-actions'
 import { ownsEditor } from './tab-owner'
 import { copyName, toName } from './utils/names'
@@ -139,7 +140,8 @@ export function openPastedLink(text: string): boolean {
     return false
   }
   if (!openLinkUrl(url)) return false
-  state.browserOn = false // the browser would cover the card
+  state.browserOn = false // the libraries would cover the card
+  libraryUi.patchOn = false
   return true
 }
 
@@ -262,10 +264,10 @@ export const cellLinkUrl = (base: string, cell: Channel): string =>
 export const copyCellLink = (cell: Channel) =>
   copyLink(state.library[cell.origin].name, (base) => cellLinkUrl(base, cell))
 
-// the selected scene when the selection is one whole scene, else the whole patch
-export function copyPatchOrSceneLink() {
-  const patch = state.patches[state.pid]
-  const sid = selectedScene(state.selection)
+// the selected scene when the selection is one whole scene of the patch, else the whole patch
+export function copyPatchOrSceneLink(pid = state.pid) {
+  const patch = state.patches[pid]
+  const sid = pid === state.pid ? selectedScene(state.selection) : null
   if (sid === null)
     copyLink(`patch ${patch.name}`, (base) =>
       patchLinkUrl(base, patch, state.library),
@@ -276,7 +278,7 @@ export function copyPatchOrSceneLink() {
     )
 }
 
-// shown inside the library browser while it is open (the modal would cover it), above the app otherwise
+// shown inside a library popup while one is open (the modal would cover it), above the app otherwise
 // one notice on screen: the browser's while it is showing, else the page's
 export const ShareNotice = ({
   inBrowser = false,
@@ -290,7 +292,9 @@ export const ShareNotice = ({
   const snap = useSnapshot(state)
   // only the Live notice takes Escape, after the grid's hold and selection
   useNoticeEscape(() => say(''), !inBrowser && ui.text === TITLE.liveOn)
-  if (!ui.text || (snap.browserOn && editorShown) !== inBrowser) return null
+  const lib = useSnapshot(libraryUi)
+  const libraryOpen = snap.browserOn || lib.patchOn
+  if (!ui.text || (libraryOpen && editorShown) !== inBrowser) return null
   return (
     <div className={`share-notice${ui.error ? ' error' : ''}`} role="status">
       <span>{ui.text}</span>
