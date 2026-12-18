@@ -96,8 +96,8 @@ the output of any that fails and a summary. Each also runs alone, for example
 
 ## Files generated from the firmware
 
-The bootloader protocol, the EEPROM layout, the default bank, the firmware version and the
-images in `public/firmware/` come from [`cv2612_fw`](https://github.com/tercerbrazo/cv2612_fw):
+The bootloader protocol, the EEPROM layout, the play modes, the default bank, the firmware
+version and the images in `public/firmware/` come from [`cv2612_fw`](https://github.com/tercerbrazo/cv2612_fw):
 
 ```sh
 python3 ../cv2612_fw/bootloader/export_editor.py .        # released images

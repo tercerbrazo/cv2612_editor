@@ -49,6 +49,7 @@ import {
   INIT_INSTRUMENT_ID,
 } from '../src/utils/persist.ts'
 import { CONCERT_MUL } from '../src/utils/pitchModel.ts'
+import { PLAY_MODE_NAMES } from '../src/utils/playModes.gen.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import {
@@ -2402,7 +2403,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       [],
       `at ${width}px these badges straddle an edge or each other`,
     )
-    assert.ok(r.rows === 7, `play-mode table has ${r.rows} rows`)
+    assert.ok(
+      r.rows === PLAY_MODE_NAMES.length,
+      `play-mode table has ${r.rows} rows, the firmware ${PLAY_MODE_NAMES.length} modes`,
+    )
     assert.ok(
       r.scrollers >= 10,
       `only ${r.scrollers} tables and diagrams found`,

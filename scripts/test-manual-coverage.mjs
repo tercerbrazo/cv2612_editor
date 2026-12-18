@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { TITLE } from '../src/section-actions.ts'
-import { MidiChannelEnum, PlayModeEnum } from '../src/utils/fwEnums.gen.ts'
+import { MidiChannelEnum } from '../src/utils/fwEnums.gen.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
+import { PLAY_MODE_NAMES, PlayModeEnum } from '../src/utils/playModes.gen.ts'
 import {
   LED_EVENTS,
   SETTING_PARAM_MIDI_CC,
@@ -82,10 +83,21 @@ const commands = sameNames(
   enumText('midiCommands.gen.ts', 'MidiCommands'),
   'MidiCommands',
 )
+const modesBlock = genText('playModes.gen.ts').match(
+  /export const PlayModeEnum = \{\n([\s\S]*?)\n\} as const/,
+)
+assert.ok(modesBlock, 'playModes.gen.ts: no PlayModeEnum')
 const modes = sameNames(
-  enumKeys(PlayModeEnum),
-  enumText('fwEnums.gen.ts', 'PlayModeEnum'),
+  Object.keys(PlayModeEnum),
+  [...modesBlock[1].matchAll(/^ {2}([A-Z][A-Z0-9_]*): \d+,$/gm)].map(
+    (m) => m[1],
+  ),
   'PlayModeEnum',
+)
+assert.deepEqual(
+  [...PLAY_MODE_NAMES],
+  Object.keys(PlayModeEnum).sort((a, b) => PlayModeEnum[a] - PlayModeEnum[b]),
+  'PLAY_MODE_NAMES is not PlayModeEnum in value order',
 )
 sameNames(
   enumKeys(MidiChannelEnum),

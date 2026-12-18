@@ -23,7 +23,8 @@ function makeVoiceEngine(T) {
     }
     return victim
   }
-  function noteOn(n) {
+  // ch: MIDI channel, 0-based; only MULTI reads it
+  function noteOn(n, ch = 0) {
     age++
     switch (mode) {
       case 'MONO': case 'DUO': case 'TRIO': case 'CHORD':
@@ -48,10 +49,13 @@ function makeVoiceEngine(T) {
       case 'POLY': {
         if (v.some((x) => x.note === n && x.state === HELD)) return
         trigger(steal(), n)
+        break
       }
+      case 'MULTI':
+        if (ch < N) trigger(ch, n)
     }
   }
-  function noteOff(n) {
+  function noteOff(n, ch = 0) {
     age++
     switch (mode) {
       case 'MONO': case 'DUO': case 'TRIO': case 'CHORD':
@@ -68,7 +72,10 @@ function makeVoiceEngine(T) {
       case 'POLY': {
         const i = v.findIndex((x) => x.state === HELD && x.note === n)
         if (i >= 0) release(i)
+        break
       }
+      case 'MULTI':
+        if (ch < N && v[ch].state === HELD && v[ch].note === n) release(ch)
     }
   }
   function setMode(m) {

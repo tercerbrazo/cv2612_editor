@@ -1,5 +1,6 @@
-import { MidiChannelEnum, PlayModeEnum } from './utils/fwEnums.gen.ts'
+import { MidiChannelEnum } from './utils/fwEnums.gen.ts'
 import { MidiCommands } from './utils/midiCommands.gen.ts'
+import { PlayModeEnum } from './utils/playModes.gen.ts'
 import {
   COMMANDS_CHANNEL,
   SETTINGS_CHANNEL,

@@ -7,8 +7,8 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 97.91,
-      "lines": 7717,
+      "line": 97.92,
+      "lines": 7730,
       "missed": 161
     },
     "files": {
@@ -39,7 +39,7 @@
       },
       "src/enums.ts": {
         "line": 100,
-        "lines": 31,
+        "lines": 32,
         "missed": 0
       },
       "src/flasher/bank.ts": {
@@ -94,7 +94,7 @@
       },
       "src/section-actions.ts": {
         "line": 100,
-        "lines": 38,
+        "lines": 39,
         "missed": 0
       },
       "src/tab-owner.ts": {
@@ -204,7 +204,7 @@
       },
       "src/utils/fwEnums.gen.ts": {
         "line": 100,
-        "lines": 4,
+        "lines": 2,
         "missed": 0
       },
       "src/utils/importReport.ts": {
@@ -273,8 +273,8 @@
         "missed": 0
       },
       "src/utils/paramsHelpers.ts": {
-        "line": 96.54,
-        "lines": 260,
+        "line": 96.55,
+        "lines": 261,
         "missed": 9
       },
       "src/utils/patchFile.ts": {
@@ -295,6 +295,11 @@
       "src/utils/pitchModel.ts": {
         "line": 100,
         "lines": 32,
+        "missed": 0
+      },
+      "src/utils/playModes.gen.ts": {
+        "line": 100,
+        "lines": 12,
         "missed": 0
       },
       "src/utils/readDmp.ts": {

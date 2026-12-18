@@ -80,6 +80,9 @@ check('keyframe parses to a full state', () => {
   assert.equal(s.note, 45)
   assert.equal(s.mode, 0)
   assert.equal(modeName(s.mode), 'MONO')
+  // the 3-bit mode field's last value is MULTI; past the firmware's modes reads as unknown
+  assert.equal(modeName(7), 'MULTI')
+  assert.equal(modeName(8), '?8')
   assert.equal(s.quantize, 1)
   assert.equal(s.tu, 64)
   assert.equal(s.tr, 63)

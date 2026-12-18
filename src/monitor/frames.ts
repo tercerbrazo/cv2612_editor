@@ -79,7 +79,7 @@ export type MonitorState = {
   modY: number
   modZ: number
   note: number
-  mode: number // play mode 0..6 (modeQuant bits 0-2)
+  mode: number // play mode 0..PLAY_MODE_MAX (modeQuant bits 0-2)
   quantize: number // modeQuant bits 3-5: 0 = off, 1 = chromatic, 2.. = scale
   tu: number // tuning
   tr: number // transpose
@@ -209,6 +209,7 @@ import {
   noteCv,
   PITCH_REST_DEADBAND,
 } from '../utils/pitchModel.ts'
+import { PLAY_MODE_NAMES } from '../utils/playModes.gen.ts'
 export const decodePatchChannel = (b: Uint8Array): PatchChannelState => ({
   al: b[0] & 7,
   fb: (b[0] >> 3) & 7,
@@ -308,9 +309,7 @@ export const unpackInstrumentEvent = (
   instrument: value & 63,
 })
 
-// firmware play_mode_t order (src/types.h)
-const PLAY_MODES = ['MONO', 'DUO', 'TRIO', 'CHORD', 'SEQ', 'RAND', 'POLY']
-export const modeName = (m: number): string => PLAY_MODES[m] ?? `?${m}`
+export const modeName = (m: number): string => PLAY_MODE_NAMES[m] ?? `?${m}`
 
 const SOF = 0xaa
 const VERSION = 1
