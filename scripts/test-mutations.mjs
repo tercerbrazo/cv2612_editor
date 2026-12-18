@@ -17,6 +17,34 @@ const ROOT = new URL('../', import.meta.url).pathname
 // [name, file, text, replacement, suites that must catch it]
 const MUTATIONS = [
   [
+    'history depth not capped',
+    'src/utils/history.ts',
+    'if (this.past.length > this.depth) this.past.shift()',
+    'if (this.past.length > this.depth * 2) this.past.shift()',
+    ['history'],
+  ],
+  [
+    'history redo kept after a new edit',
+    'src/utils/history.ts',
+    '    this.future = []\n    const top',
+    '    const top',
+    ['history'],
+  ],
+  [
+    'history drag split into a step per move',
+    'src/utils/history.ts',
+    'top.gesture === gesture',
+    'top.gesture !== gesture',
+    ['history'],
+  ],
+  [
+    'history step left open after an undo',
+    'src/utils/history.ts',
+    '    this.open = false\n    const step = this.past.pop()',
+    '    const step = this.past.pop()',
+    ['history'],
+  ],
+  [
     'baseline written as a plain JSON dump',
     'scripts/biome-json.mjs',
     '  return r.stdout\n',

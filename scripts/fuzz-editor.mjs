@@ -481,9 +481,24 @@ async function session(seed) {
       3,
       'Ctrl+V',
       async () => {
-        await window_answer(rnd() < 0.8)
         await key('v', 2)
         return 'Ctrl+V'
+      },
+    ],
+    [
+      3,
+      'Ctrl+Z',
+      async () => {
+        await key('z', 2)
+        return 'Ctrl+Z'
+      },
+    ],
+    [
+      2,
+      'Ctrl+Shift+Z',
+      async () => {
+        await key('Z', 2 | 8)
+        return 'Ctrl+Shift+Z'
       },
     ],
     [

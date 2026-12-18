@@ -10,6 +10,7 @@ import {
   categoryOf,
   channelName,
   isChannelDirty,
+  labelNextEdit,
   PRESETS,
   renameInstrument,
   sceneCells,
@@ -80,6 +81,7 @@ export const duplicateEntry = (id: string, cell: Channel | null) => {
     copyName(taken, state.library[id].name),
   )
   if (!name) return
+  labelNextEdit(`save as ${name}`)
   const copy = addToLibrary(name, cell ?? state.library[id].instrument)
   if (cell) cell.origin = copy
 }
@@ -95,6 +97,7 @@ const selectionHolds = (id: string) =>
 const createInstrument = () => {
   const name = askName('Instrument name:')
   if (!name) return
+  labelNextEdit(`new instrument ${name}`)
   const id = addToLibrary(name)
   if (state.selection.length !== 1) return
   const { sid, cid } = lastSelected(state.selection)
@@ -135,7 +138,6 @@ const ScenePresets = () => {
 
   const pickScene = (name: string) => {
     const sid = applyScenePreset(name)
-    if (sid === null) return
     state.selection = sceneCells(sid)
     say(
       `${name} is in scene ${sceneLetter(sid)} of ${state.patches[state.pid].name}`,
@@ -200,7 +202,7 @@ const LibraryBrowser = ({ category }: { category: string }) => {
           aria-current={current || undefined}
           onClick={(ev) => {
             ev.preventDefault()
-            // a double click's second click: the first one already applied (or was declined)
+            // a double click's second click: the first one already applied
             if (ev.detail > 1) return
             assignFromLibrary(inst.id)
           }}

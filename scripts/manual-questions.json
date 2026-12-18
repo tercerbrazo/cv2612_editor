@@ -36,6 +36,11 @@
     "must": ["el instrumento tal como está guardado", "el patch entero"]
   },
   {
+    "q": "¿Cómo deshago un cambio?",
+    "anchor": "deshacer",
+    "must": ["Ctrl+Shift+Z", "100 pasos", "no pregunta"]
+  },
+  {
     "q": "¿Puedo compartir una escena sola?",
     "anchor": "link-escena",
     "must": ["copia sólo esa escena", "elige en qué escena", "Ctrl+Z"]
