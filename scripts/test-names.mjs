@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { flashLabel, ROUTE_LABEL } from '../src/flasher/routes.ts'
 import { initialSettings } from '../src/utils/defaultSettings.ts'
 import { MOD_MODE_MENU, MOD_MODE_NAMES } from '../src/utils/modModes.ts'
+import { MAX_VOICES } from '../src/utils/playModes.gen.ts'
 import { manualSources } from './manual-sources.mjs'
 
 const manual = manualSources().text
@@ -103,6 +104,22 @@ const md = execFileSync(
   'node',
   ['--experimental-transform-types', 'scripts/gen-midi-chart.mjs'],
   { encoding: 'utf8' },
+)
+// MULTI: channel n is voice n for the firmware's MAX_VOICES voices (module_voices.cpp, handle_note)
+assert.equal(
+  chart.multiChannels,
+  `1-${MAX_VOICES}`,
+  'chart JSON: MULTI channels',
+)
+assert.ok(
+  md
+    .split('\n')
+    .some((l) =>
+      l.startsWith(
+        `| 1-${MAX_VOICES} in MULTI | Notes: channel n plays voice n`,
+      ),
+    ),
+  'the channel map must say MULTI maps channels 1-MAX_VOICES to voices',
 )
 for (const ax of 'XYZ') {
   const row = md.split('\n').find((l) => l.includes(`Modulation mode ${ax} (`))

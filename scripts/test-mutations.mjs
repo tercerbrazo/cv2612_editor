@@ -205,6 +205,55 @@ const MUTATIONS = [
     'const ch = cid + (sid < 3 ? 0 : 6)',
     ['fw-contract'],
   ],
+  [
+    "the manual's evenZone rounds its own way",
+    'public/manual-doc/fw.js',
+    '((Math.round(v) + 128) * n) >> 8',
+    '((Math.round(v) + 127) * n) >> 8',
+    ['manual-facts'],
+  ],
+  [
+    'POLY takes the lowest free voice',
+    'src/audio/voiceAlloc.js',
+    '      last = (last + 1) % n\n',
+    '      last = k\n',
+    ['voice-alloc'],
+  ],
+  [
+    'POLY steals a held voice before a sustained one',
+    'src/audio/voiceAlloc.js',
+    '(s === SUSTAINED && w === HELD) ||\n        ',
+    '',
+    ['voice-alloc'],
+  ],
+  [
+    'POLY strikes a key already down again',
+    'src/audio/voiceAlloc.js',
+    '? strike(i, note) : -1',
+    '? strike(i, note) : strike(i, note)',
+    ['voice-alloc'],
+  ],
+  [
+    "the voice lab's POLY takes the lowest unkeyed voice",
+    'public/manual-doc/voice-engine.js',
+    '        const i = poly.noteOn(n)\n',
+    '        const i = poly.noteOn(n) < 0 ? -1 : Math.max(0, v.findIndex((x) => !x.keyed))\n',
+    ['voice-alloc'],
+  ],
+  [
+    "the voice lab's MULTI pedal keeps nothing",
+    'public/manual-doc/voice-engine.js',
+    '          if (pedalDown) v[ch].state = SUSTAINED\n          else release(ch)\n',
+    '          release(ch)\n',
+    ['voice-alloc'],
+  ],
+  [
+    "the voice lab's allocator copy drifts from src/",
+    'public/manual-doc/voice-alloc.js',
+    '      last = (last + 1) % n\n',
+    '      last = k\n',
+    ['manual-engine', 'voice-alloc'],
+  ],
 ]
 
 const picked = process.argv.slice(2)
