@@ -141,6 +141,15 @@ async function until(what, fn, ms = 10000) {
   }
 }
 
+// the text once it matches, else the last one read: an earlier notice must not stand in for it
+async function untilText(what, read, re) {
+  let last = null
+  return until(what, async () => {
+    last = await read()
+    return last !== null && re.test(last) ? last : null
+  }).catch(() => last ?? 'no notice')
+}
+
 // waits for the NEW document: a check alone can pass on the old one while the reload is in flight
 async function reloaded(trigger, what, check) {
   await js(`window.beforeReload = true`)
@@ -333,6 +342,16 @@ const coverage = []
 const PRECISE = { callCount: true, detailed: true }
 const takeCoverage = async () =>
   coverage.push(...(await cdpSend('Profiler.takePreciseCoverage')).result)
+// a navigation sent before about:blank finishes loading can hang: 6/6 plain runs under load
+const toBlank = async (send = cdpSend) => {
+  await send('Page.navigate', { url: 'about:blank' })
+  await until('about:blank loaded', () =>
+    cdpSend('Runtime.evaluate', {
+      expression: `location.href === 'about:blank' && document.readyState === 'complete'`,
+      returnByValue: true,
+    }).then((r) => r.result.value || null),
+  )
+}
 const cdp = async (method, params = {}) => {
   if (COVERAGE_DIR && (method === 'Page.navigate' || method === 'Page.reload'))
     await takeCoverage()
@@ -340,7 +359,7 @@ const cdp = async (method, params = {}) => {
   // Instance() hits OOM after 127 manual loads. Passing through about:blank and a GC frees it.
   if (COVERAGE_DIR && method === 'Page.navigate') {
     detour = true
-    await cdpSend('Page.navigate', { url: 'about:blank' })
+    await toBlank()
     await cdpSend('HeapProfiler.collectGarbage')
     detour = false
   }
@@ -2966,7 +2985,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     })()`,
   })
   // a hash-only change would keep the page, and with it the real navigator.serial
-  await cdp('Page.navigate', { url: 'about:blank' })
+  await toBlank(cdp)
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
   await until('the Monitor tab', () =>
     js(
@@ -7687,13 +7706,15 @@ const openPage = async () => {
     `document.querySelectorAll('.instruments-matrix tbody tr')[1].querySelectorAll('td.cell')[1]`,
     2,
   )
-  const said = await until('the storage notice', notice).catch(() => null)
+  const REFUSED =
+    /^Your changes are not being saved: the browser refused to store them \(QuotaExceededError/
+  const said = await untilText('the storage notice', notice, REFUSED)
   await js(
     `Object.keys(localStorage).filter((k) => k.startsWith('zz-fill-')).forEach((k) => localStorage.removeItem(k))`,
   )
   assert.match(
-    said ?? 'no notice',
-    /^Your changes are not being saved: the browser refused to store them \(QuotaExceededError/,
+    said,
+    REFUSED,
     'an edit the browser refused to store must say so',
   )
   assert.equal(
@@ -7832,20 +7853,23 @@ const openPage = async () => {
   await other.js(
     `[...document.querySelectorAll('.tab-notice button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
   )
-  const there = await until("the new owner's notice", () =>
-    other.js(NOTICE),
-  ).catch(() => null)
-  const here = await until("the old owner's notice", () => js(NOTICE)).catch(
-    () => null,
+  const CUT = /^A SYNC from the other tab was cut short when this tab took over/
+  const LOST =
+    /^A SYNC from this tab did not reach the module: the editor is open in another tab/
+  const there = await untilText(
+    "the new owner's notice",
+    () => other.js(NOTICE),
+    CUT,
   )
+  const here = await untilText("the old owner's notice", () => js(NOTICE), LOST)
   assert.match(
-    there ?? 'no notice',
-    /^A SYNC from the other tab was cut short when this tab took over/,
+    there,
+    CUT,
     'the tab that took over says nothing of the SYNC it cut short',
   )
   assert.match(
-    here ?? 'no notice',
-    /^A SYNC from this tab did not reach the module: the editor is open in another tab/,
+    here,
+    LOST,
     'the tab taken over says nothing of the SYNC it could not finish',
   )
   await sleep(500)
@@ -7890,6 +7914,12 @@ const openPage = async () => {
   await until('the other tab read-only', () =>
     other.js(`!!document.querySelector('.tab-notice') || null`),
   )
+  const RESCUE = `document.querySelector('.rescue-notice')?.textContent ?? null`
+  assert.match(
+    (await other.js(RESCUE)) ?? 'no notice',
+    /^Your saved editor state could not be loaded here/,
+    'fixture: before the take-over, the other tab shows the notice for the one earlier save',
+  )
   // this tab stands for a newer editor: it saves a version this build cannot read
   await js(
     `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState})); s.version = ${CURRENT + 1}; s.patches[s.pid].name = 'MY WORK'; localStorage.setItem(${SK.lastState}, JSON.stringify(s)) })()`,
@@ -7904,12 +7934,16 @@ const openPage = async () => {
     other.js(
       `[localStorage.getItem(${SK.unreadable}), localStorage.getItem(${JSON.stringify(STORAGE_KEY.lastStateUnreadableMore)})].join('\\n')`,
     )
-  const notice = await until('the rescue notice after the take-over', () =>
-    other.js(`document.querySelector('.rescue-notice')?.textContent ?? null`),
-  ).catch(() => null)
+  // the boot notice for the one earlier save shows first; the take-over turns it into two
+  const TWO = /^2 saved editor states could not be loaded here/
+  const notice = await untilText(
+    'the rescue notice after the take-over',
+    () => other.js(RESCUE),
+    TWO,
+  )
   assert.match(
-    notice ?? 'no notice',
-    /^2 saved editor states could not be loaded here/,
+    notice,
+    TWO,
     'the take-over set the newer save aside without a word',
   )
   // an edit saves the fresh state over lastState: the newer save must still be kept
