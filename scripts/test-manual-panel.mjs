@@ -79,6 +79,24 @@ assert.ok(
   '#config still heads its table "Con el botón apretado" instead of the SHIFT tag',
 )
 
+const drawing = panel.match(/<svg viewBox="-40 0 480 1285"[\s\S]*?<\/svg>/)?.[0]
+assert.ok(drawing, '#panel lost its drawing')
+const callouts = [...drawing.matchAll(/<a href="#(c\d+)">/g)].map((m) => m[1])
+assert.deepEqual(
+  callouts,
+  items.map((i) => i.id),
+  "the drawing's numbered callouts differ from the control list",
+)
+assert.ok(
+  /font-family="var\(--f-panel\)"/.test(drawing),
+  'the panel drawing must letter with --f-panel',
+)
+assert.equal(
+  (html.match(/data:image\/png;base64/g) ?? []).length,
+  0,
+  'an inline PNG in the manual: the brand mark is logo.svg',
+)
+
 const css = [...styles.values()].join('\n')
 assert.match(
   css,
@@ -90,6 +108,7 @@ assert.match(
   /\.shift\s*\{[^}]*background:\s*var\(--shift\)/,
   'the SHIFT tag must be painted with --shift',
 )
+assert.match(css, /--f-panel:\s*"Rubik"/, 'manual.css must define --f-panel')
 
 console.log(
   `ok - manual panel: ${items.length} controls, ${lines.length} SHIFT lines (${lines.map((l) => l.id).join(' ')}), one legend`,

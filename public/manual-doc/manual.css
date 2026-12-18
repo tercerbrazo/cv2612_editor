@@ -22,6 +22,7 @@
 
   --f-mono: "Inconsolata", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --f-display: var(--f-mono);
+  --f-panel: "Rubik", "Helvetica Neue", Arial, sans-serif;  /* the panel lettering: outlined in the drawing, Rubik by eye */
   --f-body: var(--f-mono);   /* the editor is all mono */
 
   --step--2: 0.75rem; --step--1: 0.875rem; --step-0: 1rem; --step-1: 1.25rem; --step-2: 1.6rem; --step-3: 2.4rem; --step-4: 3.2rem;
