@@ -3060,10 +3060,17 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       await meter(lab, name)
     }
   }
+  // each press re-renders the lab's sound (~50 ms): PageUp steps 17, so at most 15 presses per position
   for (const v of [0, 42, 85, 170, 255]) {
-    await js(
-      `(() => { const k = document.getElementById('morph-knob'); k.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' })); for (let i = 0; i < ${v}; i++) k.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })) })()`,
+    const keys = [
+      'Home',
+      ...Array(Math.floor(v / 17)).fill('PageUp'),
+      ...Array(v % 17).fill('ArrowRight'),
+    ]
+    const at = await js(
+      `(() => { const k = document.getElementById('morph-knob'); for (const key of ${JSON.stringify(keys)}) k.dispatchEvent(new KeyboardEvent('keydown', { key })); return +k.getAttribute('aria-valuenow') })()`,
     )
+    assert.equal(at, v, `the morph knob reached ${at} by keys, not ${v}`)
     await meter('morphlab', `knob ${v}`)
   }
   for (const m of ['MORPH', 'OVERRIDE']) {
@@ -6334,6 +6341,9 @@ const openPage = async () => {
     `the SYNC stopped at the take-over (${atHandover} CCs out)`,
   )
 
+  // shown once tab 2 closes, tab 1 would take over first, as designed: frozen, it stands for a tab in
+  // another window, and the new tab's own boot claim is what is checked
+  await cdp('Page.setWebLifecycleState', { state: 'frozen' })
   await tab2.close()
   const tab3 = await openPage()
   await tab3.cdp('Page.bringToFront')
@@ -6342,6 +6352,7 @@ const openPage = async () => {
     (await owner(tab3, 'a new tab to own the editor once tab 2 closed')).value,
     '33',
   )
+  await cdp('Page.setWebLifecycleState', { state: 'active' })
   await tab3.close()
   // nobody owns it now: tab 1 takes it back the moment it is focused
   await cdp('Page.bringToFront')
