@@ -475,9 +475,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 78.84,
-      "lines": 13204,
-      "missed": 2794
+      "line": 79.25,
+      "lines": 13484,
+      "missed": 2798
     },
     "files": {
       "src/App.tsx": {
@@ -512,7 +512,7 @@
       },
       "src/audio/opn2Core.ts": {
         "line": 100,
-        "lines": 42,
+        "lines": 66,
         "missed": 0
       },
       "src/audio/patterns.ts": {
@@ -521,8 +521,8 @@
         "missed": 0
       },
       "src/audio/preview.ts": {
-        "line": 85.45,
-        "lines": 55,
+        "line": 85.71,
+        "lines": 56,
         "missed": 8
       },
       "src/audio/voiceAlloc.ts": {
@@ -556,9 +556,9 @@
         "missed": 0
       },
       "src/context.tsx": {
-        "line": 91.85,
-        "lines": 638,
-        "missed": 52
+        "line": 93.95,
+        "lines": 694,
+        "missed": 42
       },
       "src/diagnostics/Diagnostic.tsx": {
         "line": 90.32,
@@ -707,7 +707,7 @@
       },
       "src/icons.tsx": {
         "line": 100,
-        "lines": 41,
+        "lines": 42,
         "missed": 0
       },
       "src/import-instruments.ts": {
@@ -727,7 +727,7 @@
       },
       "src/instrument-browser.tsx": {
         "line": 100,
-        "lines": 195,
+        "lines": 276,
         "missed": 0
       },
       "src/instrument-card.tsx": {
@@ -831,8 +831,8 @@
         "missed": 2
       },
       "src/monitor/frames.ts": {
-        "line": 72.94,
-        "lines": 436,
+        "line": 72.87,
+        "lines": 435,
         "missed": 118
       },
       "src/monitor/parsers.ts": {
@@ -882,7 +882,7 @@
       },
       "src/section-actions.ts": {
         "line": 100,
-        "lines": 39,
+        "lines": 41,
         "missed": 0
       },
       "src/send-cut-notice.tsx": {
@@ -981,8 +981,8 @@
         "missed": 0
       },
       "src/utils/categories.ts": {
-        "line": 90.32,
-        "lines": 31,
+        "line": 95.38,
+        "lines": 65,
         "missed": 3
       },
       "src/utils/channelBytes.ts": {
@@ -1002,7 +1002,7 @@
       },
       "src/utils/defaultSettings.ts": {
         "line": 100,
-        "lines": 19,
+        "lines": 24,
         "missed": 0
       },
       "src/utils/detune.ts": {
@@ -1052,7 +1052,7 @@
       },
       "src/utils/fwEnums.gen.ts": {
         "line": 100,
-        "lines": 28,
+        "lines": 19,
         "missed": 0
       },
       "src/utils/importReport.ts": {
@@ -1121,8 +1121,8 @@
         "missed": 0
       },
       "src/utils/paramsHelpers.ts": {
-        "line": 98.58,
-        "lines": 212,
+        "line": 98.59,
+        "lines": 213,
         "missed": 3
       },
       "src/utils/patchFile.ts": {
@@ -1146,6 +1146,11 @@
         "missed": 0
       },
       "src/utils/pitchModel.ts": {
+        "line": 100,
+        "lines": 11,
+        "missed": 0
+      },
+      "src/utils/playModes.gen.ts": {
         "line": 100,
         "lines": 11,
         "missed": 0
@@ -1184,6 +1189,11 @@
         "line": 100,
         "lines": 15,
         "missed": 0
+      },
+      "src/utils/scenePresets.ts": {
+        "line": 81.08,
+        "lines": 74,
+        "missed": 14
       },
       "src/utils/serialBridge.ts": {
         "line": 89.13,
