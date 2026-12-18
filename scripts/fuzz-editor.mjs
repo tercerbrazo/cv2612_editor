@@ -327,7 +327,7 @@ const ui = () =>
       outs: [...(out?.options ?? [])].map((o) => o.value),
       lit: lit.flatMap((on, i) => on ? [i] : []),
       browser: !!document.querySelector('#browser'),
-      browserType: document.querySelector('#browser button[title="Library Browser"]') ? 'patch' : 'library',
+      browserType: document.querySelector('#browser .browser-tabs a.active')?.dataset.tab ?? null,
       modals: document.querySelectorAll('.modal').length,
       card: document.querySelectorAll('.instrument-card, .patch-card').length,
       holding: !!document.querySelector('button.hold.playing'),
@@ -761,8 +761,8 @@ async function session(seed) {
         if (rnd() < 0.3)
           return (
             (await click(
-              `document.querySelector('#browser button[title="Patch Browser"], #browser button[title="Library Browser"]')`,
-            )) && 'browser switch'
+              `document.querySelectorAll('#browser .browser-tabs a')[${int(3)}]`,
+            )) && 'browser tab'
           )
         const ITEMS =
           '#browser .instrument-entry > a, #browser td.cell, #browser .instrument-entry button'
@@ -793,13 +793,12 @@ async function session(seed) {
               `document.querySelector('nav.section-bar button[title=${JSON.stringify(TITLE.browse)}]')`,
             )) && 'browse for presets'
           )
-        const SCENES = `document.querySelector('#browser [data-ui="scene-presets"]')`
+        const SCENES = `document.querySelector('#browser [data-ui="kits"]')`
         if (!(await js(`!!${SCENES}`)))
           return (
-            (await selectValue(
-              `document.querySelector('#browser nav select')`,
-              'SCENES',
-            )) && 'browser SCENES'
+            (await click(
+              `document.querySelector('#browser .browser-tabs a[data-tab="kits"]')`,
+            )) && 'browser Kits'
           )
         if (rnd() < 0.3)
           return (

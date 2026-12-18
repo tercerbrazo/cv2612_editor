@@ -128,7 +128,7 @@ const initialState: State = {
   selection: [{ sid: 0, cid: 0 } as ChannelRef],
   browserOn: false,
   browserCategory: ALL_CATEGORIES,
-  browserType: 'library',
+  browserType: 'instruments',
 }
 
 // false while a save this tab cannot read could not be kept aside: lastState is then never written over

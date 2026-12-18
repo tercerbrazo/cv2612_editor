@@ -33,6 +33,11 @@ import { SEND_SYNC } from '../src/send-cut.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
 import { readBankFile } from '../src/utils/bankFile.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
+import {
+  BROWSER_TABS,
+  CATEGORIES,
+  USER_CATEGORY,
+} from '../src/utils/categories.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
 import { followMessage, releaseMessage } from '../src/utils/follow.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
@@ -406,6 +411,13 @@ const open = async (localState) => {
 }
 await cdp('Page.enable')
 await cdp('Runtime.enable')
+// the instrument browser's tab for a BROWSER_TABS key, and the key of the one shown
+const browserTab = (t) =>
+  `document.querySelector('#browser .browser-tabs a[data-tab="${t}"]')`
+const activeTab = () =>
+  js(
+    `document.querySelector('#browser .browser-tabs a.active')?.dataset.tab ?? null`,
+  )
 let groups = 0
 const ok = (label) => {
   groups++
@@ -500,18 +512,16 @@ ok(
   const BROWSER = `document.querySelector('#browser')`
   const browserView = () =>
     js(
-      `!${BROWSER} ? 'closed' : document.querySelector('#browser td.cell') ? 'patch' : 'library'`,
+      `!${BROWSER} ? 'closed' : document.querySelector('#browser td.cell') ? 'patch' : 'instruments'`,
     )
   const openBrowser = async () => {
     await click(BROWSE)
     await until('the browser', async () =>
-      (await browserView()) === 'library' ? true : null,
+      (await browserView()) === 'instruments' ? true : null,
     )
   }
   const toPatchView = async () => {
-    await click(
-      `document.querySelector('#browser button[title="Patch Browser"]')`,
-    )
+    await click(browserTab('patch'))
     await until('Copy from Patch', async () =>
       (await browserView()) === 'patch' ? true : null,
     )
@@ -526,7 +536,7 @@ ok(
   await esc()
   assert.equal(
     await browserView(),
-    'library',
+    'instruments',
     'Escape on Copy from Patch closes it and leaves the browser open',
   )
   await esc()
@@ -549,7 +559,7 @@ ok(
   await esc()
   assert.equal(
     await browserView(),
-    'library',
+    'instruments',
     'reopened on Copy from Patch: Escape still closes Copy from Patch first',
   )
   // focus in the browser's own field: Escape is still a cancel
@@ -1317,9 +1327,7 @@ ok(
     await js(`!!document.querySelector('#browser')`),
     'and leaves the library open',
   )
-  await click(
-    `document.querySelector('#browser button[title="Patch Browser"]')`,
-  )
+  await click(browserTab('patch'))
   await until('the patch cells', () =>
     js(`document.querySelectorAll('#browser td.cell').length || null`),
   )
@@ -1332,9 +1340,7 @@ ok(
     'DX Piano 01 (*)',
     'cancelling a copy from the patch keeps the edits',
   )
-  await click(
-    `document.querySelector('#browser button[title="Library Browser"]')`,
-  )
+  await click(browserTab('instruments'))
   await click(`document.querySelector('#browser [title="Close"]')`)
   await until('the library closed', () =>
     js(`document.querySelector('#browser') ? null : true`),
@@ -1617,10 +1623,71 @@ ok(
     'BASS lists its 11, no other',
   )
   assert.deepEqual(await show('USER'), mine.sort(), 'USER lists the user’s own')
-  assert.deepEqual(await show('ARP'), [], 'a category nothing is in lists none')
+  const titles = () =>
+    js(
+      `[...document.querySelectorAll('#browser .instruments-list h4')].map((h) => h.textContent)`,
+    )
+  assert.deepEqual(
+    await titles(),
+    ['Your instruments'],
+    'USER: no group titles',
+  )
+  await show('BASS')
+  assert.deepEqual(await titles(), [], 'one category: no group titles')
   assert.equal((await show('ALL')).length, FACTORY_SOUNDS.length + mine.length)
+  // the list and the groups, derived from the factory file in CATEGORIES order
+  const used = CATEGORIES.filter(
+    (c) =>
+      FACTORY_JSON.some((e) => e.category === c) ||
+      (c === USER_CATEGORY && mine.length > 0),
+  )
+  assert.deepEqual(
+    await js(`[...${CATEGORY}.options].map((o) => o.value)`),
+    ['ALL', ...used],
+    'the Category list: ALL and the categories something is in',
+  )
+  const skipped = CATEGORIES.filter((c) => !used.includes(c))
+  assert.ok(skipped.includes('ARP'), 'fixture: ARP is empty')
+  const factoryGroups = [null, ...CATEGORIES]
+    .map((c) => [
+      c,
+      FACTORY_JSON.filter((e) => (e.category ?? null) === c)
+        .map((e) => e.name)
+        .sort(),
+    ])
+    .filter(([, names]) => names.length)
+  const shown = await js(`(() => {
+    const out = [[null, []]]
+    for (const el of document.querySelectorAll('#browser .instruments-list h4, #browser .instruments-list nav.instrument-entry a')) {
+      if (el.tagName === 'H4') out.push([el.textContent, []])
+      else out.at(-1)[1].push(el.textContent)
+    }
+    return out.map(([t, n]) => [t, n.sort()])
+  })()`)
+  assert.deepEqual(
+    shown,
+    [...factoryGroups, ['Your instruments', mine.sort()]],
+    'ALL: the uncategorized first and untitled, each category under its title in CATEGORIES order, the user’s own last',
+  )
+  // a title is a thin rule, not the bordered box: no taller than an entry row
+  const look = await js(`(() => {
+    const h = document.querySelector('#browser .instruments-list h4'), s = getComputedStyle(h)
+    const row = document.querySelector('#browser nav.instrument-entry').getBoundingClientRect().height
+    return { h: h.getBoundingClientRect().height, row, top: s.borderTopWidth, left: s.borderLeftWidth, bottom: s.borderBottomWidth }
+  })()`)
+  assert.ok(
+    look.h <= look.row,
+    `a group title is ${look.h} px tall, an entry row ${look.row} px`,
+  )
+  assert.deepEqual(
+    [look.top, look.left],
+    ['0px', '0px'],
+    'a group title has no box around it',
+  )
   await click(`document.querySelector('#browser button[title="Close"]')`)
-  ok('Category: BASS lists its 11 factory instruments, USER the user’s own')
+  ok(
+    `Category: BASS lists its 11 factory instruments, USER the user’s own; ${skipped.join(' ')} not offered (empty); ALL in ${factoryGroups.length} groups under ${factoryGroups.length - 1} titles of ${look.h} px (rows ${look.row} px)`,
+  )
 }
 
 await open(fixtureV15)
@@ -2517,7 +2584,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     box('toolbar action', q('.toolbar button:not(.text):not(.x-button)'), H, H)
     box('picker', q('.slider input, .dropdown select, nav.section-bar > select, nav.midi .field select'), undefined, H)
     // instrument browser
-    for (const n of q('#browser > nav')) row('browser header', q(':scope > span, :scope > select, :scope > button, .toolbar button', n))
+    for (const n of q('#browser > nav')) row('browser header', q(':scope > span, :scope > select, :scope > button, .browser-tabs a, .toolbar button', n))
     for (const n of q('#browser nav.instrument-entry')) row('browser entry', [n.querySelector('a'), ...q('.toolbar button', n)])
     box('browser picker', q('#browser > nav select'), undefined, H)
     // System
@@ -5603,14 +5670,8 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
         await js(
           `document.querySelector('button[title="${TITLE.browse}"]').click()`,
         )
-        await until('the browser', () =>
-          js(
-            `!!document.querySelector('button[title="Patch Browser"]') || null`,
-          ),
-        )
-        await js(
-          `document.querySelector('button[title="Patch Browser"]').click()`,
-        )
+        await until('the browser', () => js(`!!${browserTab('patch')} || null`))
+        await js(`${browserTab('patch')}.click()`)
         await until('Copy from Patch', () =>
           js(
             `!!document.querySelector('[aria-label="Copy from Patch"]') || null`,
@@ -5618,6 +5679,21 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
         )
       },
       '[aria-label="Copy from Patch"]',
+    ],
+    [
+      'Kits',
+      async () => {
+        await fresh()
+        await js(
+          `document.querySelector('button[title="${TITLE.browse}"]').click()`,
+        )
+        await until('the browser', () => js(`!!${browserTab('kits')} || null`))
+        await js(`${browserTab('kits')}.click()`)
+        await until('Kits', () =>
+          js(`!!document.querySelector('[data-ui="kits"]') || null`),
+        )
+      },
+      '[aria-label="Kits"]',
     ],
     [
       'System, every section open',
@@ -7104,7 +7180,7 @@ const openPage = async () => {
   )
 }
 
-// Scene and patch presets: SCENES fills the selected cell's scene, undoable; patch presets add a
+// Kits: a scene kit fills the selected cell's scene, undoable; a patch kit adds a
 // patch; Set SEQ writes the staircase and nothing else. What reaches the module is the state diff.
 {
   const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
@@ -7131,7 +7207,7 @@ const openPage = async () => {
       `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
     )
   const presetLink = (name) =>
-    `[...document.querySelectorAll('#browser [data-ui="scene-presets"] nav a')].find((a) => a.textContent === ${JSON.stringify(name)})`
+    `[...document.querySelectorAll('#browser [data-ui="kits"] nav a')].find((a) => a.textContent === ${JSON.stringify(name)})`
   const setSeq = `document.querySelector('#browser button[aria-label="set seq one voice per step"]')`
   // the CCs sent since the last reset, last value per channel:cc, and the commands
   const sentCcs = () =>
@@ -7197,35 +7273,124 @@ const openPage = async () => {
       : null
   })
 
-  // SCENES in the Category list; the presets in it, each scene preset's title naming its six voices
+  // three tabs; Kits lists the presets, each with its ▶, and is the only one with Set SEQ
   await click(
     `document.querySelector('nav.section-bar button[title="${TITLE.browse}"]')`,
   )
   await until('the library window', () =>
     js(`!!document.querySelector('#browser') || null`),
   )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#browser .browser-tabs a')].map((a) => [a.dataset.tab, a.textContent])`,
+    ),
+    Object.entries(BROWSER_TABS),
+    'the tabs: Instruments, Kits, Copy from Patch',
+  )
+  assert.equal(await activeTab(), 'instruments')
   assert.ok(
     await js(
-      `[...document.querySelectorAll('#browser nav select option')].some((o) => o.value === 'SCENES')`,
+      `![...document.querySelectorAll('#browser nav select option')].some((o) => o.value === 'SCENES')`,
     ),
-    'the Category list offers SCENES',
+    'the Category list has no SCENES',
   )
-  assert.equal(await js(`!!${setSeq}`), false, 'no Set SEQ outside SCENES')
-  await js(
-    `(() => { const s = document.querySelector('#browser nav select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'SCENES'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-  )
+  assert.equal(await js(`!!${setSeq}`), false, 'no Set SEQ outside Kits')
+  const views = () =>
+    js(
+      `[!!document.querySelector('#browser nav select'), !!document.querySelector('#browser [data-ui="kits"]'), !!document.querySelector('#browser td.cell'), document.querySelectorAll('#browser .instrument-entry a[title="Init"]').length]`,
+    )
+  const barTop = () =>
+    js(
+      `Math.round(document.querySelector('#browser .browser-tabs').getBoundingClientRect().top)`,
+    )
+  const tops = { instruments: await barTop() }
+  await click(browserTab('kits'))
   await until('the presets listed', () =>
+    js(`!!${presetLink('Drum Kit')} || null`),
+  )
+  assert.equal(await activeTab(), 'kits')
+  tops.kits = await barTop()
+  assert.deepEqual(
+    await views(),
+    [false, true, false, 0],
+    'Kits: only the kits',
+  )
+  await click(browserTab('patch'))
+  await until('the patch cells', () =>
+    js(`!!document.querySelector('#browser td.cell') || null`),
+  )
+  assert.deepEqual(
+    await views(),
+    [false, false, true, 0],
+    'Copy from Patch: only the cells',
+  )
+  tops.patch = await barTop()
+  assert.deepEqual(
+    new Set(Object.values(tops)).size,
+    1,
+    `the tab bar moves between tabs: ${JSON.stringify(tops)}`,
+  )
+  await click(browserTab('instruments'))
+  await until('the instruments', () =>
+    js(`!!document.querySelector('#browser nav select') || null`),
+  )
+  assert.deepEqual(
+    await views(),
+    [true, false, false, 1],
+    'Instruments: the select and the library',
+  )
+  await click(browserTab('kits'))
+  await until('the presets listed again', () =>
     js(`!!${presetLink('Drum Kit')} || null`),
   )
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('#browser [data-ui="scene-presets"] nav a')].map((a) => a.textContent).sort()`,
+      `[...document.querySelectorAll('#browser [data-ui="kits"] h4')].map((h) => h.textContent)`,
+    ),
+    ['Scene kits → voices 1–6 of scene C', 'Patch kits → a new patch'],
+  )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#browser [data-ui="kits"] nav a')].map((a) => a.textContent).sort()`,
     ),
     [
       ...PRESET_FILE.scenes.map((s) => s.name),
       ...PRESET_FILE.patches.map((p) => p.name),
     ].sort(),
-    'every scene and patch preset is listed, nothing else',
+    'every scene and patch kit is listed, nothing else',
+  )
+  const kitPlay = (name) =>
+    `${presetLink(name)}.closest('nav').querySelector('button.preview')`
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#browser [data-ui="kits"] nav.instrument-entry')].filter((n) => { const b = n.querySelector('button.preview'); return !b || getComputedStyle(b).visibility !== 'visible' || !b.getBoundingClientRect().width }).map((n) => n.querySelector('a').textContent)`,
+    ),
+    [],
+    'every kit has a visible ▶',
+  )
+  for (const name of ['Drum Kit', 'Band']) {
+    await click(kitPlay(name))
+    await until(`${name} previewing`, () =>
+      js(`${kitPlay(name)}.classList.contains('playing') || null`),
+    )
+    assert.equal(
+      await js(`${kitPlay(name)}.getAttribute('aria-label')`),
+      'stop',
+    )
+  }
+  await click(kitPlay('Band'))
+  assert.equal(
+    await js(
+      `document.querySelectorAll('#browser button.preview.playing').length`,
+    ),
+    0,
+    'a click on ■ stops the kit',
+  )
+  const afterPreview = await saved()
+  assert.deepEqual(
+    [afterPreview.patches, afterPreview.settings],
+    [base.patches, base.settings],
+    'a kit preview changes nothing',
   )
   assert.match(
     await js(`${presetLink('Drum Kit')}.title`),
@@ -7234,7 +7399,7 @@ const openPage = async () => {
   assert.equal(
     await js(`${setSeq}.title`),
     TITLE.seqOneVoicePerStep,
-    'Set SEQ shows with SCENES, its tooltip saying it is module-wide',
+    'Set SEQ shows in Kits, its tooltip saying it is module-wide',
   )
   assert.match(TITLE.seqOneVoicePerStep, /whole module/)
 
@@ -7433,7 +7598,45 @@ const openPage = async () => {
     identifier: fake.identifier,
   })
   ok(
-    `presets: SCENES lists ${PRESET_FILE.scenes.length} scene and ${PRESET_FILE.patches.length} patch presets; Drum Kit fills the selected scene C only (LFO, routing, settings kept), asks before dropping an edit (no = nothing sent), sends exactly the diff, Undo restores the edit; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Band adds a patch (cancel adds none, a second gets a free name)`,
+    `kits: three tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene and ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), asks before dropping an edit (no = nothing sent), sends exactly the diff, Undo restores the edit; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Band adds a patch (cancel adds none, a second gets a free name)`,
+  )
+}
+
+// a save from when the kits were the SCENES category opens on the Kits tab, the Category on ALL
+{
+  await open(null)
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
+  await click(`document.querySelector('#browser button[title="Close"]')`)
+  const fresh = await until('a saved state', () =>
+    js(`JSON.parse(localStorage.getItem(${SK.lastState}))`),
+  )
+  for (const [browserType, browserCategory, tab, category] of [
+    ['library', 'SCENES', 'kits', 'ALL'],
+    ['patch', 'SCENES', 'kits', 'ALL'],
+    ['library', 'ARP', 'instruments', 'ALL'],
+    ['library', 'BASS', 'instruments', 'BASS'],
+    ['patch', 'BASS', 'patch', 'BASS'],
+  ]) {
+    await open(JSON.stringify({ ...fresh, browserType, browserCategory }))
+    await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
+    const was = `${browserType}/${browserCategory}`
+    assert.equal(
+      await until('the browser', activeTab),
+      tab,
+      `saved ${was} opens on ${tab}`,
+    )
+    await click(browserTab('instruments'))
+    assert.equal(
+      await until('the Category', () =>
+        js(`document.querySelector('#browser nav select')?.value`),
+      ),
+      category,
+      `saved ${was}: the Category shows ${category}`,
+    )
+    await click(`document.querySelector('#browser button[title="Close"]')`)
+  }
+  ok(
+    'saved browser views: SCENES opens Kits (Category ALL), an empty category ALL, library is Instruments, patch stays',
   )
 }
 

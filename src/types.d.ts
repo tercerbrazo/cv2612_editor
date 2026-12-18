@@ -97,7 +97,7 @@ declare global {
     // current scenes/channels selection; the edited cell is lastSelected's (utils/lastCell)
     selection: CellSelection
     browserOn: boolean
-    browserType: 'library' | 'patch'
+    browserType: import('./utils/categories').BrowserTab
     browserCategory: import('./utils/categories').CategoryFilter
 
     // mapping parameters?

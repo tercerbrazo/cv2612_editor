@@ -169,7 +169,7 @@ export function addPending() {
       ? `Already in your library: ${name}`
       : `Added to your library: ${name}`,
   )
-  state.browserType = 'library'
+  state.browserType = 'instruments'
   state.browserOn = true
 }
 

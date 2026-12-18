@@ -8,6 +8,9 @@ import {
   ALL_CATEGORIES,
   CATEGORIES,
   factoryCategory,
+  groupByCategory,
+  presentCategories,
+  toBrowserView,
   toCategoryFilter,
   USER_CATEGORY,
 } from '../src/utils/categories.ts'
@@ -118,6 +121,60 @@ COMMUNITY.forEach((c, k) => {
   assert.equal(toCategoryFilter('BASS'), 'BASS')
   ok(
     'an unknown category, or USER, stops the factory file from loading; a stale saved filter shows ALL',
+  )
+}
+
+// ALL's groups, derived here from the file: the uncategorized first, then CATEGORIES order
+{
+  const lib = Object.values(factoryLibrary(FACTORY_JSON))
+  const cats = factoryCategories(FACTORY_JSON)
+  const of = (e) => cats[e.id] ?? null
+  const want = []
+  for (const c of [null, ...CATEGORIES]) {
+    const names = FACTORY_JSON.filter((e) => (e.category ?? null) === c).map(
+      (e) => e.name,
+    )
+    if (names.length) want.push([c, names])
+  }
+  const got = groupByCategory(lib, of).map((g) => [
+    g.category,
+    g.entries.map((e) => e.name),
+  ])
+  assert.deepEqual(got, want)
+  assert.equal(got[0][0], null, 'the uncategorized lead, untitled')
+  assert.equal(
+    got.flatMap(([, n]) => n).length,
+    FACTORY_JSON.length,
+    'every factory entry in exactly one group',
+  )
+  const present = presentCategories(lib, of)
+  assert.deepEqual(present, ['ALL', ...want.slice(1).map(([c]) => c)])
+  for (const empty of ['ARP', 'NOISE', USER_CATEGORY])
+    assert.ok(!present.includes(empty), `${empty} has nothing: not offered`)
+  assert.ok(
+    presentCategories([...lib, { system: false }], (e) =>
+      e.system ? of(e) : USER_CATEGORY,
+    ).includes(USER_CATEGORY),
+    'USER offered once the user has an instrument',
+  )
+  ok(
+    `ALL groups the factory in ${got.length} groups (${got.map(([c, n]) => `${c ?? 'untitled'} ${n.length}`).join(', ')}); the Category list offers ${present.length - 1} non-empty categories`,
+  )
+}
+
+{
+  assert.deepEqual(toBrowserView(undefined, undefined), {
+    browserType: 'instruments',
+    browserCategory: ALL_CATEGORIES,
+  })
+  assert.deepEqual(toBrowserView('library', 'BASS'), {
+    browserType: 'instruments',
+    browserCategory: 'BASS',
+  })
+  assert.deepEqual(toBrowserView('patch', 'LEAD').browserType, 'patch')
+  assert.deepEqual(toBrowserView('toString', '').browserType, 'instruments')
+  ok(
+    'a saved browser tab: library is Instruments, patch stays, anything else Instruments',
   )
 }
 

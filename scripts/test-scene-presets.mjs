@@ -2,7 +2,7 @@
 // four scenes per patch; a broken reference fails here, never plays Init. Plus SEQ "one voice per step".
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { SCENES_FILTER, toCategoryFilter } from '../src/utils/categories.ts'
+import { toBrowserView } from '../src/utils/categories.ts'
 import { ONE_VOICE_PER_STEP } from '../src/utils/defaultSettings.ts'
 import {
   factoryId,
@@ -180,9 +180,18 @@ const copy = () => JSON.parse(RAW)
 }
 
 {
-  assert.equal(toCategoryFilter(SCENES_FILTER), SCENES_FILTER)
-  assert.equal(toCategoryFilter('scenes'), 'ALL')
-  ok('the SCENES filter survives a reload')
+  const kits = { browserType: 'kits', browserCategory: 'ALL' }
+  assert.deepEqual(toBrowserView('library', 'SCENES'), kits)
+  assert.deepEqual(toBrowserView('patch', 'SCENES'), kits)
+  assert.deepEqual(toBrowserView('kits', 'BASS'), {
+    browserType: 'kits',
+    browserCategory: 'BASS',
+  })
+  assert.deepEqual(toBrowserView('library', 'scenes'), {
+    browserType: 'instruments',
+    browserCategory: 'ALL',
+  })
+  ok('a saved SCENES filter opens the Kits tab, the Category back on ALL')
 }
 
 console.log(`\n${checks} checks passed`)
