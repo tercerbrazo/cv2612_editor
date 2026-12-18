@@ -61,10 +61,10 @@ const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
     SCENE_POS.forEach((v, i) => {
       const d = angleOf(v), x = Math.cos(rad(d)) * (R + 16), y = Math.sin(rad(d)) * (R + 16)
       const lx = Math.cos(rad(d)) * (R + 38), ly = Math.sin(rad(d)) * (R + 38)
-      g += `<g class="scene" data-v="${v}"><circle cx="${x}" cy="${y}" r="7" fill="${COL[i]}" stroke="var(--bg)" stroke-width="1.5"/><text x="${lx}" y="${ly + 7}" text-anchor="middle" font-size="22" fill="var(--fg)" font-family="var(--f-mono)" font-weight="700">${'ABCD'[i]}</text><circle cx="${lx}" cy="${ly}" r="20" fill="transparent"/></g>`
+      g += `<g class="scene" data-v="${v}"><circle cx="${x}" cy="${y}" r="7" fill="${COL[i]}" stroke="var(--bg)" stroke-width="1.5"/><text x="${lx}" y="${ly + 7}" text-anchor="middle" font-size="22" fill="var(--fg)" font-family="var(--f-panel)" font-weight="600">${'ABCD'[i]}</text><circle cx="${lx}" cy="${ly}" r="20" fill="transparent"/></g>`
     })
-    g += `<text x="0" y="118" text-anchor="middle" font-size="18" fill="var(--fg)" font-family="var(--f-mono)">PATCH</text>`
-    g += `<g transform="rotate(${a})"><circle r="${R}" fill="var(--knob-hw)"/><circle r="${R * 0.75}" fill="var(--knob-hw-2)"/><line x1="0" y1="-12" x2="0" y2="${-R * 0.72}" stroke="var(--white)" stroke-width="9" stroke-linecap="round"/></g>`
+    g += `<text x="0" y="118" text-anchor="middle" font-size="18" fill="var(--fg)" font-family="var(--f-panel)" font-weight="500">PATCH</text>`
+    g += `<g transform="rotate(${a})"><circle r="${R}" fill="var(--hw-ink)" stroke="var(--line)"/><circle r="${R * 0.82}" fill="var(--knob-hw)"/><line x1="0" y1="0" x2="0" y2="${-R * 0.83}" stroke="var(--hw-ink)" stroke-width="9" stroke-linecap="round"/></g>`
     knob.innerHTML = g
     knob.setAttribute('aria-valuenow', pos)
     knob.setAttribute('aria-valuetext', 'más cerca de ' + 'ABCD'[nearestScene(pos, SCENE_POS)] + ' · ' + pos)

@@ -2,7 +2,7 @@
 // the pot's travel is not documented (RV09: 280 or 300 degrees by series): the panel drawing's ±120
 export const PANEL_SWEEP = 120
 // opts.scenes: colours of A..D, drawn at opts.sceneAt (-128..127, where the morph puts them; PATCH knob); opts.ends: [left, right] colours;
-// opts.hw: the PATCH knob's green body over the plain tick scale
+// opts.hw: the PATCH knob over the plain tick scale; without scenes or hw, a trimmer
 function bipolarKnob(svg, onChange, opts = {}) {
   const SWEEP = PANEL_SWEEP, R = 34, rad = (d) => ((d - 90) * Math.PI) / 180, ang = (v) => ((v + 0.5) / 127.5) * SWEEP
   const green = !!(opts.scenes || opts.hw)
@@ -11,7 +11,7 @@ function bipolarKnob(svg, onChange, opts = {}) {
     let g = ''
     if (opts.scenes) opts.sceneAt.forEach((t, i) => {
       const d = ang(t), x = Math.cos(rad(d)) * (R + 11), y = Math.sin(rad(d)) * (R + 11), lx = Math.cos(rad(d)) * (R + 24), ly = Math.sin(rad(d)) * (R + 24)
-      g += `<circle cx="${x}" cy="${y}" r="4" fill="${opts.scenes[i]}" stroke="var(--bg)" stroke-width="1"/><text x="${lx}" y="${ly + 6}" text-anchor="middle" font-size="18" font-weight="700" fill="var(--fg)">${'ABCD'[i]}</text>`
+      g += `<circle cx="${x}" cy="${y}" r="4" fill="${opts.scenes[i]}" stroke="var(--bg)" stroke-width="1"/><text x="${lx}" y="${ly + 6}" text-anchor="middle" font-size="18" font-weight="600" font-family="var(--f-panel)" fill="var(--fg)">${'ABCD'[i]}</text>`
     })
     else for (let d = -SWEEP; d <= SWEEP; d += 30) {
       if (opts.ends && Math.abs(d) === SWEEP) {
@@ -22,7 +22,9 @@ function bipolarKnob(svg, onChange, opts = {}) {
       const r0 = R + 6, r1 = R + (d === 0 ? 15 : 11)
       g += `<line x1="${Math.cos(rad(d)) * r0}" y1="${Math.sin(rad(d)) * r0}" x2="${Math.cos(rad(d)) * r1}" y2="${Math.sin(rad(d)) * r1}" stroke="var(--fg)" stroke-width="${d === 0 ? 3 : 1.6}"/>`
     }
-    g += `<g transform="rotate(${ang(val)})"><circle r="${R}" fill="${green ? 'var(--knob-hw)' : 'var(--raise)'}" stroke="var(--line)"/><circle r="${R * 0.72}" fill="${green ? 'var(--knob-hw-2)' : 'var(--zebra)'}"/><line x1="0" y1="-6" x2="0" y2="${-R * 0.82}" stroke="var(--white)" stroke-width="5" stroke-linecap="round"/></g>`
+    g += green
+      ? `<g transform="rotate(${ang(val)})"><circle r="${R}" fill="var(--hw-ink)" stroke="var(--line)"/><circle r="${R * 0.82}" fill="var(--knob-hw)"/><line x1="0" y1="0" x2="0" y2="${-R * 0.83}" stroke="var(--hw-ink)" stroke-width="5" stroke-linecap="round"/></g>`
+      : `<g transform="rotate(${ang(val)})"><circle r="${R}" fill="var(--hw-ink)" stroke="var(--knob-hw)" stroke-width="1.5"/><line x1="0" y1="0" x2="0" y2="${-R * 0.71}" stroke="var(--hw-panel)" stroke-width="5" stroke-linecap="round"/></g>`
     svg.innerHTML = g
     svg.setAttribute('aria-valuenow', val)
   }

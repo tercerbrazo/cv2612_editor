@@ -363,6 +363,9 @@ p
         white-space: nowrap
         font-size: 14px
         filter: none
+      &.library
+        color: $primary
+        border-color: $primary
 
   // muted channel (routing off): dim its whole editing area — edits are inaudible
   .channel.muted
@@ -815,7 +818,8 @@ svg.icon
     background: $black
     padding: 10px
 
-#browser
+// the Instrument and Patch libraries: one look
+#browser, #patch-library
   width: 1000px
   // the picker box, centred in a bar that is taller than it
   > nav select
@@ -839,7 +843,7 @@ svg.icon
     margin: 0 5px
     input
       box-sizing: border-box
-      width: 14em
+      width: 9em
       height: $control-h
       font-size: 16px
 
@@ -871,12 +875,19 @@ svg.icon
         // hidden, not removed: the row keeps its width when they appear
         &:not(.preview)
           visibility: hidden
+    .row-actions
+      display: flex
+      gap: 6px
     &:hover, &:focus-within
       .toolbar button
         visibility: visible
     @media (hover: none)
       .toolbar button
         visibility: visible
+    // the patch playing, or the sound in the cell being edited
+    &.current
+      background: color.change($primary, $alpha: 0.1)
+      box-shadow: inset 3px 0 0 $primary
     &.shared
       background: color.change($primary, $alpha: 0.18)
       box-shadow: inset 3px 0 0 $primary

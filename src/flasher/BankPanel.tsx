@@ -15,6 +15,7 @@ import {
   importInstrumentFiles,
   importInstrumentLink,
 } from '../import-instruments'
+import { InstrumentOptions } from '../instrument-options'
 import { BANK_CAPACITY } from '../utils/defaultBank.gen'
 import { INIT_INSTRUMENT_ID } from '../utils/persist'
 import {
@@ -112,10 +113,6 @@ function AddToSlot({ slot, onDone }: { slot: number; onDone: () => void }) {
 export default function BankPanel() {
   const snap = useSnapshot(state)
   const entries = Object.values(snap.library)
-  const factory = entries.filter((e) => e.system)
-  const mine = entries
-    .filter((e) => !e.system)
-    .sort((a, b) => a.name.localeCompare(b.name))
   const shipped = isShippedBank(snap.bank, DEFAULT_BANK_IDS)
   const [adding, setAdding] = useState<number | null>(null)
   const sent = useSnapshot(onModule)
@@ -205,22 +202,7 @@ export default function BankPanel() {
                 aria-label={`Bank position ${slot + 1}`}
                 onChange={(ev) => setBankSlot(slot, ev.target.value)}
               >
-                <optgroup label="Factory">
-                  {factory.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.name}
-                    </option>
-                  ))}
-                </optgroup>
-                {mine.length > 0 && (
-                  <optgroup label="Your library">
-                    {mine.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
+                <InstrumentOptions entries={entries} />
               </select>
               <PreviewButton
                 id={key}

@@ -328,6 +328,7 @@ const ui = () =>
       outs: [...(out?.options ?? [])].map((o) => o.value),
       lit: lit.flatMap((on, i) => on ? [i] : []),
       browser: !!document.querySelector('#browser'),
+      patchLibrary: !!document.querySelector('#patch-library'),
       browserType: document.querySelector('#browser .browser-tabs a.active')?.dataset.tab ?? null,
       modals: document.querySelectorAll('.modal').length,
       card: document.querySelectorAll('.instrument-card, .patch-card').length,
@@ -694,20 +695,44 @@ async function session(seed) {
       2,
       'patch new/duplicate/rename/delete',
       async () => {
-        const which = pick(['new', 'duplicate', 'rename', 'delete'])
+        if (!(await js(`!!document.querySelector('#patch-library')`)))
+          return (
+            (await click(
+              `document.querySelector('nav.section-bar button[title=${JSON.stringify(TITLE.patchLibrary)}]')`,
+            )) && 'patch library'
+          )
+        const which = pick(['new', 'duplicate', 'rename', 'delete', 'pick'])
         await window_answer(true, rnd() < 0.8 ? `P${int(5)}` : null)
-        const t = {
-          new: TITLE.createPatch,
-          duplicate: TITLE.copyPatch,
-          rename: TITLE.renamePatch,
-          delete: TITLE.deletePatch,
-        }[which]
+        if (which === 'new')
+          return (
+            (await click(
+              `document.querySelector('#patch-library > nav button[aria-label="new"]')`,
+            )) && 'patch new'
+          )
+        const rows = `document.querySelectorAll('#patch-library nav.instrument-entry')`
+        const n = await js(`${rows}.length`)
+        if (!n) return null
+        const row = `${rows}[${int(n)}]`
+        if (which === 'pick')
+          return (
+            (await click(`${row}.querySelector('a')`)) && 'patch library pick'
+          )
+        const at = await center(`${row}.querySelector('a')`)
+        if (!at) return null
+        await mouse('mouseMoved', at)
         return (
           (await click(
-            `document.querySelector('nav.section-bar button[title=${JSON.stringify(t)}]')`,
+            `${row}.querySelector('button[aria-label="${which}"]')`,
           )) && `patch ${which}`
         )
       },
+    ],
+    [
+      2,
+      'patch library close',
+      async () =>
+        (await click(`document.querySelector('#patch-library .x-button')`)) &&
+        'patch library ×',
     ],
     [
       4,
@@ -723,25 +748,34 @@ async function session(seed) {
       4,
       'instrument action',
       async () => {
-        const which = pick([
-          'save',
-          'revert',
-          'renameInstrument',
-          'copyInstrument',
-          'createInstrument',
-        ])
+        const which = pick(['save', 'revert', 'rename', 'duplicate', 'new'])
         await window_answer(rnd() < 0.8, rnd() < 0.8 ? `I${int(5)}` : null)
-        let t = TITLE[which]
-        if (
-          which === 'renameInstrument' &&
-          (await js(
-            `!!document.querySelector('button[title=${JSON.stringify(TITLE.renameFactory)}]')`,
-          ))
-        )
-          t = TITLE.renameFactory
+        if (which === 'save' || which === 'revert')
+          return (
+            (await click(
+              `document.querySelector('.panel.instrument button[title=${JSON.stringify(TITLE[which])}]')`,
+            )) && `instrument ${which}`
+          )
+        // the rest is in the Library: new in its header, the others on the edited sound's row
+        if (!(await js(`!!document.querySelector('#browser')`)))
+          return (
+            (await click(
+              `document.querySelector('.panel.instrument button[title=${JSON.stringify(TITLE.browse)}]')`,
+            )) && 'browse'
+          )
+        if (which === 'new')
+          return (
+            (await click(
+              `document.querySelector('#browser > nav button[aria-label="new"]')`,
+            )) && 'instrument new'
+          )
+        const row = `document.querySelector('#browser nav.instrument-entry.current')`
+        const at = await center(`${row}?.querySelector('a')`)
+        if (!at) return null
+        await mouse('mouseMoved', at)
         return (
           (await click(
-            `document.querySelector('.panel.instrument button[title=${JSON.stringify(t)}]')`,
+            `${row}.querySelector('button[aria-label="${which}"]')`,
           )) && `instrument ${which}`
         )
       },
@@ -776,7 +810,7 @@ async function session(seed) {
         const what = await js(
           `(() => { const e = document.querySelectorAll(${JSON.stringify(ITEMS)})[${i}]; return e.title || e.textContent })()`,
         )
-        if (/share link/i.test(what)) return null
+        if (/share link|export/i.test(what)) return null
         return (
           (await click(
             `document.querySelectorAll(${JSON.stringify(ITEMS)})[${i}]`,
@@ -1222,7 +1256,9 @@ async function session(seed) {
     // Escape: the top popup only
     if (label === 'Escape') {
       const open = (u) =>
-        (u.browser ? (u.browserType === 'patch' ? 2 : 1) : 0) + u.card
+        (u.browser ? (u.browserType === 'patch' ? 2 : 1) : 0) +
+        (u.patchLibrary ? 1 : 0) +
+        u.card
       if (
         open(before) > 0 &&
         open(after) !== open(before) - 1 &&
