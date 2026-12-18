@@ -141,6 +141,15 @@ async function until(what, fn, ms = 10000) {
   }
 }
 
+// the text once it matches, else the last one read: an earlier notice must not stand in for it
+async function untilText(what, read, re) {
+  let last = null
+  return until(what, async () => {
+    last = await read()
+    return last !== null && re.test(last) ? last : null
+  }).catch(() => last ?? 'no notice')
+}
+
 // waits for the NEW document: a check alone can pass on the old one while the reload is in flight
 async function reloaded(trigger, what, check) {
   await js(`window.beforeReload = true`)
@@ -333,6 +342,16 @@ const coverage = []
 const PRECISE = { callCount: true, detailed: true }
 const takeCoverage = async () =>
   coverage.push(...(await cdpSend('Profiler.takePreciseCoverage')).result)
+// a navigation sent before about:blank finishes loading can hang: 6/6 plain runs under load
+const toBlank = async (send = cdpSend) => {
+  await send('Page.navigate', { url: 'about:blank' })
+  await until('about:blank loaded', () =>
+    cdpSend('Runtime.evaluate', {
+      expression: `location.href === 'about:blank' && document.readyState === 'complete'`,
+      returnByValue: true,
+    }).then((r) => r.result.value || null),
+  )
+}
 const cdp = async (method, params = {}) => {
   if (COVERAGE_DIR && (method === 'Page.navigate' || method === 'Page.reload'))
     await takeCoverage()
@@ -340,7 +359,7 @@ const cdp = async (method, params = {}) => {
   // Instance() hits OOM after 127 manual loads. Passing through about:blank and a GC frees it.
   if (COVERAGE_DIR && method === 'Page.navigate') {
     detour = true
-    await cdpSend('Page.navigate', { url: 'about:blank' })
+    await toBlank()
     await cdpSend('HeapProfiler.collectGarbage')
     detour = false
   }
@@ -538,19 +557,19 @@ const toView = async (name) => {
   }
   await js('new Promise(requestAnimationFrame)')
 }
+// owned, not just shown: a tab closed just before may hold the lock a moment, the page reclaims it later
+const OWNED_EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]') && !document.querySelector('.tab-notice')`
 const open = async (localState) => {
   await cdp('Page.navigate', { url: `${ORIGIN}/` })
-  await until('the editor', () =>
-    js(`!!document.querySelector('button[title="${TITLE.browse}"]')`),
-  )
+  await until('the editor, owned by this tab', () => js(OWNED_EDITOR))
   if (localState === undefined) return
   await js(
     `(() => { localStorage.clear(); ${localState === null ? '' : `localStorage.setItem(${SK.lastState}, ${JSON.stringify(localState)})`} })()`,
   )
   await reloaded(
     () => cdp('Page.reload'),
-    'the editor after reload',
-    `!!document.querySelector('button[title="${TITLE.browse}"]')`,
+    'the editor after reload, owned by this tab',
+    OWNED_EDITOR,
   )
 }
 await cdp('Page.enable')
@@ -2966,7 +2985,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     })()`,
   })
   // a hash-only change would keep the page, and with it the real navigator.serial
-  await cdp('Page.navigate', { url: 'about:blank' })
+  await toBlank(cdp)
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
   await until('the Monitor tab', () =>
     js(
@@ -6358,9 +6377,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await until(sel, () => js(`!!document.querySelector('${sel}') || null`))
   }
   const unfoldAll = async () => {
-    await until('the sections', () =>
+    // shown ones: the Monitor stays mounted hidden, its sections there before a lazy view loads
+    await until('the sections of the view shown', () =>
       js(
-        `document.querySelectorAll('main details, #app details').length || null`,
+        `[...document.querySelectorAll('main details, #app details')].some((d) => d.checkVisibility()) || null`,
       ),
     )
     // a section can render closed sections of its own once open: click until none is left
@@ -6454,8 +6474,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
         await fresh('/#admin')
         await toView('System')
         await unfoldAll()
-        await js(
-          `document.querySelectorAll('.bank-slot button.add')[2].click()`,
+        await until('a bank position «+»', () =>
+          js(
+            `((b) => (b ? (b.click(), true) : null))(document.querySelectorAll('.bank-slot button.add')[2])`,
+          ),
         )
         await until('the bank popup', () =>
           js(`!!document.querySelector('.bank-add') || null`),
@@ -6699,8 +6721,11 @@ const openPage = async () => {
   return {
     cdp: send,
     js: run,
-    // resolves once the page is gone, its lock with it
+    // resolves once the page is gone and, if it owned the editor, the lock is seen free
     close: async () => {
+      const held = await run(
+        `document.querySelector('.midi-panel') && !document.querySelector('.tab-notice') ? navigator.locks.query().then((q) => q.held.map((l) => l.clientId)) : []`,
+      )
       sock.close()
       await fetch(`http://127.0.0.1:${devPort}/json/close/${t.id}`)
       await until(`page ${t.id} closed`, () =>
@@ -6708,6 +6733,12 @@ const openPage = async () => {
           .then((r) => r.json())
           .then((l) => !l.some((x) => x.id === t.id) || null),
       )
+      if (held.length)
+        await until(`page ${t.id}'s editor lock released`, () =>
+          js(
+            `navigator.locks.query().then((q) => !q.held.some((l) => ${JSON.stringify(held)}.includes(l.clientId)) || null)`,
+          ),
+        )
     },
   }
 }
@@ -6740,24 +6771,59 @@ const openPage = async () => {
     t.js(
       `[...document.querySelectorAll('.tab-notice button, .card-actions button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
     )
-  const owner = async (t, what) =>
+  // a timeout says who holds the lock and what each tab shows
+  const role = (t, what, owns) =>
     until(what, async () => {
       const v = await view(t)
-      return v.banner === null && !v.inert ? v : null
+      const shown = owns
+        ? v.banner === null && !v.inert
+        : v.banner !== null && v.inert
+      return shown ? v : null
+    }).catch(async (e) => {
+      const state = async (u) =>
+        u
+          .js(
+            `navigator.locks.query().then((q) => ({ visibility: document.visibilityState, held: q.held.map((l) => l.clientId), pending: q.pending.length }))`,
+          )
+          .then(async (s) => JSON.stringify({ ...s, ...(await view(u)) }))
+          .catch((x) => x.message)
+      throw new Error(
+        `${e.message}; this tab ${await state(t)}; tab 1 ${await state(tab1)}`,
+      )
     })
-  const readOnly = async (t, what) =>
-    until(what, async () => {
-      const v = await view(t)
-      return v.banner !== null && v.inert ? v : null
-    })
+  const owner = (t, what) => role(t, what, true)
+  const readOnly = (t, what) => role(t, what, false)
   // what a close or reload dispatches; busy is the MIDI Out light, lit while the queue drains
   const leaving = (t) =>
     t.js(
       `(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return { asks: e.defaultPrevented, busy: !!document.querySelector('.midi-panel i.active') } })()`,
     )
+  // a SYNC's length scales with the runner's timers: give up only when the queue stops moving
+  const drained = async (t, what) => {
+    let sent = -1
+    let moved = Date.now()
+    for (;;) {
+      const l = await leaving(t)
+      if (!l.busy) return l
+      const now = await t.js('window.__sent.length')
+      if (now !== sent) [sent, moved] = [now, Date.now()]
+      assert.ok(
+        Date.now() - moved < 3000,
+        `${what}: the MIDI Out light on, nothing sent for 3 s (${sent} out)`,
+      )
+      await sleep(100)
+    }
+  }
   const load = async (t, url = `${ORIGIN}/`) => {
     await t.cdp('Page.navigate', { url })
-    await until('the editor', () => t.js(EDITOR))
+    await until('the editor', () => t.js(EDITOR)).catch(async (e) => {
+      const at = await t
+        .js(
+          `JSON.stringify({ href: location.href, ready: document.readyState, app: document.getElementById('app')?.childElementCount ?? null, controller: !!navigator.serviceWorker?.controller })`,
+        )
+        .catch((x) => x.message)
+      throw new Error(`${e.message} in a new tab; it shows ${at}`)
+    })
   }
 
   const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
@@ -6855,10 +6921,7 @@ const openPage = async () => {
   )
   await readOnly(tab2, 'tab 2 still read-only: a reload hands nothing over')
 
-  await until('tab 1 with nothing left to send', async () => {
-    const l = await leaving(tab1)
-    return l.busy ? null : l
-  })
+  await drained(tab1, 'tab 1 with nothing left to send')
   assert.equal(
     (await leaving(tab1)).asks,
     false,
@@ -6916,18 +6979,30 @@ const openPage = async () => {
     `the SYNC stopped at the take-over (${atHandover} CCs out)`,
   )
 
-  // shown once tab 2 closes, tab 1 would take over first, as designed: frozen, it stands for a tab in
-  // another window, and the new tab's own boot claim is what is checked
-  await cdp('Page.setWebLifecycleState', { state: 'frozen' })
-  await tab2.close()
+  // the new tab in front before tab 2 closes: shown instead, tab 1 would claim first (a CDP freeze
+  // does not stop it, Chrome resumes a page it shows), so only the new tab's boot claim is checked
   const tab3 = await openPage()
-  await tab3.cdp('Page.bringToFront')
+  await until('tab 1 hidden behind the new tab', () =>
+    js(`document.visibilityState === 'hidden' || null`),
+  )
+  await tab2.close()
   await load(tab3)
   assert.equal(
     (await owner(tab3, 'a new tab to own the editor once tab 2 closed')).value,
     '33',
   )
-  await cdp('Page.setWebLifecycleState', { state: 'active' })
+  await readOnly(tab1, 'tab 1, hidden all along, still read-only')
+  // shown, and two focus events in one task: the second claim waits on the first, neither takes over
+  await cdp('Page.bringToFront')
+  await until('tab 1 shown', () =>
+    js(`document.visibilityState === 'visible' || null`),
+  )
+  await js(
+    `window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('focus'))`,
+  )
+  await settle()
+  await readOnly(tab1, 'tab 1 still read-only after focus while tab 3 owns')
+  await owner(tab3, 'tab 3 still the owner')
   await tab3.close()
   // nobody owns it now: tab 1 takes it back the moment it is focused
   await cdp('Page.bringToFront')
@@ -7027,10 +7102,7 @@ const openPage = async () => {
   await until('the second sync under way', () =>
     js('window.__sent.length > 3 || null'),
   )
-  await until('tab 1 idle after its SYNC', async () => {
-    const l = await leaving(tab1)
-    return l.busy ? null : l
-  })
+  await drained(tab1, 'tab 1 idle after its SYNC')
   await reloaded(() => cdp('Page.reload'), 'tab 1 reloaded idle', EDITOR)
   assert.equal(
     leavePrompts.length,
@@ -7652,13 +7724,15 @@ const openPage = async () => {
     `document.querySelectorAll('.instruments-matrix tbody tr')[1].querySelectorAll('td.cell')[1]`,
     2,
   )
-  const said = await until('the storage notice', notice).catch(() => null)
+  const REFUSED =
+    /^Your changes are not being saved: the browser refused to store them \(QuotaExceededError/
+  const said = await untilText('the storage notice', notice, REFUSED)
   await js(
     `Object.keys(localStorage).filter((k) => k.startsWith('zz-fill-')).forEach((k) => localStorage.removeItem(k))`,
   )
   assert.match(
-    said ?? 'no notice',
-    /^Your changes are not being saved: the browser refused to store them \(QuotaExceededError/,
+    said,
+    REFUSED,
     'an edit the browser refused to store must say so',
   )
   assert.equal(
@@ -7797,20 +7871,23 @@ const openPage = async () => {
   await other.js(
     `[...document.querySelectorAll('.tab-notice button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
   )
-  const there = await until("the new owner's notice", () =>
-    other.js(NOTICE),
-  ).catch(() => null)
-  const here = await until("the old owner's notice", () => js(NOTICE)).catch(
-    () => null,
+  const CUT = /^A SYNC from the other tab was cut short when this tab took over/
+  const LOST =
+    /^A SYNC from this tab did not reach the module: the editor is open in another tab/
+  const there = await untilText(
+    "the new owner's notice",
+    () => other.js(NOTICE),
+    CUT,
   )
+  const here = await untilText("the old owner's notice", () => js(NOTICE), LOST)
   assert.match(
-    there ?? 'no notice',
-    /^A SYNC from the other tab was cut short when this tab took over/,
+    there,
+    CUT,
     'the tab that took over says nothing of the SYNC it cut short',
   )
   assert.match(
-    here ?? 'no notice',
-    /^A SYNC from this tab did not reach the module: the editor is open in another tab/,
+    here,
+    LOST,
     'the tab taken over says nothing of the SYNC it could not finish',
   )
   await sleep(500)
@@ -7855,6 +7932,12 @@ const openPage = async () => {
   await until('the other tab read-only', () =>
     other.js(`!!document.querySelector('.tab-notice') || null`),
   )
+  const RESCUE = `document.querySelector('.rescue-notice')?.textContent ?? null`
+  assert.match(
+    (await other.js(RESCUE)) ?? 'no notice',
+    /^Your saved editor state could not be loaded here/,
+    'fixture: before the take-over, the other tab shows the notice for the one earlier save',
+  )
   // this tab stands for a newer editor: it saves a version this build cannot read
   await js(
     `(() => { const s = JSON.parse(localStorage.getItem(${SK.lastState})); s.version = ${CURRENT + 1}; s.patches[s.pid].name = 'MY WORK'; localStorage.setItem(${SK.lastState}, JSON.stringify(s)) })()`,
@@ -7869,12 +7952,16 @@ const openPage = async () => {
     other.js(
       `[localStorage.getItem(${SK.unreadable}), localStorage.getItem(${JSON.stringify(STORAGE_KEY.lastStateUnreadableMore)})].join('\\n')`,
     )
-  const notice = await until('the rescue notice after the take-over', () =>
-    other.js(`document.querySelector('.rescue-notice')?.textContent ?? null`),
-  ).catch(() => null)
+  // the boot notice for the one earlier save shows first; the take-over turns it into two
+  const TWO = /^2 saved editor states could not be loaded here/
+  const notice = await untilText(
+    'the rescue notice after the take-over',
+    () => other.js(RESCUE),
+    TWO,
+  )
   assert.match(
-    notice ?? 'no notice',
-    /^2 saved editor states could not be loaded here/,
+    notice,
+    TWO,
     'the take-over set the newer save aside without a word',
   )
   // an edit saves the fresh state over lastState: the newer save must still be kept
