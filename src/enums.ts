@@ -1,4 +1,5 @@
 import { MidiCommands } from './utils/midiCommands.gen.ts'
+import { PlayModeEnum } from './utils/playModes.gen.ts'
 import {
   COMMANDS_CHANNEL,
   SETTINGS_CHANNEL,
@@ -46,16 +47,6 @@ enum OperatorParamEnum {
   DET = 'det',
   RS = 'rs',
   AM = 'am',
-}
-
-enum PlayModeEnum {
-  MONO = 0,
-  DUO = 1,
-  TRIO = 2,
-  CHORD = 3,
-  SEQ = 4,
-  RAND = 5,
-  POLY = 6,
 }
 
 enum MidiChannelEnum {
