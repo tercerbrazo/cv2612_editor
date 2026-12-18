@@ -5,6 +5,7 @@ import { midiToHz } from '../audio/ym2612.js'
 import { MidiChannelEnum, PlayModeEnum, TRANSPOSE_CENTER } from '../enums.ts'
 import { CARRIER_OPS, OP_TO_DIGIT } from '../utils/carriers.ts'
 import { heardDetune } from '../utils/detune.ts'
+import { CHANNEL_IDS, SCENE_IDS } from '../utils/moduleIds.ts'
 import {
   CENTS_PER_COUNT,
   CONCERT_MUL,
@@ -124,10 +125,10 @@ const NEUTRALISED = Object.keys(
 
 // the same sound in every cell of every scene: no morph position can change it
 export const uniformPatch = (inst: Instrument, lfo = 0): SoundPatch => ({
-  routing: [3, 3, 3, 3, 3, 3],
-  scenes: Array.from({ length: 4 }, () => ({
+  routing: CHANNEL_IDS.map(() => 3) as SoundPatch['routing'],
+  scenes: SCENE_IDS.map(() => ({
     lfo,
-    channels: Array.from({ length: 6 }, () => ({
+    channels: CHANNEL_IDS.map(() => ({
       ...deepClone(inst),
       origin: '',
     })),

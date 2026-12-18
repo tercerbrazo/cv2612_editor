@@ -7,11 +7,12 @@
  */
 import { COMMANDS_CHANNEL, MidiCommands } from '../enums'
 import MidiIO from '../midi-io'
+import { GLOBAL_LFO_CC } from '../utils/fwProtocol.gen'
 import { MOD_W_CC, SCENE_W_CC } from '../utils/morphScenes.gen'
 import { paceEvery } from '../utils/pace'
-import { getParamMeta, getParamMidiCc } from '../utils/paramsHelpers'
 import { CONCERT_MUL } from '../utils/pitchModel'
 import { cleanStateCCs } from '../utils/settingsCC'
+import { paramMessage } from '../utils/syncMessages'
 import { CAPTURE_RESTS_VALUE } from './calibration'
 
 // notes/bend go out on channel 0: the module filters by midi_recv_channel,
@@ -28,40 +29,36 @@ export const sendCleanState = () => {
 // A single pure sine: AL=7 (4 parallel carriers) with only op0 audible, FB=0,
 // MUL=CONCERT_MUL, constant-amplitude envelope, and every LFO path (AMS/FMS/op AM + the
 // global LFO in sendSinePatch) forced off so a stale patch can't add vibrato.
-const SINE_PATCH: [number, number][] = [
-  [11, 112],
-  [12, 0],
-  [13, 0], // AMS=0: no LFO amplitude-mod depth
-  [14, 0], // FMS=0: no LFO freq-mod depth (kills the vibrato path)
-  [10, 96],
-  [15, 124],
-  [16, 0],
-  [17, 0],
-  [18, 0],
-  [19, 120],
-  [20, 0],
-  [
-    getParamMidiCc('mul', 0, 0, 0).cc,
-    CONCERT_MUL << (7 - getParamMeta('mul').bits),
-  ],
-  [22, 0],
-  [23, 0],
-  [24, 0],
-  [30, 127],
-  [40, 127],
-  [50, 127],
+const SINE_PATCH: [Param, OperatorId, number][] = [
+  ['al', 0, 7],
+  ['fb', 0, 0],
+  ['ams', 0, 0], // no LFO amplitude-mod depth
+  ['fms', 0, 0], // no LFO freq-mod depth (kills the vibrato path)
+  ['lr', 0, 3],
+  ['ar', 0, 31],
+  ['d1', 0, 0],
+  ['sl', 0, 0],
+  ['d2', 0, 0],
+  ['rr', 0, 15],
+  ['tl', 0, 0],
+  ['mul', 0, CONCERT_MUL],
+  ['det', 0, 0],
+  ['rs', 0, 0],
+  ['am', 0, 0],
+  ['tl', 1, 127],
+  ['tl', 2, 127],
+  ['tl', 3, 127],
 ]
 
 export const sendSinePatch = () => {
-  for (const [cc, val] of SINE_PATCH) MidiIO.sendCC(0, cc, val)
-  MidiIO.sendCC(0, MOD_W_CC, SCENE_W_CC[0]) // W on scene A: the morph does not bite
-  MidiIO.sendCC(0, 5, 0) // global LFO off (live YM_LFO write): no vibrato/tremolo
+  for (const [id, op, val] of SINE_PATCH)
+    MidiIO.sendCC(...paramMessage(id, 0, 0, op, val))
+  MidiIO.sendCC(NOTE_CH, MOD_W_CC, SCENE_W_CC[0]) // W on scene A: the morph does not bite
+  MidiIO.sendCC(NOTE_CH, GLOBAL_LFO_CC, 0) // global LFO off (live YM_LFO write): no vibrato/tremolo
 }
 
-// "Capture rests": commands channel (15), same path as the editor's
-// bind/save commands in context.tsx. Value 9 = capture-all-rests: the module
-// block-averages all inputs (~60ms) and persists pitch/X/Y/Z rests plus the
-// trimmer centers to EEPROM.
+// "Capture rests": the commands channel, as the editor's bind/save commands in context.tsx.
+// The module block-averages all inputs (~60ms) and stores pitch/X/Y/Z rests and trimmer centers.
 export const sendCaptureRests = () =>
   MidiIO.sendCC(
     COMMANDS_CHANNEL,
@@ -69,7 +66,7 @@ export const sendCaptureRests = () =>
     CAPTURE_RESTS_VALUE,
   )
 
-// telemetry ON/OFF via CC114 on the commands channel (val 1/0); stream returns over Web Serial
+// telemetry ON/OFF via TOGGLE_DEBUG (val 1/0); the stream returns over Web Serial
 export const sendToggleDebug = (on: boolean) =>
   MidiIO.sendCC(COMMANDS_CHANNEL, MidiCommands.TOGGLE_DEBUG, on ? 1 : 0)
 

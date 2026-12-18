@@ -1,4 +1,12 @@
 import { encodeChannel } from './channelBytes.ts'
+import {
+  CHANNELS_COUNT,
+  CRC32_POLY,
+  LFO_ENABLE,
+  PARAM_BYTES,
+  PATCHES_COUNT,
+} from './fwProtocol.gen.ts'
+import { MAX_VOICES } from './playModes.gen.ts'
 
 /*
 This util calculates the checksum of the module state, to be sent to the module
@@ -163,8 +171,6 @@ typedef struct {
 
 */
 
-const CRC32_POLY = 0x04c11db7
-
 // defined as cpp implementation
 const crc32_push = (crc: number, data: ArrayLike<number>) => {
   for (let i = 0; i < data.length; ++i) {
@@ -192,12 +198,12 @@ const moduleStateBytes = (state: State): number[] => {
 
   // SCENES
   // =======
-  for (let sid = 0; sid < 4; sid++) {
+  for (let sid = 0; sid < PATCHES_COUNT; sid++) {
     const scene = state.patches[state.pid].scenes[sid]
     // lfo_t
-    data.push(scene.lfo === 0 ? 0 : scene.lfo | (1 << 3))
+    data.push(scene.lfo === 0 ? 0 : scene.lfo | LFO_ENABLE)
 
-    for (let cid = 0; cid < 6; cid++)
+    for (let cid = 0; cid < CHANNELS_COUNT; cid++)
       data.push(
         ...encodeChannel(
           scene.channels[cid],
@@ -209,8 +215,7 @@ const moduleStateBytes = (state: State): number[] => {
   // BINDINGS
   // ========
   state.bindings.forEach((bindings) => {
-    const MASK_SIZE = 6
-    const mask = new Array(MASK_SIZE).fill(0)
+    const mask = new Array(PARAM_BYTES).fill(0)
     for (const bi of bindings) {
       const byteIndex = bi >> 3
       const bitPos = bi & 7
@@ -231,7 +236,7 @@ const moduleStateBytes = (state: State): number[] => {
   data.push(settings.lb) // led brightness
 
   // sequence
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < MAX_VOICES; i++) {
     const seq = state.settings.sequence[i]
     // Convert 16-bit array into a number using reduce
     const value = seq.reduce((acc, bit, j) => acc | ((bit ? 1 : 0) << j), 0)

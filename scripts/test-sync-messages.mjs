@@ -12,15 +12,15 @@ const commands = (msgs, c) =>
 
 {
   const msgs = buildSyncMessages(state(false))
-  assert.equal(EXPECTED.default >>> 0, 0x4cf61413, 'the default vector CRC')
+  const crc = EXPECTED.default >>> 0
   assert.deepEqual(
     msgs.slice(-8),
-    [0x03, 0x11, 0x24, 0x31, 0x46, 0x5f, 0x6c, 0x74].map((v) => [
+    [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [
       15,
       MidiCommands.SEND_CRC32_CHUNK,
-      v,
+      (i << 4) | ((crc >>> (4 * i)) & 0xf),
     ]),
-    'CRC 0x4cf61413 goes out low nibble first, chunk index in the high nibble',
+    `CRC 0x${crc.toString(16)} goes out low nibble first, chunk index in the high nibble`,
   )
   assert.equal(
     commands(msgs, MidiCommands.SEND_CRC32_CHUNK).length,

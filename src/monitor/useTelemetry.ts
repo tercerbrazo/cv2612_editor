@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import MidiIO from '../midi-io'
 import { errorText } from '../utils/errorText'
+import { EVENT_INSTRUMENT, EVENT_RESTORE } from '../utils/fwProtocol.gen'
 import {
   BRIDGE_BAUD,
   claimBridge,
@@ -255,8 +256,8 @@ export const useTelemetry = () => {
   const handleFrame = (f: ParsedFrame) => {
     const rt = performance.now()
     if (f.type === 'event') {
-      if (f.kind === 4) {
-        // config-mode instrument load: value = (slot << 6) | dial position
+      if (f.kind === EVENT_INSTRUMENT) {
+        // config-mode instrument load: the slot and the dial position
         const { slot, instrument } = unpackInstrumentEvent(f.value)
         const name = instrumentName(instrument)
         pushLog(
@@ -265,9 +266,12 @@ export const useTelemetry = () => {
         )
         return
       }
-      if (f.kind === 5) {
+      if (f.kind === EVENT_RESTORE) {
         // config-mode dial position 0: slot reloaded from EEPROM (undo)
-        pushLog(null, `scene ${SLOT_NAMES[f.value & 3]} restored from EEPROM`)
+        pushLog(
+          null,
+          `scene ${SLOT_NAMES[f.value % SLOT_NAMES.length]} restored from EEPROM`,
+        )
         return
       }
       const kind = EVENT_KINDS[f.kind] ?? `event#${f.kind}`

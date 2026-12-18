@@ -202,6 +202,36 @@ export type PatchFrame = {
 
 import { CHANNEL_T_LEN } from '../utils/channelBytes.ts'
 import {
+  CV_PITCH_REST,
+  EVENT_INSTRUMENT,
+  EVENT_MODE,
+  EVENT_NOTE_OFF,
+  EVENT_NOTE_ON,
+  EVENT_RESTORE,
+  EVENT_SLOT_SHIFT,
+  JACK_AX_OPEN,
+  JACK_AY_OPEN,
+  JACK_AZ_OPEN,
+  JACK_BUTTON,
+  JACK_GATE,
+  JACK_X,
+  JACK_Y,
+  JACK_Z,
+  MODEQ_MODE_MASK,
+  MODEQ_QUANT_SHIFT,
+  OPERATORS_COUNT,
+  PATCHES_COUNT,
+  TELEMETRY_DELTA,
+  TELEMETRY_DELTA_FIELDS,
+  TELEMETRY_EVENT,
+  TELEMETRY_EVENT_LEN,
+  TELEMETRY_KEY,
+  TELEMETRY_PATCH,
+  TELEMETRY_SYNC,
+  TELEMETRY_VER,
+  TELEMETRY_VOICES,
+} from '../utils/fwProtocol.gen.ts'
+import {
   CENTS_PER_COUNT,
   CV_NOTE_OFFSET,
   CV_PER_OCTAVE,
@@ -209,14 +239,14 @@ import {
   noteCv,
   PITCH_REST_DEADBAND,
 } from '../utils/pitchModel.ts'
-import { PLAY_MODE_NAMES } from '../utils/playModes.gen.ts'
+import { MAX_VOICES, PLAY_MODE_NAMES } from '../utils/playModes.gen.ts'
 export const decodePatchChannel = (b: Uint8Array): PatchChannelState => ({
   al: b[0] & 7,
   fb: (b[0] >> 3) & 7,
   fms: b[1] & 7,
   ams: (b[1] >> 4) & 3,
   lr: (b[1] >> 6) & 3,
-  ops: Array.from({ length: 4 }, (_, i) => {
+  ops: Array.from({ length: OPERATORS_COUNT }, (_, i) => {
     const o = 2 + i * 6
     return {
       mul: b[o] & 15,
@@ -256,7 +286,7 @@ export const centsOffset = (cv: number, note: number): number =>
   (cv - baseCv(note)) * CENTS_PER_COUNT
 
 /* Rest assumed when the firmware predates the calibrated-rest keyframe */
-const PITCH_REST_FALLBACK = 50
+const PITCH_REST_FALLBACK = CV_PITCH_REST
 
 /*
  * Cents the pitch input contributes, mirroring the firmware's rest deadband:
@@ -287,11 +317,11 @@ export const QUANTIZE_NAMES = [
 ]
 
 export const EVENT_KINDS: Record<number, string> = {
-  1: 'noteOn',
-  2: 'noteOff',
-  3: 'modeChange',
-  4: 'instrumentLoad',
-  5: 'eepromRestore',
+  [EVENT_NOTE_ON]: 'noteOn',
+  [EVENT_NOTE_OFF]: 'noteOff',
+  [EVENT_MODE]: 'modeChange',
+  [EVENT_INSTRUMENT]: 'instrumentLoad',
+  [EVENT_RESTORE]: 'eepromRestore',
 }
 
 // config-mode target slots, in firmware order
@@ -305,19 +335,19 @@ export const SLOT_NAMES = ['A', 'B', 'C', 'D'] as const
 export const unpackInstrumentEvent = (
   value: number,
 ): { slot: number; instrument: number } => ({
-  slot: (value >> 6) & 3,
-  instrument: value & 63,
+  slot: (value >> EVENT_SLOT_SHIFT) % PATCHES_COUNT,
+  instrument: value & ((1 << EVENT_SLOT_SHIFT) - 1),
 })
 
 export const modeName = (m: number): string => PLAY_MODE_NAMES[m] ?? `?${m}`
 
-const SOF = 0xaa
-const VERSION = 1
-const TYPE_KEY = 0x4b // 'K'
-const TYPE_DELTA = 0x44 // 'D'
-const TYPE_EVENT = 0x45 // 'E'
-const TYPE_VOICES = 0x56 // 'V'
-const TYPE_PATCH = 0x50 // 'P'
+const SOF = TELEMETRY_SYNC
+const VERSION = TELEMETRY_VER
+const TYPE_KEY = TELEMETRY_KEY
+const TYPE_DELTA = TELEMETRY_DELTA
+const TYPE_EVENT = TELEMETRY_EVENT
+const TYPE_VOICES = TELEMETRY_VOICES
+const TYPE_PATCH = TELEMETRY_PATCH
 
 const readU16 = (b: Uint8Array, o: number): number => b[o] | (b[o + 1] << 8)
 
@@ -347,22 +377,22 @@ const F = (key: NumKey, size: 1 | 2 = 1, signed = false): Field => ({
 const jackField: Field = {
   size: 1,
   apply: (s, v) => {
-    s.xConn = (v & 1) !== 0
-    s.yConn = (v & 2) !== 0
-    s.zConn = (v & 4) !== 0
-    s.button = (v & 8) !== 0
-    s.gate = (v & 16) !== 0
-    s.axOpen = (v & 32) !== 0
-    s.ayOpen = (v & 64) !== 0
-    s.azOpen = (v & 128) !== 0
+    s.xConn = (v & JACK_X) !== 0
+    s.yConn = (v & JACK_Y) !== 0
+    s.zConn = (v & JACK_Z) !== 0
+    s.button = (v & JACK_BUTTON) !== 0
+    s.gate = (v & JACK_GATE) !== 0
+    s.axOpen = (v & JACK_AX_OPEN) !== 0
+    s.ayOpen = (v & JACK_AY_OPEN) !== 0
+    s.azOpen = (v & JACK_AZ_OPEN) !== 0
   },
 }
 
 const modeQuantField: Field = {
   size: 1,
   apply: (s, v) => {
-    s.mode = v & 7
-    s.quantize = (v >> 3) & 7
+    s.mode = v & MODEQ_MODE_MASK
+    s.quantize = (v >> MODEQ_QUANT_SHIFT) & MODEQ_MODE_MASK
   },
 }
 
@@ -448,8 +478,8 @@ export const KEYFRAME_LEN_V6 = fieldsLen(KEY_FIELDS_V6) // 41
 const DELTA_FIELDS_LEN = DELTA_FIELDS.reduce((n, f) => n + f.size, 0) // 19
 const DELTA_MIN_LEN = 3 // bitmask + at least one 1-byte field
 const DELTA_MAX_LEN = 2 + DELTA_FIELDS_LEN // bitmask + all 16 fields
-const EVENT_LEN = 2
-export const NUM_VOICES = 6
+const EVENT_LEN = TELEMETRY_EVENT_LEN
+export const NUM_VOICES = MAX_VOICES
 const VOICES_LEN = NUM_VOICES + 1 // legacy: 6 notes + gate bitmask
 const VOICES_LEN_V2 = VOICES_LEN + NUM_VOICES * 2 // + 6× u16 cv = 19
 export const PATCH_LEN = 1 + CHANNEL_T_LEN // u8 channel + channel_t = 27
@@ -680,7 +710,7 @@ export class FrameDemux {
       case TYPE_DELTA: {
         const mask = readU16(p, 0)
         let expected = 2
-        for (let bit = 0; bit < 16; bit++) {
+        for (let bit = 0; bit < TELEMETRY_DELTA_FIELDS; bit++) {
           if (mask & (1 << bit)) expected += DELTA_FIELDS[bit].size
         }
         if (expected !== p.length) {
@@ -697,7 +727,7 @@ export class FrameDemux {
         if (this.state === null) return undefined // no keyframe yet
         const s: MonitorState = { ...this.state }
         let o = 2
-        for (let bit = 0; bit < 16; bit++) {
+        for (let bit = 0; bit < TELEMETRY_DELTA_FIELDS; bit++) {
           if (!(mask & (1 << bit))) continue
           const f = DELTA_FIELDS[bit]
           f.apply(s, readField(f, p, o))

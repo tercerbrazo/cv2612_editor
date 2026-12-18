@@ -4,9 +4,8 @@ import { CardActions } from './card-actions'
 import { sceneLetter, state } from './context'
 import { dismissPendingScene, pastePendingScene, shareUi } from './share-notice'
 import { UserName } from './user-name'
+import { SCENE_IDS } from './utils/moduleIds'
 import { sameInstrument } from './utils/sameInstrument'
-
-const SCENE_IDS = [0, 1, 2, 3] as const
 
 // A shared scene before it lands: its six voices by name, then the scene of the open patch it replaces.
 const SceneCard = () => {

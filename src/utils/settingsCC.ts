@@ -1,5 +1,7 @@
 // Settings CCs, from the firmware's settings_param_t. No enums: node imports this directly.
 import type { SettingParamEnum } from '../enums.ts'
+import { QUANTIZE_OFF } from './fwProtocol.gen.ts'
+import { PlayModeEnum } from './playModes.gen.ts'
 import { TRANSPOSE_CENTER, TUNING_CENTER } from './settingsLimits.gen.ts'
 import {
   COMMANDS_CHANNEL,
@@ -30,8 +32,8 @@ export const settingCC = (
 
 // MONO, quantize off, transpose and tuning centered: pitch = the MIDI note alone
 export const cleanStateCCs = (): [number, number, number][] => [
-  settingCC('PLAY_MODE', 0),
-  settingCC('QUANTIZE', 0),
+  settingCC('PLAY_MODE', PlayModeEnum.MONO),
+  settingCC('QUANTIZE', QUANTIZE_OFF),
   settingCC('TRANSPOSE', TRANSPOSE_CENTER),
   settingCC('TUNING', TUNING_CENTER),
 ]

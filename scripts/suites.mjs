@@ -6,6 +6,8 @@ export const SUITES = [
   ['typecheck', `${BIN}/tsc`, '--noEmit', '-p', '.'],
   ['import', 'node', TS, 'scripts/test-import.mjs'],
   ['frames', 'node', 'scripts/test-frames.mjs'],
+  ['telemetry-fixture', 'node', TS, 'scripts/test-telemetry-fixture.mjs'],
+  ['fw-literals', 'node', 'scripts/check-fw-literals.mjs'],
   ['checklist', 'node', 'scripts/test-checklist.mjs'],
   ['calibration', 'node', 'scripts/test-calibration.mjs'],
   ['cal-wizard', 'node', 'scripts/test-cal-wizard.mjs'],
