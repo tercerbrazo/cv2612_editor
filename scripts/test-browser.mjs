@@ -6985,6 +6985,17 @@ const openPage = async () => {
     '33',
   )
   await readOnly(tab1, 'tab 1, hidden all along, still read-only')
+  // shown, and two focus events in one task: the second claim waits on the first, neither takes over
+  await cdp('Page.bringToFront')
+  await until('tab 1 shown', () =>
+    js(`document.visibilityState === 'visible' || null`),
+  )
+  await js(
+    `window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('focus'))`,
+  )
+  await settle()
+  await readOnly(tab1, 'tab 1 still read-only after focus while tab 3 owns')
+  await owner(tab3, 'tab 3 still the owner')
   await tab3.close()
   // nobody owns it now: tab 1 takes it back the moment it is focused
   await cdp('Page.bringToFront')
