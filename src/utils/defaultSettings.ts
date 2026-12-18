@@ -28,5 +28,6 @@ export const initialSettings = {
   mmy: 2,
   mmz: 2,
   qz: 0,
+  sp: 0,
   sequence: initialSequence,
 }

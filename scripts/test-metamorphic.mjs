@@ -360,6 +360,7 @@ const PROTOCOL = {
     31: 'mmy',
     32: 'mmz',
     34: 'qz',
+    35: 'sp',
   },
   // the settings table: [min, max], and whether a value outside is clamped or refused
   settingRange: {
@@ -377,6 +378,7 @@ const PROTOCOL = {
     mmy: [0, 2, 'refused'],
     mmz: [0, 2, 'refused'],
     qz: [0, 7, 'clamped'],
+    sp: [0, 31, 'clamped'],
   },
 }
 // the editor offers bend up to two octaves on purpose; the module takes more

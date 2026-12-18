@@ -32,6 +32,7 @@ import {
   PLAY_MODE_MAX,
   QUANTIZE_MAX,
   SEQ_STEPS_MAX,
+  SPREAD_MAX,
   TRANSPOSE_MAX,
   TRANSPOSE_MIN,
   TUNING_MAX,
@@ -114,6 +115,7 @@ const NAMES = {
   mmy: `Modulation mode Y (${listed(MOD_MODE_NAMES, ' / ')})`,
   mmz: `Modulation mode Z (${listed(MOD_MODE_NAMES, ' / ')})`,
   qz: `Quantize (0 off / 1 chromatic / 2-${QUANTIZE_MAX} scales)`,
+  sp: `Spread: voices on the same note detune up to ±N cents (0 off, max ${SPREAD_MAX})`,
   lfo: 'LFO (scene)',
   lr: 'Stereo routing L/R (⚠ writes ALL FOUR scenes at once)',
   al: 'Algorithm',
@@ -147,6 +149,7 @@ const NAMES_ES = {
   mmy: `Modo del eje Y (${listed(MOD_MODE_NAMES, ' · ')})`,
   mmz: `Modo del eje Z (${listed(MOD_MODE_NAMES, ' · ')})`,
   qz: `Cuantizador (0 apagado · 1 cromático · 2-${QUANTIZE_MAX} escalas)`,
+  sp: `Spread: las voces en la misma nota se abren hasta ±N cents (0 apagado, máximo ${SPREAD_MAX})`,
   lfo: 'LFO de la escena',
   lr: 'Salidas OUT 1 / OUT 2 (escribe las cuatro escenas a la vez)',
   al: 'Algoritmo',
@@ -225,6 +228,7 @@ const MODULE_RANGE = {
   tu: [TUNING_MIN, TUNING_MAX],
   stp: [0, SEQ_STEPS_MAX],
   qz: [0, QUANTIZE_MAX],
+  sp: [0, SPREAD_MAX],
 }
 const settingRange = (id) => {
   const [min, max] = MODULE_RANGE[id] ?? [0, MIDI_DATA_MAX]

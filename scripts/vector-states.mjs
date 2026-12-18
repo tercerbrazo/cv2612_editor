@@ -76,6 +76,7 @@ const state = (rich) => ({
         mmy: 2,
         mmz: 2,
         qz: 3,
+        sp: 13,
       }
     : {
         // vector 1 = the firmware's DEFAULT_SETTINGS, everything else zeroed
@@ -99,11 +100,12 @@ const state = (rich) => ({
         mmy: 2,
         mmz: 2,
         qz: 0,
+        sp: 0,
       },
 })
 
 // Golden CRC32 of each vector, pinned on both sides. The firmware suite
 // (test_eeprom_crc.cpp) asserts the same numbers.
-const EXPECTED = { default: 0x4cf61413, rich: 0x7475a9fb }
+const EXPECTED = { default: 0x4cf61413, rich: 0xb7d416e8 }
 
 export { EXPECTED, state }

@@ -17,6 +17,7 @@ import {
   PLAY_MODE_MAX,
   QUANTIZE_MAX,
   SEQ_STEPS_MAX,
+  SPREAD_MAX,
   TRANSPOSE_MAX,
   TRANSPOSE_MIN,
   TUNING_MAX,
@@ -87,6 +88,7 @@ const paramTitle: Record<Param, string> = {
   mmy: 'Y Axis Mode',
   mmz: 'Z Axis Mode',
   qz: 'Quantize',
+  sp: 'Spread (cents)',
   lfo: 'Low Frequency Oscillator',
   lr: 'Stereo Mode',
   ams: 'Tremolo (ams)',
@@ -268,6 +270,7 @@ const settingMax: Partial<Record<SettingParam, number>> = {
   mmy: AXIS_MODE_MAX,
   mmz: AXIS_MODE_MAX,
   qz: QUANTIZE_MAX,
+  sp: SPREAD_MAX,
 }
 const settingMin: Partial<Record<SettingParam, number>> = {
   tr: TRANSPOSE_MIN,
