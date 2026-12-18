@@ -3433,6 +3433,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     )
     await js('new Promise(requestAnimationFrame)')
   }
+  // what the MIDI route promises about memory: the LED note and the route card
+  const keepClaims = () =>
+    js(
+      `[document.querySelector('[data-ui="flash-led-note"]').textContent, document.querySelectorAll('[data-ui="flash-path"] label.path')[0].querySelector('.info').textContent].filter((t) => /Keeps/.test(t)).length`,
+    )
   const warnText = () =>
     js(`${warning}?.querySelector('.warn').textContent ?? null`)
   const openAdmin = async (record) => {
@@ -3478,6 +3483,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ),
   )
   await until('Flash held back', () => js(`${flashBtn}.disabled || null`))
+  assert.equal(
+    await keepClaims(),
+    0,
+    'with the warning shown, nothing on the MIDI route says it keeps the patches',
+  )
   assert.match(
     await js(`${flashBtn}.nextElementSibling?.textContent ?? ''`),
     /accept the reset to factory/,
@@ -3516,6 +3526,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   await pick(newer.id)
   assert.equal(await warnText(), null, 'the newest layout: no warning')
+  assert.equal(
+    await keepClaims(),
+    2,
+    'no warning: the LED note and the route card say the patches are kept',
+  )
   await pick(older.id)
   assert.equal(
     await js(`${warning}.querySelector('input').checked`),

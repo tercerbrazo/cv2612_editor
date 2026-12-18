@@ -76,8 +76,10 @@ const ROUTE_TITLE: Record<Route, string> = {
   midi: 'Module in use — update over MIDI',
   icsp: 'New module or recovery — program over ICSP',
 }
+// said only while no downgrade warning shows
+const MIDI_KEEPS = 'Keeps patches, settings and calibration.'
 const ROUTE_WHEN: Record<Route, string> = {
-  midi: 'The module already runs CV2612 firmware and lights up when powered. Keeps patches, settings and calibration.',
+  midi: 'The module already runs CV2612 firmware and lights up when powered.',
   icsp: 'A module that was never programmed, or one MIDI no longer reaches. Needs an Arduino Uno on the ICSP header.',
 }
 const ROUTE_INFO: Record<Route, string> = {
@@ -186,6 +188,7 @@ export default function FirmwareFlasher({
       : null
   const resetText = downgrade && downgradeText(downgrade)
   // the tick holds for this image, route and reason only
+  const keepsMemory = resetText === null
   const resetKey = resetText && `${entry?.id} ${route} ${resetText}`
   const resetPending = resetKey !== null && acceptedReset !== resetKey
 
@@ -448,7 +451,12 @@ export default function FirmwareFlasher({
                 }}
               />
               <span className="path-title">{ROUTE_TITLE[r]}</span>
-              <span className="info">{ROUTE_WHEN[r]}</span>
+              <span className="info">
+                {ROUTE_WHEN[r]}
+                {r === 'midi' && (route !== 'midi' || keepsMemory)
+                  ? ` ${MIDI_KEEPS}`
+                  : ''}
+              </span>
             </label>
           ))}
         </div>
@@ -614,8 +622,10 @@ export default function FirmwareFlasher({
             <span className="label">LED</span>
             <div className="field info">
               <LedLegend />
-              <span>
-                Keeps your patches; the module answers only with its LED.
+              <span data-ui="flash-led-note">
+                {keepsMemory
+                  ? 'Keeps your patches; the module answers only with its LED.'
+                  : 'The module answers only with its LED.'}
               </span>
             </div>
           </>
