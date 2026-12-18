@@ -17,9 +17,9 @@
         "lines": 103,
         "missed": 0
       },
-      "src/audio/voiceAlloc.ts": {
+      "src/audio/voiceAlloc.js": {
         "line": 100,
-        "lines": 14,
+        "lines": 58,
         "missed": 0
       },
       "src/audio/ym2612.js": {
@@ -475,9 +475,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 79.53,
-      "lines": 13619,
-      "missed": 2788
+      "line": 79.47,
+      "lines": 13657,
+      "missed": 2804
     },
     "files": {
       "src/App.tsx": {
@@ -525,10 +525,10 @@
         "lines": 56,
         "missed": 8
       },
-      "src/audio/voiceAlloc.ts": {
-        "line": 80,
-        "lines": 15,
-        "missed": 3
+      "src/audio/voiceAlloc.js": {
+        "line": 64.15,
+        "lines": 53,
+        "missed": 19
       },
       "src/audio/ym2612.js": {
         "line": 98.91,
