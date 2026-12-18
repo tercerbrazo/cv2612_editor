@@ -3,6 +3,15 @@
   "uno": "uno-combo.hex",
   "firmwares": [
     {
+      "id": "v2.7-a3e02e0",
+      "version": "v2.7",
+      "label": "v2.7 (a3e02e0)",
+      "file": "cv2612-v2.7-a3e02e0.hex",
+      "bytes": 24684,
+      "autoEnter": true,
+      "dev": true
+    },
+    {
       "id": "v2.6-4f9ea91",
       "version": "v2.6",
       "label": "v2.6 (4f9ea91)",
