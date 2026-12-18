@@ -5,6 +5,7 @@ import { midiToHz } from '../audio/ym2612.js'
 import { MidiChannelEnum, PlayModeEnum, TRANSPOSE_CENTER } from '../enums.ts'
 import { CARRIER_OPS, OP_TO_DIGIT } from '../utils/carriers.ts'
 import { heardDetune } from '../utils/detune.ts'
+import { ALL_NOTES_OFF_CC } from '../utils/fwProtocol.gen.ts'
 import { CHANNEL_IDS, SCENE_IDS } from '../utils/moduleIds.ts'
 import {
   CENTS_PER_COUNT,
@@ -158,7 +159,7 @@ export const noteChannel = (settings: State['settings']): number =>
 export const quietMessages = (ch: number): number[][] => [
   [0xe0 | ch, 0x00, 0x40],
   [0xb0 | ch, 64, 0],
-  [0xb0 | ch, 123, 0],
+  [0xb0 | ch, ALL_NOTES_OFF_CC, 0],
 ]
 
 // ---------------------------------------------------------------------------

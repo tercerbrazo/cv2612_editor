@@ -1,6 +1,6 @@
 // Firmware facts reach src/ through the *.gen.ts files cv2612_fw writes, never retyped. Fails on:
 // a declaration named like a generated export, a distinctive generated value written as a literal,
-// a literal channel/CC/setting value at a MIDI call, and a literal firmware count.
+// a literal channel/CC/setting value at a MIDI call, a CC number in user-facing text, and a literal firmware count.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
@@ -35,6 +35,30 @@ const ALLOWED = [
   ],
   ['src/utils/bankFile.ts', 'value', '1024', 'bytes per KB, not EEPROM_BYTES'],
   [
+    'src/diagnostics/tuning.ts',
+    'midi',
+    '[0xb0 | ch, 64',
+    'PEDAL_CC arrives in playModes.gen.ts with cv2612_editor#72',
+  ],
+  [
+    'scripts/gen-midi-chart.mjs',
+    'midi',
+    'cc: 64',
+    'PEDAL_CC arrives in playModes.gen.ts with cv2612_editor#72',
+  ],
+  [
+    'scripts/gen-midi-chart.mjs',
+    'prose',
+    'CC64',
+    'PEDAL_CC arrives in playModes.gen.ts with cv2612_editor#72',
+  ],
+  [
+    'scripts/gen-midi-chart.mjs',
+    'prose',
+    'CC74',
+    "a stock controller's CC in the warning, not one the module defines",
+  ],
+  [
     'src/utils/ispFlasher.ts',
     'value',
     '1024',
@@ -58,7 +82,9 @@ const walk = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
   )
-const files = walk(SRC)
+// scripts whose output tells users firmware facts
+const EXTRA = ['scripts/gen-midi-chart.mjs'].map((f) => join(ROOT, f))
+const files = [...walk(SRC), ...EXTRA]
 const gen = files.filter((f) => f.endsWith('.gen.ts'))
 const code = files.filter(
   (f) =>
@@ -76,6 +102,11 @@ const stripped = (text) =>
     /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g,
     (m) =>
       m.startsWith('/') ? m.replace(/[^\n]/g, ' ') : m.replace(/[^\n]/g, '_'),
+  )
+const commentsOnly = (text) =>
+  text.replace(
+    /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g,
+    (m) => (m.startsWith('/') ? m.replace(/[^\n]/g, ' ') : m),
   )
 const num = (s) => (/^0x/i.test(s) ? Number.parseInt(s, 16) : Number(s))
 
@@ -140,8 +171,36 @@ const report = (file, line, rule, literal, why) => {
 
 for (const f of code) {
   const file = relative(ROOT, f)
-  const text = stripped(readFileSync(f, 'utf8'))
+  const raw = readFileSync(f, 'utf8')
+  const text = stripped(raw)
   const lineOf = (i) => text.slice(0, i).split('\n').length
+
+  const quoted = commentsOnly(raw)
+  for (const q of quoted.matchAll(
+    /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g,
+  ))
+    for (const m of q[0].matchAll(/\bCCs? ?(\d+)/g))
+      report(
+        file,
+        lineOf(q.index + m.index),
+        'prose',
+        `CC${m[1]}`,
+        'a CC number typed into text; interpolate the generated constant',
+      )
+
+  for (const m of text.matchAll(
+    new RegExp(
+      String.raw`\bcc:\s*${LIT}\b|\[\s*0x[bB]0\s*\|[^,\]]*,\s*${LIT}\b`,
+      'g',
+    ),
+  ))
+    report(
+      file,
+      lineOf(m.index),
+      'midi',
+      m[0].replace(/\s+/g, ' '),
+      'a CC number written as a literal',
+    )
 
   for (const m of text.matchAll(
     /\b(?:const|let|var)\s+([A-Z][A-Z0-9_]*)\s*[:=]/g,
