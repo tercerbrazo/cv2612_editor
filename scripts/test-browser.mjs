@@ -18,7 +18,7 @@ import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
 import { modelHz, TEST_NOTES } from '../src/diagnostics/tuning.ts'
-import { MidiChannelEnum } from '../src/enums.ts'
+import { COMMANDS_CHANNEL, MidiChannelEnum } from '../src/enums.ts'
 import { BANK_LR, readBank, withUserBank } from '../src/flasher/bank.ts'
 import {
   CHANGELOG_FILE,
@@ -33,6 +33,11 @@ import { SEND_SYNC } from '../src/send-cut.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
 import { readBankFile } from '../src/utils/bankFile.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
+import {
+  BROWSER_TABS,
+  CATEGORIES,
+  USER_CATEGORY,
+} from '../src/utils/categories.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
 import { followMessage, releaseMessage } from '../src/utils/follow.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
@@ -406,6 +411,13 @@ const open = async (localState) => {
 }
 await cdp('Page.enable')
 await cdp('Runtime.enable')
+// the instrument browser's tab for a BROWSER_TABS key, and the key of the one shown
+const browserTab = (t) =>
+  `document.querySelector('#browser .browser-tabs a[data-tab="${t}"]')`
+const activeTab = () =>
+  js(
+    `document.querySelector('#browser .browser-tabs a.active')?.dataset.tab ?? null`,
+  )
 let groups = 0
 const ok = (label) => {
   groups++
@@ -500,18 +512,16 @@ ok(
   const BROWSER = `document.querySelector('#browser')`
   const browserView = () =>
     js(
-      `!${BROWSER} ? 'closed' : document.querySelector('#browser td.cell') ? 'patch' : 'library'`,
+      `!${BROWSER} ? 'closed' : document.querySelector('#browser td.cell') ? 'patch' : 'instruments'`,
     )
   const openBrowser = async () => {
     await click(BROWSE)
     await until('the browser', async () =>
-      (await browserView()) === 'library' ? true : null,
+      (await browserView()) === 'instruments' ? true : null,
     )
   }
   const toPatchView = async () => {
-    await click(
-      `document.querySelector('#browser button[title="Patch Browser"]')`,
-    )
+    await click(browserTab('patch'))
     await until('Copy from Patch', async () =>
       (await browserView()) === 'patch' ? true : null,
     )
@@ -526,7 +536,7 @@ ok(
   await esc()
   assert.equal(
     await browserView(),
-    'library',
+    'instruments',
     'Escape on Copy from Patch closes it and leaves the browser open',
   )
   await esc()
@@ -549,7 +559,7 @@ ok(
   await esc()
   assert.equal(
     await browserView(),
-    'library',
+    'instruments',
     'reopened on Copy from Patch: Escape still closes Copy from Patch first',
   )
   // focus in the browser's own field: Escape is still a cancel
@@ -1317,9 +1327,7 @@ ok(
     await js(`!!document.querySelector('#browser')`),
     'and leaves the library open',
   )
-  await click(
-    `document.querySelector('#browser button[title="Patch Browser"]')`,
-  )
+  await click(browserTab('patch'))
   await until('the patch cells', () =>
     js(`document.querySelectorAll('#browser td.cell').length || null`),
   )
@@ -1332,9 +1340,7 @@ ok(
     'DX Piano 01 (*)',
     'cancelling a copy from the patch keeps the edits',
   )
-  await click(
-    `document.querySelector('#browser button[title="Library Browser"]')`,
-  )
+  await click(browserTab('instruments'))
   await click(`document.querySelector('#browser [title="Close"]')`)
   await until('the library closed', () =>
     js(`document.querySelector('#browser') ? null : true`),
@@ -1617,10 +1623,71 @@ ok(
     'BASS lists its 11, no other',
   )
   assert.deepEqual(await show('USER'), mine.sort(), 'USER lists the user’s own')
-  assert.deepEqual(await show('ARP'), [], 'a category nothing is in lists none')
+  const titles = () =>
+    js(
+      `[...document.querySelectorAll('#browser .instruments-list h4')].map((h) => h.textContent)`,
+    )
+  assert.deepEqual(
+    await titles(),
+    ['Your instruments'],
+    'USER: no group titles',
+  )
+  await show('BASS')
+  assert.deepEqual(await titles(), [], 'one category: no group titles')
   assert.equal((await show('ALL')).length, FACTORY_SOUNDS.length + mine.length)
+  // the list and the groups, derived from the factory file in CATEGORIES order
+  const used = CATEGORIES.filter(
+    (c) =>
+      FACTORY_JSON.some((e) => e.category === c) ||
+      (c === USER_CATEGORY && mine.length > 0),
+  )
+  assert.deepEqual(
+    await js(`[...${CATEGORY}.options].map((o) => o.value)`),
+    ['ALL', ...used],
+    'the Category list: ALL and the categories something is in',
+  )
+  const skipped = CATEGORIES.filter((c) => !used.includes(c))
+  assert.ok(skipped.includes('ARP'), 'fixture: ARP is empty')
+  const factoryGroups = [null, ...CATEGORIES]
+    .map((c) => [
+      c,
+      FACTORY_JSON.filter((e) => (e.category ?? null) === c)
+        .map((e) => e.name)
+        .sort(),
+    ])
+    .filter(([, names]) => names.length)
+  const shown = await js(`(() => {
+    const out = [[null, []]]
+    for (const el of document.querySelectorAll('#browser .instruments-list h4, #browser .instruments-list nav.instrument-entry a')) {
+      if (el.tagName === 'H4') out.push([el.textContent, []])
+      else out.at(-1)[1].push(el.textContent)
+    }
+    return out.map(([t, n]) => [t, n.sort()])
+  })()`)
+  assert.deepEqual(
+    shown,
+    [...factoryGroups, ['Your instruments', mine.sort()]],
+    'ALL: the uncategorized first and untitled, each category under its title in CATEGORIES order, the user’s own last',
+  )
+  // a title is a thin rule, not the bordered box: no taller than an entry row
+  const look = await js(`(() => {
+    const h = document.querySelector('#browser .instruments-list h4'), s = getComputedStyle(h)
+    const row = document.querySelector('#browser nav.instrument-entry').getBoundingClientRect().height
+    return { h: h.getBoundingClientRect().height, row, top: s.borderTopWidth, left: s.borderLeftWidth, bottom: s.borderBottomWidth }
+  })()`)
+  assert.ok(
+    look.h <= look.row,
+    `a group title is ${look.h} px tall, an entry row ${look.row} px`,
+  )
+  assert.deepEqual(
+    [look.top, look.left],
+    ['0px', '0px'],
+    'a group title has no box around it',
+  )
   await click(`document.querySelector('#browser button[title="Close"]')`)
-  ok('Category: BASS lists its 11 factory instruments, USER the user’s own')
+  ok(
+    `Category: BASS lists its 11 factory instruments, USER the user’s own; ${skipped.join(' ')} not offered (empty); ALL in ${factoryGroups.length} groups under ${factoryGroups.length - 1} titles of ${look.h} px (rows ${look.row} px)`,
+  )
 }
 
 await open(fixtureV15)
@@ -2517,7 +2584,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     box('toolbar action', q('.toolbar button:not(.text):not(.x-button)'), H, H)
     box('picker', q('.slider input, .dropdown select, nav.section-bar > select, nav.midi .field select'), undefined, H)
     // instrument browser
-    for (const n of q('#browser > nav')) row('browser header', q(':scope > span, :scope > select, :scope > button, .toolbar button', n))
+    for (const n of q('#browser > nav')) row('browser header', q(':scope > span, :scope > select, :scope > button, .browser-tabs a, .toolbar button', n))
     for (const n of q('#browser nav.instrument-entry')) row('browser entry', [n.querySelector('a'), ...q('.toolbar button', n)])
     box('browser picker', q('#browser > nav select'), undefined, H)
     // System
@@ -5603,14 +5670,8 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
         await js(
           `document.querySelector('button[title="${TITLE.browse}"]').click()`,
         )
-        await until('the browser', () =>
-          js(
-            `!!document.querySelector('button[title="Patch Browser"]') || null`,
-          ),
-        )
-        await js(
-          `document.querySelector('button[title="Patch Browser"]').click()`,
-        )
+        await until('the browser', () => js(`!!${browserTab('patch')} || null`))
+        await js(`${browserTab('patch')}.click()`)
         await until('Copy from Patch', () =>
           js(
             `!!document.querySelector('[aria-label="Copy from Patch"]') || null`,
@@ -5618,6 +5679,21 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
         )
       },
       '[aria-label="Copy from Patch"]',
+    ],
+    [
+      'Kits',
+      async () => {
+        await fresh()
+        await js(
+          `document.querySelector('button[title="${TITLE.browse}"]').click()`,
+        )
+        await until('the browser', () => js(`!!${browserTab('kits')} || null`))
+        await js(`${browserTab('kits')}.click()`)
+        await until('Kits', () =>
+          js(`!!document.querySelector('[data-ui="kits"]') || null`),
+        )
+      },
+      '[aria-label="Kits"]',
     ],
     [
       'System, every section open',
@@ -7101,6 +7177,466 @@ const openPage = async () => {
   await open(null)
   ok(
     'an older tab taking over a newer save keeps it aside beside an earlier one and shows the rescue notice; with no room to keep it, it never writes over it',
+  )
+}
+
+// Kits: a scene kit fills the selected cell's scene, undoable; a patch kit adds a
+// patch; Set SEQ writes the staircase and nothing else. What reaches the module is the state diff.
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__sent = []
+      const out = { id: 'pout', name: 'Preset Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const ma = { inputs: new Map(), outputs: new Map([['pout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      navigator.requestMIDIAccess = async () => ma
+    })()`,
+  })
+  const PRESET_FILE = JSON.parse(
+    readFileSync(new URL('../src/scenePresets.json', import.meta.url), 'utf8'),
+  )
+  const kit = PRESET_FILE.scenes.find((s) => s.name === 'Drum Kit')
+  const band = PRESET_FILE.patches.find((p) => p.name === 'Band')
+  assert.ok(kit && band, 'fixture: Drum Kit and Band are in the preset file')
+  const saved = () => js(`JSON.parse(localStorage.getItem(${SK.lastState}))`)
+  const noticeText = () =>
+    js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+  const gridCell = (sid, cid) =>
+    `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
+  const setTl = (v) =>
+    js(
+      `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+  const presetLink = (name) =>
+    `[...document.querySelectorAll('#browser [data-ui="kits"] nav a')].find((a) => a.textContent === ${JSON.stringify(name)})`
+  const setSeq = `document.querySelector('#browser button[aria-label="set seq one voice per step"]')`
+  // the CCs sent since the last reset, last value per channel:cc, and the commands
+  const sentCcs = () =>
+    js(
+      `(() => { const m = {}; for (const d of window.__sent) if ((d[0] & 0xf0) === 0xb0) m[(d[0] & 15) + ':' + d[1]] = d[2]; return m })()`,
+    )
+  const sentCmds = () =>
+    js(
+      `window.__sent.filter((d) => (d[0] & 0xf0) === 0xb0 && (d[0] & 15) === ${COMMANDS_CHANNEL}).map((d) => [d[1], d[2]])`,
+    )
+  // what an edit from `a` to `b` must send: the full-sync parameter CCs that differ (commands apart)
+  const params = (s) =>
+    buildStateMessages(s).filter(([ch]) => ch !== COMMANDS_CHANNEL)
+  const diffCcs = (a, b) => {
+    const was = new Map(params(a).map(([ch, cc, v]) => [`${ch}:${cc}`, v]))
+    const want = {}
+    for (const [ch, cc, v] of params(b))
+      if (was.get(`${ch}:${cc}`) !== v) want[`${ch}:${cc}`] = v
+    return want
+  }
+  const settle = async () => {
+    let n = -1
+    await until('the MIDI queue drained', async () => {
+      const now = await js('window.__sent.length')
+      const still = now === n
+      n = now
+      return still || null
+    })
+  }
+  const sceneOrigins = (s, sid) =>
+    s.patches[s.pid].scenes[sid].channels.map((c) => s.library[c.origin].name)
+
+  // a fixture state: scene C's 4th cell selected, an odd sequence, SEQ off, a MIDI Out
+  await open(null)
+  await click(gridCell(2, 3))
+  const fresh = await until('the fresh state saved', saved)
+  const fixture = structuredClone(fresh)
+  fixture.settings.pm = 2
+  fixture.settings.stp = 3
+  fixture.settings.sequence = fixture.settings.sequence.map((row, v) =>
+    row.map((_, s) => (v === 0 && s < 4 ? 1 : v === 5 && s === 9 ? 1 : 0)),
+  )
+  fixture.patches[fixture.pid].scenes[2].lfo = 5
+  await open(JSON.stringify(fixture))
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'pout')`,
+  )
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor with the fake MIDI Out',
+    `!!document.querySelector('button[title="${TITLE.browse}"]')`,
+  )
+  assert.deepEqual(
+    (await saved()).selection,
+    [{ sid: 2, cid: 3 }],
+    'fixture: C4 selected',
+  )
+  await setTl(41)
+  const base = await until('C4 edited and saved', async () => {
+    const s = await saved()
+    return s?.patches[s.pid].scenes[2].channels[3].operators[3].tl === 41
+      ? s
+      : null
+  })
+
+  // three tabs; Kits lists the presets, each with its ▶, and is the only one with Set SEQ
+  await click(
+    `document.querySelector('nav.section-bar button[title="${TITLE.browse}"]')`,
+  )
+  await until('the library window', () =>
+    js(`!!document.querySelector('#browser') || null`),
+  )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#browser .browser-tabs a')].map((a) => [a.dataset.tab, a.textContent])`,
+    ),
+    Object.entries(BROWSER_TABS),
+    'the tabs: Instruments, Kits, Copy from Patch',
+  )
+  assert.equal(await activeTab(), 'instruments')
+  assert.ok(
+    await js(
+      `![...document.querySelectorAll('#browser nav select option')].some((o) => o.value === 'SCENES')`,
+    ),
+    'the Category list has no SCENES',
+  )
+  assert.equal(await js(`!!${setSeq}`), false, 'no Set SEQ outside Kits')
+  const views = () =>
+    js(
+      `[!!document.querySelector('#browser nav select'), !!document.querySelector('#browser [data-ui="kits"]'), !!document.querySelector('#browser td.cell'), document.querySelectorAll('#browser .instrument-entry a[title="Init"]').length]`,
+    )
+  const barTop = () =>
+    js(
+      `Math.round(document.querySelector('#browser .browser-tabs').getBoundingClientRect().top)`,
+    )
+  const tops = { instruments: await barTop() }
+  await click(browserTab('kits'))
+  await until('the presets listed', () =>
+    js(`!!${presetLink('Drum Kit')} || null`),
+  )
+  assert.equal(await activeTab(), 'kits')
+  tops.kits = await barTop()
+  assert.deepEqual(
+    await views(),
+    [false, true, false, 0],
+    'Kits: only the kits',
+  )
+  await click(browserTab('patch'))
+  await until('the patch cells', () =>
+    js(`!!document.querySelector('#browser td.cell') || null`),
+  )
+  assert.deepEqual(
+    await views(),
+    [false, false, true, 0],
+    'Copy from Patch: only the cells',
+  )
+  tops.patch = await barTop()
+  assert.deepEqual(
+    new Set(Object.values(tops)).size,
+    1,
+    `the tab bar moves between tabs: ${JSON.stringify(tops)}`,
+  )
+  await click(browserTab('instruments'))
+  await until('the instruments', () =>
+    js(`!!document.querySelector('#browser nav select') || null`),
+  )
+  assert.deepEqual(
+    await views(),
+    [true, false, false, 1],
+    'Instruments: the select and the library',
+  )
+  await click(browserTab('kits'))
+  await until('the presets listed again', () =>
+    js(`!!${presetLink('Drum Kit')} || null`),
+  )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#browser [data-ui="kits"] h4')].map((h) => h.textContent)`,
+    ),
+    ['Scene kits → voices 1–6 of scene C', 'Patch kits → a new patch'],
+  )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#browser [data-ui="kits"] nav a')].map((a) => a.textContent).sort()`,
+    ),
+    [
+      ...PRESET_FILE.scenes.map((s) => s.name),
+      ...PRESET_FILE.patches.map((p) => p.name),
+    ].sort(),
+    'every scene and patch kit is listed, nothing else',
+  )
+  const kitPlay = (name) =>
+    `${presetLink(name)}.closest('nav').querySelector('button.preview')`
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#browser [data-ui="kits"] nav.instrument-entry')].filter((n) => { const b = n.querySelector('button.preview'); return !b || getComputedStyle(b).visibility !== 'visible' || !b.getBoundingClientRect().width }).map((n) => n.querySelector('a').textContent)`,
+    ),
+    [],
+    'every kit has a visible ▶',
+  )
+  for (const name of ['Drum Kit', 'Band']) {
+    await click(kitPlay(name))
+    await until(`${name} previewing`, () =>
+      js(`${kitPlay(name)}.classList.contains('playing') || null`),
+    )
+    assert.equal(
+      await js(`${kitPlay(name)}.getAttribute('aria-label')`),
+      'stop',
+    )
+  }
+  await click(kitPlay('Band'))
+  assert.equal(
+    await js(
+      `document.querySelectorAll('#browser button.preview.playing').length`,
+    ),
+    0,
+    'a click on ■ stops the kit',
+  )
+  const afterPreview = await saved()
+  assert.deepEqual(
+    [afterPreview.patches, afterPreview.settings],
+    [base.patches, base.settings],
+    'a kit preview changes nothing',
+  )
+  assert.match(
+    await js(`${presetLink('Drum Kit')}.title`),
+    new RegExp(`^Fill scene C with 1 ${kit.voices[0]}, 2 ${kit.voices[1]}`),
+  )
+  assert.equal(
+    await js(`${setSeq}.title`),
+    TITLE.seqOneVoicePerStep,
+    'Set SEQ shows in Kits, its tooltip saying it is module-wide',
+  )
+  assert.match(TITLE.seqOneVoicePerStep, /whole module/)
+
+  // a no to the unsaved-edit question keeps scene C and sends nothing
+  await js(
+    `window.__asked = []; window.confirm = (m) => (window.__asked.push(m), false); window.__sent = []`,
+  )
+  await js(`${presetLink('Drum Kit')}.click()`)
+  await sleep(300)
+  assert.deepEqual(await js('window.__asked'), [
+    'Discard the unsaved edits in scene C?',
+  ])
+  const kept = await saved()
+  assert.deepEqual(
+    [kept.patches, kept.settings, kept.library, kept.selection],
+    [base.patches, base.settings, base.library, base.selection],
+    'cancelled: the state is unchanged',
+  )
+  assert.deepEqual(await js('window.__sent'), [], 'cancelled: nothing sent')
+
+  // yes: C's six voices are the kit, nothing else moves, the module gets exactly the difference
+  await js(
+    `window.__asked = []; window.confirm = (m) => (window.__asked.push(m), true); window.__sent = []`,
+  )
+  await js(`${presetLink('Drum Kit')}.click()`)
+  const filled = await until('Drum Kit saved into C', async () => {
+    const s = await saved()
+    return sceneOrigins(s, 2).join() === kit.voices.join() ? s : null
+  })
+  await settle()
+  for (const sid of [0, 1, 3])
+    assert.deepEqual(
+      filled.patches[filled.pid].scenes[sid],
+      base.patches[base.pid].scenes[sid],
+      `scene ${'ABCD'[sid]} untouched`,
+    )
+  assert.equal(filled.patches[filled.pid].scenes[2].lfo, 5, "C's LFO kept")
+  assert.deepEqual(
+    filled.patches[filled.pid].routing,
+    base.patches[base.pid].routing,
+    'routing untouched',
+  )
+  assert.deepEqual(filled.settings, base.settings, 'settings untouched')
+  filled.patches[filled.pid].scenes[2].channels.forEach((c, cid) => {
+    const { origin, ...sound } = c
+    assert.deepEqual(
+      sound,
+      filled.library[origin].instrument,
+      `C${cid + 1} is the library ${kit.voices[cid]}, unedited`,
+    )
+  })
+  const want = diffCcs(base, filled)
+  assert.ok(Object.keys(want).length > 20, 'fixture: the kit changes many CCs')
+  assert.deepEqual(
+    await sentCcs(),
+    want,
+    'the MIDI sent is exactly what changed in scene C',
+  )
+  assert.deepEqual(await sentCmds(), [], 'and no command')
+  assert.match(
+    await noticeText(),
+    /^Drum Kit is in scene C of .*Undo/,
+    'the notice names it and offers Undo',
+  )
+  assert.equal(
+    (await saved()).selection.length,
+    6,
+    'scene C is selected, as after a scene paste',
+  )
+  assert.ok(await js(`!!document.querySelector('#browser')`), 'still open')
+
+  // Undo puts C back, the unsaved edit included, and tells the module
+  await js('window.__sent = []')
+  await click(`document.querySelector('#browser .share-notice .card-action')`)
+  const undone = await until('C restored', async () => {
+    const s = await saved()
+    return JSON.stringify(s.patches[s.pid]) ===
+      JSON.stringify(base.patches[base.pid])
+      ? s
+      : null
+  })
+  await settle()
+  assert.equal(
+    undone.patches[undone.pid].scenes[2].channels[3].operators[3].tl,
+    41,
+    'the unsaved edit is back',
+  )
+  assert.deepEqual(await sentCcs(), diffCcs(filled, undone), 'undo sent')
+  assert.match(await noticeText(), /Scene C is back as it was before Drum Kit/)
+
+  // Set SEQ: the staircase over 6 steps, the play mode and every other setting as they were
+  await js('window.__sent = []')
+  await click(setSeq)
+  const seq = await until('the sequence saved', async () => {
+    const s = await saved()
+    return s.settings.stp === 5 ? s : null
+  })
+  await settle()
+  assert.deepEqual(
+    seq.settings.sequence,
+    Array.from({ length: 6 }, (_, v) =>
+      Array.from({ length: 16 }, (_, s) => (s === v ? 1 : 0)),
+    ),
+    'voice v on step v, nothing else',
+  )
+  const { sequence: _s, stp: _t, ...otherNow } = seq.settings
+  const { sequence: _b, stp: _u, ...otherBefore } = undone.settings
+  assert.deepEqual(otherNow, otherBefore, 'no other setting moved')
+  assert.equal(seq.settings.pm, 2, 'the play mode stays')
+  assert.deepEqual(
+    seq.patches,
+    undone.patches,
+    'the patches are not touched by Set SEQ',
+  )
+  const cmds = (await sentCmds()).map(([cmd, val]) => [
+    cmd === MidiCommands.SET_SEQ_STEP_ON
+      ? 'on'
+      : cmd === MidiCommands.SET_SEQ_STEP_OFF
+        ? 'off'
+        : cmd,
+    val >> 4,
+    val & 15,
+  ])
+  assert.deepEqual(
+    cmds.toSorted(),
+    [
+      ['off', 0, 1],
+      ['off', 0, 2],
+      ['off', 0, 3],
+      ['off', 5, 9],
+      ['on', 1, 1],
+      ['on', 2, 2],
+      ['on', 3, 3],
+      ['on', 4, 4],
+      ['on', 5, 5],
+    ],
+    'only the steps that change are sent, on or off',
+  )
+  const stpCc = getParamMidiCc('stp', 0, 0, 0)
+  const paramCcs = Object.fromEntries(
+    Object.entries(await sentCcs()).filter(
+      ([k]) => !k.startsWith(`${COMMANDS_CHANNEL}:`),
+    ),
+  )
+  assert.deepEqual(
+    paramCcs,
+    diffCcs(undone, seq),
+    'the step count is sent, and no other parameter',
+  )
+  assert.ok(`${stpCc.ch}:${stpCc.cc}` in paramCcs, 'fixture: stp moved')
+  assert.match(await noticeText(), /^SEQ set for the whole module/)
+
+  // a patch preset: a new patch under the asked name, the open one untouched; cancel adds none
+  await js(`window.prompt = () => null`)
+  await js(`${presetLink('Band')}.click()`)
+  await sleep(200)
+  assert.equal(
+    Object.keys((await saved()).patches).length,
+    Object.keys(seq.patches).length,
+    'a cancelled name adds no patch',
+  )
+  await js(
+    `window.__asked = []; window.prompt = (q, d) => (window.__asked.push([q, d]), d)`,
+  )
+  await js(`${presetLink('Band')}.click()`)
+  const withBand = await until('the Band patch', async () => {
+    const s = await saved()
+    return s.pid !== seq.pid ? s : null
+  })
+  assert.deepEqual(await js('window.__asked'), [['Patch name:', 'Band']])
+  assert.equal(withBand.patches[withBand.pid].name, 'Band')
+  assert.deepEqual(
+    withBand.patches[seq.pid],
+    seq.patches[seq.pid],
+    'the patch that was open is untouched',
+  )
+  band.scenes.forEach((name, sid) => {
+    assert.deepEqual(
+      sceneOrigins(withBand, sid),
+      PRESET_FILE.scenes.find((s) => s.name === name).voices,
+      `Band scene ${'ABCD'[sid]} is ${name}`,
+    )
+  })
+  await js(`${presetLink('Band')}.click()`)
+  const second = await until('a second Band', async () => {
+    const s = await saved()
+    return Object.keys(s.patches).length ===
+      Object.keys(withBand.patches).length + 1
+      ? s
+      : null
+  })
+  assert.equal(second.patches[second.pid].name, 'Band (2)', 'a free name')
+  await js(`window.confirm = () => true; window.prompt = (_, d) => d`)
+  await click(`document.querySelector('#browser [title="Close"]')`)
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    `kits: three tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene and ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), asks before dropping an edit (no = nothing sent), sends exactly the diff, Undo restores the edit; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Band adds a patch (cancel adds none, a second gets a free name)`,
+  )
+}
+
+// a save from when the kits were the SCENES category opens on the Kits tab, the Category on ALL
+{
+  await open(null)
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
+  await click(`document.querySelector('#browser button[title="Close"]')`)
+  const fresh = await until('a saved state', () =>
+    js(`JSON.parse(localStorage.getItem(${SK.lastState}))`),
+  )
+  for (const [browserType, browserCategory, tab, category] of [
+    ['library', 'SCENES', 'kits', 'ALL'],
+    ['patch', 'SCENES', 'kits', 'ALL'],
+    ['library', 'ARP', 'instruments', 'ALL'],
+    ['library', 'BASS', 'instruments', 'BASS'],
+    ['patch', 'BASS', 'patch', 'BASS'],
+  ]) {
+    await open(JSON.stringify({ ...fresh, browserType, browserCategory }))
+    await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
+    const was = `${browserType}/${browserCategory}`
+    assert.equal(
+      await until('the browser', activeTab),
+      tab,
+      `saved ${was} opens on ${tab}`,
+    )
+    await click(browserTab('instruments'))
+    assert.equal(
+      await until('the Category', () =>
+        js(`document.querySelector('#browser nav select')?.value`),
+      ),
+      category,
+      `saved ${was}: the Category shows ${category}`,
+    )
+    await click(`document.querySelector('#browser button[title="Close"]')`)
+  }
+  ok(
+    'saved browser views: SCENES opens Kits (Category ALL), an empty category ALL, library is Instruments, patch stays',
   )
 }
 

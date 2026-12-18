@@ -33,7 +33,7 @@ export type Opn2 = Opn2Stream & {
 }
 
 // readonly: takes valtio snapshots as well as plain instruments
-type PreviewInstrument = Readonly<
+export type PreviewInstrument = Readonly<
   Pick<Instrument, 'al' | 'fb' | 'ams' | 'fms'>
 > & {
   readonly operators: readonly Readonly<Instrument['operators'][number]>[]
@@ -73,6 +73,14 @@ export function renderNote(
   return out as Float32Array<ArrayBuffer>
 }
 
+// to TARGET_LUFS, clipped as the chip's DAC clips
+function levelled(out: Float32Array): Float32Array<ArrayBuffer> {
+  const gain = levelGain(momentaryMax(out, YM_SAMPLE_RATE))
+  for (let i = 0; i < out.length; i++)
+    out[i] = Math.max(-1, Math.min(1, out[i] * gain))
+  return out as Float32Array<ArrayBuffer>
+}
+
 // The ▶ phrase, levelled to TARGET_LUFS so every instrument previews at the same loudness.
 export function renderPreview(
   opn2: Opn2,
@@ -104,8 +112,31 @@ export function renderPreview(
     },
     offS + tailS,
   )
-  const gain = levelGain(momentaryMax(out, YM_SAMPLE_RATE))
-  for (let i = 0; i < out.length; i++)
-    out[i] = Math.max(-1, Math.min(1, out[i] * gain))
-  return out as Float32Array<ArrayBuffer>
+  return levelled(out)
+}
+
+// a kit's ▶: voice k on chip channel k, keyed at k × PREVIEW_STEP_S on the preview note
+const KIT_GATE_S = PREVIEW_STEP_S - REKEY_GAP_S
+
+export function renderKitPreview(
+  opn2: Opn2,
+  voices: readonly PreviewInstrument[],
+  tailS = PREVIEW_TAIL_S,
+): Float32Array<ArrayBuffer> {
+  const { fnum, block } = ymPitch(midiToHz(PREVIEW_NOTE))
+  const at: [number, ReturnType<typeof channelWrites>][] = voices.flatMap(
+    (_, ch) => [
+      [
+        ch * PREVIEW_STEP_S,
+        [...pitchWrites(ch, fnum, block), keyWrite(ch, true)],
+      ],
+      [ch * PREVIEW_STEP_S + KIT_GATE_S, [keyWrite(ch, false)]],
+    ],
+  )
+  const out = renderSound(
+    makeChip(opn2),
+    { writes: voices.flatMap((v, ch) => channelWrites(v, ch)), at },
+    (voices.length - 1) * PREVIEW_STEP_S + KIT_GATE_S + tailS,
+  )
+  return levelled(out)
 }

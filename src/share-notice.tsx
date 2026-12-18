@@ -169,7 +169,7 @@ export function addPending() {
       ? `Already in your library: ${name}`
       : `Added to your library: ${name}`,
   )
-  state.browserType = 'library'
+  state.browserType = 'instruments'
   state.browserOn = true
 }
 
@@ -232,7 +232,7 @@ export const dismissPendingScene = () => {
 export function undoPastedScene() {
   const at = sceneUndo.pending
   if (!at || !ownsEditor() || !undoScenePaste()) return false
-  say(`Scene ${sceneLetter(at.sid)} is back as it was before the paste`)
+  say(`Scene ${sceneLetter(at.sid)} is back as it was before ${at.what}`)
   return true
 }
 

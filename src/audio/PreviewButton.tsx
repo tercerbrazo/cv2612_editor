@@ -2,21 +2,25 @@ import React from 'react'
 import { useSnapshot } from 'valtio'
 import { Icon } from '../icons'
 import { say } from '../share-notice'
-import { previewInstrument, previewUi, stopPreview } from './preview'
+import {
+  type PreviewSound,
+  previewSound,
+  previewUi,
+  stopPreview,
+} from './preview'
 
-type Props = {
+type Props = PreviewSound & {
   id: string
-  instrument: Parameters<typeof previewInstrument>[1]
   className?: string
   label?: string
 }
 
-// plays one note; while it sounds the button shows stop and a click stops it
+// plays the phrase; while it sounds the button shows stop and a click stops it
 export function PreviewButton({
   id,
-  instrument,
   className = 'preview',
   label = '',
+  ...sound
 }: Props) {
   const on = useSnapshot(previewUi).playing === id
   return (
@@ -28,7 +32,7 @@ export function PreviewButton({
       onClick={() =>
         on
           ? stopPreview()
-          : previewInstrument(id, instrument).catch((e) =>
+          : previewSound(id, sound).catch((e) =>
               say(`Preview failed: ${e.message}`, true),
             )
       }

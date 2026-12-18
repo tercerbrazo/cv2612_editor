@@ -1,6 +1,12 @@
 import { proxy } from 'valtio'
 import wasmUrl from './opn2.wasm?url'
-import { type Opn2, renderPreview, YM_SAMPLE_RATE } from './opn2Core'
+import {
+  type Opn2,
+  type PreviewInstrument,
+  renderKitPreview,
+  renderPreview,
+  YM_SAMPLE_RATE,
+} from './opn2Core'
 
 let chip: Promise<Opn2> | null = null
 let ctx: AudioContext | null = null
@@ -33,10 +39,16 @@ export function stopPreview() {
   previewUi.playing = null
 }
 
-export async function previewInstrument(
-  key: string,
-  inst: Parameters<typeof renderPreview>[1],
-) {
+export type PreviewSound =
+  | { instrument: PreviewInstrument }
+  | { voices: readonly PreviewInstrument[] }
+
+const render = (opn2: Opn2, sound: PreviewSound) =>
+  'voices' in sound
+    ? renderKitPreview(opn2, sound.voices)
+    : renderPreview(opn2, sound.instrument)
+
+export async function previewSound(key: string, sound: PreviewSound) {
   const mine = ++request
   previewUi.playing = key // from the click: loading and rendering take a moment
   let samples: Float32Array<ArrayBuffer>
@@ -44,7 +56,7 @@ export async function previewInstrument(
     const opn2 = await load()
     ctx ??= new AudioContext()
     if (ctx.state === 'suspended') await ctx.resume()
-    samples = renderPreview(opn2, inst)
+    samples = render(opn2, sound)
   } catch (e) {
     if (mine === request) previewUi.playing = null
     throw e

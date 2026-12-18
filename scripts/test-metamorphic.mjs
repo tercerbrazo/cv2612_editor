@@ -155,7 +155,7 @@ const randomState = (user = 'u') => {
     selection: [{ sid: 0, cid: 0 }],
     browserOn: false,
     browserCategory: ALL_CATEGORIES,
-    browserType: 'library',
+    browserType: 'instruments',
   }
 }
 

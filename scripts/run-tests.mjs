@@ -57,6 +57,7 @@ const SUITES = [
   ['midi-access', 'node', 'scripts/test-midi-access.mjs'],
   ['storage', 'node', TS, 'scripts/test-storage.mjs'],
   ['categories', 'node', TS, 'scripts/test-categories.mjs'],
+  ['scene-presets', 'node', TS, 'scripts/test-scene-presets.mjs'],
   ['tab-owner', 'node', TS, 'scripts/test-tab-owner.mjs'],
   ['rescue', 'node', TS, 'scripts/test-rescue.mjs'],
   ['local-date', 'node', TS, 'scripts/test-local-date.mjs'],

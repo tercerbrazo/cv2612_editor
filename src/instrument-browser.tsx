@@ -2,12 +2,17 @@ import React, { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { PreviewButton } from './audio/PreviewButton'
 import {
+  addPatchPreset,
+  applyScenePreset,
   assignFromChannel,
   assignFromLibrary,
   ChannelName,
   categoryOf,
+  PRESETS,
   renameInstrument,
+  sceneCells,
   sceneLetter,
+  setSeqOneVoicePerStep,
   state,
 } from './context'
 import { usePopupEscape } from './escape'
@@ -19,17 +24,111 @@ import {
   openPastedLink,
   PASTE_LINK_HELP,
   ShareNotice,
+  say,
   shareUi,
 } from './share-notice'
 import { UserName } from './user-name'
 import {
   ALL_CATEGORIES,
-  CATEGORIES,
+  BROWSER_TABS,
+  type BrowserTab,
+  groupByCategory,
+  presentCategories,
   toCategoryFilter,
 } from './utils/categories'
+import { lastSelected } from './utils/lastCell'
+import { presetChannels } from './utils/scenePresets'
 import { XButton } from './x-button'
 
-const LibraryBrowser = () => {
+// the browser's four columns, filled top to bottom
+const grid = <T,>(items: readonly T[], entry: (item: T) => React.ReactNode) => {
+  const cols = 4
+  const perCol = Math.ceil(items.length / cols)
+  return (
+    <div className="four-cols">
+      {Array.from({ length: cols }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
+        <div className="col" key={i}>
+          {items.slice(i * perCol, (i + 1) * perCol).map(entry)}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// a kit's ▶ plays its voices 1-6 in turn; a patch kit's, those of its scene A
+const kitVoices = (scene: string) =>
+  presetChannels(PRESETS, scene, state.library)
+
+const presetEntry = (
+  name: string,
+  title: string,
+  scene: string,
+  onPick: () => void,
+): React.ReactNode => (
+  <nav className="instrument-entry" key={name}>
+    {/* biome-ignore lint/a11y/useValidAnchor: link used as a button; its handler calls preventDefault */}
+    <a
+      href="#"
+      title={title}
+      onClick={(ev) => {
+        ev.preventDefault()
+        onPick()
+      }}
+    >
+      {name}
+    </a>
+    <div className="toolbar">
+      <PreviewButton id={`kit:${name}`} voices={kitVoices(scene)} />
+    </div>
+  </nav>
+)
+
+const ScenePresets = () => {
+  const snap = useSnapshot(state)
+  const letter = sceneLetter(lastSelected(snap.selection).sid)
+
+  const pickScene = (name: string) => {
+    const sid = applyScenePreset(name)
+    if (sid === null) return
+    state.selection = sceneCells(sid)
+    say(
+      `${name} is in scene ${sceneLetter(sid)} of ${state.patches[state.pid].name}`,
+    )
+    shareUi.offersUndo = true
+  }
+  const pickPatch = (preset: string) => {
+    const name = addPatchPreset(preset)
+    if (name) say(`New patch ${name}: ${preset}`)
+  }
+
+  return (
+    <div className="instruments-list" data-ui="kits">
+      <h4 className="library-section">
+        Scene kits → voices 1–6 of scene {letter}
+      </h4>
+      {grid(PRESETS.scenes, (p) =>
+        presetEntry(
+          p.name,
+          `Fill scene ${letter} with ${p.voices.map((v, i) => `${i + 1} ${v}`).join(', ')}`,
+          p.name,
+          () => pickScene(p.name),
+        ),
+      )}
+      <h4 className="library-section">Patch kits → a new patch</h4>
+      {grid(PRESETS.patches, (p) =>
+        presetEntry(
+          p.name,
+          `New patch with ${p.scenes.map((s, i) => `${sceneLetter(i)} ${s}`).join(', ')}`,
+          p.scenes[0],
+          () => pickPatch(p.name),
+        ),
+      )}
+    </div>
+  )
+}
+
+const LibraryBrowser = ({ category }: { category: string }) => {
   const snap = useSnapshot(state)
   const ui = useSnapshot(shareUi)
 
@@ -42,9 +141,7 @@ const LibraryBrowser = () => {
   }, [ui.highlight])
 
   const entries = Object.values(snap.library).filter(
-    (e) =>
-      snap.browserCategory === ALL_CATEGORIES ||
-      categoryOf(e) === snap.browserCategory,
+    (e) => category === ALL_CATEGORIES || categoryOf(e) === category,
   )
   const factory = entries.filter((e) => e.system)
   const yours = entries.filter((e) => !e.system)
@@ -83,28 +180,20 @@ const LibraryBrowser = () => {
     </nav>
   )
 
-  const grid = (items: typeof entries) => {
-    const cols = 4
-    const perCol = Math.ceil(items.length / cols)
-    return (
-      <div className="four-cols">
-        {Array.from({ length: cols }, (_, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
-          <div className="col" key={i}>
-            {items.slice(i * perCol, (i + 1) * perCol).map(entry)}
-          </div>
-        ))}
-      </div>
-    )
-  }
-
   return (
     <div className="instruments-list">
-      {grid(factory)}
+      {category === ALL_CATEGORIES
+        ? groupByCategory(factory, categoryOf).map((g) => (
+            <React.Fragment key={g.category ?? ''}>
+              {g.category && <h4 className="library-section">{g.category}</h4>}
+              {grid(g.entries, entry)}
+            </React.Fragment>
+          ))
+        : grid(factory, entry)}
       {yours.length > 0 && (
         <>
           <h4 className="library-section">Your instruments</h4>
-          {grid(yours)}
+          {grid(yours, entry)}
         </>
       )}
     </div>
@@ -115,42 +204,44 @@ const PatchBrowser = () => {
   const snap = useSnapshot(state)
 
   return (
-    <table className="instruments-matrix">
-      <thead>
-        <tr>
-          <th></th>
-          {snap.patches[snap.pid].scenes[0].channels.map((_ch, cid) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
-            <th key={cid}>
-              <span>{cid + 1}</span>
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {snap.patches[snap.pid].scenes.map((p, sid) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
-          <tr key={sid}>
-            <td>{sceneLetter(sid)}</td>
-            {p.channels.map((ch, cid) => {
-              return (
-                // biome-ignore lint/a11y/useKeyWithClickEvents: mouse-only control; keyboard access is its own change
-                <td
-                  // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
-                  key={cid}
-                  className={`cell`}
-                  onClick={() => {
-                    if (assignFromChannel(sid, cid)) state.browserOn = false
-                  }}
-                >
-                  <ChannelName ch={ch} lib={snap.library} />
-                </td>
-              )
-            })}
+    <div className="patch-view">
+      <table className="instruments-matrix">
+        <thead>
+          <tr>
+            <th></th>
+            {snap.patches[snap.pid].scenes[0].channels.map((_ch, cid) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
+              <th key={cid}>
+                <span>{cid + 1}</span>
+              </th>
+            ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {snap.patches[snap.pid].scenes.map((p, sid) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
+            <tr key={sid}>
+              <td>{sceneLetter(sid)}</td>
+              {p.channels.map((ch, cid) => {
+                return (
+                  // biome-ignore lint/a11y/useKeyWithClickEvents: mouse-only control; keyboard access is its own change
+                  <td
+                    // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
+                    key={cid}
+                    className={`cell`}
+                    onClick={() => {
+                      if (assignFromChannel(sid, cid)) state.browserOn = false
+                    }}
+                  >
+                    <ChannelName ch={ch} lib={snap.library} />
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -180,45 +271,65 @@ const PasteLink = () => {
   )
 }
 
-const categories = [ALL_CATEGORIES, ...CATEGORIES]
-
 export const Browser = () => {
   const snap = useSnapshot(state)
 
   const closeAction = () => {
     state.browserOn = false
   }
-  const backToLibrary = () => {
-    state.browserType = 'library'
+  const backToInstruments = () => {
+    state.browserType = 'instruments'
   }
   // the browser first: Copy from Patch sits on top of it
   usePopupEscape(closeAction, snap.browserOn)
-  usePopupEscape(backToLibrary, snap.browserOn && snap.browserType === 'patch')
+  usePopupEscape(
+    backToInstruments,
+    snap.browserOn && snap.browserType === 'patch',
+  )
 
   if (!snap.browserOn) return null
+
+  const categories = presentCategories(Object.values(snap.library), categoryOf)
+  // a saved filter nothing is in any more shows everything
+  const category = categories.includes(snap.browserCategory)
+    ? snap.browserCategory
+    : ALL_CATEGORIES
 
   return (
     <div className="modal">
       <div
         className="modal-content"
         role="dialog"
-        aria-label={
-          snap.browserType === 'library'
-            ? 'Instrument library'
-            : 'Copy from Patch'
-        }
+        aria-label={BROWSER_TABS[snap.browserType]}
       >
         <div id="browser">
           <ShareNotice inBrowser />
           <nav>
-            {snap.browserType === 'library' ? (
+            <div className="browser-tabs" data-ui="browser-tabs">
+              {(Object.keys(BROWSER_TABS) as BrowserTab[]).map((t) => (
+                // biome-ignore lint/a11y/useValidAnchor: tab used as a button, like the view tabs
+                <a
+                  href="#"
+                  key={t}
+                  data-tab={t}
+                  className={snap.browserType === t ? 'active' : ''}
+                  onClick={(ev) => {
+                    ev.preventDefault()
+                    state.browserType = t
+                  }}
+                >
+                  {BROWSER_TABS[t]}
+                </a>
+              ))}
+            </div>
+            {snap.browserType === 'instruments' && (
               <>
                 <span>Category:</span>
                 <select
                   onChange={(ev) => {
                     state.browserCategory = toCategoryFilter(ev.target.value)
                   }}
-                  value={snap.browserCategory}
+                  value={category}
                 >
                   {categories.map((c) => (
                     <option key={c} value={c}>
@@ -226,47 +337,40 @@ export const Browser = () => {
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  title="Patch Browser"
-                  onClick={() => {
-                    state.browserType = 'patch'
-                  }}
-                >
-                  Copy from Patch
-                </button>
-                <PasteLink />
-              </>
-            ) : (
-              <>
-                <span>Copy from Patch</span>
-                <button
-                  type="button"
-                  title="Library Browser"
-                  onClick={backToLibrary}
-                >
-                  Pick from Library
-                </button>
               </>
             )}
-
+            <div className="spacer" />
+            <PasteLink />
             <div className="toolbar">
-              {snap.browserType === 'library' && (
+              {snap.browserType === 'kits' && (
                 <Action
-                  icon="export"
-                  label="export library"
-                  title={TITLE.exportLibrary}
-                  onClick={exportLibrary}
+                  icon="steps"
+                  label="set seq one voice per step"
+                  title={TITLE.seqOneVoicePerStep}
+                  onClick={() => {
+                    setSeqOneVoicePerStep()
+                    say(
+                      'SEQ set for the whole module: voice 1 on step 1 to voice 6 on step 6, 6 steps',
+                    )
+                  }}
                 />
               )}
+              <Action
+                icon="export"
+                label="export library"
+                title={TITLE.exportLibrary}
+                onClick={exportLibrary}
+              />
               <XButton title="Close" onClick={closeAction} />
             </div>
           </nav>
           <br />
-          {snap.browserType === 'library' ? (
-            <LibraryBrowser />
-          ) : (
+          {snap.browserType === 'patch' ? (
             <PatchBrowser />
+          ) : snap.browserType === 'kits' ? (
+            <ScenePresets />
+          ) : (
+            <LibraryBrowser category={category} />
           )}
         </div>
       </div>

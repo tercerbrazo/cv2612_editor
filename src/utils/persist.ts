@@ -2,11 +2,7 @@
 // Pure: no DOM, so scripts/test-persist.mjs runs exactly this code.
 
 import { NUM_VOICES } from '../monitor/frames.ts'
-import {
-  type Category,
-  factoryCategory,
-  toCategoryFilter,
-} from './categories.ts'
+import { type Category, factoryCategory, toBrowserView } from './categories.ts'
 import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
 import { freeName, nameOf } from './names.ts'
 import {
@@ -310,7 +306,7 @@ export function restoreState(
       .map(([k, v]) => `${k} ${s.settings[k]}→${v}`),
     state: {
       ...fixed,
-      browserCategory: toCategoryFilter(fixed.browserCategory),
+      ...toBrowserView(fixed.browserType, fixed.browserCategory),
       library,
       bank,
       settings,

@@ -2,10 +2,14 @@
 // Pure, so the factory-reset stream can be generated in node and replayed on the firmware.
 import { TRANSPOSE_CENTER, TUNING_CENTER } from '../enums.ts'
 
-// staircase default: voice v on step v, mirrors firmware DEFAULT_SETTINGS
-export const initialSequence = Array.from({ length: 6 }).map((_, v) =>
-  Array.from({ length: 16 }).map((_, j) => (j === v ? 1 : 0)),
-)
+// staircase: voice v on step v, six steps; the firmware's DEFAULT_SETTINGS and the browser's Set SEQ
+export const ONE_VOICE_PER_STEP = {
+  sequence: Array.from({ length: 6 }, (_, v) =>
+    Array.from({ length: 16 }, (_, j) => (j === v ? 1 : 0)),
+  ),
+  stp: 5,
+}
+export const initialSequence = ONE_VOICE_PER_STEP.sequence
 
 export const initialSettings = {
   // mirrors the firmware's DEFAULT_SETTINGS: a fresh editor and a fresh
@@ -15,7 +19,7 @@ export const initialSettings = {
   pm: 0,
   tu: TUNING_CENTER,
   rc: 16,
-  stp: 5, // firmware DEFAULT_SETTINGS.sequence_steps (last index, 0..5)
+  stp: ONE_VOICE_PER_STEP.stp, // firmware DEFAULT_SETTINGS.sequence_steps (last index, 0..5)
   vs: 64,
   portamento: 0,
   pbu: 12,
