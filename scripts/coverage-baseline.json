@@ -7,14 +7,14 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 97.92,
-      "lines": 7730,
+      "line": 97.95,
+      "lines": 7856,
       "missed": 161
     },
     "files": {
       "src/audio/opn2Core.ts": {
         "line": 100,
-        "lines": 80,
+        "lines": 103,
         "missed": 0
       },
       "src/audio/voiceAlloc.ts": {
@@ -94,7 +94,7 @@
       },
       "src/section-actions.ts": {
         "line": 100,
-        "lines": 39,
+        "lines": 41,
         "missed": 0
       },
       "src/tab-owner.ts": {
@@ -139,7 +139,7 @@
       },
       "src/utils/categories.ts": {
         "line": 100,
-        "lines": 31,
+        "lines": 64,
         "missed": 0
       },
       "src/utils/channelBytes.ts": {
@@ -159,7 +159,7 @@
       },
       "src/utils/defaultSettings.ts": {
         "line": 100,
-        "lines": 21,
+        "lines": 24,
         "missed": 0
       },
       "src/utils/detune.ts": {
@@ -284,7 +284,7 @@
       },
       "src/utils/persist.ts": {
         "line": 100,
-        "lines": 302,
+        "lines": 299,
         "missed": 0
       },
       "src/utils/pitchModel.gen.ts": {
@@ -335,6 +335,11 @@
       "src/utils/sameInstrument.ts": {
         "line": 100,
         "lines": 15,
+        "missed": 0
+      },
+      "src/utils/scenePresets.ts": {
+        "line": 100,
+        "lines": 68,
         "missed": 0
       },
       "src/utils/settingsCC.ts": {

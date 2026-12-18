@@ -8,6 +8,7 @@ import {
   instrumentWrites,
   PREVIEW_NOTES,
   PREVIEW_STEP_S,
+  renderKitPreview,
   renderNote,
   renderPreview,
   YM_CLOCK_HZ,
@@ -16,8 +17,10 @@ import {
 } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
 import { OP_TO_DIGIT } from '../src/utils/carriers.ts'
+import { factoryLibrary } from '../src/utils/persist.ts'
 import { CONCERT_MUL } from '../src/utils/pitchModel.gen.ts'
-import { FACTORY_SOUNDS } from './factory-bank.mjs'
+import { presetChannels } from '../src/utils/scenePresets.ts'
+import { FACTORY_JSON, FACTORY_SOUNDS } from './factory-bank.mjs'
 
 const V = 'vendor/nuked-opn2'
 const load = async (path) =>
@@ -201,6 +204,53 @@ console.log(`opn2: all ${library.length} instruments sound`)
   )
   console.log(
     `opn2: the preview plays MIDI ${PREVIEW_NOTES.join(' ')} in tune; all ${library.length} instruments within 1 dB of ${TARGET_LUFS} LUFS`,
+  )
+}
+
+// a kit's ▶: voice k alone on its channel, silent before k steps and sounding after; the kit levelled.
+// Measured from the first sample: the chip's six open channels sit at a DC offset
+{
+  const KITS = JSON.parse(readFileSync('src/scenePresets.json', 'utf8'))
+  const lib = factoryLibrary(FACTORY_JSON)
+  const mute = (v) => ({
+    ...v,
+    operators: v.operators.map((o) => ({ ...o, tl: 127 })),
+  })
+  const peak = (s, a, b) => {
+    let m = 0
+    for (
+      let i = Math.round(a * YM_SAMPLE_RATE);
+      i < Math.min(s.length, Math.round(b * YM_SAMPLE_RATE));
+      i++
+    )
+      m = Math.max(m, Math.abs(s[i] - s[0]))
+    return m
+  }
+  const wrong = []
+  for (const kit of KITS.scenes) {
+    const voices = presetChannels(KITS, kit.name, lib)
+    const level = momentaryMax(
+      renderKitPreview(shipped, voices),
+      YM_SAMPLE_RATE,
+    )
+    if (Math.abs(level - TARGET_LUFS) > 1)
+      wrong.push(`${kit.name} ${level.toFixed(1)} LUFS`)
+    voices.forEach((_, k) => {
+      const solo = renderKitPreview(
+        shipped,
+        voices.map((v, j) => (j === k ? v : mute(v))),
+      )
+      const before = peak(solo, 0, k * PREVIEW_STEP_S)
+      const after = peak(solo, k * PREVIEW_STEP_S, solo.length / YM_SAMPLE_RATE)
+      if (before > 0.003 || after < 0.01)
+        wrong.push(
+          `${kit.name} voice ${k + 1}: peak ${before.toFixed(3)} before its step, ${after.toFixed(3)} after`,
+        )
+    })
+  }
+  assert.deepEqual(wrong, [], 'kit previews off')
+  console.log(
+    `opn2: ${KITS.scenes.length} kit previews play voices 1-6 in turn, ${PREVIEW_STEP_S} s apart, within 1 dB of ${TARGET_LUFS} LUFS`,
   )
 }
 

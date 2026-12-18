@@ -62,6 +62,7 @@ export const SUITES = [
   ['local-date', 'node', TS, 'scripts/test-local-date.mjs'],
   ['name-rule', 'node', TS, 'scripts/test-name-rule.mjs'],
   ['user-name', 'node', 'scripts/test-user-name.mjs'],
+  ['scene-presets', 'node', TS, 'scripts/test-scene-presets.mjs'],
   ['error-handling', 'node', 'scripts/test-error-handling.mjs'],
   ['manual-svg', 'node', 'scripts/test-manual-svg.mjs'],
   ['manual-assets', 'node', 'scripts/test-manual-assets.mjs'],

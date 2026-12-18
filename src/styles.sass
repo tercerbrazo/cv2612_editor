@@ -823,6 +823,14 @@ svg.icon
     align-self: center
     margin: 0 5px
     font-size: 16px
+  // the view tabs' look, sized to their labels so the bar does not shift between tabs
+  .browser-tabs
+    display: flex
+    a
+      flex: none
+      padding: 0.5em 1.2em
+  > nav > .spacer
+    flex: 1
   .paste-link
     display: flex
     align-self: center
@@ -835,8 +843,10 @@ svg.icon
       height: $control-h
       font-size: 16px
 
-  .instruments-list
+  // every tab as tall as the list, so the tab bar stays put
+  .instruments-list, .patch-view
     height: 50vh
+  .instruments-list
     overflow-y: scroll
     scrollbar-color: $grey-40 $black
     scrollbar-gutter: stable
@@ -878,10 +888,11 @@ svg.icon
         font-weight: bold
   .share-notice
     margin: 0 0 8px
+  // one line over its group: a label on a rule, not a box
   .library-section
-    margin: 16px 0 8px
-    padding: 0.4em 0.8em
-    border: 1px solid $white
+    margin: 12px 0 4px
+    padding: 0 0 2px
+    border-bottom: 1px solid $grey-40
     font-weight: normal
     font-size: 0.9em
     text-transform: uppercase
