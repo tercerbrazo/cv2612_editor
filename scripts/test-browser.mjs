@@ -6779,6 +6779,22 @@ const openPage = async () => {
     t.js(
       `(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return { asks: e.defaultPrevented, busy: !!document.querySelector('.midi-panel i.active') } })()`,
     )
+  // a SYNC's length scales with the runner's timers: give up only when the queue stops moving
+  const drained = async (t, what) => {
+    let sent = -1
+    let moved = Date.now()
+    for (;;) {
+      const l = await leaving(t)
+      if (!l.busy) return l
+      const now = await t.js('window.__sent.length')
+      if (now !== sent) [sent, moved] = [now, Date.now()]
+      assert.ok(
+        Date.now() - moved < 3000,
+        `${what}: the MIDI Out light on, nothing sent for 3 s (${sent} out)`,
+      )
+      await sleep(100)
+    }
+  }
   const load = async (t, url = `${ORIGIN}/`) => {
     await t.cdp('Page.navigate', { url })
     await until('the editor', () => t.js(EDITOR))
@@ -6879,10 +6895,7 @@ const openPage = async () => {
   )
   await readOnly(tab2, 'tab 2 still read-only: a reload hands nothing over')
 
-  await until('tab 1 with nothing left to send', async () => {
-    const l = await leaving(tab1)
-    return l.busy ? null : l
-  })
+  await drained(tab1, 'tab 1 with nothing left to send')
   assert.equal(
     (await leaving(tab1)).asks,
     false,
@@ -7052,10 +7065,7 @@ const openPage = async () => {
   await until('the second sync under way', () =>
     js('window.__sent.length > 3 || null'),
   )
-  await until('tab 1 idle after its SYNC', async () => {
-    const l = await leaving(tab1)
-    return l.busy ? null : l
-  })
+  await drained(tab1, 'tab 1 idle after its SYNC')
   await reloaded(() => cdp('Page.reload'), 'tab 1 reloaded idle', EDITOR)
   assert.equal(
     leavePrompts.length,
