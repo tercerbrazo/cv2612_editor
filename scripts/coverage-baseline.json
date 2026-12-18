@@ -7,9 +7,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 97.95,
-      "lines": 7856,
-      "missed": 161
+      "line": 98.12,
+      "lines": 7871,
+      "missed": 148
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -63,9 +63,9 @@
         "missed": 0
       },
       "src/midi-io.ts": {
-        "line": 90.44,
-        "lines": 272,
-        "missed": 26
+        "line": 95.31,
+        "lines": 277,
+        "missed": 13
       },
       "src/monitor/calWizard.ts": {
         "line": 100,

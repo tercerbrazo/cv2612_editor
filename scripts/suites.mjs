@@ -30,6 +30,7 @@ export const SUITES = [
   ['one-x', 'node', 'scripts/test-one-x.mjs'],
   ['one-escape', 'node', 'scripts/test-one-escape.mjs'],
   ['midi-io-replay', 'node', TS, 'scripts/test-midi-io-replay.mjs'],
+  ['midi-in', 'node', TS, 'scripts/test-midi-in.mjs'],
   ['midi-queue', 'node', TS, 'scripts/test-midi-queue.mjs'],
   ['isp-fuses', 'node', 'scripts/test-isp-fuses.mjs'],
   ['flash-scenarios', 'node', 'scripts/test-flash-scenarios.mjs'],

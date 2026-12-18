@@ -213,6 +213,20 @@ const MUTATIONS = [
     ['manual-facts'],
   ],
   [
+    'MIDI In ignores the sustain pedal',
+    'src/midi-io.ts',
+    '  else if (kind === 0xb0 && note === PEDAL_CC)',
+    '  else if (false)',
+    ['midi-in'],
+  ],
+  [
+    'MIDI In pedal threshold off by one',
+    'src/midi-io.ts',
+    'down: vel >= PEDAL_DOWN_MIN',
+    'down: vel > PEDAL_DOWN_MIN',
+    ['midi-in'],
+  ],
+  [
     'POLY takes the lowest free voice',
     'src/audio/voiceAlloc.js',
     '      last = (last + 1) % n\n',
