@@ -1,0 +1,281 @@
+// Each mutation must make one of its named suites fail; one that does not apply or load is an ERROR.
+// node scripts/test-mutations.mjs [name ...]
+import { spawnSync } from 'node:child_process'
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { SUITES } from './suites.mjs'
+
+const ROOT = new URL('../', import.meta.url).pathname
+// [name, file, text, replacement, suites that must catch it]
+const MUTATIONS = [
+  [
+    'baseline written as a plain JSON dump',
+    'scripts/biome-json.mjs',
+    '  return r.stdout\n',
+    "  return JSON.stringify(value, null, 1) + '\\n'\n",
+    ['biome-json'],
+  ],
+  [
+    'share link CRC-8 polynomial',
+    'src/utils/shareLink.ts',
+    '((c << 1) ^ 0x07)',
+    '((c << 1) ^ 0x09)',
+    ['share-link'],
+  ],
+  [
+    'share link bits LSB first',
+    'src/utils/shareLink.ts',
+    'out[bit >> 3] |= 0x80 >> (bit & 7)',
+    'out[bit >> 3] |= 1 << (bit & 7)',
+    ['share-link'],
+  ],
+  [
+    'share link padding bits ignored',
+    'src/utils/shareLink.ts',
+    'V2_BITS) !== 0)',
+    'V2_BITS) < 0)',
+    ['share-link'],
+  ],
+  [
+    'names not cut to NAME_MAX',
+    'src/utils/names.ts',
+    '[...clean(raw)].slice(0, NAME_MAX)',
+    '[...clean(raw)].slice(0, NAME_MAX * 2)',
+    ['names', 'name-rule', 'share-link'],
+  ],
+  [
+    'share link unknown fields accepted',
+    'src/utils/shareLink.ts',
+    'if (extra.length) throw',
+    'if (extra.length < 0) throw',
+    ['share-link'],
+  ],
+  [
+    'share link keeps base64 padding',
+    'src/utils/shareLink.ts',
+    ".replace(/=+$/, '')",
+    '',
+    ['share-link'],
+  ],
+  [
+    'channel_t LR one bit low',
+    'src/utils/channelBytes.ts',
+    '((lr & 3) << 6)',
+    '((lr & 3) << 5)',
+    ['bank', 'crc-vectors', 'sync-messages'],
+  ],
+  [
+    'channel_t detune loses its sign bit',
+    'src/utils/channelBytes.ts',
+    '((op.det & 7) << 4)',
+    '((op.det & 3) << 4)',
+    ['bank', 'crc-vectors', 'sync-messages'],
+  ],
+  [
+    'DMP written as version 10',
+    'src/utils/writeDmp.ts',
+    'bytes.push(0x09)',
+    'bytes.push(0x0a)',
+    ['import', 'patch-file', 'file-fuzz'],
+  ],
+  [
+    'DMP rate scaling and detune swapped',
+    'src/utils/writeDmp.ts',
+    '    bytes.push(op.rs)\n    bytes.push(op.det)',
+    '    bytes.push(op.det)\n    bytes.push(op.rs)',
+    ['import', 'patch-file', 'file-fuzz'],
+  ],
+  [
+    'DMP detune read as 3 bits',
+    'src/utils/readDmp.ts',
+    'data[o + 8] & 0x0f)',
+    'data[o + 8] & 0x07)',
+    ['import', 'file-fuzz'],
+  ],
+  [
+    'DMP 2-operator file accepted',
+    'src/utils/readDmp.ts',
+    'data[2] === 0)',
+    'data[2] === 99)',
+    ['import', 'file-fuzz'],
+  ],
+  [
+    'bank count not written',
+    'src/flasher/bank.ts',
+    'mem[data - BANK_HEADER_LEN + 4] = bank.length',
+    'mem[data - BANK_HEADER_LEN + 4] = capacity',
+    ['bank'],
+  ],
+  [
+    'bank stale room kept',
+    'src/flasher/bank.ts',
+    'mem.fill(0, data, data + capacity * CHANNEL_T_LEN)',
+    'mem.fill(0, data, data)',
+    ['bank'],
+  ],
+  [
+    'bank header found twice accepted',
+    'src/flasher/bank.ts',
+    'if (hits.length > 1)',
+    'if (hits.length > 99)',
+    ['bank'],
+  ],
+  [
+    'bank count past capacity accepted',
+    'src/flasher/bank.ts',
+    'if (count > capacity)',
+    'if (count > 255)',
+    ['bank'],
+  ],
+  [
+    'sync CRC-32 polynomial',
+    'src/utils/checksum.ts',
+    'const CRC32_POLY = 0x04c11db7',
+    'const CRC32_POLY = 0x04c11db5',
+    ['crc-vectors', 'sync-messages'],
+  ],
+  [
+    'sync CRC nibbles high first',
+    'src/utils/syncMessages.ts',
+    '((crc32 >> (index * 4)) & 0x0f)',
+    '((crc32 >> ((7 - index) * 4)) & 0x0f)',
+    ['sync-messages', 'follow'],
+  ],
+  [
+    'SYNC leaves old sequence steps',
+    'src/utils/syncMessages.ts',
+    '  out.push(cmd(MidiCommands.CLEAR_SEQ))\n',
+    '',
+    ['sync-messages'],
+  ],
+  [
+    'patch file of another version read',
+    'src/utils/patchFile.ts',
+    'if (v.version !== CURRENT_VERSION)',
+    'if (v.version === -1)',
+    ['patch-file'],
+  ],
+  [
+    'patch file drops its sources',
+    'src/utils/patchFile.ts',
+    '.filter((id) => id in library)',
+    '.filter(() => false)',
+    ['patch-file'],
+  ],
+  [
+    'editor TL one bit short',
+    'src/utils/paramsHelpers.ts',
+    '  tl: 7,\n',
+    '  tl: 6,\n',
+    ['fw-contract'],
+  ],
+  [
+    'editor CC order rs/am swapped',
+    'src/utils/paramsHelpers.ts',
+    "  'rs',\n  'am',\n",
+    "  'am',\n  'rs',\n",
+    ['fw-contract'],
+  ],
+  [
+    'editor quantize one past the firmware',
+    'src/utils/paramsHelpers.ts',
+    '  qz: QUANTIZE_MAX,',
+    '  qz: QUANTIZE_MAX + 1,',
+    ['fw-contract'],
+  ],
+  [
+    'editor bend range past 127',
+    'src/utils/paramsHelpers.ts',
+    '  pbu: 24,',
+    '  pbu: 200,',
+    ['fw-contract'],
+  ],
+  [
+    'scene C sent on scene A channels',
+    'src/utils/paramsHelpers.ts',
+    'const ch = cid + (sid < 2 ? 0 : 6)',
+    'const ch = cid + (sid < 3 ? 0 : 6)',
+    ['fw-contract'],
+  ],
+]
+
+const picked = process.argv.slice(2)
+const run = picked.length
+  ? MUTATIONS.filter(([name]) => picked.some((p) => name.includes(p)))
+  : MUTATIONS
+if (!run.length) {
+  console.error(`no mutation matches ${picked.join(', ')}`)
+  process.exit(2)
+}
+const suite = (name) => {
+  const s = SUITES.find(([n]) => n === name)
+  if (!s)
+    throw new Error(`test-mutations: no suite named ${name} in suites.mjs`)
+  return s
+}
+
+// a copy of the tracked tree: a killed run never leaves a mutant in the checkout
+const work = mkdtempSync(join(tmpdir(), 'cv2612-mut-'))
+process.on('exit', () => rmSync(work, { recursive: true, force: true }))
+const tracked = spawnSync(
+  'git',
+  ['ls-files', '-z', '-co', '--exclude-standard'],
+  { cwd: ROOT, encoding: 'utf8' },
+)
+const files = tracked.stdout.split('\0').filter(Boolean)
+if (tracked.status || !files.length)
+  throw new Error('test-mutations: git ls-files listed nothing')
+for (const f of files) cpSync(join(ROOT, f), join(work, f), { recursive: true })
+symlinkSync(join(ROOT, 'node_modules'), join(work, 'node_modules'))
+
+const errors = []
+const survived = []
+let killed = 0
+for (const [name, file, from, to, suites] of run) {
+  const path = join(work, file)
+  const src = readFileSync(path, 'utf8')
+  const n = src.split(from).length - 1
+  if (n !== 1) {
+    errors.push(
+      `${name}: text found ${n} times in ${file}, mutation not applied`,
+    )
+    continue
+  }
+  writeFileSync(path, src.replace(from, to))
+  let by = null
+  let broken = null
+  try {
+    for (const s of suites) {
+      const [, cmd, ...args] = suite(s)
+      const r = spawnSync(cmd, args, { cwd: work, encoding: 'utf8' })
+      const out = r.stdout + r.stderr
+      if (r.status === 0) continue
+      // a mutant that cannot even load proves nothing about the assertions
+      if (/SyntaxError|ERR_MODULE_NOT_FOUND|ReferenceError/.test(out))
+        broken = `${s}: ${out.match(/\w*Error.*$/m)?.[0]}`
+      else by = s
+      break
+    }
+  } finally {
+    writeFileSync(path, src)
+  }
+  if (broken) errors.push(`${name}: the mutant does not load (${broken})`)
+  else if (by) {
+    killed++
+    console.log(`killed   ${name} (${by})`)
+  } else survived.push(`${name}: ${suites.join(', ')} still pass`)
+}
+for (const e of errors) console.log(`ERROR    ${e}`)
+for (const s of survived) console.log(`SURVIVED ${s}`)
+console.log(
+  `${killed} of ${run.length} mutations killed, ${survived.length} survived, ${errors.length} errors`,
+)
+process.exit(errors.length || survived.length || !run.length ? 1 : 0)

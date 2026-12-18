@@ -13,6 +13,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// ready = serves a token only this build has: another checkout's server on the port must not pass
+export const servesBuild = (outDir, origin) => {
+  const token = `harness-${process.pid}-${Date.now()}.txt`
+  writeFileSync(join(outDir, token), token)
+  return () =>
+    fetch(`${origin}/${token}`)
+      .then((r) => r.text())
+      .then((t) => t === token)
+}
 export async function until(what, fn, ms = 10000) {
   const end = Date.now() + ms
   for (;;) {
@@ -98,7 +108,7 @@ export async function startBrowser({ port }) {
     '--host',
     '127.0.0.1',
   ])
-  await vite('vite preview', () => fetch(origin).then((r) => r.ok))
+  await vite('vite preview', servesBuild(outDir, origin))
 
   const profile = join(work, 'profile')
   const chrome = start('chrome', findChrome(), [

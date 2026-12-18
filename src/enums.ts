@@ -1,3 +1,4 @@
+import { MidiChannelEnum } from './utils/fwEnums.gen.ts'
 import { MidiCommands } from './utils/midiCommands.gen.ts'
 import { PlayModeEnum } from './utils/playModes.gen.ts'
 import {
@@ -47,26 +48,6 @@ enum OperatorParamEnum {
   DET = 'det',
   RS = 'rs',
   AM = 'am',
-}
-
-enum MidiChannelEnum {
-  CH1 = 0,
-  CH2 = 1,
-  CH3 = 2,
-  CH4 = 3,
-  CH5 = 4,
-  CH6 = 5,
-  CH7 = 6,
-  CH8 = 7,
-  CH9 = 8,
-  CH10 = 9,
-  CH11 = 10,
-  CH12 = 11,
-  CH13 = 12,
-  CH14 = 13,
-  CH15 = 14,
-  CH16 = 15,
-  OMNI = 16,
 }
 
 // every channel / operator param, typed as the string ids the state paths carry

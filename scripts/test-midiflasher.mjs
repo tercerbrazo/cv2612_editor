@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { NOT_OWNER, tabOwner } from '../src/tab-owner.ts'
 import {
   BOOT_LED_DONE,
   BOOT_LED_PAGE_ODD,
@@ -35,6 +36,7 @@ import {
   FRAME_GAP_MS,
   flashOverMidi,
   hexToFrames,
+  openSysexOutput,
   PACE,
 } from '../src/utils/midiFlasher.ts'
 
@@ -186,6 +188,49 @@ const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url)
   assert.deepEqual(sent, [enterBootloaderMsg()])
   assert.deepEqual(sleeps, [ENTER_WAIT_MS])
   ok('enterBootloader sends only the entry message, then waits for the reset')
+}
+
+{
+  const port = { state: 'connected', send() {} }
+  const asked = []
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      requestMIDIAccess: async (opts) => {
+        asked.push(opts)
+        return {
+          outputs: new Map([
+            ['usb-1', port],
+            ['gone', { ...port, state: 'disconnected' }],
+          ]),
+        }
+      },
+    },
+  })
+  const refusal = (id) =>
+    openSysexOutput(id).then(
+      () => assert.fail(`${id}: opened`),
+      (e) => e.message,
+    )
+  tabOwner.owns = false
+  assert.equal(await refusal('usb-1'), NOT_OWNER)
+  assert.deepEqual(
+    asked,
+    [],
+    'a tab that does not own the editor asked for SysEx',
+  )
+  tabOwner.owns = true
+  assert.equal(await refusal(''), 'pick a MIDI output first')
+  assert.equal(await refusal('gone'), 'selected MIDI output is not connected')
+  assert.equal(await refusal('absent'), 'selected MIDI output is not connected')
+  assert.equal(await openSysexOutput('usb-1'), port)
+  assert.ok(
+    asked.every((o) => o.sysex === true),
+    'SysEx asked without sysex',
+  )
+  ok(
+    'openSysexOutput: only the owning tab, only a connected output, with SysEx',
+  )
 }
 
 console.log(`\n${passed} passed`)

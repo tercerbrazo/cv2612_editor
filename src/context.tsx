@@ -35,7 +35,6 @@ import {
 import { copyName, freeName, type Name, toName } from './utils/names'
 import {
   getParamBindingIndex,
-  getParamMeta,
   getParamMidiCc,
   isChannelParam,
   isOperatorParam,
@@ -65,7 +64,11 @@ import {
 } from './utils/scenePresets'
 import { placeInLibrary, type SharedScene } from './utils/shareLink'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
-import { buildStateMessages, crcMessages } from './utils/syncMessages'
+import {
+  buildStateMessages,
+  crcMessages,
+  paramMessage,
+} from './utils/syncMessages'
 
 // valtio v2: subscribe ops are opt-in
 unstable_enableOp()
@@ -395,20 +398,7 @@ const sendMidiParam = (
   op: OperatorId,
   val: number,
 ) => {
-  const { bits, min, max } = getParamMeta(id)
-  const { ch, cc } = getParamMidiCc(id, sid, cid, op)
-  // clamp to the param's declared range: MidiIO.sendCC masks the data byte with
-  // & 0x7f, so an out-of-range val (e.g. from a lax instrument import) would wrap
-  // to a wrong CC silently. Catch the whole class here rather than per-parser.
-  const clamped = val < min ? min : val > max ? max : val
-  if (clamped !== val) {
-    console.warn(
-      `param ${id}: value ${val} out of range [${min},${max}], clamped`,
-    )
-  }
-  // sync midi cc
-  const ccVal = clamped << (7 - bits)
-  MidiIO.sendCC(ch, cc, ccVal)
+  MidiIO.sendCC(...paramMessage(id, sid, cid, op, val))
 }
 
 const bindAll = (modulator?: number) => {
