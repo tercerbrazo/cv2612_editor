@@ -6816,7 +6816,14 @@ const openPage = async () => {
   }
   const load = async (t, url = `${ORIGIN}/`) => {
     await t.cdp('Page.navigate', { url })
-    await until('the editor', () => t.js(EDITOR))
+    await until('the editor', () => t.js(EDITOR)).catch(async (e) => {
+      const at = await t
+        .js(
+          `JSON.stringify({ href: location.href, ready: document.readyState, app: document.getElementById('app')?.childElementCount ?? null, controller: !!navigator.serviceWorker?.controller })`,
+        )
+        .catch((x) => x.message)
+      throw new Error(`${e.message} in a new tab; it shows ${at}`)
+    })
   }
 
   const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
