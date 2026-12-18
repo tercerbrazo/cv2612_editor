@@ -538,19 +538,19 @@ const toView = async (name) => {
   }
   await js('new Promise(requestAnimationFrame)')
 }
+// owned, not just shown: a tab closed just before may hold the lock a moment, the page reclaims it later
+const OWNED_EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]') && !document.querySelector('.tab-notice')`
 const open = async (localState) => {
   await cdp('Page.navigate', { url: `${ORIGIN}/` })
-  await until('the editor', () =>
-    js(`!!document.querySelector('button[title="${TITLE.browse}"]')`),
-  )
+  await until('the editor, owned by this tab', () => js(OWNED_EDITOR))
   if (localState === undefined) return
   await js(
     `(() => { localStorage.clear(); ${localState === null ? '' : `localStorage.setItem(${SK.lastState}, ${JSON.stringify(localState)})`} })()`,
   )
   await reloaded(
     () => cdp('Page.reload'),
-    'the editor after reload',
-    `!!document.querySelector('button[title="${TITLE.browse}"]')`,
+    'the editor after reload, owned by this tab',
+    OWNED_EDITOR,
   )
 }
 await cdp('Page.enable')
@@ -6358,9 +6358,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await until(sel, () => js(`!!document.querySelector('${sel}') || null`))
   }
   const unfoldAll = async () => {
-    await until('the sections', () =>
+    // shown ones: the Monitor stays mounted hidden, its sections there before a lazy view loads
+    await until('the sections of the view shown', () =>
       js(
-        `document.querySelectorAll('main details, #app details').length || null`,
+        `[...document.querySelectorAll('main details, #app details')].some((d) => d.checkVisibility()) || null`,
       ),
     )
     // a section can render closed sections of its own once open: click until none is left
@@ -6454,8 +6455,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
         await fresh('/#admin')
         await toView('System')
         await unfoldAll()
-        await js(
-          `document.querySelectorAll('.bank-slot button.add')[2].click()`,
+        await until('a bank position «+»', () =>
+          js(
+            `((b) => (b ? (b.click(), true) : null))(document.querySelectorAll('.bank-slot button.add')[2])`,
+          ),
         )
         await until('the bank popup', () =>
           js(`!!document.querySelector('.bank-add') || null`),
@@ -6699,8 +6702,11 @@ const openPage = async () => {
   return {
     cdp: send,
     js: run,
-    // resolves once the page is gone, its lock with it
+    // resolves once the page is gone and, if it owned the editor, the lock is seen free
     close: async () => {
+      const held = await run(
+        `document.querySelector('.midi-panel') && !document.querySelector('.tab-notice') ? navigator.locks.query().then((q) => q.held.map((l) => l.clientId)) : []`,
+      )
       sock.close()
       await fetch(`http://127.0.0.1:${devPort}/json/close/${t.id}`)
       await until(`page ${t.id} closed`, () =>
@@ -6708,6 +6714,12 @@ const openPage = async () => {
           .then((r) => r.json())
           .then((l) => !l.some((x) => x.id === t.id) || null),
       )
+      if (held.length)
+        await until(`page ${t.id}'s editor lock released`, () =>
+          js(
+            `navigator.locks.query().then((q) => !q.held.some((l) => ${JSON.stringify(held)}.includes(l.clientId)) || null)`,
+          ),
+        )
     },
   }
 }
@@ -6740,16 +6752,28 @@ const openPage = async () => {
     t.js(
       `[...document.querySelectorAll('.tab-notice button, .card-actions button')].find((b) => b.textContent === ${JSON.stringify(USE_THIS_TAB)}).click()`,
     )
-  const owner = async (t, what) =>
+  // a timeout says who holds the lock and what each tab shows
+  const role = (t, what, owns) =>
     until(what, async () => {
       const v = await view(t)
-      return v.banner === null && !v.inert ? v : null
+      const shown = owns
+        ? v.banner === null && !v.inert
+        : v.banner !== null && v.inert
+      return shown ? v : null
+    }).catch(async (e) => {
+      const state = async (u) =>
+        u
+          .js(
+            `navigator.locks.query().then((q) => ({ visibility: document.visibilityState, held: q.held.map((l) => l.clientId), pending: q.pending.length }))`,
+          )
+          .then(async (s) => JSON.stringify({ ...s, ...(await view(u)) }))
+          .catch((x) => x.message)
+      throw new Error(
+        `${e.message}; this tab ${await state(t)}; tab 1 ${await state(tab1)}`,
+      )
     })
-  const readOnly = async (t, what) =>
-    until(what, async () => {
-      const v = await view(t)
-      return v.banner !== null && v.inert ? v : null
-    })
+  const owner = (t, what) => role(t, what, true)
+  const readOnly = (t, what) => role(t, what, false)
   // what a close or reload dispatches; busy is the MIDI Out light, lit while the queue drains
   const leaving = (t) =>
     t.js(
@@ -6916,18 +6940,19 @@ const openPage = async () => {
     `the SYNC stopped at the take-over (${atHandover} CCs out)`,
   )
 
-  // shown once tab 2 closes, tab 1 would take over first, as designed: frozen, it stands for a tab in
-  // another window, and the new tab's own boot claim is what is checked
-  await cdp('Page.setWebLifecycleState', { state: 'frozen' })
-  await tab2.close()
+  // the new tab in front before tab 2 closes: shown instead, tab 1 would claim first (a CDP freeze
+  // does not stop it, Chrome resumes a page it shows), so only the new tab's boot claim is checked
   const tab3 = await openPage()
-  await tab3.cdp('Page.bringToFront')
+  await until('tab 1 hidden behind the new tab', () =>
+    js(`document.visibilityState === 'hidden' || null`),
+  )
+  await tab2.close()
   await load(tab3)
   assert.equal(
     (await owner(tab3, 'a new tab to own the editor once tab 2 closed')).value,
     '33',
   )
-  await cdp('Page.setWebLifecycleState', { state: 'active' })
+  await readOnly(tab1, 'tab 1, hidden all along, still read-only')
   await tab3.close()
   // nobody owns it now: tab 1 takes it back the moment it is focused
   await cdp('Page.bringToFront')
