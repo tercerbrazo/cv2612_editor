@@ -24,6 +24,7 @@ enum SettingParamEnum {
   MODULATION_MODE_Y = 'mmy',
   MODULATION_MODE_Z = 'mmz',
   QUANTIZE = 'qz',
+  SPREAD = 'sp',
 }
 
 enum SceneParamEnum {

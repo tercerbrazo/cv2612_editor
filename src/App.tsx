@@ -69,6 +69,10 @@ const Settings = () => {
     <div className="four-cols">
       <div className="col">
         <Dropdown id="pm" />
+        <Slider
+          id="sp"
+          dataTitle="Spread: voices on the same note detune up to ± this many cents (0 = off)"
+        />
         <Dropdown id="rc" />
       </div>
       <div className="col">
