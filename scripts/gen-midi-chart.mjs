@@ -24,7 +24,11 @@ import {
   getParamMeta,
   getParamMidiCc,
 } from '../src/utils/paramsHelpers.ts'
-import { MAX_VOICES } from '../src/utils/playModes.gen.ts'
+import {
+  MAX_VOICES,
+  PEDAL_CC,
+  PEDAL_DOWN_MIN,
+} from '../src/utils/playModes.gen.ts'
 import { SETTING_PARAM_MIDI_CC } from '../src/utils/settingsCC.ts'
 import {
   AXIS_MODE_MAX,
@@ -72,11 +76,11 @@ const PERFORMANCE = [
     es: 'Velocidad del LFO, en vivo (salvo que el LFO esté asignado a un eje)',
   },
   {
-    cc: 64,
-    msg: 'CC64 (sustain)',
-    msgEs: 'CC64 (pedal)',
-    effect: 'Pedal: releasing keeps only keys still held down',
-    es: 'Pedal: al soltarlo quedan sólo las teclas todavía apretadas',
+    cc: PEDAL_CC,
+    msg: `CC${PEDAL_CC} (sustain)`,
+    msgEs: `CC${PEDAL_CC} (pedal)`,
+    effect: `Pedal: down from ${PEDAL_DOWN_MIN}; releasing keeps only keys still held down`,
+    es: `Pedal: abajo desde ${PEDAL_DOWN_MIN}; al soltarlo quedan sólo las teclas todavía apretadas`,
   },
   {
     cc: 120,

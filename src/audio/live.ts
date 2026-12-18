@@ -118,10 +118,21 @@ export async function noteOn(note: number, inst: Inst) {
 }
 
 export async function noteOff(note: number) {
-  const ch = poly.noteOff(note)
-  if (ch < 0) return
-  if (!node) return
-  ;(await node).port.postMessage({ live: [keyWrite(ch, false)], gain })
+  await keysOff([poly.noteOff(note)])
+}
+
+// the sustain pedal, as the module's POLY: lifting it keys off the voices it kept
+export async function pedal(down: boolean) {
+  await keysOff(poly.pedal(down))
+}
+
+async function keysOff(chs: number[]) {
+  const off = chs.filter((ch) => ch >= 0)
+  if (!off.length || !node) return
+  ;(await node).port.postMessage({
+    live: off.map((ch) => keyWrite(ch, false)),
+    gain,
+  })
 }
 
 // an edit while notes sound: the worklet rewrites only the registers that changed

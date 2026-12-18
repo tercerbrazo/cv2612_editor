@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { subscribe } from 'valtio'
 import { deepClone } from 'valtio/utils'
-import { liveInstrument, noteOff, noteOn } from './audio/live'
+import { liveInstrument, noteOff, noteOn, pedal } from './audio/live'
 import { state } from './context'
 import { MidiField } from './midi-field'
 import MidiIO from './midi-io'
@@ -26,21 +26,20 @@ export const MidiIn = () => {
       setSelected(m.selected)
     })
     let blink: ReturnType<typeof setTimeout> | undefined
+    const play = (p: Promise<void>) =>
+      p.catch((e) => say(`Playing failed: ${e.message}`, true))
     const offNote = MidiIO.sub('midiNote', ({ note, on }) => {
       setActivity(true)
       clearTimeout(blink)
       blink = setTimeout(() => setActivity(false), 100)
-      ;(on ? noteOn(note, edited()) : noteOff(note)).catch((e) =>
-        say(`Playing failed: ${e.message}`, true),
-      )
+      play(on ? noteOn(note, edited()) : noteOff(note))
     })
+    const offPedal = MidiIO.sub('midiPedal', ({ down }) => play(pedal(down)))
     const offEdit = subscribe(state, () => {
       liveInstrument(edited())
     })
     return () => {
-      offInputs()
-      offNote()
-      offEdit()
+      for (const off of [offInputs, offNote, offPedal, offEdit]) off()
       clearTimeout(blink)
     }
   }, [])

@@ -56,7 +56,11 @@ import {
   INIT_INSTRUMENT_ID,
 } from '../src/utils/persist.ts'
 import { CONCERT_MUL } from '../src/utils/pitchModel.ts'
-import { PLAY_MODE_NAMES } from '../src/utils/playModes.gen.ts'
+import {
+  PEDAL_CC,
+  PEDAL_DOWN_MIN,
+  PLAY_MODE_NAMES,
+} from '../src/utils/playModes.gen.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import {
@@ -1739,10 +1743,74 @@ ok(
       `window.__posted.some((m) => m.live?.some(([p, r, v]) => r === 0x28 && (v & 0xf0) === 0)) || null`,
     ),
   )
+  // the chip's key register (0x28) writes, in order: [channel bits, keyed]
+  const keys = () =>
+    js(
+      `window.__posted.flatMap((m) => m.live ?? []).filter(([, r]) => r === 0x28).map(([, , v]) => [v & 7, (v & 0xf0) === 0xf0])`,
+    )
+  const ons = async () => (await keys()).filter(([, on]) => on).map(([c]) => c)
+  const press = async (k, n) => {
+    await js(`window.__keys([0x90, ${k}, 100])`)
+    await until(
+      `note ${k} keys on`,
+      async () => (await ons()).length >= n || null,
+    )
+  }
+  await js(`window.__posted.length = 0`)
+  const full = [48, 50, 52, 53, 55, 57]
+  for (const [i, k] of full.entries()) await press(k, i + 1)
+  const taken = await ons()
+  assert.equal(
+    new Set(taken).size,
+    6,
+    `six held notes take the six channels: ${taken}`,
+  )
+  await press(59, 7)
+  assert.equal(
+    (await ons())[6],
+    taken[0],
+    "with every channel held, a new note takes the oldest held note's channel",
+  )
+  await js(`window.__keys([0x90, 50, 100])`)
+  await sleep(300)
+  assert.equal(
+    (await ons()).length,
+    7,
+    'a key already down is not struck again',
+  )
+  for (const k of [50, 52, 53, 55, 57, 59])
+    await js(`window.__keys([0x80, ${k}, 0])`)
+  await js(`window.__posted.length = 0`)
+  await js(`window.__keys([0xb0, ${PEDAL_CC}, ${PEDAL_DOWN_MIN}])`)
+  await press(62, 1)
+  const kept = (await ons())[0]
+  // a strike writes key-off then key-on: look only at what the release writes
+  await js(`window.__posted.length = 0`)
+  await js(`window.__keys([0x80, 62, 0])`)
+  await sleep(300)
+  assert.ok(
+    !(await keys()).some(([c, on]) => c === kept && !on),
+    'with the pedal down, a released key keeps sounding',
+  )
+  await press(62, 1)
+  assert.equal(
+    (await ons())[0],
+    kept,
+    'a key the pedal holds strikes its own channel again',
+  )
+  await js(`window.__posted.length = 0`)
+  await js(`window.__keys([0x80, 62, 0])`)
+  await js(`window.__keys([0xb0, ${PEDAL_CC}, ${PEDAL_DOWN_MIN - 1}])`)
+  await until(
+    'lifting the pedal keys the kept note off',
+    async () => (await keys()).some(([c, on]) => c === kept && !on) || null,
+  )
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
     identifier: fake.identifier,
   })
-  ok('MIDI In: a keyboard plays the edited instrument, edits sound while held')
+  ok(
+    'MIDI In: a keyboard plays the edited instrument, edits sound while held; a full chip steals the oldest note, the pedal keeps released keys',
+  )
 }
 
 // pb is one symmetric control: it writes both bend ranges
