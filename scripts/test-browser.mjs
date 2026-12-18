@@ -270,7 +270,12 @@ ws.onmessage = (m) => {
         () => true,
       )
       .then((trusted) => trusted && takeCoverage())
-      .then(() => cdpSend('Debugger.resume'))
+      .catch((e) =>
+        console.error(
+          `browser coverage: a take on unload failed: ${e.message}`,
+        ),
+      )
+      .finally(() => cdpSend('Debugger.resume'))
   } else if (
     msg.method === 'Page.javascriptDialogOpening' &&
     msg.params.type === 'beforeunload'
@@ -299,7 +304,7 @@ const cdpSend = (method, params = {}) =>
       pending.delete(id)
       reject(
         new Error(
-          `test-browser: ${method} got no answer in ${CDP_TIMEOUT_MS} ms`,
+          `test-browser: ${method} got no answer in ${CDP_TIMEOUT_MS} ms: ${JSON.stringify(params).slice(0, 300)}`,
         ),
       )
     }, CDP_TIMEOUT_MS)
