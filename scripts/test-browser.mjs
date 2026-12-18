@@ -4058,6 +4058,53 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ['play', 'rename', 'duplicate', 'export', 'share link'],
     'every instrument action on its row',
   )
+  // a row that is not the edited sound acts on its library entry; the cell keeps its sound
+  const libraryNames = () =>
+    js(
+      `[...document.querySelectorAll('#browser .instrument-entry a')].map((a) => a.textContent)`,
+    )
+  const row = (name) =>
+    `[...document.querySelectorAll('#browser nav.instrument-entry')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(name)})`
+  await js(`window.prompt = (_, d) => d`)
+  await clickRow(row('SyncLead'), 'duplicate')
+  await until(
+    'SyncLead copied',
+    async () => (await libraryNames()).includes('SyncLead (2)') || null,
+  )
+  assert.equal(
+    await cellName(),
+    'Init',
+    'a copy of another row leaves the cell',
+  )
+  await js(`window.prompt = () => 'Sync Copy'`)
+  await clickRow(row('SyncLead (2)'), 'rename')
+  await until(
+    'the copy renamed',
+    async () => (await libraryNames()).includes('Sync Copy') || null,
+  )
+  assert.equal(await cellName(), 'Init', 'renaming another row leaves the cell')
+  const libDownloads = join(work, 'library-downloads')
+  mkdirSync(libDownloads, { recursive: true })
+  await cdp('Browser.setDownloadBehavior', {
+    behavior: 'allow',
+    downloadPath: libDownloads,
+  })
+  await clickRow(row('Sync Copy'), 'export')
+  await until(
+    'the row exported',
+    () => readdirSync(libDownloads).some((n) => n.endsWith('.dmp')) || null,
+  )
+  await cdp('Browser.setDownloadBehavior', { behavior: 'default' })
+  // ✚ in the header: a new instrument the selected cell then plays, the Library still open
+  await js(`window.prompt = () => 'Fresh One'`)
+  await click(
+    `document.querySelector('#browser > nav .toolbar button[aria-label="new"]')`,
+  )
+  await until(
+    'the new instrument in the cell',
+    async () => (await cellName()) === 'Fresh One' || null,
+  )
+  assert.ok(await isOpen(INST_LIB), 'new leaves the Library open')
   await click(
     `document.querySelector('#browser .browser-tabs a[data-tab="patch"]')`,
   )
@@ -4106,7 +4153,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'the cell plays the instrument ↓ picked',
   )
   ok(
-    'Instrument Library: a pick loads the sound and stays open (three in a row, Copy from Patch too), its row marked and holding every instrument action; Escape goes back to Instruments, then closes; the picker is grouped by category and ↓ changes the sound live',
+    'Instrument Library: a pick loads the sound and stays open (three in a row, Copy from Patch too), its row marked and holding every instrument action; another row duplicates, renames and exports its own entry; ✚ makes one the cell plays; Escape goes back to Instruments, then closes; the picker is grouped by category and ↓ changes the sound live',
   )
 }
 
