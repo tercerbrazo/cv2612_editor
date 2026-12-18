@@ -6,7 +6,6 @@ import Dropdown from './dropdown'
 import { PlayModeEnum } from './enums'
 import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
-import logo from './logo.png'
 import Midi from './midi'
 import Modulation from './modulation'
 import Patch, { LiveBadge } from './patch'
@@ -40,11 +39,19 @@ const SystemPage = lazy(() => import('./flasher/SystemPage'))
 // before the first render: old #programmer / #monitor links land on #admin
 const LEGACY_TAB = takeLegacyAdminTab()
 
+// the brand mark from the panel drawing; the tutorial uses the same file
+const LOGO_FILE = '/logo.svg'
+
 const Header = ({ admin }: { admin: boolean }) => {
   return (
     <div className="two-cols">
       <div className="col">
-        <img alt="" style={{ filter: 'invert(1)' }} src={logo} height="80px" />
+        <img
+          alt=""
+          style={{ filter: 'invert(1)', margin: '19px 0' }}
+          src={LOGO_FILE}
+          height="42px"
+        />
       </div>
       <div className="col">
         <h3 style={{ textAlign: 'right' }}>
