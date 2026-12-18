@@ -45,11 +45,11 @@ const MUTATIONS = [
     ['share-link'],
   ],
   [
-    'share link name length unchecked',
-    'src/utils/shareLink.ts',
-    'codePoints(name).length > NAME_MAX)',
-    'codePoints(name).length > NAME_MAX * 2)',
-    ['share-link'],
+    'names not cut to NAME_MAX',
+    'src/utils/names.ts',
+    '[...clean(raw)].slice(0, NAME_MAX)',
+    '[...clean(raw)].slice(0, NAME_MAX * 2)',
+    ['names', 'name-rule', 'share-link'],
   ],
   [
     'share link unknown fields accepted',
