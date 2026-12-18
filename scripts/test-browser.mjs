@@ -26,6 +26,7 @@ import {
   changelogUrl,
   imageFromHex,
   parseCatalog,
+  versionKey,
 } from '../src/flasher/firmwareCatalog.ts'
 import { flashLabel } from '../src/flasher/routes.ts'
 import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
@@ -3403,6 +3404,172 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await js(`localStorage.removeItem('__t404')`)
   ok(
     'MIDI flash: runs on across a tab switch as one ordered stream, records the bank it sent; an image that will not load disables Flash and sends nothing',
+  )
+}
+
+// Flash firmware: an image on an older EEPROM layout than the module's asks first, and sends nothing until ticked
+{
+  const all = parseCatalog(
+    JSON.parse(
+      readFileSync(
+        new URL('../public/firmware/manifest.json', import.meta.url),
+        'utf8',
+      ),
+    ),
+  ).firmwares
+  const top = Math.max(...all.map((f) => f.eepromMagic))
+  const newer = all.find((f) => f.eepromMagic === top)
+  const older = all.find((f) => f.eepromMagic < top)
+  assert.ok(newer && older, 'the catalog spans two EEPROM layouts')
+  const select = `document.querySelector('.flasher.firmware select')`
+  const warning = `document.querySelector('[data-ui="flash-downgrade"]')`
+  const flashBtn = `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(flashLabel('midi'))})`
+  const pick = async (id) => {
+    await js(
+      `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(id)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+    await until(`${id} picked`, () =>
+      js(`${select}.value === ${JSON.stringify(id)} || null`),
+    )
+    await js('new Promise(requestAnimationFrame)')
+  }
+  const warnText = () =>
+    js(`${warning}?.querySelector('.warn').textContent ?? null`)
+  const openAdmin = async (record) => {
+    // a hash-only change keeps the document: the reload below is the real load
+    await cdp('Page.navigate', { url: `${ORIGIN}/system#admin` })
+    await until('the System page', () =>
+      js(`!!document.querySelector('details.flasher') || null`),
+    )
+    await js(
+      `(() => { localStorage.clear(); ${record ? `localStorage.setItem(${JSON.stringify(STORAGE_KEY.onModule)}, ${JSON.stringify(JSON.stringify(record))})` : ''} })()`,
+    )
+    await reloaded(
+      () => cdp('Page.reload'),
+      'the MIDI output after reload',
+      `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1')`,
+    )
+    await unfold()
+    await js(
+      `(() => { const s = document.querySelector('.system-midi select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'out1'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+    await until('the release select', () =>
+      js(`(${select}?.options.length ?? 0) > 1 || null`),
+    )
+  }
+
+  // the module was last flashed from here with the newest layout
+  const record = {
+    v: 1,
+    at: new Date().toISOString(),
+    firmware: newer.label,
+    route: 'midi',
+    bank: null,
+  }
+  await openAdmin(record)
+  await pick(newer.id)
+  assert.equal(await warnText(), null, `${newer.label} over itself: no warning`)
+  await pick(older.id)
+  const text = await warnText()
+  assert.match(
+    text ?? '',
+    new RegExp(
+      `^The module was last flashed from this browser with ${newer.label.replace(/[()]/g, '\\$&')}, a newer memory layout than this firmware's: its patches, settings and bindings go back to factory\\. Calibration is kept\\.$`,
+    ),
+  )
+  await until('Flash held back', () => js(`${flashBtn}.disabled || null`))
+  assert.match(
+    await js(`${flashBtn}.nextElementSibling?.textContent ?? ''`),
+    /accept the reset to factory/,
+  )
+  await js(`window.__sent = []; ${flashBtn}.click()`)
+  await sleep(800)
+  assert.equal(
+    await js(`!!document.querySelector('.flasher.firmware .status')`),
+    false,
+    'no flash started',
+  )
+  assert.equal(await js('window.__sent.length'), 0, 'nothing sent unticked')
+  if (process.env.DOWNGRADE_SHOT) {
+    const r = await js(
+      `(() => { const e = document.querySelector('details.firmware'); e.scrollIntoView({ block: 'start' }); const t = e.getBoundingClientRect(); return { x: t.x + scrollX, y: t.y + scrollY, width: t.width, height: Math.min(t.height, 1600) } })()`,
+    )
+    const png = await cdp('Page.captureScreenshot', {
+      format: 'png',
+      clip: { ...r, scale: 1 },
+      captureBeyondViewport: true,
+    })
+    writeFileSync(process.env.DOWNGRADE_SHOT, Buffer.from(png.data, 'base64'))
+  }
+  await js(`${warning}.querySelector('input[type=checkbox]').click()`)
+  await until('Flash enabled once ticked', () =>
+    js(`${flashBtn}.disabled === false || null`),
+  )
+  await js(`${flashBtn}.click()`)
+  await until('the entry SysEx', () =>
+    js(`window.__sent.some((m) => m[0] === 0xf0) || null`),
+  )
+  await until('the blue-LED step', () =>
+    js(
+      `[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Yes, send the firmware') || null`,
+    ),
+  )
+  await pick(newer.id)
+  assert.equal(await warnText(), null, 'the newest layout: no warning')
+  await pick(older.id)
+  assert.equal(
+    await js(`${warning}.querySelector('input').checked`),
+    true,
+    'the tick holds for the image it was given to',
+  )
+
+  // ICSP with "Reset patches and settings to factory" chosen: already explicit
+  await openAdmin(record)
+  await js(
+    `document.querySelectorAll('[data-ui="flash-path"] label.path')[1].click()`,
+  )
+  await until('the ICSP path', () =>
+    js(`!!document.querySelector('[data-ui="flash-eeprom"]') || null`),
+  )
+  await pick(older.id)
+  assert.ok(await warnText(), 'ICSP, Keep everything: the warning shows')
+  await js(
+    `[...document.querySelectorAll('[data-ui="flash-eeprom"] label.choice')].find((l) => /Reset patches/.test(l.textContent)).querySelector('input').click()`,
+  )
+  await until(
+    'no warning with the reset chosen',
+    async () => (await warnText()) === null || null,
+  )
+
+  // nothing known about the module: warn below the newest layout only
+  await openAdmin(null)
+  await pick(older.id)
+  const first = all
+    .filter((f) => f.eepromMagic === top)
+    .sort((a, b) => versionKey(a.version) - versionKey(b.version))[0]
+  assert.equal(
+    await warnText(),
+    `If the module runs ${first.version} or later, its patches, settings and bindings go back to factory with this firmware. Calibration is kept.`,
+  )
+  assert.equal(await js(`${flashBtn}.disabled`), true)
+  await pick(newer.id)
+  assert.equal(await warnText(), null)
+  assert.equal(await js(`${flashBtn}.disabled`), false)
+  // public page: only stable releases are offered, so a beta layout is no reason to ask
+  await reloaded(
+    () => cdp('Page.navigate', { url: `${ORIGIN}/system` }),
+    'the public System page',
+    `!!document.querySelector('details.flasher')`,
+  )
+  await unfold()
+  await until('the release select', () =>
+    js(`(${select}?.options.length ?? 0) > 0 || null`),
+  )
+  await js('new Promise(requestAnimationFrame)')
+  assert.equal(await warnText(), null, 'public, unknown module: no warning')
+  await js('localStorage.clear()')
+  ok(
+    `downgrade: ${older.label} over a module last flashed with ${newer.label} warns and sends nothing until ticked, then enters the bootloader; ICSP with Reset chosen does not ask; unknown module warns below ${first.version}'s layout on #admin, not on the public page`,
   )
 }
 

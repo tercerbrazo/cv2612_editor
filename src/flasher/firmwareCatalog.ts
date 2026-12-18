@@ -17,6 +17,7 @@ export interface FirmwareEntry {
   bytes: number
   autoEnter: boolean // carries the entry SysEx; else: button held at power-up
   dev: boolean
+  eepromMagic: number // src/module.h EEPROM_MAGIC of its source: higher = newer layout
 }
 
 export interface Catalog {
@@ -111,7 +112,10 @@ export function parseCatalog(json: unknown): Catalog {
       typeof f.file !== 'string' ||
       typeof f.autoEnter !== 'boolean' ||
       typeof f.version !== 'string' ||
-      !VERSION_RE.test(f.version)
+      !VERSION_RE.test(f.version) ||
+      !Number.isInteger(f.eepromMagic) ||
+      f.eepromMagic < 0 ||
+      f.eepromMagic > 0xffff
     )
       throw new Error(`invalid catalog entry: ${JSON.stringify(f)}`)
   return c

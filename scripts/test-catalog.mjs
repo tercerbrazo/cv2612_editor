@@ -139,6 +139,7 @@ const bootHex = pub(catalog.bootloader)
     file: 'f.hex',
     autoEnter: true,
     version: 'v2.2',
+    eepromMagic: 0x2615,
   }
   assert.equal(
     parseCatalog({ bootloader: 'b', uno: 'u', firmwares: [entry] }).firmwares[0]

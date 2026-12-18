@@ -15,6 +15,7 @@ export const SUITES = [
   ['midiflasher', 'node', 'scripts/test-midiflasher.mjs'],
   ['loopback', 'node', 'scripts/test-loopback.mjs'],
   ['catalog', 'node', 'scripts/test-catalog.mjs'],
+  ['downgrade', 'node', TS, 'scripts/test-downgrade.mjs'],
   ['changelog', 'node', 'scripts/test-changelog.mjs'],
   ['share-link', 'node', TS, 'scripts/test-share-link.mjs'],
   ['module-pitch', 'node', TS, 'scripts/test-module-pitch.mjs'],
