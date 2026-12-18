@@ -39,7 +39,27 @@
   <ul class="prose">
     <li><b>Modo MULTI</b>: los canales MIDI 1 a 6 tocan las voces 1 a 6, una por canal, para kits y multitímbrico desde un DAW.</li>
     <li><b>POLY reparte las notas en rueda</b>: cada nota nueva va a la voz libre que sigue a la última que usaste, así una nota que soltaste termina su cola sin que otra la corte.</li>
-    <li><b>Spread</b> (CC 35, de 0 a 31 cents, desde <b>System</b>): abre en abanico las voces que un mismo golpe pone en la misma nota. Se oye en MONO, DUO, TRIO, CHORD y en los pasos de SEQ que tocan varias voces. En 0 suena exactamente como antes.</li>
+    <li><b>Spread</b> (CC 35, de 0 a 31 cents, en <b>Global</b> del editor): abre en abanico las voces que un mismo golpe pone en la misma nota. Se oye en MONO, DUO, TRIO, CHORD y en los pasos de SEQ que tocan varias voces. En 0 suena exactamente como antes.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>Library para patches e instrumentos</b>: la barra Patch queda con el selector, Live y <b>Library</b>. En la <b>Patch Library</b> cada patch tiene en su fila renombrar, duplicar, exportar, 🔗 y borrar; nuevo e importar están arriba. Un clic en un patch lo abre y cierra la ventana.</li>
+    <li><b>Borrar un patch</b>, desde su fila en la Patch Library: pregunta con su nombre antes de borrar, y el último patch que queda no se puede borrar.</li>
+    <li><b>Barra Instrument</b>: selector, ▶ y ⟳, save, revert, <b>save as…</b> (guarda una copia con los cambios sin guardar) y <b>Library</b>. En la <b>Instrument Library</b> un clic pone el sonido en las casillas elegidas y la deja abierta para seguir probando; doble clic lo pone y la cierra. Renombrar, duplicar, exportar y 🔗 están en cada fila; nuevo, importar y exportar la librería, arriba.</li>
+    <li><b>Categorías en cada selector de instrumento</b> (barra Instrument y posiciones del banco): los de fábrica agrupados por categoría y <b>Your instruments</b> al final.</li>
+    <li><b>Tres pestañas en la librería de instrumentos</b>: <b>Instruments</b>, <b>Kits</b> y <b>Copy from Patch</b>. En Instruments, ALL muestra los de fábrica agrupados por categoría, y el filtro de categoría ofrece sólo las que tienen algo.</li>
+    <li><b>27 instrumentos nuevos de la comunidad</b>, tres por categoría (DRUM, LEAD, BASS, BELL, PAD, PLUCK, DRONE, METAL, SFX): la librería de fábrica pasa a 70. El banco del dial no cambia, y los links de los instrumentos que ya estaban siguen andando.</li>
+    <li><b>Kits</b>: nueve kits de escena (Drum Kit, Glitch Kit, Metal Kit, Mallets, Basses, Guitars, Keys, Pads, Ensemble) ponen seis instrumentos, uno por voz, en la escena de la casilla elegida; el LFO de la escena queda como estaba. Si la escena tiene cambios sin guardar pregunta antes, y Undo o Ctrl+Z la devuelven. El ▶ de cada kit toca sus seis voces una tras otra. Los kits de patch (<b>Drums A–D</b> y <b>Band</b>) están en la pestaña Kits de la Patch Library y agregan un patch nuevo, sin pisar el abierto. Un kit suena como kit en SEQ y RAND, donde cada paso dispara una voz.</li>
+    <li><b>Set SEQ: one voice per step</b>, en la pestaña Kits: deja la secuencia con la voz 1 en el paso 1 hasta la voz 6 en el paso 6. Cambia la secuencia de todo el módulo; el modo de juego queda igual.</li>
+    <li><b>MULTI</b> en el selector de Play Mode, y en el tutorial.</li>
+    <li><b>Spread</b> en <b>Global</b>, debajo de Play Mode. Con el spread en 0, un módulo con un firmware anterior sigue dando VERIFY en verde.</li>
+    <li><b>SYNC en una pestaña de fondo</b>: sigue a velocidad normal; antes bajaba a un mensaje por segundo. Una actualización del editor espera a que termine el SYNC para recargar la página.</li>
+    <li>Si otra pestaña toma el editor en medio de un SYNC, las dos lo avisan, y la nueva ofrece <b>Send SYNC</b> para terminarlo. Elegir <b>Not Connected</b> como salida MIDI queda recordado.</li>
+    <li>Si el navegador no deja guardar, aparece <b>Your changes are not being saved</b> con la descarga de un backup. Un guardado que el editor no puede leer nunca se pisa: queda aparte.</li>
+    <li>Con varias casillas elegidas, la que se edita es siempre la última que tocaste. Un link roto pegado con Ctrl+V avisa el error en vez de pegarse, y uno roto en <b>Paste a link</b> deja la librería abierta con el error. Más links de instrumento cortados se rechazan en vez de abrir.</li>
+    <li>Los nombres siguen una sola regla en links, librería, patches y backups: no se aceptan vacíos y se descartan los caracteres invisibles de control.</li>
+    <li>Con Live prendido y varias casillas elegidas, Escape suelta primero las casillas y después cierra el aviso de Live.</li>
+    <li><b>El panel en el tutorial</b> se dibuja como la máscara del fabricante: perillas, trimmers, letras y la marca TBRZ, que también va en el encabezado del editor y en su ícono.</li>
   </ul>
   <h3>Al actualizar</h3>
   <ul class="prose">
@@ -55,6 +75,19 @@
   <ul class="prose">
     <li><b>Afinación estándar del YM2612</b>: un operador en MUL 1 toca la nota, como en Furnace, DefleMask, los .dmp/.tfi y la vista previa del editor. Los instrumentos importados suenan a su altura original.</li>
     <li><b>Init</b> es una senoidal pura en la nota, y las semillas <b>Solid Bass</b> y <b>Slap Bass</b> quedan al mismo volumen que el resto del banco.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>Dos caminos para actualizar</b>: <b>Flash firmware</b> en <b>System</b> pregunta primero qué módulo tenés: <b>Module in use — update over MIDI</b> (el de siempre) o <b>New module or recovery — program over ICSP</b>, ahora a la vista de todos. Ninguno borra la calibración.</li>
+    <li>Por ICSP, <b>Memory</b> elige entre <b>Keep everything</b> y <b>Reset patches and settings to factory</b>. También están <b>Read module</b>, un informe de sólo lectura del reloj, el firmware, el bootloader y la calibración, y la carga del sketch programador en la Uno sin instalar nada. Si un programado se corta, el editor dice cómo quedó el módulo y qué hacer.</li>
+    <li><b>Reset to factory</b> y <b>Calibrate rests</b> en <b>System</b>, a la vista de todos: el reset vuelve patches, ajustes y asignaciones a fábrica por MIDI, sin cambiar el firmware, y conserva la calibración.</li>
+    <li><b>SAVE STATE</b> espera a que salgan los mensajes MIDI en cola: antes, un guardado con cambios todavía en camino podía quedar a medias en el módulo.</li>
+    <li><b>Archivos de banco</b>: <b>Save bank…</b> y <b>Load bank…</b> en <b>Instrument bank</b>. Cargar reemplaza el banco del editor (si no es el de fábrica, pregunta antes); un archivo roto se rechaza con el motivo y el banco queda como estaba. <b>Flash firmware</b> dice qué banco va a escribir.</li>
+    <li>Restaurar un backup de antes de que el editor guardara el banco conserva el banco actual; antes volvía en silencio al de fábrica.</li>
+    <li><b>MIDI Out</b>: apretar SYNC dos veces o editar durante un SYNC ya no deja al módulo varios segundos sin recibir nada. Cambiar de salida MIDI en medio de un SYNC ya no manda el resto al otro aparato. Apagar Live con el aparato desenchufado le devuelve W al módulo cuando lo volvés a enchufar.</li>
+    <li>Los .fui viejos de Furnace con dos valores de AMS suenan como en Furnace. En el .zip de la librería, dos nombres que difieren sólo en mayúsculas ya no se pisan. La tarjeta de un link compartido abre por encima de la librería, al alcance del mouse.</li>
+    <li>Las tarjetas de instrumento, patch y escena terminan en una sola fila de botones del mismo tamaño, y Escape actúa como «Not now» en las tres. El <b>+</b> del banco tiene botón para cerrar, y los textos secundarios tienen más contraste.</li>
+    <li><b>Tutorial</b> revisado contra el firmware: LFO, rangos de los ajustes, calibración, SHIFT, V/OCT, Live, links y banco. Se lee en el teléfono y se imprime claro.</li>
   </ul>
   <h3>Al actualizar</h3>
   <ul class="prose">
