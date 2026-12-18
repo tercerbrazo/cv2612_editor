@@ -475,9 +475,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 79.25,
-      "lines": 13484,
-      "missed": 2798
+      "line": 79.51,
+      "lines": 13607,
+      "missed": 2788
     },
     "files": {
       "src/App.tsx": {
@@ -556,9 +556,9 @@
         "missed": 0
       },
       "src/context.tsx": {
-        "line": 93.95,
+        "line": 94.09,
         "lines": 694,
-        "missed": 42
+        "missed": 41
       },
       "src/diagnostics/Diagnostic.tsx": {
         "line": 90.32,
@@ -721,13 +721,13 @@
         "missed": 0
       },
       "src/instrument-bar.tsx": {
-        "line": 95.93,
-        "lines": 172,
-        "missed": 7
+        "line": 100,
+        "lines": 110,
+        "missed": 0
       },
       "src/instrument-browser.tsx": {
         "line": 100,
-        "lines": 276,
+        "lines": 349,
         "missed": 0
       },
       "src/instrument-card.tsx": {
@@ -738,6 +738,11 @@
       "src/instrument-files.ts": {
         "line": 100,
         "lines": 24,
+        "missed": 0
+      },
+      "src/library-ui.ts": {
+        "line": 100,
+        "lines": 8,
         "missed": 0
       },
       "src/midi-field.tsx": {
@@ -865,10 +870,15 @@
         "lines": 19,
         "missed": 0
       },
+      "src/patch-library.tsx": {
+        "line": 100,
+        "lines": 163,
+        "missed": 0
+      },
       "src/patch.tsx": {
-        "line": 96.08,
-        "lines": 434,
-        "missed": 17
+        "line": 95.9,
+        "lines": 366,
+        "missed": 15
       },
       "src/rescue-notice.tsx": {
         "line": 66.67,
@@ -882,7 +892,7 @@
       },
       "src/section-actions.ts": {
         "line": 100,
-        "lines": 41,
+        "lines": 47,
         "missed": 0
       },
       "src/send-cut-notice.tsx": {
@@ -901,8 +911,8 @@
         "missed": 43
       },
       "src/share-notice.tsx": {
-        "line": 96.23,
-        "lines": 212,
+        "line": 96.28,
+        "lines": 215,
         "missed": 8
       },
       "src/slider.tsx": {

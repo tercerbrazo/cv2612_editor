@@ -4090,9 +4090,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     downloadPath: libDownloads,
   })
   await clickRow(row('Sync Copy'), 'export')
-  await until(
-    'the row exported',
-    () => readdirSync(libDownloads).some((n) => n.endsWith('.dmp')) || null,
+  await until('the row exported', () =>
+    Promise.resolve(
+      readdirSync(libDownloads).some((n) => n.endsWith('.dmp')) || null,
+    ),
   )
   await cdp('Browser.setDownloadBehavior', { behavior: 'default' })
   // ✚ in the header: a new instrument the selected cell then plays, the Library still open
