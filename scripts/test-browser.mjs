@@ -325,6 +325,50 @@ const click = async (selector, modifiers = 0) => {
   await mouse('mousePressed', at, modifiers)
   await mouse('mouseReleased', at, modifiers)
 }
+// the Library popups: the bars keep the everyday actions, the rest sits in a popup's rows and header
+const INST_LIB = '#browser'
+const PATCH_LIB = '#patch-library'
+const LIBRARY_BUTTON = {
+  [INST_LIB]: `document.querySelector('button[title="${TITLE.browse}"]')`,
+  [PATCH_LIB]: `document.querySelector('button[title="${TITLE.patchLibrary}"]')`,
+}
+const isOpen = (lib) => js(`!!document.querySelector('${lib}')`)
+const openLibrary = async (lib) => {
+  if (!(await isOpen(lib))) await click(LIBRARY_BUTTON[lib])
+  await until(`${lib} open`, async () => (await isOpen(lib)) || null)
+  if (lib === INST_LIB)
+    await click(
+      `document.querySelector('#browser .browser-tabs a[data-tab="instruments"]')`,
+    )
+}
+const closeLibrary = async (lib) => {
+  if (!(await isOpen(lib))) return
+  await click(`document.querySelector('${lib} button[title="Close"]')`)
+  await until(`${lib} closed`, async () => !(await isOpen(lib)) || null)
+}
+// the row of the patch playing, or of the sound in the last clicked cell
+const currentRow = (lib) =>
+  `document.querySelector('${lib} nav.instrument-entry.current')`
+const rowButton = (row, label) =>
+  `${row}?.querySelector('button[aria-label="${label}"]')`
+// a row's actions show on hover
+const clickRow = async (row, label) => {
+  await hover(`${row}.querySelector('a')`)
+  await click(rowButton(row, label))
+}
+// one action on the current row, the popup closed again after
+const currentAction = async (lib, label) => {
+  await openLibrary(lib)
+  await clickRow(currentRow(lib), label)
+  await closeLibrary(lib)
+}
+const headerAction = async (lib, label) => {
+  await openLibrary(lib)
+  await click(
+    `document.querySelector('${lib} > nav .toolbar button[aria-label="${label}"]')`,
+  )
+  await closeLibrary(lib)
+}
 // Ctrl + a letter key
 const ctrl = async (key) => {
   for (const type of ['keyDown', 'keyUp'])
@@ -776,6 +820,7 @@ ok(
   await click(
     `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
   )
+  await closeLibrary(INST_LIB)
   const cellName = () =>
     js(
       `document.querySelector('.instruments-matrix td.cell.active').textContent`,
@@ -864,11 +909,19 @@ ok(
     'the edit undone',
     async () => (await cellName()) === 'DX Piano 01' || null,
   )
-  // save / save as… / revert: enabled only when they apply; a factory sound is only ever copied
-  const actions = () =>
-    js(
-      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button:not(:disabled)')].map((b) => b.getAttribute('aria-label')).filter((t) => ['save', 'save as…', 'revert'].includes(t))`,
+  // save / revert in the bar, save as (⧉ on the edited sound's Library row): each only when it
+  // applies; a factory sound is only ever copied
+  const actions = async () => {
+    const inBar = await js(
+      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button:not(:disabled)')].map((b) => b.getAttribute('aria-label')).filter((t) => ['save', 'revert'].includes(t))`,
     )
+    await openLibrary(INST_LIB)
+    const saveAs = await js(
+      `!!${rowButton(currentRow(INST_LIB), 'duplicate')}?.matches('[title="${TITLE.copyInstrument}"]:not(:disabled)')`,
+    )
+    await closeLibrary(INST_LIB)
+    return saveAs ? [...inBar, 'save as…'] : inBar
+  }
   const setTl4 = (v) =>
     js(
       `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
@@ -896,7 +949,7 @@ ok(
   await js(
     `window.__asked = null; window.prompt = (_, d) => ((window.__asked = d), d)`,
   )
-  await click(textButton('save as…'))
+  await currentAction(INST_LIB, 'duplicate')
   await until(
     'saved as a copy',
     async () => (await cellName()) === 'DX Piano 01 (2)' || null,
@@ -928,6 +981,7 @@ ok(
     'saved back',
     async () => (await cellName()) === 'DX Piano 01 (2)' || null,
   )
+  // a click in the Library loads the sound and leaves the Library open, to try the next one
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
     `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
@@ -936,29 +990,21 @@ ok(
     'back on DX Piano 01',
     async () => (await cellName()) === 'DX Piano 01' || null,
   )
-  // both bars: the same actions in the same columns, every one a drawn icon of the same size
+  assert.ok(await isOpen(INST_LIB), 'the Library stays open after a pick')
+  await closeLibrary(INST_LIB)
+  // both bars: everyday actions only, in the same columns; the icons drawn, of one size
   const bar = (panel) =>
     js(
       `[...document.querySelectorAll('section.${panel} nav.section-bar .toolbar > .group')].map((g) => [...g.children].map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector('svg.icon')?.getBoundingClientRect(); return { tag: b.tagName, label: b.getAttribute('aria-label'), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), icon: i && [Math.round(i.width), Math.round(i.height), Math.round(i.x + i.width / 2 - r.x - r.width / 2), Math.round(i.y + i.height / 2 - r.y - r.height / 2)], text: b.textContent.trim() } }))`,
     )
   const [patchBar, instBar] = [await bar('patch'), await bar('instrument')]
   assert.deepEqual(
-    patchBar.slice(0, 3).map((g) => g.map((b) => b.label)),
-    [
-      ['delete'],
-      ['rename', 'duplicate', 'new'],
-      ['export', 'import', 'share link'],
-    ],
+    patchBar.map((g) => g.map((b) => b.label)),
+    [['live'], ['patch library']],
   )
   assert.deepEqual(
     instBar.map((g) => g.map((b) => b.label)),
-    [
-      ['note', 'arpeggio'],
-      ['save', 'revert'],
-      ['rename', 'save as…', 'new'],
-      ['export', 'import', 'share link'],
-      ['browse'],
-    ],
+    [['note', 'arpeggio'], ['save', 'revert'], ['library']],
   )
   const flat = (b) => b.flat()
   assert.deepEqual(
@@ -968,12 +1014,24 @@ ok(
       .map((b) => b.right),
     'every Patch action sits in the column of its Instrument twin',
   )
-  for (const b of [...flat(patchBar), ...flat(instBar)].filter((b) => b.label))
+  const [libraries, icons] = [...flat(patchBar), ...flat(instBar)].reduce(
+    ([t, i], b) => (b.text ? [[...t, b], i] : [t, [...i, b]]),
+    [[], []],
+  )
+  for (const b of icons)
     assert.deepEqual(
       [b.w, b.h, b.icon, b.text],
       [25, 25, [14, 14, 0, 0], ''],
       `${b.label}: a 25px box with a centred 14px drawn icon, no typed glyph`,
     )
+  assert.deepEqual(
+    libraries.map((b) => [b.label, b.text, b.h, b.w === libraries[0].w]),
+    [
+      ['patch library', 'Library', 25, true],
+      ['library', 'Library', 25, true],
+    ],
+    'each bar ends in a «Library» text button, one size in both',
+  )
   // ▶ holds one note and ⟳ loops an arpeggio; Escape, the button again, or another cell stops them
   const holdBtn = `document.querySelector('section.instrument button[aria-label="arpeggio"]')`
   const noteBtn = `document.querySelector('section.instrument button[aria-label="note"]')`
@@ -1028,9 +1086,7 @@ ok(
     'dirty again',
     async () => (await cellName()) !== 'DX Piano 01' || null,
   )
-  await click(
-    `document.querySelector('section.instrument nav.section-bar button[aria-label="rename"]')`,
-  )
+  await currentAction(INST_LIB, 'rename')
   await until(
     'renamed into a copy',
     async () => (await cellName()) === 'DX Piano 01 (3)' || null,
@@ -1040,17 +1096,16 @@ ok(
   await click(
     `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
   )
+  await closeLibrary(INST_LIB)
   await until(
     'back on the factory sound',
     async () => (await cellName()) === 'DX Piano 01' || null,
   )
   assert.equal(await tl4Value(), factoryTl, 'the factory sound is untouched')
-  // ⧉ in the Patch bar duplicates the patch under a free name
+  // ⧉ on the open patch's Library row duplicates it under a free name
   const patchSelect = `document.querySelector('section.patch nav.section-bar > select')`
   const firstPid = await js(`${patchSelect}.value`)
-  await click(
-    `document.querySelector('section.patch nav.section-bar button[aria-label="duplicate"]')`,
-  )
+  await currentAction(PATCH_LIB, 'duplicate')
   await until(
     'patch duplicated',
     async () => (await js(`${patchSelect}.value`)) !== firstPid || null,
@@ -1462,6 +1517,7 @@ ok(
   await click(
     `document.querySelector('#browser .instrument-entry a[title="Init"]')`,
   )
+  await closeLibrary(INST_LIB)
   await until(
     'Init in the active cell',
     async () => (await cellName()) === 'Init' || null,
@@ -1499,6 +1555,7 @@ ok(
   await click(
     `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
   )
+  await closeLibrary(INST_LIB)
   // a tap faster than the engine loads must not leave a key held
   await js(`window.__keys([0x90, 62, 100]); window.__keys([0x80, 62, 0])`)
   await js(`window.__keys([0x90, 60, 100])`)
@@ -1759,13 +1816,13 @@ assert.equal(
   'Preview (emulated YM2612)',
   'the title comes back',
 )
+const TOOLBAR_NOTE = `document.querySelector('section.instrument nav.section-bar button[aria-label="note"]')`
+const noteTitle = await js(`${TOOLBAR_NOTE}.title`)
 const toolbarTip = await (async () => {
   await click(
     `document.querySelector('#browser .close, #browser button[title="Close"]') ?? [...document.querySelectorAll('#browser button')].find((b) => b.textContent.trim() === 'x')`,
   )
-  await hover(
-    `document.querySelector('nav.section-bar button[title="${TITLE.createInstrument}"]')`,
-  )
+  await hover(TOOLBAR_NOTE)
   assert.equal(
     (await js(
       `document.querySelector('.tooltip-layer')?.textContent ?? null`,
@@ -1779,7 +1836,7 @@ const toolbarTip = await (async () => {
     ),
   )
 })()
-assert.equal(toolbarTip[0], TITLE.createInstrument)
+assert.equal(toolbarTip[0], noteTitle)
 assert.equal(
   toolbarTip[1],
   'none',
@@ -2584,8 +2641,8 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     box('toolbar action', q('.toolbar button:not(.text):not(.x-button)'), H, H)
     box('picker', q('.slider input, .dropdown select, nav.section-bar > select, nav.midi .field select'), undefined, H)
     // instrument browser
-    for (const n of q('#browser > nav')) row('browser header', q(':scope > span, :scope > select, :scope > button, .browser-tabs a, .toolbar button', n))
-    for (const n of q('#browser nav.instrument-entry')) row('browser entry', [n.querySelector('a'), ...q('.toolbar button', n)])
+    for (const n of q('#browser > nav, #patch-library > nav')) row('browser header', q(':scope > span, :scope > select, :scope > button, .browser-tabs a, .toolbar button', n))
+    for (const n of q('#browser nav.instrument-entry, #patch-library nav.instrument-entry')) row('browser entry', [n.querySelector('a'), ...q('.toolbar button', n)])
     box('browser picker', q('#browser > nav select'), undefined, H)
     // System
     for (const s of q('.bank-slot')) row('bank position', q(':scope > .pos, :scope > select, :scope > button', s))
@@ -2639,6 +2696,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     )
     seen.push(await measure(`instrument browser at ${width}`))
     await click(`document.querySelector('#browser button[title="Close"]')`)
+    await openLibrary(PATCH_LIB)
+    seen.push(await measure(`patch library at ${width}`))
+    await closeLibrary(PATCH_LIB)
     await toView('System')
     await until('the System sections', () =>
       js(`document.querySelectorAll('details.flasher').length || null`),
@@ -3153,8 +3213,8 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
-// 🔗 in the bars: the Instrument bar links the last clicked cell, unsaved edits included; the
-// Patch bar's link, opened in a fresh page, adds the patch equal to its source, renamed on a clash
+// 🔗 on the Library rows: the edited sound's links the last clicked cell, unsaved edits included;
+// the open patch's, opened in a fresh page, adds the patch equal to its source, renamed on a clash
 {
   await open(null)
   const stubClipboard = () =>
@@ -3169,12 +3229,8 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     )
   const gridCell = (sid, cid) =>
     `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
-  const shareIn = (panel) =>
-    `document.querySelector('section.${panel} nav.section-bar button[aria-label="share link"]')`
   await js(`window.prompt = () => 'Shared Song'`)
-  await click(
-    `document.querySelector('section.patch nav.section-bar button[aria-label="rename"]')`,
-  )
+  await currentAction(PATCH_LIB, 'rename')
   await click(gridCell(1, 2))
   await js(
     `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '55'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
@@ -3190,7 +3246,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await js(`document.querySelector('nav.section-bar .cell-ref').textContent`),
     '2 cells',
   )
-  await click(shareIn('instrument'))
+  await currentAction(INST_LIB, 'share link')
   const cellLink = await copied(1)
   const state1 = await until('the edit saved', async () => {
     const s = await saved()
@@ -3212,7 +3268,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'fixture: A1, the first selected, differs from B3',
   )
 
-  await click(shareIn('patch'))
+  await currentAction(PATCH_LIB, 'share link')
   const patchLink = await copied(2)
   assert.match(
     await js(`document.querySelector('.share-notice')?.textContent ?? ''`),
@@ -3302,8 +3358,15 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
   const letter = (sid) =>
     `document.querySelectorAll('.instruments-matrix td.scene')[${sid}].querySelector('button')`
-  const share = `document.querySelector('section.patch nav.section-bar button[aria-label="share link"]')`
-  const shareTitle = () => js(`${share}.title`)
+  const shareTitle = async () => {
+    await openLibrary(PATCH_LIB)
+    const t = await js(
+      `${rowButton(currentRow(PATCH_LIB), 'share link')}.title`,
+    )
+    await closeLibrary(PATCH_LIB)
+    return t
+  }
+  const share = () => currentAction(PATCH_LIB, 'share link')
   const setTl = (v) =>
     js(
       `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
@@ -3334,7 +3397,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 
   assert.equal(await shareTitle(), TITLE.sharePatch, 'one cell: the patch')
-  await click(share)
+  await share()
   const one = await copied(1)
   assert.ok(patchLinkFromUrl(one), 'one cell selected copies a patch link')
   assert.equal(sceneLinkFromUrl(one), null)
@@ -3348,7 +3411,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     TITLE.shareScene('B'),
     'scene B selected: the title says scene B',
   )
-  await click(share)
+  await share()
   const sceneLink = await copied(2)
   assert.match(await noticeText(), /Link copied: scene B of /)
   const shared = sceneLinkFromUrl(sceneLink)
@@ -3372,7 +3435,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     (await saved()).selection.length === 12 ? true : null,
   )
   assert.equal(await shareTitle(), TITLE.sharePatch, 'two scenes: the patch')
-  await click(share)
+  await share()
   assert.ok(
     patchLinkFromUrl(await copied(3)),
     'a two-scene selection copies a patch link',
@@ -3560,11 +3623,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
-// Delete patch: asks by name, moves to the neighbour first, never deletes the last one
+// Patch Library: the bar keeps the picker, LIVE and «Library»; the popup creates, renames, switches
+// and deletes (by name, moving to the neighbour first, never the last one), and stays open on a pick
 {
   await open(null)
-  const DEL = `document.querySelector('nav.section-bar button[title="${TITLE.deletePatch}"]')`
-  const NEW = `document.querySelector('nav.section-bar button[title="${TITLE.createPatch}"]')`
   const names = () =>
     js(
       `[...document.querySelector('nav.section-bar select').options].map((o) => o.text)`,
@@ -3577,41 +3639,224 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     Object.values(
       JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)).patches,
     ).map((p) => p.name)
+  const row = (name) =>
+    `[...document.querySelectorAll('#patch-library nav.instrument-entry')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(name)})`
+  const DEL = (name) => rowButton(row(name), 'delete')
+  const NEW = `document.querySelector('#patch-library > nav .toolbar button[aria-label="new"]')`
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('section.patch nav.section-bar button')].map((b) => b.getAttribute('aria-label'))`,
+    ),
+    ['live', 'patch library'],
+    'the Patch bar keeps only the everyday actions',
+  )
+  await openLibrary(PATCH_LIB)
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#patch-library .browser-tabs a')].map((a) => a.textContent)`,
+    ),
+    ['Patches', 'Kits'],
+  )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#patch-library > nav .toolbar button')].map((b) => b.getAttribute('aria-label') ?? b.title)`,
+    ),
+    ['new', 'import', 'Close'],
+    'the header holds what acts on no row',
+  )
   const only = (await names())[0]
   assert.equal((await names()).length, 1, 'a fresh editor has one patch')
-  assert.ok(await js(`${DEL}.disabled`), 'the last patch cannot be deleted')
+  assert.deepEqual(
+    await js(
+      `[...${row(only)}.querySelectorAll('button')].map((b) => [b.getAttribute('aria-label'), b.disabled])`,
+    ),
+    [
+      ['rename', false],
+      ['duplicate', false],
+      ['export', false],
+      ['share link', false],
+      ['delete', true],
+    ],
+    'every patch action on its row; the last patch cannot be deleted',
+  )
   await js(`window.prompt = () => 'Second'`)
   await click(NEW)
   await js(`window.prompt = () => 'Third'`)
   await click(NEW)
   assert.deepEqual(await names(), [only, 'Second', 'Third'])
-  assert.ok(!(await js(`${DEL}.disabled`)), 'enabled with more than one patch')
+  assert.equal(await current(), 'Third', 'a new patch is the one playing')
+  assert.ok(await isOpen(PATCH_LIB), 'new leaves the Library open')
+  assert.ok(
+    !(await js(`${DEL('Third')}.disabled`)),
+    'enabled with more than one patch',
+  )
+  // a row acts on its own patch, not on the one playing
+  await js(`window.prompt = () => 'Second B'`)
+  await clickRow(row('Second'), 'rename')
+  assert.deepEqual(await names(), [only, 'Second B', 'Third'])
+  assert.equal(
+    await current(),
+    'Third',
+    'renaming another patch does not switch',
+  )
   await js(
     `window.__asked = []; window.confirm = (m) => { window.__asked.push(m); return false }`,
   )
-  await click(DEL)
+  await clickRow(row('Third'), 'delete')
   assert.deepEqual(await js('window.__asked'), ['Delete the patch "Third"?'])
-  assert.deepEqual(await names(), [only, 'Second', 'Third'], 'cancel keeps it')
-  await js(`window.confirm = () => true`)
-  await click(DEL)
-  assert.deepEqual(await names(), [only, 'Second'])
-  assert.equal(await current(), 'Second', 'moves to the previous patch')
-  await js(
-    `(() => { const s = document.querySelector('nav.section-bar select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, s.options[0].value); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  assert.deepEqual(
+    await names(),
+    [only, 'Second B', 'Third'],
+    'cancel keeps it',
   )
-  await click(DEL)
-  assert.deepEqual(await names(), ['Second'])
-  assert.equal(await current(), 'Second', 'the first one moves to the next')
+  await js(`window.confirm = () => true`)
+  await clickRow(row('Third'), 'delete')
+  assert.deepEqual(await names(), [only, 'Second B'])
+  assert.equal(await current(), 'Second B', 'moves to the previous patch')
+  // a click on a row switches to it and the Library stays open
+  await click(`${row(only)}.querySelector('a')`)
+  await until('switched by a click', async () =>
+    (await current()) === only ? true : null,
+  )
+  assert.ok(await isOpen(PATCH_LIB), 'a pick leaves the Library open')
+  await clickRow(row(only), 'delete')
+  assert.deepEqual(await names(), ['Second B'])
+  assert.equal(await current(), 'Second B', 'the first one moves to the next')
   assert.deepEqual(
     await until('the saved state drops the patch', async () => {
       const s = await stored()
       return s.length === 1 ? s : null
     }),
-    ['Second'],
+    ['Second B'],
   )
-  assert.ok(await js(`${DEL}.disabled`), 'disabled again at one patch')
+  assert.ok(
+    await js(`${DEL('Second B')}.disabled`),
+    'disabled again at one patch',
+  )
+  // deleting a patch that is not playing keeps the one playing
+  await js(`window.prompt = () => 'Fourth'`)
+  await click(NEW)
+  await clickRow(row('Second B'), 'delete')
+  assert.deepEqual(await names(), ['Fourth'])
+  assert.equal(await current(), 'Fourth')
+  await click(
+    `document.querySelector('#patch-library .browser-tabs a[data-tab="kits"]')`,
+  )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#patch-library [data-ui="patch-kits"] nav a')].map((a) => a.textContent).sort()`,
+    ),
+    JSON.parse(
+      readFileSync(
+        new URL('../src/scenePresets.json', import.meta.url),
+        'utf8',
+      ),
+    )
+      .patches.map((p) => p.name)
+      .sort(),
+    'the patch kits are in the Patch Library',
+  )
+  for (const type of ['keyDown', 'keyUp'])
+    await cdp('Input.dispatchKeyEvent', {
+      type,
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+  await until(
+    'Escape closes it',
+    async () => !(await isOpen(PATCH_LIB)) || null,
+  )
   ok(
-    'Delete patch: confirm by name, cancel keeps it, moves to the neighbour, saved state follows, the last one stays',
+    'Patch Library: the bar keeps picker, LIVE and Library; new, rename, delete act on their row (confirm by name, cancel keeps it, neighbour, last one stays), a pick switches and keeps it open, patch kits there, Escape closes',
+  )
+}
+
+// Instrument Library: a pick loads the sound and the popup stays open, to try one after another
+// while something plays; ↑/↓ on the closed picker change the sound live; Escape closes
+{
+  await open(null)
+  const cellName = () =>
+    js(
+      `document.querySelector('.instruments-matrix td.cell.active').textContent`,
+    )
+  const entry = (name) =>
+    `document.querySelector('#browser .instrument-entry a[title=${JSON.stringify(name)}]')`
+  const currentName = () =>
+    js(`${currentRow(INST_LIB)}?.querySelector('a').textContent ?? null`)
+  await openLibrary(INST_LIB)
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#browser > nav .toolbar button')].map((b) => b.getAttribute('aria-label') ?? b.title)`,
+    ),
+    ['new', 'import', 'export library', 'Close'],
+    'the header holds what acts on no row',
+  )
+  for (const name of ['DX Piano 01', 'SyncLead', 'Init']) {
+    await click(entry(name))
+    await until(
+      `${name} in the cell`,
+      async () => (await cellName()) === name || null,
+    )
+    assert.ok(await isOpen(INST_LIB), `the Library stays open after ${name}`)
+    assert.equal(await currentName(), name, 'its row is marked current')
+  }
+  assert.deepEqual(
+    await js(
+      `[...${currentRow(INST_LIB)}.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))`,
+    ),
+    ['play', 'rename', 'duplicate', 'export', 'share link'],
+    'every instrument action on its row',
+  )
+  await click(
+    `document.querySelector('#browser .browser-tabs a[data-tab="patch"]')`,
+  )
+  await click(`document.querySelectorAll('#browser td.cell')[0]`)
+  assert.ok(await isOpen(INST_LIB), 'Copy from Patch leaves it open too')
+  const escape = async () => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+      })
+  }
+  await escape()
+  await until(
+    'Escape back on Instruments',
+    async () => (await activeTab()) === 'instruments' || null,
+  )
+  assert.ok(await isOpen(INST_LIB), 'the first Escape only leaves the tab')
+  await escape()
+  await until('Escape closes it', async () => !(await isOpen(INST_LIB)) || null)
+  // the picker groups the factory by category, yours last, and ↓ on it changes the sound
+  const PICKER = `document.querySelector('section.instrument nav.section-bar > select')`
+  const groups = await js(
+    `[...${PICKER}.querySelectorAll('optgroup')].map((g) => g.label)`,
+  )
+  assert.ok(groups.length > 1, `grouped by category: ${groups}`)
+  await js(`${PICKER}.focus()`)
+  const before = await js(`${PICKER}.selectedIndex`)
+  for (const type of ['keyDown', 'keyUp'])
+    await cdp('Input.dispatchKeyEvent', {
+      type,
+      key: 'ArrowDown',
+      code: 'ArrowDown',
+      windowsVirtualKeyCode: 40,
+    })
+  const after = await until('↓ moves the picker', async () => {
+    const i = await js(`${PICKER}.selectedIndex`)
+    return i !== before ? i : null
+  })
+  assert.equal(after, before + 1, 'one step down')
+  assert.equal(
+    await cellName(),
+    await js(`${PICKER}.selectedOptions[0].textContent`),
+    'the cell plays the instrument ↓ picked',
+  )
+  ok(
+    'Instrument Library: a pick loads the sound and stays open (three in a row, Copy from Patch too), its row marked and holding every instrument action; Escape goes back to Instruments, then closes; the picker is grouped by category and ↓ changes the sound live',
   )
 }
 
@@ -3657,8 +3902,12 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     )
     await cdp('DOM.setFileInputFiles', { backendNodeId, files })
   }
-  const bar = (panel, label) =>
-    `document.querySelector('section.${panel} nav.section-bar button[aria-label="${label}"]')`
+  // what the bars held: import in a Library's header, the rest on the current row
+  const libraryOf = { instrument: INST_LIB, patch: PATCH_LIB }
+  const act = (panel, label) =>
+    label === 'import'
+      ? headerAction(libraryOf[panel], label)
+      : currentAction(libraryOf[panel], label)
 
   // one sample of each import format, all at once: each lands in the library as it reads
   const samples = Object.entries(SAMPLE_FILES).map(([ext, bytes]) => {
@@ -3668,7 +3917,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   })
   await choose(
     'instrument import',
-    () => click(bar('instrument', 'import')),
+    () => act('instrument', 'import'),
     samples.map(([, p]) => p),
   )
   const afterSamples = await until(
@@ -3708,7 +3957,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       : null
   })
   const dmpPath = await download('the instrument .dmp', () =>
-    click(bar('instrument', 'export')),
+    act('instrument', 'export'),
   )
   assert.equal(
     dmpPath.split('/').pop(),
@@ -3730,7 +3979,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   // the patch, out to a file and back in as a new patch with the same cells
   const before = await saved()
   const patchPath = await download('the patch file', () =>
-    click(bar('patch', 'export')),
+    act('patch', 'export'),
   )
   assert.equal(patchPath.split('/').pop(), 'Init.json')
   const patchFile = JSON.parse(readFileSync(patchPath, 'utf8'))
@@ -3750,7 +3999,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ].sort(),
     'and the library sounds of its cells',
   )
-  await choose('patch import', () => click(bar('patch', 'import')), [patchPath])
+  await choose('patch import', () => act('patch', 'import'), [patchPath])
   const imported = await until('the imported patch selected', async () => {
     const s = await saved()
     return s.pid !== before.pid ? s : null
@@ -3829,11 +4078,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     paths.push(path)
   }
   await reread.close()
-  await choose(
-    're-import of the zip',
-    () => click(bar('instrument', 'import')),
-    paths,
-  )
+  await choose('re-import of the zip', () => act('instrument', 'import'), paths)
   await sleep(1500)
   assert.equal(
     Object.keys((await saved()).library).length,
@@ -3872,7 +4117,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
   )
   await js(`window.prompt = (_, d) => d`)
-  await click(bar('patch', 'duplicate'))
+  await act('patch', 'duplicate')
   await until('a third patch', async () =>
     Object.keys((await saved()).patches).length === 3 ? true : null,
   )
@@ -3966,7 +4211,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ],
   ]) {
     await dismiss()
-    await choose('patch import', () => click(bar('patch', 'import')), [
+    await choose('patch import', () => act('patch', 'import'), [
       broken(name, text),
     ])
     assert.deepEqual(await until(`the ${name} notice`, notice), [
@@ -3982,11 +4227,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await dismiss()
     const path = join(work, name)
     writeFileSync(path, bytes)
-    await choose(
-      'instrument import',
-      () => click(bar('instrument', 'import')),
-      [path],
-    )
+    await choose('instrument import', () => act('instrument', 'import'), [path])
     const [isError, text] = await until(`the ${name} notice`, notice)
     assert.ok(
       isError && text.startsWith(`${name}: `),
@@ -4014,7 +4255,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   foreign.patch.scenes[3].channels[5] = { ...theirSound, origin: 'their-id' }
   foreign.sources['their-id'] = { name: 'Sample tfi', instrument: theirSound }
   await dismiss()
-  await choose('patch import', () => click(bar('patch', 'import')), [
+  await choose('patch import', () => act('patch', 'import'), [
     broken('Their set.json', JSON.stringify(foreign)),
   ])
   const [isError, said] = await until('the import notice', notice)
@@ -4883,11 +5124,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [[0xb0, MOD_W_CC, SCENE_W_CC[0]]],
     'after the reload, W goes once to the scene still selected (A)',
   )
-  // in the Instrument bar's library column, like the button above it
+  // in the Instrument bar's revert column: both bars end in their Library button
   const [fx, bx] = await js(
-    `[${live}.getBoundingClientRect().left, document.querySelector('button[title="${TITLE.browse}"]').getBoundingClientRect().left]`,
+    `[${live}.getBoundingClientRect().left, document.querySelector('section.instrument nav.section-bar button[aria-label="revert"]').getBoundingClientRect().left]`,
   )
-  assert.ok(Math.abs(fx - bx) <= 1, `Live at x=${fx}, browse at x=${bx}`)
+  assert.ok(Math.abs(fx - bx) <= 1, `Live at x=${fx}, revert at x=${bx}`)
   const allOn = await js('window.__all.length')
   await click(live)
   await until(
@@ -5695,6 +5936,27 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       },
       '[aria-label="Kits"]',
     ],
+    ...['patches', 'kits'].map((tab) => [
+      `Patch Library ${tab}`,
+      async () => {
+        await fresh()
+        await js(
+          `document.querySelector('button[title="${TITLE.patchLibrary}"]').click()`,
+        )
+        await until('the Patch Library', () =>
+          js(`!!document.querySelector('#patch-library') || null`),
+        )
+        await js(
+          `document.querySelector('#patch-library .browser-tabs a[data-tab="${tab}"]').click()`,
+        )
+        await until(tab, () =>
+          js(
+            `!!document.querySelector('#patch-library [data-ui="patch-${tab === 'patches' ? 'list' : 'kits'}"]') || null`,
+          ),
+        )
+      },
+      '#patch-library',
+    ]),
     [
       'System, every section open',
       async () => {
@@ -6465,9 +6727,7 @@ const openPage = async () => {
   await js(
     `window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t) } } })`,
   )
-  await click(
-    `document.querySelector('section.instrument nav.section-bar button[aria-label="share link"]')`,
-  )
+  await currentAction(INST_LIB, 'share link')
   assert.equal(
     await until('the 🔗 link', () => js('window.__copied[0] ?? null')),
     copiedLink,
@@ -6523,9 +6783,7 @@ const openPage = async () => {
   await sleep(300)
   const multiLink = await clipboardText()
   await js('window.__copied = []')
-  await click(
-    `document.querySelector('section.instrument nav.section-bar button[aria-label="share link"]')`,
-  )
+  await currentAction(INST_LIB, 'share link')
   assert.equal(
     await until('the 🔗 link of the selection', () =>
       js('window.__copied[0] ?? null'),
@@ -7347,17 +7605,15 @@ const openPage = async () => {
     await js(
       `[...document.querySelectorAll('#browser [data-ui="kits"] h4')].map((h) => h.textContent)`,
     ),
-    ['Scene kits → voices 1–6 of scene C', 'Patch kits → a new patch'],
+    ['Scene kits → voices 1–6 of scene C'],
+    'the patch kits moved to the Patch Library',
   )
   assert.deepEqual(
     await js(
       `[...document.querySelectorAll('#browser [data-ui="kits"] nav a')].map((a) => a.textContent).sort()`,
     ),
-    [
-      ...PRESET_FILE.scenes.map((s) => s.name),
-      ...PRESET_FILE.patches.map((p) => p.name),
-    ].sort(),
-    'every scene and patch kit is listed, nothing else',
+    PRESET_FILE.scenes.map((s) => s.name).sort(),
+    'every scene kit is listed, nothing else',
   )
   const kitPlay = (name) =>
     `${presetLink(name)}.closest('nav').querySelector('button.preview')`
@@ -7368,17 +7624,15 @@ const openPage = async () => {
     [],
     'every kit has a visible ▶',
   )
-  for (const name of ['Drum Kit', 'Band']) {
-    await click(kitPlay(name))
-    await until(`${name} previewing`, () =>
-      js(`${kitPlay(name)}.classList.contains('playing') || null`),
-    )
-    assert.equal(
-      await js(`${kitPlay(name)}.getAttribute('aria-label')`),
-      'stop',
-    )
-  }
-  await click(kitPlay('Band'))
+  await click(kitPlay('Drum Kit'))
+  await until('Drum Kit previewing', () =>
+    js(`${kitPlay('Drum Kit')}.classList.contains('playing') || null`),
+  )
+  assert.equal(
+    await js(`${kitPlay('Drum Kit')}.getAttribute('aria-label')`),
+    'stop',
+  )
+  await click(kitPlay('Drum Kit'))
   assert.equal(
     await js(
       `document.querySelectorAll('#browser button.preview.playing').length`,
@@ -7552,9 +7806,31 @@ const openPage = async () => {
   assert.ok(`${stpCc.ch}:${stpCc.cc}` in paramCcs, 'fixture: stp moved')
   assert.match(await noticeText(), /^SEQ set for the whole module/)
 
-  // a patch preset: a new patch under the asked name, the open one untouched; cancel adds none
+  // a patch preset, in the Patch Library: its ▶ plays and stops; a pick makes a new patch under
+  // the asked name, the open one untouched; cancel adds none
+  await closeLibrary(INST_LIB)
+  await openLibrary(PATCH_LIB)
+  await click(
+    `document.querySelector('#patch-library .browser-tabs a[data-tab="kits"]')`,
+  )
+  const patchKit = (name) =>
+    `[...document.querySelectorAll('#patch-library [data-ui="patch-kits"] nav a')].find((a) => a.textContent === ${JSON.stringify(name)})`
+  const patchKitPlay = (name) =>
+    `${patchKit(name)}.closest('nav').querySelector('button.preview')`
+  await click(patchKitPlay('Band'))
+  await until('Band previewing', () =>
+    js(`${patchKitPlay('Band')}.classList.contains('playing') || null`),
+  )
+  await click(patchKitPlay('Band'))
+  assert.equal(
+    await js(
+      `document.querySelectorAll('#patch-library button.preview.playing').length`,
+    ),
+    0,
+    'a click on ■ stops the patch kit',
+  )
   await js(`window.prompt = () => null`)
-  await js(`${presetLink('Band')}.click()`)
+  await js(`${patchKit('Band')}.click()`)
   await sleep(200)
   assert.equal(
     Object.keys((await saved()).patches).length,
@@ -7564,7 +7840,7 @@ const openPage = async () => {
   await js(
     `window.__asked = []; window.prompt = (q, d) => (window.__asked.push([q, d]), d)`,
   )
-  await js(`${presetLink('Band')}.click()`)
+  await js(`${patchKit('Band')}.click()`)
   const withBand = await until('the Band patch', async () => {
     const s = await saved()
     return s.pid !== seq.pid ? s : null
@@ -7583,7 +7859,7 @@ const openPage = async () => {
       `Band scene ${'ABCD'[sid]} is ${name}`,
     )
   })
-  await js(`${presetLink('Band')}.click()`)
+  await js(`${patchKit('Band')}.click()`)
   const second = await until('a second Band', async () => {
     const s = await saved()
     return Object.keys(s.patches).length ===
@@ -7592,13 +7868,14 @@ const openPage = async () => {
       : null
   })
   assert.equal(second.patches[second.pid].name, 'Band (2)', 'a free name')
+  assert.ok(await isOpen(PATCH_LIB), 'a patch kit leaves the Library open')
   await js(`window.confirm = () => true; window.prompt = (_, d) => d`)
-  await click(`document.querySelector('#browser [title="Close"]')`)
+  await closeLibrary(PATCH_LIB)
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
     identifier: fake.identifier,
   })
   ok(
-    `kits: three tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene and ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), asks before dropping an edit (no = nothing sent), sends exactly the diff, Undo restores the edit; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Band adds a patch (cancel adds none, a second gets a free name)`,
+    `kits: three tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene kits and the Patch Library ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), asks before dropping an edit (no = nothing sent), sends exactly the diff, Undo restores the edit; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Band adds a patch (cancel adds none, a second gets a free name)`,
   )
 }
 

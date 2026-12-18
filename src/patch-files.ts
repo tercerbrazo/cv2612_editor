@@ -5,8 +5,8 @@ import { encodePatchFile, readPatchFile } from './utils/patchFile'
 import { INIT_INSTRUMENT_ID } from './utils/persist'
 import { pickTextFile } from './utils/pickFile'
 
-export const exportPatch = () => {
-  const patch = state.patches[state.pid]
+export const exportPatch = (pid = state.pid) => {
+  const patch = state.patches[pid]
   downloadBlob(
     new Blob([JSON.stringify(encodePatchFile(patch, state.library))], {
       type: 'application/json',
