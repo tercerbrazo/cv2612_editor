@@ -12,7 +12,8 @@ import {
 } from './context'
 import { carriesCell, dragFrom, Grip } from './grip'
 import { Action } from './icons'
-import { librarySelectGroups } from './instrument-browser'
+import { duplicateEntry } from './instrument-browser'
+import { InstrumentOptions } from './instrument-options'
 import { TITLE } from './section-actions'
 import { lastSelected } from './utils/lastCell'
 
@@ -32,12 +33,12 @@ const InstrumentBar = () => {
   )
   // several cells that all come from one instrument show it; a mix shows —
   const shared = cells.every((c) => c.origin === ch.origin) ? ch.origin : ''
-  const groups = librarySelectGroups(Object.values(snap.library))
 
   // a factory sound is never overwritten, only copied
   const applies = {
     save: !multiEdit && !origin.system && dirty,
     revert: !multiEdit && dirty,
+    saveAs: !multiEdit,
   }
 
   const saveAction = () => {
@@ -54,6 +55,12 @@ const InstrumentBar = () => {
       origin: index,
     }
   }
+
+  const saveAsAction = () =>
+    duplicateEntry(
+      ch.origin,
+      state.patches[state.pid].scenes[sid].channels[cid],
+    )
 
   const libraryAction = () => {
     state.browserOn = true
@@ -92,22 +99,14 @@ const InstrumentBar = () => {
         onChange={(ev) => assignFromLibrary(ev.target.value)}
       >
         {!shared && <option value="">—</option>}
-        {groups.map(({ label, entries }) => {
-          const options = entries.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.id === ch.origin && !multiEdit
-                ? channelName(ch, snap.library)
-                : e.name}
-            </option>
-          ))
-          return label ? (
-            <optgroup key={label} label={label}>
-              {options}
-            </optgroup>
-          ) : (
-            options
-          )
-        })}
+        <InstrumentOptions
+          entries={Object.values(snap.library)}
+          nameOf={(e) =>
+            e.id === ch.origin && !multiEdit
+              ? channelName(ch, snap.library)
+              : e.name
+          }
+        />
       </select>
       <span className="cell-ref">{where}</span>
       <div className="toolbar">
@@ -127,6 +126,13 @@ const InstrumentBar = () => {
             title={TITLE.revert}
             disabled={!applies.revert}
             onClick={restoreAction}
+          />
+          <Action
+            icon="copy"
+            label="save as…"
+            title={TITLE.copyInstrument}
+            disabled={!applies.saveAs}
+            onClick={saveAsAction}
           />
         </div>
         <div className="group">

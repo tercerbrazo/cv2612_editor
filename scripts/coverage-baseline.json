@@ -475,8 +475,8 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 79.51,
-      "lines": 13607,
+      "line": 79.53,
+      "lines": 13619,
       "missed": 2788
     },
     "files": {
@@ -621,8 +621,8 @@
         "missed": 2
       },
       "src/flasher/BankPanel.tsx": {
-        "line": 99.08,
-        "lines": 218,
+        "line": 99,
+        "lines": 200,
         "missed": 2
       },
       "src/flasher/CalibrationPanel.tsx": {
@@ -722,12 +722,12 @@
       },
       "src/instrument-bar.tsx": {
         "line": 100,
-        "lines": 110,
+        "lines": 115,
         "missed": 0
       },
       "src/instrument-browser.tsx": {
         "line": 100,
-        "lines": 349,
+        "lines": 344,
         "missed": 0
       },
       "src/instrument-card.tsx": {
@@ -738,6 +738,11 @@
       "src/instrument-files.ts": {
         "line": 100,
         "lines": 24,
+        "missed": 0
+      },
+      "src/instrument-options.tsx": {
+        "line": 100,
+        "lines": 28,
         "missed": 0
       },
       "src/library-ui.ts": {
@@ -872,7 +877,7 @@
       },
       "src/patch-library.tsx": {
         "line": 100,
-        "lines": 163,
+        "lines": 164,
         "missed": 0
       },
       "src/patch.tsx": {
@@ -991,8 +996,8 @@
         "missed": 0
       },
       "src/utils/categories.ts": {
-        "line": 95.38,
-        "lines": 65,
+        "line": 95.45,
+        "lines": 66,
         "missed": 3
       },
       "src/utils/channelBytes.ts": {

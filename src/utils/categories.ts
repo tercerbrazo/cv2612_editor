@@ -49,6 +49,9 @@ export const presentCategories = <T>(
   return [ALL_CATEGORIES, ...CATEGORIES.filter((c) => used.has(c))]
 }
 
+// an instrument <select>'s last group
+export const YOUR_INSTRUMENTS = 'Your instruments'
+
 // the uncategorized first, then CATEGORIES order; no empty group
 export const groupByCategory = <T>(
   entries: readonly T[],

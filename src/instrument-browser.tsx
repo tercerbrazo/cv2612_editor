@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { type Snapshot, useSnapshot } from 'valtio'
+import { useSnapshot } from 'valtio'
 import { PreviewButton } from './audio/PreviewButton'
 import {
   addToLibrary,
@@ -9,6 +9,7 @@ import {
   ChannelName,
   categoryOf,
   channelName,
+  isChannelDirty,
   PRESETS,
   renameInstrument,
   sceneCells,
@@ -72,7 +73,7 @@ export const grid = <T,>(
 const IMPORT_TITLE = `Import instruments into the library: ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`
 
 // a copy under a new name; from a cell, its unsaved edits, and the cell then plays the copy
-const duplicateEntry = (id: string, cell: Channel | null) => {
+export const duplicateEntry = (id: string, cell: Channel | null) => {
   const taken = Object.values(state.library).map((e) => e.name)
   const name = askName(
     'Instrument name:',
@@ -83,6 +84,13 @@ const duplicateEntry = (id: string, cell: Channel | null) => {
   if (cell) cell.origin = copy
 }
 
+// every selected cell plays this library instrument, unedited
+const selectionHolds = (id: string) =>
+  state.selection.every(({ sid, cid }) => {
+    const cell = state.patches[state.pid].scenes[sid].channels[cid]
+    return cell.origin === id && !isChannelDirty(cell, state.library)
+  })
+
 // a new Init instrument; one selected cell plays it
 const createInstrument = () => {
   const name = askName('Instrument name:')
@@ -91,21 +99,6 @@ const createInstrument = () => {
   if (state.selection.length !== 1) return
   const { sid, cid } = lastSelected(state.selection)
   state.patches[state.pid].scenes[sid].channels[cid].origin = id
-}
-
-// the Instrument bar's picker: the factory by category as in the library, yours last
-export const librarySelectGroups = (
-  entries: readonly Snapshot<LibraryEntry>[],
-): { label: string | null; entries: Snapshot<LibraryEntry>[] }[] => {
-  const byName = [...entries].sort((a, b) => a.name.localeCompare(b.name))
-  const yours = byName.filter((e) => !e.system)
-  return [
-    ...groupByCategory(
-      byName.filter((e) => e.system),
-      categoryOf,
-    ).map((g) => ({ label: g.category, entries: g.entries })),
-    ...(yours.length ? [{ label: 'Your instruments', entries: yours }] : []),
-  ]
 }
 
 // a kit's ▶ plays its voices 1-6 in turn; a patch kit's, those of its scene A
@@ -207,7 +200,12 @@ const LibraryBrowser = ({ category }: { category: string }) => {
           aria-current={current || undefined}
           onClick={(ev) => {
             ev.preventDefault()
+            // a double click's second click: the first one already applied (or was declined)
+            if (ev.detail > 1) return
             assignFromLibrary(inst.id)
+          }}
+          onDoubleClick={() => {
+            if (selectionHolds(inst.id)) state.browserOn = false
           }}
         >
           <UserName name={inst.name} />
@@ -228,10 +226,8 @@ const LibraryBrowser = ({ category }: { category: string }) => {
             <Action
               icon="copy"
               label="duplicate"
-              title={edited ? TITLE.copyInstrument : TITLE.copyLibraryEntry}
-              onClick={() =>
-                duplicateEntry(inst.id, edited ? editedCell() : null)
-              }
+              title={TITLE.copyLibraryEntry}
+              onClick={() => duplicateEntry(inst.id, null)}
             />
             <Action
               icon="export"

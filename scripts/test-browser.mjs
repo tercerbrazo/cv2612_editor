@@ -39,6 +39,7 @@ import {
   BROWSER_TABS,
   CATEGORIES,
   USER_CATEGORY,
+  YOUR_INSTRUMENTS,
 } from '../src/utils/categories.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
 import { followMessage, releaseMessage } from '../src/utils/follow.ts'
@@ -50,6 +51,7 @@ import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import {
   CURRENT_VERSION as CURRENT,
   defaultBankIds,
+  factoryCategories,
   factoryLibrary,
   INIT_INSTRUMENT_ID,
 } from '../src/utils/persist.ts'
@@ -1007,19 +1009,11 @@ ok(
     'the edit undone',
     async () => (await cellName()) === 'DX Piano 01' || null,
   )
-  // save / revert in the bar, save as (⧉ on the edited sound's Library row): each only when it
-  // applies; a factory sound is only ever copied
-  const actions = async () => {
-    const inBar = await js(
-      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button:not(:disabled)')].map((b) => b.getAttribute('aria-label')).filter((t) => ['save', 'revert'].includes(t))`,
+  // save / revert / save as… in the bar: each only when it applies; a factory sound is only ever copied
+  const actions = () =>
+    js(
+      `[...document.querySelectorAll('section.instrument nav.section-bar .toolbar button:not(:disabled)')].map((b) => b.getAttribute('aria-label')).filter((t) => ['save', 'save as…', 'revert'].includes(t))`,
     )
-    await openLibrary(INST_LIB)
-    const saveAs = await js(
-      `!!${rowButton(currentRow(INST_LIB), 'duplicate')}?.matches('[title="${TITLE.copyInstrument}"]:not(:disabled)')`,
-    )
-    await closeLibrary(INST_LIB)
-    return saveAs ? [...inBar, 'save as…'] : inBar
-  }
   const setTl4 = (v) =>
     js(
       `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
@@ -1047,7 +1041,7 @@ ok(
   await js(
     `window.__asked = null; window.prompt = (_, d) => ((window.__asked = d), d)`,
   )
-  await currentAction(INST_LIB, 'duplicate')
+  await click(textButton('save as…'))
   await until(
     'saved as a copy',
     async () => (await cellName()) === 'DX Piano 01 (2)' || null,
@@ -1079,6 +1073,17 @@ ok(
     'saved back',
     async () => (await cellName()) === 'DX Piano 01 (2)' || null,
   )
+  // save as… keeps the cell's unsaved edits: the cell plays the copy, clean
+  await setTl4(33)
+  await until(
+    'edited before save as',
+    async () => (await cellName()) !== 'DX Piano 01 (2)' || null,
+  )
+  await click(textButton('save as…'))
+  await until(
+    'save as… takes the edit',
+    async () => (await cellName()) === 'DX Piano 01 (3)' || null,
+  )
   // a click in the Library loads the sound and leaves the Library open, to try the next one
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
@@ -1102,7 +1107,7 @@ ok(
   )
   assert.deepEqual(
     instBar.map((g) => g.map((b) => b.label)),
-    [['note', 'arpeggio'], ['save', 'revert'], ['library']],
+    [['note', 'arpeggio'], ['save', 'revert', 'save as…'], ['library']],
   )
   const flat = (b) => b.flat()
   assert.deepEqual(
@@ -1187,7 +1192,7 @@ ok(
   await currentAction(INST_LIB, 'rename')
   await until(
     'renamed into a copy',
-    async () => (await cellName()) === 'DX Piano 01 (3)' || null,
+    async () => (await cellName()) === 'DX Piano 01 (4)' || null,
   )
   assert.equal(await tl4Value(), '77', 'the copy keeps the edits')
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
@@ -3963,12 +3968,17 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await clickRow(row('Third'), 'delete')
   assert.deepEqual(await names(), [only, 'Second B'])
   assert.equal(await current(), 'Second B', 'moves to the previous patch')
-  // a click on a row switches to it and the Library stays open
+  // a click on a row switches to it and closes the Library; row actions leave it open
+  assert.ok(await isOpen(PATCH_LIB), 'row actions leave the Library open')
   await click(`${row(only)}.querySelector('a')`)
   await until('switched by a click', async () =>
     (await current()) === only ? true : null,
   )
-  assert.ok(await isOpen(PATCH_LIB), 'a pick leaves the Library open')
+  await until(
+    'a pick closes the Library',
+    async () => !(await isOpen(PATCH_LIB)) || null,
+  )
+  await openLibrary(PATCH_LIB)
   await clickRow(row(only), 'delete')
   assert.deepEqual(await names(), ['Second B'])
   assert.equal(await current(), 'Second B', 'the first one moves to the next')
@@ -4018,7 +4028,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     async () => !(await isOpen(PATCH_LIB)) || null,
   )
   ok(
-    'Patch Library: the bar keeps picker, LIVE and Library; new, rename, delete act on their row (confirm by name, cancel keeps it, neighbour, last one stays), a pick switches and keeps it open, patch kits there, Escape closes',
+    'Patch Library: the bar keeps picker, LIVE and Library; new, rename, delete act on their row (confirm by name, cancel keeps it, neighbour, last one stays), a pick switches and closes it, row actions keep it open, patch kits there, Escape closes',
   )
 }
 
@@ -4106,6 +4116,66 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     async () => (await cellName()) === 'Fresh One' || null,
   )
   assert.ok(await isOpen(INST_LIB), 'new leaves the Library open')
+  // ⧉ on the edited sound's row copies the saved instrument, never the cell's unsaved edits
+  const setTl = (v) =>
+    js(
+      `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+  await setTl(99)
+  await until(
+    'Fresh One edited',
+    async () => (await cellName()) !== 'Fresh One' || null,
+  )
+  await js(`window.prompt = (_, d) => d`)
+  await clickRow(currentRow(INST_LIB), 'duplicate')
+  const withCopy = await until('the copy saved', async () => {
+    const s = JSON.parse(await js(`localStorage.getItem(${SK.lastState})`))
+    return Object.values(s.library).some((e) => e.name === 'Fresh One (2)')
+      ? s
+      : null
+  })
+  const byName = (n) =>
+    Object.entries(withCopy.library).find(([, e]) => e.name === n)
+  assert.deepEqual(
+    byName('Fresh One (2)')[1].instrument,
+    byName('Fresh One')[1].instrument,
+    'the copy is the saved sound, not the edit',
+  )
+  const { sid: eSid, cid: eCid } = withCopy.selection[0]
+  assert.equal(
+    withCopy.patches[withCopy.pid].scenes[eSid].channels[eCid].origin,
+    byName('Fresh One')[0],
+    'the cell keeps its instrument',
+  )
+  assert.ok((await cellName()).endsWith('(*)'), 'and its unsaved edit')
+  // a double click applies once and closes; declined, it asks once and stays open
+  const dbl = async (name) => {
+    await js(`${entry(name)}.scrollIntoView({ block: 'center' })`)
+    await doubleClick(entry(name))
+  }
+  await js(
+    `window.__asked = 0; window.confirm = () => { window.__asked++; return false }`,
+  )
+  await dbl('SyncLead')
+  await sleep(300)
+  assert.equal(
+    await js('window.__asked'),
+    1,
+    'a double click asks once before dropping an edit',
+  )
+  assert.ok(await isOpen(INST_LIB), 'declined, the Library stays open')
+  assert.ok((await cellName()).endsWith('(*)'), 'declined, the edit stays')
+  await js(`window.confirm = () => true`)
+  await dbl('SyncLead')
+  await until(
+    'SyncLead by a double click',
+    async () => (await cellName()) === 'SyncLead' || null,
+  )
+  await until(
+    'a double click closes the Library',
+    async () => !(await isOpen(INST_LIB)) || null,
+  )
+  await openLibrary(INST_LIB)
   await click(
     `document.querySelector('#browser .browser-tabs a[data-tab="patch"]')`,
   )
@@ -4155,6 +4225,121 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   ok(
     'Instrument Library: a pick loads the sound and stays open (three in a row, Copy from Patch too), its row marked and holding every instrument action; another row duplicates, renames and exports its own entry; ✚ makes one the cell plays; Escape goes back to Instruments, then closes; the picker is grouped by category and ↓ changes the sound live',
+  )
+}
+
+// a double click in the Instrument Library sends the module what one click sends, nothing twice
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__sent = []
+      const out = { id: 'pout', name: 'Preset Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const ma = { inputs: new Map(), outputs: new Map([['pout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      navigator.requestMIDIAccess = async () => ma
+    })()`,
+  })
+  await open(null)
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'pout')`,
+  )
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor with the fake MIDI Out',
+    `!!document.querySelector('button[title="${TITLE.browse}"]')`,
+  )
+  const entry = (name) =>
+    `document.querySelector('#browser .instrument-entry a[title=${JSON.stringify(name)}]')`
+  const settle = async () => {
+    let n = -1
+    for (;;) {
+      await sleep(400)
+      const m = await js('window.__sent.length')
+      if (m === n) return
+      n = m
+    }
+  }
+  const sentBy = async (action) => {
+    await settle()
+    await js('window.__sent = []')
+    await action()
+    await settle()
+    return js('window.__sent')
+  }
+  await openLibrary(INST_LIB)
+  const once = await sentBy(() => click(entry('SyncLead')))
+  assert.ok(once.length > 0, 'fixture: a pick reaches the module')
+  await sentBy(() => click(entry('Init')))
+  const twice = await sentBy(async () => {
+    await js(`${entry('SyncLead')}.scrollIntoView({ block: 'center' })`)
+    await doubleClick(entry('SyncLead'))
+  })
+  assert.deepEqual(twice, once, 'a double click sends what one click sends')
+  assert.ok(!(await isOpen(INST_LIB)), 'and closes the Library')
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    `Instrument Library double click: ${once.length} MIDI messages, the same as one click, and the Library closes`,
+  )
+}
+
+// every instrument <select> in the editor groups the factory by category, yours last
+{
+  const categories = factoryCategories(FACTORY_JSON)
+  await open(null)
+  await openLibrary(INST_LIB)
+  await js(`window.prompt = () => 'Mine'`)
+  await headerAction(INST_LIB, 'new')
+  await until(
+    'Mine in the library',
+    async () =>
+      (await js(
+        `Object.values(JSON.parse(localStorage.getItem(${SK.lastState})).library).some((e) => e.name === 'Mine')`,
+      )) || null,
+  )
+  await closeLibrary(INST_LIB)
+  // [options seen, mislabelled] per select listing library instruments
+  const sweep = () =>
+    js(`(() => {
+      const lib = JSON.parse(localStorage.getItem(${SK.lastState})).library
+      const cats = ${JSON.stringify(categories)}
+      const want = (id) => lib[id].system ? (cats[id] ?? null) : ${JSON.stringify(YOUR_INSTRUMENTS)}
+      return [...document.querySelectorAll('select')]
+        .filter((s) => [...s.options].some((o) => o.value in lib))
+        .map((s) => {
+          const opts = [...s.options].filter((o) => o.value in lib)
+          const bad = opts.filter((o) => (o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : null) !== want(o.value))
+          return [s.getAttribute('aria-label'), opts.length, bad.slice(0, 3).map((o) => o.textContent + ' in ' + (o.parentElement.label ?? 'no group'))]
+        })
+    })()`)
+  const libSize = await js(
+    `Object.keys(JSON.parse(localStorage.getItem(${SK.lastState})).library).length`,
+  )
+  const onPatch = await sweep()
+  assert.deepEqual(
+    onPatch.map(([label]) => label),
+    ['instrument'],
+    'the Patch page has one: the Instrument bar',
+  )
+  await cdp('Page.navigate', { url: `${ORIGIN}/system#admin` })
+  await until('the bank panel', () =>
+    js(`document.querySelectorAll('.bank-slot').length || null`),
+  )
+  await unfold()
+  const slots = await js(`document.querySelectorAll('.bank-slot').length`)
+  // the editor stays mounted, hidden, beside the System page
+  const onSystem = (await sweep()).filter(([label]) => label !== 'instrument')
+  assert.deepEqual(
+    onSystem.map(([label]) => label),
+    Array.from({ length: slots }, (_, i) => `Bank position ${i + 1}`),
+    'the System page has one per bank slot',
+  )
+  for (const [, n, bad] of [...onPatch, ...onSystem]) {
+    assert.equal(n, libSize, 'every library instrument is listed')
+    assert.deepEqual(bad, [], 'each sits in its category group')
+  }
+  ok(
+    `instrument selects: ${onPatch.length + onSystem.length} (bar + ${slots} bank slots), all grouped by category, yours last`,
   )
 }
 
@@ -5422,11 +5607,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [[0xb0, MOD_W_CC, SCENE_W_CC[0]]],
     'after the reload, W goes once to the scene still selected (A)',
   )
-  // in the Instrument bar's revert column: both bars end in their Library button
+  // in the Instrument bar's save-as column: both bars end in their Library button
   const [fx, bx] = await js(
-    `[${live}.getBoundingClientRect().left, document.querySelector('section.instrument nav.section-bar button[aria-label="revert"]').getBoundingClientRect().left]`,
+    `[${live}.getBoundingClientRect().left, document.querySelector('section.instrument nav.section-bar button[aria-label="save as…"]').getBoundingClientRect().left]`,
   )
-  assert.ok(Math.abs(fx - bx) <= 1, `Live at x=${fx}, revert at x=${bx}`)
+  assert.ok(Math.abs(fx - bx) <= 1, `Live at x=${fx}, save as at x=${bx}`)
   const allOn = await js('window.__all.length')
   await click(live)
   await until(

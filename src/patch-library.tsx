@@ -84,6 +84,7 @@ const PatchList = () => {
                 onClick={(ev) => {
                   ev.preventDefault()
                   state.pid = p.id
+                  libraryUi.patchOn = false
                 }}
               >
                 <UserName name={p.name} />
