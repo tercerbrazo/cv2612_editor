@@ -155,6 +155,7 @@ const getParamOptions = (id: Param, current = -1): ParamOption[] => {
     [PlayModeEnum.SEQ]: '🔵 SEQ',
     [PlayModeEnum.RAND]: '🟣 RAND',
     [PlayModeEnum.POLY]: '⚪ POLY',
+    [PlayModeEnum.MULTI]: '🩵 MULTI',
   }
 
   // CV quantizer scales, indexed by the value sent to the module.
