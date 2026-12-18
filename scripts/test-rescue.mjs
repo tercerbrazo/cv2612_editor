@@ -78,4 +78,15 @@ assert.equal(saved.has(STORAGE_KEY.lastStateUnreadable), false)
 assert.equal(saved.has(STORAGE_KEY.lastStateUnreadableMore), false)
 ok('Dismiss drops them all')
 
+saved.set(STORAGE_KEY.lastStateUnreadable, v14)
+saved.set(STORAGE_KEY.lastStateUnreadableMore, "another build's list")
+assert.equal(keepUnreadable(v18), true)
+assert.deepEqual(
+  rescue.saves,
+  [v14, "another build's list", v18],
+  'a later-saves entry this build cannot parse was dropped instead of kept as one more save',
+)
+dropUnreadable()
+ok('a later-saves entry it cannot parse is kept as one more save')
+
 console.log(`\n${n} rescue checks passed`)

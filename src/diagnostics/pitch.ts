@@ -183,25 +183,24 @@ export function estimatePitch(
   }
 }
 
-// frames delivered per wall-clock second, least squares over [ms, frames] points
+// frames delivered per wall-clock second over [ms, frames] arrival points; a busy main thread
+// only ever delays arrivals, so the earliest arrival near each end is the one on the clock
 export function deliveredRate(points: readonly [number, number][]): number {
   const n = points.length
   if (n < 2) return Number.NaN
-  let mt = 0
-  let mf = 0
-  for (const [t, f] of points) {
-    mt += t
-    mf += f
+  const q = Math.max(1, Math.floor(n / 4))
+  let a = points[0]
+  let b = points[n - 1]
+  for (let pass = 0; pass < 2; pass++) {
+    const perMs = (b[1] - a[1]) / (b[0] - a[0])
+    if (!(perMs > 0)) return Number.NaN
+    const lag = (p: readonly [number, number]) => p[0] - p[1] / perMs
+    const earliest = (from: number, to: number) =>
+      points.slice(from, to).reduce((x, y) => (lag(y) < lag(x) ? y : x))
+    a = earliest(0, q)
+    b = earliest(n - q, n)
   }
-  mt /= n
-  mf /= n
-  let num = 0
-  let den = 0
-  for (const [t, f] of points) {
-    num += (t - mt) * (f - mf)
-    den += (t - mt) ** 2
-  }
-  return den > 0 ? (num / den) * 1000 : Number.NaN
+  return b[0] > a[0] ? ((b[1] - a[1]) / (b[0] - a[0])) * 1000 : Number.NaN
 }
 
 export const db = (ratio: number): number => 20 * Math.log10(ratio)

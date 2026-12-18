@@ -150,6 +150,18 @@ for (const note of TEST_NOTES) {
     48000,
   )
   ok(!hiss.ok, `white noise gave a pitch: ${hiss.hz}`)
+  // a glide over two octaves: every frame periodic, few near the median
+  const fs = 48000
+  let ph = 0
+  const glide = Float32Array.from({ length: fs }, (_, i) => {
+    ph += (2 * Math.PI * 200 * 4 ** (i / fs)) / fs
+    return 0.3 * Math.sin(ph)
+  })
+  const g = estimatePitch(glide, fs)
+  ok(
+    !g.ok && /frames stable/.test(g.reason),
+    `a glide gave one pitch: ${g.reason ?? g.hz}`,
+  )
 }
 
 // a pitch stepping by two V/OCT counts inside the note is not one stable pitch
@@ -180,6 +192,29 @@ for (const note of TEST_NOTES) {
   }
   const r = deliveredRate(pts)
   ok(Math.abs(r / 44100 - 1) < CLOCK_TOLERANCE / 10, `delivered rate ${r}`)
+}
+
+// a stalled main thread delivers late, never early: a 1 s backlog flushed at the end is no clock error
+{
+  for (const stallMs of [500, 1000]) {
+    const pts = []
+    for (let k = 0; k < (9 * 48000) / 128; k++) {
+      const frames = (k + 1) * 128
+      const t = (frames / 48000) * 1000
+      pts.push([t > 9000 - stallMs ? 9000 : t, frames])
+    }
+    const r = deliveredRate(pts)
+    ok(
+      Math.abs(r / 48000 - 1) < CLOCK_TOLERANCE / 10,
+      `${stallMs} ms stall read as a clock off by ${((r / 48000 - 1) * 100).toFixed(2)} %`,
+    )
+  }
+  const drift = []
+  for (let k = 0; k < 3000; k++) drift.push([k * 1.01, k * 48])
+  ok(
+    Math.abs(deliveredRate(drift) / (48000 / 1.01) - 1) < 1e-6,
+    'a real rate difference still reads as one',
+  )
 }
 
 // --- firmware model ------------------------------------------------------
@@ -344,6 +379,25 @@ const run = (f, capture = CAPTURE, ctx = CTX) =>
   ok(
     !d.ok && d.evidence.some((e) => /S1 detune \+2/.test(e)),
     d.evidence.join('\n'),
+  )
+  const silent = toResults(TEST_NOTES.map((n) => reading(n, 0, { hz: null })))
+  const none = soundVerdict(mod, silent, TEST_INSTRUMENT, 0)
+  ok(!none.ok && /could not be measured/.test(none.title), none.title)
+  const off = soundVerdict(mod, sharp, TEST_INSTRUMENT, 0)
+  ok(
+    !off.ok && /Nothing in the instrument data/.test(off.cause),
+    `an offset no data explains is not blamed on the instrument: ${off.cause}`,
+  )
+  const vib = {
+    ...TEST_INSTRUMENT,
+    fms: 3,
+  }
+  const wobbly = soundVerdict(mod, sharp, vib, 5)
+  ok(
+    !wobbly.ok &&
+      /instrument itself/.test(wobbly.cause) &&
+      wobbly.evidence.some((e) => /LFO vibrato/.test(e)),
+    `FMS with the LFO on is named as vibrato: ${wobbly.evidence.join(' | ')}`,
   )
   // detune 7 is -0 on the chip, heard like 3
   const seven = soundShift7()

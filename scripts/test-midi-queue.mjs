@@ -222,4 +222,15 @@ assert.deepEqual(
   'the tab that took over is not told a SYNC was cut short',
 )
 console.log('ok - the tab that took over learns the SYNC was cut short')
+
+const garbled = new Event('storage')
+garbled.key = STORAGE_KEY.sendCut
+garbled.newValue = '{not json'
+window.dispatchEvent(garbled)
+assert.deepEqual(
+  sendCut.there,
+  { messages: 7, sync: true },
+  "another build's unreadable cut replaced or broke what the owner offers",
+)
+console.log('ok - a cut it cannot read changes nothing the owner offers')
 process.exit(0)

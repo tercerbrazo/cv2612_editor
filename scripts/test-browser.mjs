@@ -14,6 +14,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import * as zip from '@zip.js/zip.js'
 import { PREVIEW_PHRASE_S } from '../src/audio/opn2Core.ts'
 import { momentaryMax, TARGET_LUFS } from '../src/audio/ym2612.js'
@@ -31,6 +32,7 @@ import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { SEND_SYNC } from '../src/send-cut.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
+import { MANUAL_FILE } from '../src/use-hash-view.ts'
 import { readBankFile } from '../src/utils/bankFile.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
 import {
@@ -69,6 +71,7 @@ import {
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { buildStateMessages } from '../src/utils/syncMessages.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
+import { servesBuild } from './browser-harness.mjs'
 import { FACTORY_JSON, FACTORY_SOUNDS } from './factory-bank.mjs'
 import {
   randomFurnace,
@@ -82,6 +85,7 @@ import {
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 import { syxToFlash } from './syx-decode.mjs'
+import { keyPayload, frame as telemetryFrame } from './telemetry-frames.mjs'
 import {
   ALLOW,
   auditPage,
@@ -143,6 +147,8 @@ async function reloaded(trigger, what, check) {
 }
 
 const work = mkdtempSync(join(tmpdir(), 'cv2612-browser-'))
+// BROWSER_COVERAGE=DIR: the page's V8 coverage, mapped by scripts/coverage.mjs browser DIR
+const COVERAGE_DIR = process.env.BROWSER_COVERAGE
 const outDir = join(work, 'dist')
 const procs = []
 // each child leads its own process group, so its own children (Chrome's renderers) die with it.
@@ -188,7 +194,15 @@ const VITE = new URL('../node_modules/vite/bin/vite.js', import.meta.url)
   .pathname
 execFileSync(
   process.execPath,
-  [VITE, 'build', '--outDir', outDir, '--logLevel', 'error'],
+  [
+    VITE,
+    'build',
+    '--outDir',
+    outDir,
+    '--logLevel',
+    'error',
+    ...(COVERAGE_DIR ? ['--sourcemap'] : []),
+  ],
   { stdio: 'inherit' },
 )
 const vite = start('vite preview', process.execPath, [
@@ -202,7 +216,7 @@ const vite = start('vite preview', process.execPath, [
   '--host',
   '127.0.0.1',
 ])
-await vite('vite preview', () => fetch(ORIGIN).then((r) => r.ok))
+await vite('vite preview', servesBuild(outDir, ORIGIN))
 
 const profile = join(work, 'profile')
 const chrome = start('chrome', findChrome(), [
@@ -239,6 +253,9 @@ await new Promise((r, j) => {
 let nextId = 1
 const pending = new Map()
 const errors = []
+// coverage's about:blank stop runs the injected stubs too, outside a secure context
+let detour = false
+let detourErrors = 0
 const leavePrompts = []
 ws.onmessage = (m) => {
   const msg = JSON.parse(m.data)
@@ -246,6 +263,25 @@ ws.onmessage = (m) => {
     const { resolve, reject } = pending.get(msg.id)
     pending.delete(msg.id)
     msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result)
+  } else if (msg.method === 'Debugger.paused' && COVERAGE_DIR) {
+    // the beforeunload breakpoint below: the leaving page's counts, before it goes; a
+    // dispatched (untrusted) one only probes the prompt, and pausing on each poll starves the page
+    cdpSend('Debugger.evaluateOnCallFrame', {
+      callFrameId: msg.params.callFrames[0].callFrameId,
+      expression: 'window.event?.isTrusted !== false',
+      returnByValue: true,
+    })
+      .then(
+        (r) => r.result.value,
+        () => true,
+      )
+      .then((trusted) => trusted && takeCoverage())
+      .catch((e) =>
+        console.error(
+          `browser coverage: a take on unload failed: ${e.message}`,
+        ),
+      )
+      .finally(() => cdpSend('Debugger.resume'))
   } else if (
     msg.method === 'Page.javascriptDialogOpening' &&
     msg.params.type === 'beforeunload'
@@ -259,21 +295,22 @@ ws.onmessage = (m) => {
       `test-browser: the page opened a ${msg.params.type} dialog: ${msg.params.message}`,
     )
     process.exit(1)
-  } else if (msg.method === 'Runtime.exceptionThrown')
+  } else if (msg.method === 'Runtime.exceptionThrown' && detour) detourErrors++
+  else if (msg.method === 'Runtime.exceptionThrown')
     errors.push(
       msg.params.exceptionDetails.exception?.description ??
         msg.params.exceptionDetails.text,
     )
 }
 const CDP_TIMEOUT_MS = 15000
-const cdp = (method, params = {}) =>
+const cdpSend = (method, params = {}) =>
   new Promise((resolve, reject) => {
     const id = nextId++
     const timer = setTimeout(() => {
       pending.delete(id)
       reject(
         new Error(
-          `test-browser: ${method} got no answer in ${CDP_TIMEOUT_MS} ms`,
+          `test-browser: ${method} got no answer in ${CDP_TIMEOUT_MS} ms: ${JSON.stringify(params).slice(0, 300)}`,
         ),
       )
     }, CDP_TIMEOUT_MS)
@@ -289,6 +326,63 @@ const cdp = (method, params = {}) =>
     })
     ws.send(JSON.stringify({ id, method, params }))
   })
+// precise coverage resets on each take: take it before every navigation, sum them at the end
+const coverage = []
+const PRECISE = { callCount: true, detailed: true }
+const takeCoverage = async () =>
+  coverage.push(...(await cdpSend('Profiler.takePreciseCoverage')).result)
+const cdp = async (method, params = {}) => {
+  if (COVERAGE_DIR && (method === 'Page.navigate' || method === 'Page.reload'))
+    await takeCoverage()
+  // under precise coverage a page navigated straight to the next keeps its Wasm memory:
+  // Instance() hits OOM after 127 manual loads. Passing through about:blank and a GC frees it.
+  if (COVERAGE_DIR && method === 'Page.navigate') {
+    detour = true
+    await cdpSend('Page.navigate', { url: 'about:blank' })
+    await cdpSend('HeapProfiler.collectGarbage')
+    detour = false
+  }
+  return cdpSend(method, params)
+}
+if (COVERAGE_DIR) {
+  await cdpSend('Profiler.enable')
+  await cdpSend('Profiler.startPreciseCoverage', PRECISE)
+  // a page that reloads itself (restore, an update) would take its counts with it: pause it on the way out
+  await cdpSend('Debugger.enable')
+  await cdpSend('DOMDebugger.setEventListenerBreakpoint', {
+    eventName: 'beforeunload',
+  })
+  await cdpSend('Page.addScriptToEvaluateOnNewDocument', {
+    source: "addEventListener('beforeunload', () => {})",
+  })
+}
+const writeCoverage = async () => {
+  await takeCoverage()
+  const bundles = {}
+  for (const r of coverage) {
+    if (bundles[r.url] || !r.url.startsWith(ORIGIN)) continue
+    const path = new URL(r.url).pathname
+    const built = join(outDir, path)
+    const text = existsSync(`${built}.map`) ? readFileSync(built, 'utf8') : null
+    if (text)
+      bundles[r.url] = {
+        base: pathToFileURL(built).href,
+        lineLengths: text.split('\n').map((l) => l.length),
+        map: JSON.parse(readFileSync(`${built}.map`, 'utf8')),
+      }
+  }
+  const kept = coverage.filter((r) => bundles[r.url])
+  assert.ok(kept.length, 'browser coverage: no script with a source map ran')
+  mkdirSync(COVERAGE_DIR, { recursive: true })
+  writeFileSync(
+    join(COVERAGE_DIR, `browser-${process.pid}.json`),
+    JSON.stringify({ result: kept, bundles }),
+  )
+  console.log(
+    `browser coverage: ${kept.length} script runs from ${Object.keys(bundles).length} bundles`,
+  )
+}
+
 const js = async (expression) => {
   const r = await cdp('Runtime.evaluate', {
     expression,
@@ -413,6 +507,10 @@ const unfold = async () => {
     ),
   )
 }
+// the tutorial's own document, loaded and its modules run: the iframe's first about:blank
+// is also 'complete', and the src attribute is set before the load starts
+const tutorialLoaded = (hash = '') =>
+  `(() => { const w = document.querySelector('iframe.manual-frame')?.contentWindow; return (w?.location.pathname === ${JSON.stringify(MANUAL_FILE)} && w.location.hash === ${JSON.stringify(hash)} && w.document.readyState === 'complete') || null })()`
 const toView = async (name) => {
   const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
   for (let attempt = 1; ; attempt++) {
@@ -1479,7 +1577,7 @@ ok(
   await until('tutorial frame at #mod', () =>
     js(
       // input sent while the frame is still loading never reaches the page
-      `(() => { const f = document.querySelector('iframe.manual-frame'); return ((f?.getAttribute('src') ?? '').endsWith('#mod') && f.contentDocument?.readyState === 'complete') || null })()`,
+      tutorialLoaded('#mod'),
     ),
   )
   assert.ok(
@@ -1487,6 +1585,29 @@ ok(
     'the ? does not reload the page',
   )
   assert.equal(await js(`location.pathname + location.hash`), '/manual#mod')
+  const frameHash = `document.querySelector('iframe.manual-frame').contentWindow.location.hash`
+  await js(`location.hash = '#feedback'`)
+  await until('a pasted section reaching the tutorial', () =>
+    js(`${frameHash} === '#feedback' || null`),
+  )
+  await js(`${frameHash} = '#algoritmos'`)
+  await until('the section the tutorial reports, in the URL', () =>
+    js(`location.pathname + location.hash === '/manual#algoritmos' || null`),
+  ).catch(async (e) => {
+    const at = await js(`[location.pathname + location.hash, ${frameHash}]`)
+    throw new Error(`${e.message}; editor at ${at[0]}, tutorial at ${at[1]}`)
+  })
+  assert.ok(await js(`window.__stayed === true`), 'a section change reloaded')
+  const activeView = `document.querySelector('nav.view-tabs a.active')?.textContent.trim()`
+  await js(`location.hash = '#programmer'`)
+  await until('a legacy #programmer link turned into #admin', () =>
+    js(`location.hash === '#admin' || null`),
+  )
+  assert.equal(await js(activeView), 'System', '#programmer opens System')
+  ok(
+    'on /manual a pasted section scrolls the tutorial and its section lands in the URL; #programmer becomes #admin on System',
+  )
+  await js(`location.hash = ''`)
   await toView('Editor')
   assert.equal(await axisText('y'), 'bind · 0', 'none unbinds that axis')
   assert.ok(await js(`!document.querySelector('.learn-hint')`))
@@ -2820,6 +2941,128 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
 }
 
+// the Monitor over a faked bridge port: keyframes in, exact values on screen, a jack change logged, then a clean disconnect
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      let feed = null
+      const port = {
+        readable: null,
+        writable: new WritableStream({ write() {} }),
+        getInfo: () => ({ usbVendorId: 0x2341 }),
+        async open() { port.readable = new ReadableStream({ start(c) { feed = c } }) },
+        async close() { port.readable = null },
+        async setSignals() {},
+      }
+      window.__serial = { feed: (bytes) => feed.enqueue(Uint8Array.from(bytes)), opened: () => !!feed }
+      Object.defineProperty(navigator, 'serial', {
+        value: { getPorts: async () => [port], requestPort: async () => port },
+      })
+    })()`,
+  })
+  // a hash-only change would keep the page, and with it the real navigator.serial
+  await cdp('Page.navigate', { url: 'about:blank' })
+  await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
+  await until('the Monitor tab', () =>
+    js(
+      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+    ),
+  )
+  await toView('Monitor')
+  const bar = `document.querySelector('.monitor nav.monitor-bar')`
+  await click(
+    `[...${bar}.querySelectorAll('button')].find((b) => b.textContent === 'Connect serial')`,
+  )
+  await until('the faked port open', () =>
+    js('window.__serial.opened() || null'),
+  )
+  const tail = {
+    pitchRest: 62,
+    ledBright: 200,
+    bindMask: 0,
+    rawX: 1,
+    rawY: 2,
+    rawZ: 3,
+    stackFree: 210,
+    fwMajor: 2,
+    fwMinor: 5,
+  }
+  const send = (over) =>
+    js(
+      `window.__serial.feed(${JSON.stringify([...telemetryFrame('K', keyPayload({ ...tail, ...over }))])})`,
+    )
+  const rows = () =>
+    js(
+      `Object.fromEntries([...document.querySelectorAll('.monitor .live .row')].map((r) => [r.querySelector('.k').textContent, r.querySelector('.v').textContent]))`,
+    )
+  await send({})
+  await until(
+    'the keyframe on screen',
+    async () => (await rows())['loop / drops'] || null,
+  )
+  const r = await rows()
+  assert.equal(r['loop / drops'], '1127/s / 2', 'loopRate 1127, dropCount 2')
+  assert.equal(r.K, '41')
+  assert.equal(r['mod wxyz'], '-128,0,12,-18')
+  assert.equal(r['tu / tr'], '64 / 63')
+  assert.equal(r['TL0 / TL3'], '28 / 15')
+  assert.match(
+    r['note / mode'],
+    /\(45\) \[MONO\] Q:/,
+    'note 45, MONO, quantized',
+  )
+  assert.match(r.X, /\(135\)\*$/, 'X 135, jack in')
+  assert.match(r.Y, /\(134\)\.$/, 'Y 134, no jack')
+  assert.match(r.firmware, /^v2\.5/)
+  assert.equal(
+    await js(`${bar}.querySelector('.status').textContent`),
+    '● connected 38400',
+  )
+  await send({ jackFlags: 0b111 })
+  await until('Y and Z jacks in', async () => {
+    const n = await rows()
+    return (n.Y?.endsWith('*') && n.Z?.endsWith('*')) || null
+  })
+  await click(
+    `[...${bar}.querySelectorAll('button')].find((b) => b.textContent === 'Disconnect')`,
+  )
+  await until('the Monitor back to disconnected', () =>
+    js(
+      `${bar}.querySelector('.status').textContent === '○ disconnected' || null`,
+    ),
+  )
+  const logText = () =>
+    js(`document.querySelector('.monitor .event-log').textContent`)
+  await until(
+    'the disconnect in the log',
+    async () =>
+      (await logText()).includes('--- serial disconnected ---') || null,
+  )
+  assert.deepEqual(
+    (await logText()).split('·').filter(Boolean),
+    [
+      '--- serial connected (38400 baud) ---',
+      '⚠ no MIDI output selected — telemetry stays OFF (the toggle needs it). Pick one in the Editor tab, then reconnect.',
+      'mode → [MONO]',
+      'Y connected',
+      'Z connected',
+      '--- serial disconnected ---',
+    ],
+    'the event log, in order',
+  )
+  assert.match(
+    await js(`document.querySelector('.monitor .live').textContent`),
+    /waiting for telemetry/,
+    'no stale values once disconnected',
+  )
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    'monitor over a faked serial port: a v6 keyframe shows loop 1127/s, K 41, mods, tuning, TL, note 45 MONO and fw v2.5; two more jacks show; Disconnect clears the panel',
+  )
+}
+
 // the tutorial's labs: every preset and state sounds at the same level, through the worklet the page plays
 {
   const sw = readFileSync(join(outDir, 'sw.js'), 'utf8')
@@ -2948,10 +3191,17 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       await meter(lab, name)
     }
   }
+  // each press re-renders the lab's sound (~50 ms): PageUp steps 17, so at most 15 presses per position
   for (const v of [0, 42, 85, 170, 255]) {
-    await js(
-      `(() => { const k = document.getElementById('morph-knob'); k.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' })); for (let i = 0; i < ${v}; i++) k.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })) })()`,
+    const keys = [
+      'Home',
+      ...Array(Math.floor(v / 17)).fill('PageUp'),
+      ...Array(v % 17).fill('ArrowRight'),
+    ]
+    const at = await js(
+      `(() => { const k = document.getElementById('morph-knob'); for (const key of ${JSON.stringify(keys)}) k.dispatchEvent(new KeyboardEvent('keydown', { key })); return +k.getAttribute('aria-valuenow') })()`,
     )
+    assert.equal(at, v, `the morph knob reached ${at} by keys, not ${v}`)
     await meter('morphlab', `knob ${v}`)
   }
   for (const m of ['MORPH', 'OVERRIDE']) {
@@ -3813,7 +4063,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   await click(`document.querySelectorAll('#browser td.cell')[0]`)
   assert.ok(await isOpen(INST_LIB), 'Copy from Patch leaves it open too')
-  const escape = async () => {
+  const pressEscape = async () => {
     for (const type of ['keyDown', 'keyUp'])
       await cdp('Input.dispatchKeyEvent', {
         type,
@@ -3822,13 +4072,13 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
         windowsVirtualKeyCode: 27,
       })
   }
-  await escape()
+  await pressEscape()
   await until(
     'Escape back on Instruments',
     async () => (await activeTab()) === 'instruments' || null,
   )
   assert.ok(await isOpen(INST_LIB), 'the first Escape only leaves the tab')
-  await escape()
+  await pressEscape()
   await until('Escape closes it', async () => !(await isOpen(INST_LIB)) || null)
   // the picker groups the factory by category, yours last, and ↓ on it changes the sound
   const PICKER = `document.querySelector('section.instrument nav.section-bar > select')`
@@ -5993,10 +6243,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       async () => {
         await fresh()
         await toView('Tutorial')
-        await until('the tutorial', () =>
-          js(
-            `document.querySelector('iframe')?.contentDocument?.querySelectorAll('section').length || null`,
-          ),
+        // sections parse before the labs' modules run and fill their buttons: wait for load
+        await until('the tutorial, its labs running', () =>
+          js(tutorialLoaded()),
         )
       },
     ],
@@ -6154,7 +6403,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   console.log(
     `browser: UI audit allowlisted, with reasons:\n${[...allowedSeen].map(([k, why]) => `  ${k} — ${why}`).join('\n')}`,
   )
-  assert.deepEqual(bad, [], `UI invariants broken:\n${bad.join('\n')}`)
+  assert.deepEqual(
+    bad,
+    [],
+    `UI invariants broken:\n${bad.join('\n')}${errors.length ? `\npage errors so far, likely the cause:\n${errors.join('\n')}` : ''}`,
+  )
   assert.equal(totals.states, 2 * STATES.length)
   ok(
     `UI invariants on ${STATES.length} views, cards, popups and notices at 1400 and 390 px: ${totals.buttons} buttons in ${totals.rows} rows, ${totals.texts} texts (clipping, ${FONT_SCALE.length}-size scale, WCAG contrast), ${totals.controls} controls without overlap, ${totals.dialogs} dialogs closing on Escape, ${totals.actionRows} action rows aligned; ${allowedSeen.size} allowlisted`,
@@ -6430,6 +6683,9 @@ const openPage = async () => {
     `the SYNC stopped at the take-over (${atHandover} CCs out)`,
   )
 
+  // shown once tab 2 closes, tab 1 would take over first, as designed: frozen, it stands for a tab in
+  // another window, and the new tab's own boot claim is what is checked
+  await cdp('Page.setWebLifecycleState', { state: 'frozen' })
   await tab2.close()
   const tab3 = await openPage()
   await tab3.cdp('Page.bringToFront')
@@ -6438,6 +6694,7 @@ const openPage = async () => {
     (await owner(tab3, 'a new tab to own the editor once tab 2 closed')).value,
     '33',
   )
+  await cdp('Page.setWebLifecycleState', { state: 'active' })
   await tab3.close()
   // nobody owns it now: tab 1 takes it back the moment it is focused
   await cdp('Page.bringToFront')
@@ -6531,6 +6788,8 @@ const openPage = async () => {
     prompts + 1,
     'a reload mid-SYNC brings up the leave-page prompt',
   )
+  // the reloaded page claims the editor at boot, retrying while the old document lets go
+  await owner(tab1, 'tab 1 to own the editor again after its reload')
   await gesture(SYNC)
   await until('the second sync under way', () =>
     js('window.__sent.length > 3 || null'),
@@ -7919,7 +8178,8 @@ const openPage = async () => {
 
 assert.deepEqual(errors, [], `uncaught page errors: ${errors.join(' | ')}`)
 console.log(
-  `browser: ${groups} groups passed, no page errors; ${leavePrompts.length} leave-page prompts accepted, after groups ${leavePrompts.join(', ') || '-'}`,
+  `browser: ${groups} groups passed, no page errors (${detourErrors} on coverage's about:blank stop, not counted); ${leavePrompts.length} leave-page prompts accepted, after groups ${leavePrompts.join(', ') || '-'}`,
 )
+if (COVERAGE_DIR) await writeCoverage()
 ws.close()
 process.exit(0)

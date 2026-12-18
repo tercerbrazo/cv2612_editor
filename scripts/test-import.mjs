@@ -205,6 +205,25 @@ const ok = (name) => {
     'operator 1 multiplier 255 is out of range (0..15), read as 15',
     'operator 1 level 255 is out of range (0..127), read as 127',
   ])
+  // DT1 is the whole low nibble: 11 is out of range, not a quiet 3
+  const wideDt = [...dmpOp(0).slice(0, 8), 0x0b, ...dmpOp(0).slice(9)]
+  const rd = new ImportReport()
+  const dt = readDmp(
+    new Uint8Array([
+      0x0b,
+      0x02,
+      0x01,
+      ...badBody.slice(0, 4),
+      ...wideDt,
+      ...badBody.slice(4 + 11),
+    ]),
+    rd,
+  )
+  assert.equal(dt.operators[0].det, 3, 'DT1 11 keeps its low 3 bits')
+  assert.deepEqual(rd.notes, [
+    'FMS 255 is out of range (0..7), read as 7',
+    'operator 1 detune 11 is out of range (0..7), read as 3',
+  ])
   ok(
     'DMP: out-of-range fields, DT2, SSG-EG and extra bytes are read and reported',
   )

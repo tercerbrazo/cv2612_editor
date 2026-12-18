@@ -132,6 +132,8 @@ ok('the owning tab writes them', () => {
   for (const k of OWNER_KEYS) {
     assert.equal(writeItem(STORAGE_KEY[k], 'v'), true)
     assert.equal(saved.get(STORAGE_KEY[k]), 'v')
+    assert.equal(removeItem(STORAGE_KEY[k]), true)
+    assert.equal(saved.has(STORAGE_KEY[k]), false, `${k} removed`)
   }
 })
 

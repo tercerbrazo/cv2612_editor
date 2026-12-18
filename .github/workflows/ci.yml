@@ -25,7 +25,10 @@ jobs:
         with:
           node-version: 22
       - run: corepack enable && yarn install --immutable
-      - run: yarn test
+      - name: unit suites, V8 coverage held to scripts/coverage-baseline.json
+        run: NODE_V8_COVERAGE=$RUNNER_TEMP/cov-unit yarn test && node scripts/coverage.mjs unit "$RUNNER_TEMP/cov-unit"
+      - name: mutations of the encoders and decoders (each must make its suite fail)
+        run: node scripts/test-mutations.mjs
 
   # its own job: a unit-test failure must not hide a browser failure
   browser:
@@ -40,7 +43,9 @@ jobs:
           node-version: 22
       - run: corepack enable && yarn install --immutable
       - name: headless Chrome against a production build
-        run: CHROME=$(command -v google-chrome) yarn test:browser
+        run: CHROME=$(command -v google-chrome) BROWSER_COVERAGE=$RUNNER_TEMP/cov-browser yarn test:browser
+      - name: browser coverage held to scripts/coverage-baseline.json
+        run: node scripts/coverage.mjs browser "$RUNNER_TEMP/cov-browser"
 
   # seeded UI fuzz, time-boxed; locally: yarn test:fuzz --runs 20 --steps 600 --seconds 3600 --fw <cv2612_fw>
   fuzz:
