@@ -20,6 +20,7 @@
     "test:mutate-flash": "node scripts/mutate-flash.mjs",
     "test:mutate-bank-file": "node scripts/mutate-bank-file.mjs",
     "test:browser-flash": "node --experimental-transform-types scripts/test-browser-flash.mjs",
+    "test:browser-undo-views": "node --experimental-transform-types scripts/test-browser-undo-views.mjs",
     "test:fuzz": "node --experimental-transform-types scripts/fuzz-editor.mjs"
   },
   "devDependencies": {
