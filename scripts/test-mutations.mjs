@@ -465,6 +465,13 @@ const MUTATIONS = [
     ['manual-engine', 'voice-alloc'],
   ],
   [
+    'shipped bootloader.hex stamped with another BOOT_VERSION',
+    'src/utils/bootProtocol.gen.ts',
+    'export const BOOT_VERSION = 0x3',
+    'export const BOOT_VERSION = 0x2',
+    ['catalog'],
+  ],
+  [
     'shortcut acts on a hidden view',
     'src/view-keys.ts',
     '  if (shown !== view) return false\n',

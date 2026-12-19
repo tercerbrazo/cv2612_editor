@@ -675,7 +675,7 @@ export interface ModuleReport {
   lock: number
   clockOk: boolean
   eepromKept: boolean // EESAVE programmed: a chip erase keeps the EEPROM
-  bootloader: string | null // 'v2', 'v1 (no stamp)' or null
+  bootloader: string | null // 'v3', 'v1 (no stamp)' or null
   bootFuses: boolean // reset enters the boot section
   app: string | null // 'v2.5', 'present (no stamp)' or null
   calibrated: boolean
