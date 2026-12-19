@@ -95,4 +95,5 @@ export const BROWSER_SUITES = [
   ],
   ['browser-taken-names', 'node', TS, 'scripts/test-browser-taken-names.mjs'],
   ['browser-brief-notice', 'node', TS, 'scripts/test-browser-brief-notice.mjs'],
+  ['browser-library-rows', 'node', TS, 'scripts/test-browser-library-rows.mjs'],
 ]

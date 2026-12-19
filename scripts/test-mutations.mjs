@@ -492,6 +492,48 @@ const MUTATIONS = [
     '',
     ['browser-brief-notice'],
   ],
+  [
+    "library row actions reserve the name's width",
+    'src/styles.sass',
+    '      position: absolute\n      right: 100%',
+    '      position: static\n      right: 100%',
+    ['browser-library-rows'],
+  ],
+  [
+    'library row actions shown at rest',
+    'src/styles.sass',
+    '      visibility: hidden\n    &:hover, &:focus-within\n      .row-actions',
+    '      visibility: visible\n    &:hover, &:focus-within\n      .row-actions',
+    ['browser-library-rows'],
+  ],
+  [
+    'library row actions not shown on keyboard focus',
+    'src/styles.sass',
+    '    &:hover, &:focus-within\n      .row-actions',
+    '    &:hover\n      .row-actions',
+    ['browser-library-rows'],
+  ],
+  [
+    'library row name greyed on hover',
+    'src/styles.sass',
+    '      &:hover\n        background: none\n        color: inherit\n',
+    '',
+    ['browser-library-rows'],
+  ],
+  [
+    'library row hover tint not the current one',
+    'src/styles.sass',
+    '    &:hover\n      background: color.change($primary, $alpha: 0.1)',
+    '    &:hover\n      background: color.change($primary, $alpha: 0.3)',
+    ['browser-library-rows'],
+  ],
+  [
+    'library row actions hidden on touch',
+    'src/styles.sass',
+    '@media (hover: none) and (pointer: coarse)',
+    '@media (hover: none) and (pointer: none)',
+    ['browser-library-rows'],
+  ],
 ]
 
 const picked = process.argv.slice(2)

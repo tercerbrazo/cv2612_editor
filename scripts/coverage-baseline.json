@@ -501,14 +501,14 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 79.78,
-      "lines": 13799,
-      "missed": 2790
+      "line": 80.16,
+      "lines": 14003,
+      "missed": 2778
     },
     "files": {
       "src/App.tsx": {
-        "line": 98.56,
-        "lines": 208,
+        "line": 98.58,
+        "lines": 211,
         "missed": 3
       },
       "src/algorithm.tsx": {
@@ -532,8 +532,8 @@
         "missed": 2
       },
       "src/audio/live.ts": {
-        "line": 94.85,
-        "lines": 97,
+        "line": 95.37,
+        "lines": 108,
         "missed": 5
       },
       "src/audio/opn2Core.ts": {
@@ -582,9 +582,9 @@
         "missed": 0
       },
       "src/context.tsx": {
-        "line": 94.09,
-        "lines": 694,
-        "missed": 41
+        "line": 95.73,
+        "lines": 749,
+        "missed": 32
       },
       "src/diagnostics/Diagnostic.tsx": {
         "line": 90.32,
@@ -667,9 +667,9 @@
         "missed": 9
       },
       "src/flasher/FirmwareFlasher.tsx": {
-        "line": 76.26,
-        "lines": 594,
-        "missed": 141
+        "line": 76.74,
+        "lines": 602,
+        "missed": 140
       },
       "src/flasher/InterfaceTest.tsx": {
         "line": 72.73,
@@ -753,17 +753,17 @@
       },
       "src/instrument-bar.tsx": {
         "line": 100,
-        "lines": 115,
+        "lines": 117,
         "missed": 0
       },
       "src/instrument-browser.tsx": {
         "line": 100,
-        "lines": 344,
+        "lines": 340,
         "missed": 0
       },
       "src/instrument-card.tsx": {
         "line": 100,
-        "lines": 92,
+        "lines": 90,
         "missed": 0
       },
       "src/instrument-files.ts": {
@@ -787,19 +787,24 @@
         "missed": 0
       },
       "src/midi-in.tsx": {
-        "line": 87.5,
-        "lines": 48,
-        "missed": 6
+        "line": 93.62,
+        "lines": 47,
+        "missed": 3
       },
       "src/midi-io.ts": {
-        "line": 94.94,
-        "lines": 237,
+        "line": 95,
+        "lines": 240,
         "missed": 12
       },
       "src/midi.tsx": {
         "line": 93.86,
         "lines": 114,
         "missed": 7
+      },
+      "src/modal.tsx": {
+        "line": 94.25,
+        "lines": 87,
+        "missed": 5
       },
       "src/modulation.tsx": {
         "line": 100,
@@ -896,6 +901,11 @@
         "lines": 452,
         "missed": 145
       },
+      "src/notice-timing.ts": {
+        "line": 100,
+        "lines": 1,
+        "missed": 0
+      },
       "src/operator.tsx": {
         "line": 100,
         "lines": 66,
@@ -903,7 +913,7 @@
       },
       "src/patch-card.tsx": {
         "line": 100,
-        "lines": 62,
+        "lines": 60,
         "missed": 0
       },
       "src/patch-files.ts": {
@@ -913,13 +923,13 @@
       },
       "src/patch-library.tsx": {
         "line": 100,
-        "lines": 164,
+        "lines": 156,
         "missed": 0
       },
       "src/patch.tsx": {
-        "line": 95.9,
+        "line": 96.99,
         "lines": 366,
-        "missed": 15
+        "missed": 11
       },
       "src/rescue-notice.tsx": {
         "line": 66.67,
@@ -928,7 +938,7 @@
       },
       "src/scene-card.tsx": {
         "line": 100,
-        "lines": 65,
+        "lines": 63,
         "missed": 0
       },
       "src/section-actions.ts": {
@@ -952,8 +962,8 @@
         "missed": 43
       },
       "src/share-notice.tsx": {
-        "line": 96.28,
-        "lines": 215,
+        "line": 96.52,
+        "lines": 230,
         "missed": 8
       },
       "src/slider.tsx": {
@@ -962,9 +972,9 @@
         "missed": 1
       },
       "src/stereo.tsx": {
-        "line": 68.42,
+        "line": 100,
         "lines": 19,
-        "missed": 6
+        "missed": 0
       },
       "src/storage-notice.tsx": {
         "line": 100,
@@ -1096,6 +1106,11 @@
         "lines": 3,
         "missed": 0
       },
+      "src/utils/focusStops.ts": {
+        "line": 25,
+        "lines": 4,
+        "missed": 3
+      },
       "src/utils/follow.ts": {
         "line": 100,
         "lines": 11,
@@ -1163,7 +1178,7 @@
       },
       "src/utils/names.ts": {
         "line": 100,
-        "lines": 34,
+        "lines": 42,
         "missed": 0
       },
       "src/utils/pace.ts": {
@@ -1290,6 +1305,11 @@
         "line": 100,
         "lines": 23,
         "missed": 0
+      },
+      "src/view-keys.ts": {
+        "line": 88.46,
+        "lines": 26,
+        "missed": 3
       },
       "src/x-button.tsx": {
         "line": 100,

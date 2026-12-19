@@ -858,31 +858,50 @@ svg.icon
     border: 0
     font-size: 0.8em
     align-items: center
+    // from the left, as wide as its text: the actions overlay the row's end, not a short name
     a
+      flex: 0 1 auto
+      margin-right: auto
       min-width: 0
       overflow: hidden
       white-space: nowrap
       text-overflow: ellipsis
-      text-align: center
+      text-align: left
       padding: 0 0.4em
+      &:hover
+        background: none
+        color: inherit
+    // the row is the hover target: the same tint as the current one
+    &:hover
+      background: color.change($primary, $alpha: 0.1)
     // one group of actions: the group spacing, not the gap between groups
     .toolbar
       flex: none
+      position: relative
       display: flex
       flex-wrap: nowrap
       gap: 6px
-      button
-        // hidden, not removed: the row keeps its width when they appear
-        &:not(.preview)
-          visibility: hidden
+    // over the name's end, left of ▶, so the name keeps the whole cell until a row is pointed at
     .row-actions
+      position: absolute
+      right: 100%
+      top: 50%
+      transform: translateY(-50%)
       display: flex
       gap: 6px
+      padding: 0 6px
+      background: $black
+      visibility: hidden
     &:hover, &:focus-within
-      .toolbar button
+      .row-actions
         visibility: visible
-    @media (hover: none)
-      .toolbar button
+    // a touch screen cannot hover: the actions stay shown, in the row's flow, beside the name
+    @media (hover: none) and (pointer: coarse)
+      .row-actions
+        position: static
+        transform: none
+        padding: 0
+        background: none
         visibility: visible
     // the patch playing, or the sound in the cell being edited
     &.current
