@@ -5,12 +5,13 @@ import {
   addSharedInstrument,
   importPatchFile,
   pasteSharedScene,
+  redoEdit,
   sceneCells,
   sceneLetter,
-  sceneUndo,
   selectedScene,
   state,
-  undoScenePaste,
+  undoEdit,
+  undoUi,
 } from './context'
 import { useNoticeEscape } from './escape'
 import { libraryUi } from './library-ui'
@@ -41,7 +42,7 @@ export const shareUi = proxy<{
   pending: SharedInstrument | null
   pendingPatch: PatchFile | null
   pendingScene: SharedScene | null
-  // the notice offers Undo for the scene paste it reports
+  // the notice offers Undo for the edit it reports
   offersUndo: boolean
 }>({
   text: '',
@@ -213,7 +214,6 @@ export function pastePendingScene(sid: SceneId) {
   const shared = shareUi.pendingScene
   if (!shared) return
   const done = pasteSharedScene(shared, sid)
-  if (!done) return
   shareUi.pendingScene = null
   state.selection = sceneCells(sid)
   say(
@@ -231,12 +231,16 @@ export const dismissPendingScene = () => {
   shareUi.pendingScene = null
 }
 
-export function undoPastedScene() {
-  const at = sceneUndo.pending
-  if (!at || !ownsEditor() || !undoScenePaste()) return false
-  say(`Scene ${sceneLetter(at.sid)} is back as it was before ${at.what}`)
+// Ctrl+Z, Ctrl+Shift+Z and the notice's Undo; false when there is nothing to take back
+const stepBack = (step: () => string | null, done: string) => () => {
+  if (!ownsEditor()) return false
+  const label = step()
+  if (label === null) return false
+  say(`${done}: ${label}`)
   return true
 }
+export const undoLast = stepBack(undoEdit, 'Undid')
+export const redoLast = stepBack(redoEdit, 'Redid')
 
 async function copyLink(name: string, make: (base: string) => string) {
   let link: string
@@ -288,7 +292,7 @@ export const ShareNotice = ({
   editorShown?: boolean
 }) => {
   const ui = useSnapshot(shareUi)
-  const undo = useSnapshot(sceneUndo)
+  const undo = useSnapshot(undoUi)
   const snap = useSnapshot(state)
   // only the Live notice takes Escape, after the grid's hold and selection
   useNoticeEscape(() => say(''), !inBrowser && ui.text === TITLE.liveOn)
@@ -298,11 +302,11 @@ export const ShareNotice = ({
   return (
     <div className={`share-notice${ui.error ? ' error' : ''}`} role="status">
       <span>{ui.text}</span>
-      {ui.offersUndo && undo.pending && (
+      {ui.offersUndo && undo.undo > 0 && (
         <button
           type="button"
           className="card-action primary"
-          onClick={undoPastedScene}
+          onClick={undoLast}
         >
           Undo
         </button>
