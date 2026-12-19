@@ -26,6 +26,7 @@ import {
 } from './utils/categories'
 import { initialSettings, ONE_VOICE_PER_STEP } from './utils/defaultSettings'
 import { factoryState } from './utils/factoryReset'
+import { PARAM_INDEX_HI, SEQ_STEP_SLOTS } from './utils/fwProtocol.gen'
 import { History } from './utils/history'
 import {
   followUi,
@@ -33,6 +34,12 @@ import {
   lastSelected,
   restoreLastCell,
 } from './utils/lastCell'
+import {
+  BINDING_IDS,
+  CHANNEL_IDS,
+  OPERATOR_IDS,
+  SCENE_IDS,
+} from './utils/moduleIds'
 import { copyName, freeName, type Name, nameAmong } from './utils/names'
 import {
   getParamBindingIndex,
@@ -55,6 +62,7 @@ import {
   restoreState,
   withBankOf,
 } from './utils/persist'
+import { MAX_VOICES } from './utils/playModes.gen'
 import { keepUnreadable } from './utils/rescue'
 import { sameInstrument } from './utils/sameInstrument'
 import {
@@ -73,10 +81,6 @@ import {
 
 // valtio v2: subscribe ops are opt-in
 unstable_enableOp()
-
-const SC_IDXS = [0, 1, 2, 3] as const
-const CH_IDXS = [0, 1, 2, 3, 4, 5] as const
-const OP_IDXS = [0, 1, 2, 3] as const
 
 const factoryJson = initialLibraryJson as unknown as FactoryEntry[]
 const initialLibrary: Library = factoryLibrary(factoryJson)
@@ -108,7 +112,9 @@ const sendMidiCmd = (cmd: MidiCommands, val = 127) => {
 }
 
 const emptySequence = () =>
-  Array.from({ length: 6 }).map((_) => Array.from({ length: 16 }).map((_) => 0))
+  Array.from({ length: MAX_VOICES }).map((_) =>
+    Array.from({ length: SEQ_STEP_SLOTS }).map((_) => 0),
+  )
 
 const initialInstrument = initialLibrary[INIT_INSTRUMENT_ID].instrument
 
@@ -207,7 +213,7 @@ const syncInstrument = (
     if (inst[id] === prevInst?.[id]) continue
     sendMidiParam(id, sid, cid, 0, inst[id])
   }
-  for (const oid of OP_IDXS) {
+  for (const oid of OPERATOR_IDS) {
     const operator = inst.operators[oid]
     const prevOperator = prevInst?.operators[oid]
     for (const id of OPERATOR_PARAMS) {
@@ -235,7 +241,7 @@ vanillaSubscribe(state, (ops) => {
         const voice = Number(path[2])
         const step = Number(path[3])
 
-        const val = voice * 16 + step
+        const val = voice * SEQ_STEP_SLOTS + step
 
         sendMidiCmd(
           prev === 0
@@ -311,17 +317,17 @@ vanillaSubscribe(state, (ops) => {
       // the ops are batched: a patch deleted right after leaving it is gone, so send it all
       const patch = state.patches[value as string]
       const prevPatch = state.patches[prev as string] as Patch | undefined
-      for (const cid of CH_IDXS) {
+      for (const cid of CHANNEL_IDS) {
         if (patch.routing[cid] === prevPatch?.routing[cid]) continue
         sendMidiParam('lr', 0, cid, 0, patch.routing[cid])
       }
-      for (const sid of SC_IDXS) {
+      for (const sid of SCENE_IDS) {
         const scene = patch.scenes[sid]
         const prevScene = prevPatch?.scenes[sid]
         if (scene.lfo !== prevScene?.lfo) {
           sendMidiParam('lfo', sid, 0, 0, scene.lfo)
         }
-        for (const cid of CH_IDXS) {
+        for (const cid of CHANNEL_IDS) {
           const channel = scene.channels[cid]
           const prevChannel = prevScene?.channels[cid]
           syncInstrument(sid, cid, channel, prevChannel)
@@ -465,10 +471,10 @@ const toggleParamBinding = (id: Param, op: OperatorId) => {
   state.bindings.forEach((bindings, index) => {
     bindings.forEach((bi) => {
       // send binding via midi
-      sendMidiCmd(BINDING_CMDS[index], 64 + bi)
+      sendMidiCmd(BINDING_CMDS[index], PARAM_INDEX_HI + bi)
     })
   })
-  ;([0, 1, 2] as const).forEach((mod) => {
+  BINDING_IDS.forEach((mod) => {
     const binding = state.bindings[mod]
     const index = binding.indexOf(bi)
     if (index !== -1) {
@@ -480,7 +486,7 @@ const toggleParamBinding = (id: Param, op: OperatorId) => {
       // add the binding
       binding.push(bi)
       // bind cmd
-      sendMidiCmd(BINDING_CMDS[mod], 64 + bi)
+      sendMidiCmd(BINDING_CMDS[mod], PARAM_INDEX_HI + bi)
     }
   })
 }
@@ -540,8 +546,8 @@ const bindAll = (modulator?: number) => {
 
   const opParams: Param[] = ['ar', 'd1', 'sl', 'd2', 'rr', 'tl', 'mul', 'det']
   opParams.forEach((id) => {
-    for (let o = 0; o < 4; o++) {
-      const bi = getParamBindingIndex(id, o as OperatorId)
+    for (const o of OPERATOR_IDS) {
+      const bi = getParamBindingIndex(id, o)
       if (bi !== undefined) {
         state.bindings[modulator].push(bi)
       }
@@ -551,7 +557,7 @@ const bindAll = (modulator?: number) => {
   state.bindings.forEach((bindings, index) => {
     bindings.forEach((bi) => {
       // send binding via midi
-      sendMidiCmd(BINDING_CMDS[index], 64 + bi)
+      sendMidiCmd(BINDING_CMDS[index], PARAM_INDEX_HI + bi)
     })
   })
 }
@@ -623,7 +629,7 @@ const useBinding = (id: Param, op: OperatorId) => {
 
   let boundTo: BindingId | undefined
   if (bindingIndex !== undefined) {
-    ;([0, 1, 2] as const).forEach((mod) => {
+    BINDING_IDS.forEach((mod) => {
       if (snap.bindings[mod].includes(bindingIndex)) {
         boundTo = mod
       }
@@ -769,8 +775,8 @@ const sceneCells = (sid: number): ChannelRef[] =>
 // the scene whose six cells are exactly the selection, as a double-click on its letter selects
 const selectedScene = (sel: CellSelection): SceneId | null => {
   const { sid } = lastSelected(sel)
-  return sel.length === CH_IDXS.length &&
-    CH_IDXS.every((cid) => sel.some((s) => s.sid === sid && s.cid === cid))
+  return sel.length === CHANNEL_IDS.length &&
+    CHANNEL_IDS.every((cid) => sel.some((s) => s.sid === sid && s.cid === cid))
     ? sid
     : null
 }
@@ -899,7 +905,7 @@ const importPatchFile = (
 const writeScene = (pid: string, sid: SceneId, scene: Scene) => {
   const target = state.patches[pid].scenes[sid]
   target.lfo = scene.lfo
-  for (const cid of CH_IDXS)
+  for (const cid of CHANNEL_IDS)
     target.channels[cid] = deepClone(scene.channels[cid])
 }
 

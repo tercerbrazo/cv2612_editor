@@ -6,6 +6,7 @@ import {
   BOOT_CMD_COMMIT,
   BOOT_CMD_ENTER,
   BOOT_CMD_PAGE,
+  BOOT_CRC16_POLY,
   BOOT_FRAME_GAP_MIN_MS,
   BOOT_LED_DONE,
   BOOT_LED_PAGE_ODD,
@@ -35,7 +36,10 @@ function crc16xmodem(data: ArrayLike<number>): number {
   for (let i = 0; i < data.length; i++) {
     crc ^= data[i] << 8
     for (let k = 0; k < 8; k++)
-      crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff
+      crc =
+        crc & 0x8000
+          ? ((crc << 1) ^ BOOT_CRC16_POLY) & 0xffff
+          : (crc << 1) & 0xffff
   }
   return crc
 }

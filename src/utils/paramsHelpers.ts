@@ -8,6 +8,15 @@ import {
   SETTINGS_CHANNEL,
   SettingParamEnum,
 } from '../enums.ts'
+import {
+  CHANNELS_COUNT,
+  OP_PARAM_COUNT,
+  OPERATORS_COUNT,
+  PARAM_BITS,
+  PARAM_CC_OFFSET,
+  PARAM_INDEX_HI,
+  PARAM_NAMES,
+} from './fwProtocol.gen.ts'
 import { MOD_MODE_MENU, MOD_MODE_NAMES } from './modModes.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
 import {
@@ -24,34 +33,11 @@ import {
   TUNING_MIN,
 } from './settingsLimits.gen.ts'
 
-const PARAM_INDEXES = [
-  // scene indexes
-  'lfo',
-  // routing indexes
-  'lr',
-  // channel indexes
-  'al',
-  'fb',
-  'ams',
-  'fms',
-  // operator indexes
-  'ar',
-  'd1',
-  'sl',
-  'd2',
-  'rr',
-  'tl',
-  'mul',
-  'det',
-  'rs',
-  'am',
-] as const
+const PARAM_INDEXES = PARAM_NAMES
 
-const OP_PARAM_COUNT = 10
-// getParamBindingIndex stays below this: operator 3 of the last index
-export const BINDING_INDEX_COUNT = PARAM_INDEXES.length + OP_PARAM_COUNT * 3
-
-const PARAM_CC_OFFSET = 9
+// getParamBindingIndex stays below this: the last operator of the last index
+export const BINDING_INDEX_COUNT =
+  PARAM_INDEXES.length + OP_PARAM_COUNT * (OPERATORS_COUNT - 1)
 
 const isSettingParam = (id: Param): id is SettingParam => {
   const keys: string[] = Object.values(SettingParamEnum)
@@ -107,24 +93,7 @@ const paramTitle: Record<Param, string> = {
   am: 'Amplitude Modulation',
 }
 
-const paramBitness = {
-  lfo: 3,
-  lr: 2,
-  ams: 2,
-  fms: 3,
-  al: 3,
-  fb: 3,
-  ar: 5,
-  d1: 5,
-  sl: 4,
-  d2: 5,
-  rr: 4,
-  tl: 7,
-  mul: 4,
-  det: 3,
-  rs: 2,
-  am: 1,
-} as const
+const paramBitness = PARAM_BITS
 
 type ParamOption = { label: string; value: number }
 
@@ -217,8 +186,8 @@ const getParamMidiCc = (
     return { ch: SETTINGS_CHANNEL, cc: SETTING_PARAM_MIDI_CC[key] }
   }
 
-  const ch = cid + (sid < 2 ? 0 : 6)
-  const scene_offset = sid === 0 || sid === 2 ? 0 : 64
+  const ch = cid + (sid < 2 ? 0 : CHANNELS_COUNT)
+  const scene_offset = sid === 0 || sid === 2 ? 0 : PARAM_INDEX_HI
   const offset = PARAM_CC_OFFSET + scene_offset
 
   const index = PARAM_INDEXES.indexOf(id)

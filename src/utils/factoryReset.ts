@@ -3,8 +3,8 @@
 import { initialSettings } from './defaultSettings.ts'
 import { FACTORY_SEEDS } from './factorySeeds.gen.ts'
 import { factoryId, SCENE_COUNT } from './persist.ts'
+import { MAX_VOICES } from './playModes.gen.ts'
 
-const VOICES = 6
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
 
 export function factoryPatch(
@@ -18,7 +18,7 @@ export function factoryPatch(
     )
   const scenes = FACTORY_SEEDS.map((seed) => ({
     lfo: 0,
-    channels: Array.from({ length: VOICES }, (_, v) => {
+    channels: Array.from({ length: MAX_VOICES }, (_, v) => {
       const want = typeof seed === 'string' ? seed : seed[v]
       const entry = library[factoryId(want)]
       if (!entry)
@@ -31,7 +31,7 @@ export function factoryPatch(
   return {
     id,
     name,
-    routing: Array(VOICES).fill(0b11),
+    routing: Array(MAX_VOICES).fill(0b11),
     scenes,
   } as Patch
 }

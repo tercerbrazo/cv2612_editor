@@ -5,6 +5,8 @@ import { midiToHz } from '../audio/ym2612.js'
 import { MidiChannelEnum, PlayModeEnum, TRANSPOSE_CENTER } from '../enums.ts'
 import { CARRIER_OPS, OP_TO_DIGIT } from '../utils/carriers.ts'
 import { heardDetune } from '../utils/detune.ts'
+import { ALL_NOTES_OFF_CC } from '../utils/fwProtocol.gen.ts'
+import { CHANNEL_IDS, SCENE_IDS } from '../utils/moduleIds.ts'
 import {
   CENTS_PER_COUNT,
   CONCERT_MUL,
@@ -13,6 +15,7 @@ import {
   PITCH_REST_DEADBAND,
   TABLE_TRIM_CENTS,
 } from '../utils/pitchModel.ts'
+import { PEDAL_CC } from '../utils/playModes.gen.ts'
 import { TUNING_CENTER } from '../utils/settingsLimits.gen.ts'
 import {
   bindingMessages,
@@ -124,10 +127,10 @@ const NEUTRALISED = Object.keys(
 
 // the same sound in every cell of every scene: no morph position can change it
 export const uniformPatch = (inst: Instrument, lfo = 0): SoundPatch => ({
-  routing: [3, 3, 3, 3, 3, 3],
-  scenes: Array.from({ length: 4 }, () => ({
+  routing: CHANNEL_IDS.map(() => 3) as SoundPatch['routing'],
+  scenes: SCENE_IDS.map(() => ({
     lfo,
-    channels: Array.from({ length: 6 }, () => ({
+    channels: CHANNEL_IDS.map(() => ({
       ...deepClone(inst),
       origin: '',
     })),
@@ -156,8 +159,8 @@ export const noteChannel = (settings: State['settings']): number =>
 // before the notes: wheel centred, pedal up, nothing held
 export const quietMessages = (ch: number): number[][] => [
   [0xe0 | ch, 0x00, 0x40],
-  [0xb0 | ch, 64, 0],
-  [0xb0 | ch, 123, 0],
+  [0xb0 | ch, PEDAL_CC, 0],
+  [0xb0 | ch, ALL_NOTES_OFF_CC, 0],
 ]
 
 // ---------------------------------------------------------------------------

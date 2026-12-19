@@ -1,0 +1,394 @@
+{
+ "frames": [
+  {
+   "type": "K",
+   "state": {
+    "pitchRaw": 517,
+    "cv": 454,
+    "bend": -1234,
+    "k": -41,
+    "ax": -7,
+    "ay": 33,
+    "az": -128,
+    "x": 200,
+    "y": 17,
+    "z": 255,
+    "xConn": true,
+    "yConn": false,
+    "zConn": true,
+    "button": true,
+    "gate": false,
+    "axOpen": false,
+    "ayOpen": true,
+    "azOpen": false,
+    "modW": -100,
+    "modX": 5,
+    "modY": 127,
+    "modZ": -3,
+    "note": 69,
+    "mode": 3,
+    "quantize": 3,
+    "tu": 70,
+    "tr": 60,
+    "tl0": 127,
+    "tl3": 124,
+    "loopRate": 1234,
+    "dropCount": 0,
+    "pitchRest": 49,
+    "ledBright": 90,
+    "bindMask": 4,
+    "rawX": 700,
+    "rawY": 543,
+    "rawZ": 31,
+    "stackFree": 0,
+    "fwVersion": "v2.7"
+   }
+  },
+  {
+   "type": "V",
+   "notes": [
+    69,
+    0,
+    0,
+    127,
+    0,
+    0
+   ],
+   "gates": [
+    true,
+    false,
+    false,
+    true,
+    false,
+    false
+   ],
+   "cvs": [
+    454,
+    0,
+    0,
+    1014,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "E",
+   "kind": 1,
+   "value": 70
+  },
+  {
+   "type": "D",
+   "state": {
+    "pitchRaw": 517,
+    "cv": 470,
+    "bend": 8191,
+    "k": 12,
+    "ax": -7,
+    "ay": 33,
+    "az": -128,
+    "x": 200,
+    "y": 17,
+    "z": 255,
+    "xConn": true,
+    "yConn": false,
+    "zConn": false,
+    "button": true,
+    "gate": true,
+    "axOpen": false,
+    "ayOpen": true,
+    "azOpen": false,
+    "modW": -100,
+    "modX": 5,
+    "modY": -128,
+    "modZ": -3,
+    "note": 70,
+    "mode": 3,
+    "quantize": 3,
+    "tu": 70,
+    "tr": 60,
+    "tl0": 127,
+    "tl3": 124,
+    "loopRate": 1234,
+    "dropCount": 0,
+    "pitchRest": 49,
+    "ledBright": 90,
+    "bindMask": 4,
+    "rawX": 700,
+    "rawY": 543,
+    "rawZ": 31,
+    "stackFree": 0,
+    "fwVersion": "v2.7"
+   }
+  },
+  {
+   "type": "V",
+   "notes": [
+    70,
+    0,
+    0,
+    127,
+    0,
+    0
+   ],
+   "gates": [
+    true,
+    false,
+    false,
+    true,
+    false,
+    false
+   ],
+   "cvs": [
+    470,
+    0,
+    0,
+    1014,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "E",
+   "kind": 2,
+   "value": 70
+  },
+  {
+   "type": "E",
+   "kind": 3,
+   "value": 6
+  },
+  {
+   "type": "E",
+   "kind": 4,
+   "value": 145
+  },
+  {
+   "type": "E",
+   "kind": 5,
+   "value": 1
+  },
+  {
+   "type": "V",
+   "notes": [
+    70,
+    0,
+    0,
+    127,
+    0,
+    0
+   ],
+   "gates": [
+    false,
+    false,
+    false,
+    true,
+    false,
+    false
+   ],
+   "cvs": [
+    470,
+    0,
+    0,
+    1014,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "P",
+   "channel": 0,
+   "raw": "3940007f1f00000f117e5e80071f227d9d000e2f337cdc80153f",
+   "ch": {
+    "al": 1,
+    "fb": 7,
+    "fms": 0,
+    "ams": 0,
+    "lr": 1,
+    "ops": [
+     {
+      "mul": 0,
+      "det": 0,
+      "tl": 127,
+      "ar": 31,
+      "rs": 0,
+      "d1": 0,
+      "am": 0,
+      "d2": 0,
+      "rr": 15,
+      "sl": 0
+     },
+     {
+      "mul": 1,
+      "det": 1,
+      "tl": 126,
+      "ar": 30,
+      "rs": 1,
+      "d1": 0,
+      "am": 1,
+      "d2": 7,
+      "rr": 15,
+      "sl": 1
+     },
+     {
+      "mul": 2,
+      "det": 2,
+      "tl": 125,
+      "ar": 29,
+      "rs": 2,
+      "d1": 0,
+      "am": 0,
+      "d2": 14,
+      "rr": 15,
+      "sl": 2
+     },
+     {
+      "mul": 3,
+      "det": 3,
+      "tl": 124,
+      "ar": 28,
+      "rs": 3,
+      "d1": 0,
+      "am": 1,
+      "d2": 21,
+      "rr": 15,
+      "sl": 3
+     }
+    ]
+   }
+  },
+  {
+   "type": "K",
+   "state": {
+    "pitchRaw": 517,
+    "cv": 470,
+    "bend": 8191,
+    "k": 12,
+    "ax": -7,
+    "ay": 33,
+    "az": -128,
+    "x": 200,
+    "y": 17,
+    "z": 255,
+    "xConn": true,
+    "yConn": false,
+    "zConn": false,
+    "button": true,
+    "gate": true,
+    "axOpen": false,
+    "ayOpen": true,
+    "azOpen": false,
+    "modW": -100,
+    "modX": 5,
+    "modY": -128,
+    "modZ": -3,
+    "note": 70,
+    "mode": 6,
+    "quantize": 3,
+    "tu": 70,
+    "tr": 60,
+    "tl0": 127,
+    "tl3": 124,
+    "loopRate": 1111,
+    "dropCount": 0,
+    "pitchRest": 49,
+    "ledBright": 90,
+    "bindMask": 4,
+    "rawX": 700,
+    "rawY": 543,
+    "rawZ": 31,
+    "stackFree": 0,
+    "fwVersion": "v2.7"
+   }
+  },
+  {
+   "type": "V",
+   "notes": [
+    70,
+    0,
+    0,
+    127,
+    0,
+    0
+   ],
+   "gates": [
+    false,
+    false,
+    false,
+    true,
+    false,
+    false
+   ],
+   "cvs": [
+    470,
+    0,
+    0,
+    1014,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "P",
+   "channel": 1,
+   "raw": "329114761f85001e25755e05072e36749d850e3e4773dc05154e",
+   "ch": {
+    "al": 2,
+    "fb": 6,
+    "fms": 1,
+    "ams": 1,
+    "lr": 2,
+    "ops": [
+     {
+      "mul": 4,
+      "det": 1,
+      "tl": 118,
+      "ar": 31,
+      "rs": 0,
+      "d1": 5,
+      "am": 1,
+      "d2": 0,
+      "rr": 14,
+      "sl": 1
+     },
+     {
+      "mul": 5,
+      "det": 2,
+      "tl": 117,
+      "ar": 30,
+      "rs": 1,
+      "d1": 5,
+      "am": 0,
+      "d2": 7,
+      "rr": 14,
+      "sl": 2
+     },
+     {
+      "mul": 6,
+      "det": 3,
+      "tl": 116,
+      "ar": 29,
+      "rs": 2,
+      "d1": 5,
+      "am": 1,
+      "d2": 14,
+      "rr": 14,
+      "sl": 3
+     },
+     {
+      "mul": 7,
+      "det": 4,
+      "tl": 115,
+      "ar": 28,
+      "rs": 3,
+      "d1": 5,
+      "am": 0,
+      "d2": 21,
+      "rr": 14,
+      "sl": 4
+     }
+    ]
+   }
+  }
+ ],
+ "stream": "aa014b290502c6012efbd7f92180c811ff4d9c057ffd451b463c7f7cd2040031005a04bc021f021f0000000207afaa0156134500007f000009c60100000000f6030000000044aa014502014600aa01440a0ea4d601ff1f0c59804640aa0156134600007f000009d60100000000f6030000000057aa014502024603aa014502030642aa0145020491d2aa014502050143aa0156134600007f000008d60100000000f6030000000056aa01501b003940007f1f00000f117e5e80071f227d9d000e2f337cdc80153f2eaa014b290502d601ff1f0cf92180c811ff599c0580fd461e463c7f7c57040031005a04bc021f021f000000020739aa0156134600007f000008d60100000000f6030000000056aa01501b01329114761f85001e25755e05072e36749d850e3e4773dc05154ef1"
+}

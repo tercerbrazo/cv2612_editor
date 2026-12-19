@@ -20,7 +20,7 @@ import { type Sample, WINDOW_MS } from './charts'
 import { instrumentName } from './format'
 import {
   centsOffset,
-  EVENT_KINDS,
+  eventText,
   FIELD_BITS,
   FrameDemux,
   type MonitorState,
@@ -28,8 +28,6 @@ import {
   NUM_VOICES,
   type ParsedFrame,
   type PatchFrame,
-  SLOT_NAMES,
-  unpackInstrumentEvent,
   type VoicesFrame,
 } from './frames'
 import { fwSeen } from './fwSeen'
@@ -256,28 +254,7 @@ export const useTelemetry = () => {
   const handleFrame = (f: ParsedFrame) => {
     const rt = performance.now()
     if (f.type === 'event') {
-      if (f.kind === 4) {
-        // config-mode instrument load: value = (slot << 6) | dial position
-        const { slot, instrument } = unpackInstrumentEvent(f.value)
-        const name = instrumentName(instrument)
-        pushLog(
-          null,
-          `instrument ${name !== null ? `${name} (${instrument})` : instrument} → scene ${SLOT_NAMES[slot]}`,
-        )
-        return
-      }
-      if (f.kind === 5) {
-        // config-mode dial position 0: slot reloaded from EEPROM (undo)
-        pushLog(null, `scene ${SLOT_NAMES[f.value & 3]} restored from EEPROM`)
-        return
-      }
-      const kind = EVENT_KINDS[f.kind] ?? `event#${f.kind}`
-      pushLog(
-        null,
-        kind === 'modeChange'
-          ? `event ${kind} → [${modeName(f.value)}]`
-          : `event ${kind} ${f.value}`,
-      )
+      pushLog(null, eventText(f, instrumentName))
       return
     }
     if (f.type === 'voices') {

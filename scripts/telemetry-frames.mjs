@@ -1,4 +1,10 @@
 // DBG_STATE frames synthesized from the protocol spec, for the parser tests and the Monitor's browser test.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import {
+  TELEMETRY_FRAMING,
+  TELEMETRY_SYNC,
+} from '../src/utils/fwProtocol.gen.ts'
 export const frame = (type, payload, { badXor = false, ver = 1 } = {}) => {
   const t = typeof type === 'string' ? type.charCodeAt(0) : type
   let xor = t ^ payload.length
@@ -83,5 +89,31 @@ export const concat = (...parts) => {
     out.set(p, o)
     o += p.length
   }
+  return out
+}
+
+// the firmware's own encoded stream (fixtures/telemetry-frames.json), cut into one byte array per frame
+export const firmwareFrames = () => {
+  const fixture = JSON.parse(
+    readFileSync(
+      new URL('fixtures/telemetry-frames.json', import.meta.url),
+      'utf8',
+    ),
+  )
+  const bytes = Uint8Array.from(Buffer.from(fixture.stream, 'hex'))
+  const out = []
+  for (let i = 0; i < bytes.length; ) {
+    assert.equal(bytes[i], TELEMETRY_SYNC, `fixture stream: no sync at ${i}`)
+    const end = i + TELEMETRY_FRAMING + bytes[i + 3]
+    out.push({ want: fixture.frames[out.length], bytes: bytes.slice(i, end) })
+    i = end
+  }
+  assert.equal(
+    out.length,
+    fixture.frames.length,
+    'the stream cuts into one frame per frame the fixture lists',
+  )
+  for (const { want, bytes } of out)
+    assert.equal(String.fromCharCode(bytes[2]), want.type, 'frame type byte')
   return out
 }

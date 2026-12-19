@@ -7,8 +7,10 @@
  */
 import React, { useEffect, useRef, useState } from 'react'
 import MidiIO from '../midi-io'
+import { MidiCommands } from '../utils/midiCommands.gen'
 import { settingCC } from '../utils/settingsCC'
 import {
+  CAPTURE_RESTS_VALUE,
   EFFECT_TIMEOUT_MS,
   pitchRestCheck,
   rawAtCapture,
@@ -200,7 +202,10 @@ export const CalibrationMode = ({
   const doCapture = () => {
     const raw = rawAtCapture(samplesRef.current, now)
     sendCaptureRests()
-    pushLog(null, 'CC113 val 9 sent (capture rests)')
+    pushLog(
+      null,
+      `CC${MidiCommands.SET_CALIBRATION_STEP} val ${CAPTURE_RESTS_VALUE} sent (capture rests)`,
+    )
     setCapture({ sentAt: now, raw })
   }
 

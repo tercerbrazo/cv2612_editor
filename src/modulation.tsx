@@ -3,9 +3,9 @@ import { useSnapshot } from 'valtio'
 import { bindAll, state, unbindAxis } from './context'
 import Dropdown from './dropdown'
 import { MOD_MODE_HINT } from './utils/modModes'
+import { BINDING_IDS } from './utils/moduleIds'
 import { XButton } from './x-button'
 
-const AXES = [0, 1, 2] as const
 const MODE_PARAMS = ['mmx', 'mmy', 'mmz'] as const satisfies SettingParam[]
 // X/Y/Z: each axis's mode, and a button to bind parameters to it showing how many it drives
 const Modulation = () => {
@@ -14,7 +14,7 @@ const Modulation = () => {
   return (
     <div className="modulation">
       <div className="four-cols">
-        {AXES.map((i) => (
+        {BINDING_IDS.map((i) => (
           <div className={`col axis ${'xyz'[i]}`} key={i}>
             <Dropdown
               id={MODE_PARAMS[i]}
