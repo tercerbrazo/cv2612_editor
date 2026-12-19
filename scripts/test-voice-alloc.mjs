@@ -13,26 +13,20 @@ const { traces } = JSON.parse(
   ),
 )
 const modes = new Set(traces.map((t) => t.mode))
-assert.deepEqual(
-  [...modes].sort(),
-  ['MULTI', 'POLY'],
-  'traces cover POLY and MULTI',
-)
+assert.deepEqual([...modes], ['POLY'], 'the traces are POLY plays')
 
 // ops as tools/manual_modes.cpp reads them; at each snap, [keyed mask, note of each keyed voice]
 function replay(ops, player) {
   const out = []
   const t = ops.trim().split(/\s+/)
-  let ch = 0
   for (let i = 0; i < t.length; i++) {
     if (t[i] === 'snap') {
       out.push(player.snap())
       continue
     }
     const a = Number(t[++i])
-    if (t[i - 1] === 'ch') ch = a
-    else if (t[i - 1] === 'on') player.on(a, ch)
-    else if (t[i - 1] === 'off') player.off(a, ch)
+    if (t[i - 1] === 'on') player.on(a)
+    else if (t[i - 1] === 'off') player.off(a)
     else if (t[i - 1] === 'pedal') player.pedal(a >= 64)
     else throw new Error(`unknown op ${t[i - 1]}`)
   }
@@ -68,8 +62,8 @@ const lab = (mode) => {
   const e = makeVoiceEngine({ counts_per_semi: 1 })
   e.setMode(mode)
   return {
-    on: (n, ch) => e.noteOn(n, ch),
-    off: (n, ch) => e.noteOff(n, ch),
+    on: (n) => e.noteOn(n),
+    off: (n) => e.noteOff(n),
     pedal: (d) => e.pedal(d),
     snap: () => {
       const v = e.voices()

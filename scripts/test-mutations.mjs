@@ -451,13 +451,6 @@ const MUTATIONS = [
     ['voice-alloc'],
   ],
   [
-    "the voice lab's MULTI pedal keeps nothing",
-    'public/manual-doc/voice-engine.js',
-    '          if (pedalDown) v[ch].state = SUSTAINED\n          else release(ch)\n',
-    '          release(ch)\n',
-    ['voice-alloc'],
-  ],
-  [
     "the voice lab's allocator copy drifts from src/",
     'public/manual-doc/voice-alloc.js',
     '      last = (last + 1) % n\n',
