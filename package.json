@@ -23,6 +23,7 @@
     "test:browser-undo-views": "node --experimental-transform-types scripts/test-browser-undo-views.mjs",
     "test:browser-library-focus": "node --experimental-transform-types scripts/test-browser-library-focus.mjs",
     "test:browser-manual-anchors": "node --experimental-transform-types scripts/test-browser-manual-anchors.mjs",
+    "test:browser-checks": "node scripts/run-tests.mjs --browser",
     "test:fuzz": "node --experimental-transform-types scripts/fuzz-editor.mjs"
   },
   "devDependencies": {

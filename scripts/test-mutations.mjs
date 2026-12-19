@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SUITES } from './suites.mjs'
+import { BROWSER_SUITES, SUITES } from './suites.mjs'
 
 const ROOT = new URL('../', import.meta.url).pathname
 // [name, file, text, replacement, suites that must catch it]
@@ -345,6 +345,153 @@ const MUTATIONS = [
     '      last = k\n',
     ['manual-engine', 'voice-alloc'],
   ],
+  [
+    'shortcut acts on a hidden view',
+    'src/view-keys.ts',
+    '  if (shown !== view) return false\n',
+    '',
+    ['ui-guards', 'browser-undo-views'],
+  ],
+  [
+    'App never says which view is shown',
+    'src/App.tsx',
+    '  viewUi.shown = activeView\n',
+    '',
+    ['browser-undo-views'],
+  ],
+  [
+    'settings controls count as the patch view',
+    'src/App.tsx',
+    '<section className="panel module" {...keyScope(\'settings\')}>',
+    '<section className="panel module">',
+    ['browser-undo-views'],
+  ],
+  [
+    'a page-wide keydown outside listenForView',
+    'src/patch.tsx',
+    "    return listenForView('editor', {",
+    "    document.addEventListener('keydown', onKey)\n    return listenForView('editor', {",
+    ['ui-guards'],
+  ],
+  [
+    'Tab wraps out of a dialog',
+    'src/utils/focusStops.ts',
+    '% n\n',
+    '% (n + 1)\n',
+    ['ui-guards', 'browser-library-focus'],
+  ],
+  [
+    'dialog Tab left to the browser',
+    'src/modal.tsx',
+    "if (e.key !== 'Tab' ||",
+    "if (e.key !== 'Tabs' ||",
+    ['browser-library-focus'],
+  ],
+  [
+    'dialog leaves the page operable',
+    'src/modal.tsx',
+    "        sib.setAttribute(INERT, '')\n",
+    '',
+    ['browser-library-focus'],
+  ],
+  [
+    'dialog not aria-modal',
+    'src/modal.tsx',
+    'aria-modal="true"',
+    'aria-modal="false"',
+    ['ui-guards', 'browser-library-focus'],
+  ],
+  [
+    'focus not returned to the opener',
+    'src/modal.tsx',
+    '        back.focus()\n',
+    '        void back\n',
+    ['browser-library-focus'],
+  ],
+  [
+    'a dialog role outside the primitive',
+    'src/patch-library.tsx',
+    '<div id="patch-library" className="library">',
+    '<div id="patch-library" className="library" role="dialog">',
+    ['ui-guards'],
+  ],
+  [
+    'smooth scroll back in the manual',
+    'public/manual-doc/manual.css',
+    '* { box-sizing: border-box; }\n',
+    '* { box-sizing: border-box; }\nhtml { scroll-behavior: smooth; }\n',
+    ['ui-guards', 'browser-manual-anchors'],
+  ],
+  [
+    'manual section link lands once',
+    'public/manual-doc/draw.js',
+    'relander.observe(document.documentElement)',
+    'void relander',
+    ['browser-manual-anchors'],
+  ],
+  [
+    'rename counts its own name as taken',
+    'src/utils/names.ts',
+    '(id === self ? [] : [e.name])',
+    '[e.name]',
+    ['ui-guards', 'browser-taken-names'],
+  ],
+  [
+    'new library entry keeps a taken name',
+    'src/context.tsx',
+    'const name = nameAmong(state.library, raw)',
+    'const name = nameAmong({}, raw)',
+    ['browser-taken-names'],
+  ],
+  [
+    'instrument rename keeps a taken name',
+    'src/context.tsx',
+    'entry.name = nameAmong(state.library, name, id)',
+    'entry.name = nameAmong({}, name)',
+    ['browser-taken-names'],
+  ],
+  [
+    'new patch keeps a taken name',
+    'src/context.tsx',
+    'name: nameAmong(state.patches, patch.name)',
+    'name: nameAmong({}, patch.name)',
+    ['browser-taken-names'],
+  ],
+  [
+    'patch rename keeps a taken name',
+    'src/context.tsx',
+    'state.patches[pid].name = nameAmong(state.patches, raw, pid)',
+    'state.patches[pid].name = nameAmong({}, raw)',
+    ['browser-taken-names'],
+  ],
+  [
+    'a patch renamed around nameAmong',
+    'src/patch-library.tsx',
+    'if (name) renamePatch(pid, name)',
+    'if (name) state.patches[pid].name = name',
+    ['ui-guards'],
+  ],
+  [
+    'Undid notice never leaves',
+    'src/share-notice.tsx',
+    "if (shareUi.brief && briefs === mine) say('')",
+    "if (shareUi.brief && briefs === -mine) say('')",
+    ['browser-brief-notice'],
+  ],
+  [
+    'Undid notice carried into the instrument library',
+    'src/share-notice.tsx',
+    "subscribeKey(state, 'browserOn', dropBrief, true)\n",
+    '',
+    ['browser-brief-notice'],
+  ],
+  [
+    'Undid notice carried into the patch library',
+    'src/share-notice.tsx',
+    "subscribeKey(libraryUi, 'patchOn', dropBrief, true)\n",
+    '',
+    ['browser-brief-notice'],
+  ],
 ]
 
 const picked = process.argv.slice(2)
@@ -356,7 +503,7 @@ if (!run.length) {
   process.exit(2)
 }
 const suite = (name) => {
-  const s = SUITES.find(([n]) => n === name)
+  const s = [...SUITES, ...BROWSER_SUITES].find(([n]) => n === name)
   if (!s)
     throw new Error(`test-mutations: no suite named ${name} in suites.mjs`)
   return s

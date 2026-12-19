@@ -48,6 +48,17 @@ const key = async (k, modifiers) => {
       modifiers,
     })
 }
+// the queue paces CCs out: an edit's tail must not be counted against the next key
+const QUIET_MS = 600
+const quiet = async () => {
+  let n = await js('window.__sent.length')
+  for (;;) {
+    await sleep(QUIET_MS)
+    const m = await js('window.__sent.length')
+    if (m === n) return
+    n = m
+  }
+}
 const UNDO_KEYS = [
   ['Ctrl+Z', 'z', 2],
   ['Ctrl+Shift+Z', 'z', 2 | 8],
@@ -63,6 +74,7 @@ const toView = async (name) => {
     ),
   )
   await js('document.activeElement?.blur()')
+  await quiet()
 }
 
 // two picks in A1: one step to undo and, after it, one to redo
@@ -109,10 +121,35 @@ for (const view of ['System', 'Tutorial']) {
     }
   }
 }
+// the module's settings, bindings and X/Y/Z modes are not undoable: focus on them is not the patch's
+await toView('Editor')
+const SETTINGS_CONTROLS = [
+  ['a settings slider', 'section.panel.module input[type=range]'],
+  ['a settings menu', 'section.panel.module select'],
+  ['a MIDI panel control', 'section.panel.midi-panel select'],
+]
+for (const [what, css] of SETTINGS_CONTROLS) {
+  assert.ok(
+    await js(`!!document.querySelector(${JSON.stringify(css)})`),
+    `fixture: ${what} (${css}) is on the page`,
+  )
+  for (const [label, k, mods] of UNDO_KEYS) {
+    await js(`document.querySelector(${JSON.stringify(css)}).focus()`)
+    const before = await doc()
+    const sent = await paramCcs()
+    await key(k, mods)
+    await sleep(400)
+    const more = (await paramCcs()) - sent
+    if ((await doc()) !== before || more)
+      failures.push(
+        `${label} with focus on ${what} changed the patch (${more} CCs sent to the module)`,
+      )
+  }
+}
 assert.deepEqual(failures, [], failures.join('; '))
 assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
-  'ok - Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y on System and Tutorial leave the patch and the module alone',
+  'ok - Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y on System, Tutorial and the settings controls leave the patch and the module alone',
 )
 b.close()
 process.exit(0)

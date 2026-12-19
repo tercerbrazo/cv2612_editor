@@ -12,10 +12,12 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', {
   source: 'window.confirm = () => false; window.prompt = (_, d) => d',
 })
 await cdp('Page.navigate', { url: `${b.origin}/` })
-await until('the editor', () =>
-  js(
-    `!!document.querySelector('button[title="${TITLE.browse}"]') && !document.querySelector('.tab-notice')`,
-  ),
+await until(
+  'the editor',
+  () =>
+    js(
+      `!!document.querySelector('button[title="${TITLE.browse}"]') && !document.querySelector('.tab-notice')`,
+    ),
   30000,
 )
 
@@ -36,12 +38,21 @@ const POPUPS = [
 const STEPS = 60
 const failures = []
 for (const [name, root, opener] of POPUPS) {
-  await js(`document.querySelector('button[title="${opener}"]').click()`)
+  // as a keyboard user opens it: focus on the button, then the press
+  await js(
+    `(() => { const b = document.querySelector('button[title="${opener}"]'); window.__opener = b; b.focus(); b.click() })()`,
+  )
   await until(`the ${name}`, () =>
     js(`!!document.querySelector('${root}') || null`),
   )
   const dialog = `document.querySelector('${root}').closest('[role=dialog]')`
   assert.ok(await js(`!!${dialog}`), `the ${name} is a dialog`)
+  if ((await js(`${dialog}.getAttribute('aria-modal')`)) !== 'true')
+    failures.push(`${name}: not aria-modal`)
+  if (
+    !(await js(`!!document.querySelector('nav.view-tabs').closest('[inert]')`))
+  )
+    failures.push(`${name}: the view tabs behind it stay operable`)
   for (const shift of [false, true]) {
     await js(`${dialog}.querySelector('button').focus()`)
     const outside = []
@@ -62,6 +73,15 @@ for (const [name, root, opener] of POPUPS) {
   await until(`the ${name} closed`, () =>
     js(`!document.querySelector('${root}') || null`),
   )
+  const back = await js(
+    `document.activeElement === window.__opener || document.activeElement?.outerHTML.slice(0, 80)`,
+  )
+  if (back !== true)
+    failures.push(
+      `${name}: focus does not return to its opener on close, it is on ${back}`,
+    )
+  if (await js(`!!document.querySelector('nav.view-tabs').closest('[inert]')`))
+    failures.push(`${name}: the page stays inert after it closes`)
 }
 assert.deepEqual(failures, [], failures.join('\n'))
 assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
