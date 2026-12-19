@@ -341,11 +341,11 @@ export const unpackInstrumentEvent = (
 
 export const modeName = (m: number): string => PLAY_MODE_NAMES[m] ?? `?${m}`
 
-// an event frame as the Monitor logs it; nameOf: dial position → bank instrument name
-export const eventText = (
-  { kind, value }: Pick<EventFrame, 'kind' | 'value'>,
-  nameOf: (instrument: number) => string | null,
-): string => {
+// dial position → bank instrument name
+type NameOf = (instrument: number) => string | null
+
+// an event frame as the Monitor logs it
+export const eventText = ({ kind, value }: EventFrame, nameOf: NameOf) => {
   if (kind === EVENT_INSTRUMENT) {
     const { slot, instrument } = unpackInstrumentEvent(value)
     const name = nameOf(instrument)
