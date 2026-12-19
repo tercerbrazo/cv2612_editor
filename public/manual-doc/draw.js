@@ -13,11 +13,15 @@ function cssColor(v) {
 // every lab registers its redraw; canvases follow the layout when the window changes
 const REDRAW = []
 // text heights reserved before the web fonts arrive are wrong: measure again once they do
-window.addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => {
-  REDRAW.forEach((f) => f())
-  // a link to a section lands before the labs and fonts settle the heights above it: land again
-  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
-}))
+window.addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => REDRAW.forEach((f) => f())))
+// a link to a section lands before the labs and fonts settle the heights above it: land again on
+// every height change until the reader scrolls, clicks or types
+const landOnHash = () => { if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' }) }
+const relander = new ResizeObserver(landOnHash)
+relander.observe(document.documentElement)
+const READER_MOVES = ['wheel', 'touchstart', 'pointerdown', 'keydown']
+const stopRelanding = () => { relander.disconnect(); READER_MOVES.forEach((t) => removeEventListener(t, stopRelanding, true)) }
+READER_MOVES.forEach((t) => addEventListener(t, stopRelanding, true))
 let redrawTimer = 0
 // printing swaps the colour tokens: canvases repaint in the print palette and back
 matchMedia('print').addEventListener('change', () => REDRAW.forEach((f) => f()))

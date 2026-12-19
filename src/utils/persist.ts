@@ -4,6 +4,7 @@
 import { NUM_VOICES } from '../monitor/frames.ts'
 import { type Category, factoryCategory, toBrowserView } from './categories.ts'
 import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
+import { MOD_AXES, PATCHES_COUNT } from './fwProtocol.gen.ts'
 import { freeName, nameOf } from './names.ts'
 import {
   BINDING_INDEX_COUNT,
@@ -16,7 +17,7 @@ import {
 } from './paramsHelpers.ts'
 
 export const INIT_INSTRUMENT_ID = 'sys_init'
-export const SCENE_COUNT = 4
+export const SCENE_COUNT = PATCHES_COUNT
 
 // a new patch, and the shape a saved one is checked against
 export const blankPatch = (init: Instrument, id: string, name: string): Patch =>
@@ -203,7 +204,7 @@ const isRestorableState = (
       (e) => (isRecord(e) && e.system === true) || sameShape(e, entryRef),
     ) &&
     Array.isArray(bindings) &&
-    bindings.length === 3 &&
+    bindings.length === MOD_AXES &&
     bindings.every(
       (b) =>
         Array.isArray(b) && b.every((i) => inRange(i, BINDING_INDEX_COUNT)),

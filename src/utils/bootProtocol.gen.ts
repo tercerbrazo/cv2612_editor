@@ -27,5 +27,6 @@ export const BOARD_HFUSE_RSTDISBL = 0x80
 export const BOARD_HFUSE_SPIEN = 0x20
 export const BOARD_HFUSE_EESAVE = 0x8
 export const BOARD_HFUSE_BOOTRST = 0x1
+export const BOOT_CRC16_POLY = 0x1021
 export const BOOT_SYX_MFR_BYTES: readonly number[] = [0x7D]
 export const BOOT_STAMP_PREFIX = 'CV2612-BOOT v'

@@ -14,6 +14,7 @@
  * DBG_STATE frames, then DBG_MOD lines; sparse sources render step/hold.
  */
 import React, { useEffect, useRef, useState } from 'react'
+import { MidiCommands } from '../enums'
 import MidiIO from '../midi-io'
 import { THEME } from '../theme.gen'
 import { BRIDGE_BAUD, getSerial } from '../utils/serialBridge'
@@ -102,7 +103,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           title={
             MidiIO.getMidiOutName() === null
               ? 'no MIDI output; pick one in the Editor tab'
-              : 'toggle the module telemetry stream (CC114)'
+              : `toggle the module telemetry stream (CC${MidiCommands.TOGGLE_DEBUG})`
           }
         >
           Telemetry {telemetryEnabled ? 'ON' : 'OFF'}

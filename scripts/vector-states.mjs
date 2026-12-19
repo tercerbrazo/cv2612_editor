@@ -4,6 +4,8 @@
  * suite (cv2612_fw test/support/golden_state.h) constructs the same logical
  * states — change the formulas in BOTH repos or not at all.
  */
+import { readFileSync } from 'node:fs'
+
 const op = (sid, cid, o) => ({
   mul: (sid + cid + o) % 16,
   det: (sid + o) % 8,
@@ -104,8 +106,9 @@ const state = (rich) => ({
       },
 })
 
-// Golden CRC32 of each vector, pinned on both sides. The firmware suite
-// (test_eeprom_crc.cpp) asserts the same numbers.
-const EXPECTED = { default: 0x4cf61413, rich: 0xb7d416e8 }
+// Golden CRC32 of each vector: cv2612_fw test/support/golden_state.h, exported as a fixture
+const EXPECTED = JSON.parse(
+  readFileSync(new URL('fixtures/golden-crc.json', import.meta.url), 'utf8'),
+)
 
 export { EXPECTED, state }

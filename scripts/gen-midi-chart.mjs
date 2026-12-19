@@ -18,7 +18,22 @@ import {
   SettingParamEnum,
 } from '../src/enums.ts'
 import { OP_TO_DIGIT, OPERATOR_DISPLAY_ORDER } from '../src/utils/carriers.ts'
+import {
+  ALL_NOTES_OFF_CC,
+  ALL_SOUND_OFF_CC,
+  CAL_STEP_CAPTURE_RESTS,
+  CHANNELS_COUNT,
+  CRC32_CHUNK_BITS,
+  CRC32_CHUNKS,
+  GLOBAL_LFO_CC,
+  MOD_X_CC,
+  MOD_Y_CC,
+  MOD_Z_CC,
+  PARAM_INDEX_HI,
+  SEQ_STEP_SLOTS,
+} from '../src/utils/fwProtocol.gen.ts'
 import { MOD_MODE_NAMES } from '../src/utils/modModes.ts'
+import { MOD_W_CC } from '../src/utils/morphScenes.gen.ts'
 import {
   ENUM_SETTINGS,
   getParamMeta,
@@ -57,21 +72,21 @@ const PERFORMANCE = [
     es: 'Según el rango de bend de los settings, sobre la nota ya cuantizada',
   },
   {
-    cc: 1,
-    msg: 'CC1 (mod wheel)',
-    msgEs: 'CC1 (rueda de modulación)',
+    cc: MOD_W_CC,
+    msg: `CC${MOD_W_CC} (mod wheel)`,
+    msgEs: `CC${MOD_W_CC} (rueda de modulación)`,
     effect: 'Morph blend W (holds the knob until it moves again)',
     es: 'Mueve la perilla PATCH (la retiene hasta que la perilla se mueva)',
   },
   {
-    cc: 2,
-    msg: 'CC2 / CC3 / CC4',
+    cc: MOD_X_CC,
+    msg: `CC${MOD_X_CC} / CC${MOD_Y_CC} / CC${MOD_Z_CC}`,
     effect: 'Modulation X / Y / Z (holds the jack+trimmer per axis)',
     es: 'Mueven los ejes X / Y / Z (cada uno retiene su jack y trimmer)',
   },
   {
-    cc: 5,
-    msg: 'CC5',
+    cc: GLOBAL_LFO_CC,
+    msg: `CC${GLOBAL_LFO_CC}`,
     effect: 'LFO rate, live (unless the LFO is bound to a modulator)',
     es: 'Velocidad del LFO, en vivo (salvo que el LFO esté asignado a un eje)',
   },
@@ -83,14 +98,14 @@ const PERFORMANCE = [
     es: `Pedal: abajo desde ${PEDAL_DOWN_MIN}; al soltarlo quedan sólo las teclas todavía apretadas`,
   },
   {
-    cc: 120,
-    msg: 'CC120 (all sound off)',
+    cc: ALL_SOUND_OFF_CC,
+    msg: `CC${ALL_SOUND_OFF_CC} (all sound off)`,
     effect: 'Panic + SEQ re-sync to the downbeat',
     es: 'Pánico: corta todo y resincroniza el SEQ',
   },
   {
-    cc: 123,
-    msg: 'CC123 (all notes off)',
+    cc: ALL_NOTES_OFF_CC,
+    msg: `CC${ALL_NOTES_OFF_CC} (all notes off)`,
     effect: 'Releases notes (respects the pedal)',
     es: 'Suelta las notas (respeta el pedal)',
   },
@@ -178,6 +193,23 @@ const es = (id) => {
   return NAMES_ES[id]
 }
 
+const sceneParams = Object.values(SceneParamEnum)
+const chParams = ['lr', ...Object.values(ChannelParamEnum)]
+const opParams = Object.values(OperatorParamEnum)
+const patch = [
+  ...[...sceneParams, ...chParams].map((id) => ({ id, op: null })),
+  ...OPERATOR_DISPLAY_ORDER.flatMap((op) => opParams.map((id) => ({ id, op }))),
+].map(({ id, op }) => ({
+  id,
+  // the number the editor and the algorithm drawings show, not the register-order index
+  opDigit: op === null ? null : OP_TO_DIGIT[op],
+  ccA: getParamMidiCc(id, 0, 0, op ?? 0).cc,
+  ccB: getParamMidiCc(id, 1, 0, op ?? 0).cc,
+  es: es(id),
+  ...getParamMeta(id),
+}))
+const paramCCs = patch.flatMap((r) => [r.ccA, r.ccB])
+const PATCH_CHANNELS = 2 * CHANNELS_COUNT
 const MULTI_CHANNELS = `1-${MAX_VOICES}`
 p('# CV2612 — MIDI Implementation Chart')
 p()
@@ -188,7 +220,9 @@ p('## Channel map')
 p()
 p('| Channel | Role |')
 p('|---|---|')
-p('| 1-12 | Patch params: channels 1-6 = scenes A/B, 7-12 = scenes C/D |')
+p(
+  `| 1-${PATCH_CHANNELS} | Patch params: channels 1-${CHANNELS_COUNT} = scenes A/B, ${CHANNELS_COUNT + 1}-${PATCH_CHANNELS} = scenes C/D |`,
+)
 p(
   '| receive channel (or OMNI) | Notes, bend, performance CCs — voice allocation is per play mode |',
 )
@@ -203,13 +237,18 @@ p(
   `| ${SETTINGS_CHANNEL + 1} | Settings (${ccSpan(Object.values(SETTING_PARAM_MIDI_CC))}) |`,
 )
 p(`| ${COMMANDS_CHANNEL + 1} | Commands (${ccSpan(commandCCs)}) |`)
-if (SETTINGS_CHANNEL !== 14 || COMMANDS_CHANNEL !== 15)
+if (
+  PATCH_CHANNELS >= SETTINGS_CHANNEL ||
+  COMMANDS_CHANNEL !== SETTINGS_CHANNEL + 1
+)
   throw new Error(
-    'gen-midi-chart: the settings/commands channels moved; the chart says 13-14 are unassigned',
+    'gen-midi-chart: patch, settings and commands channels no longer leave one unassigned span',
   )
-p('| 13-14 | Unassigned |')
+p(`| ${PATCH_CHANNELS + 1}-${SETTINGS_CHANNEL} | Unassigned |`)
 p()
-p('> **⚠ Channel 1 warning:** CCs 9-118 on channels 1-12 EDIT the patch in')
+p(
+  `> **⚠ Channel 1 warning:** CCs ${Math.min(...paramCCs)}-${Math.max(...paramCCs)} on channels 1-${PATCH_CHANNELS} EDIT the patch in`,
+)
 p('> real time (see below). A controller sending stock CCs (pan, expression,')
 p("> CC74…) on those channels is sculpting your sound — that's a feature,")
 p('> but point your DAW at the receive channel knowingly.')
@@ -221,7 +260,7 @@ p('|---|---|')
 for (const r of PERFORMANCE) p(`| ${r.msg} | ${r.effect} |`)
 p()
 
-p('## Settings — channel 15')
+p(`## Settings — channel ${SETTINGS_CHANNEL + 1}`)
 p()
 p('| CC | Setting | Range |')
 p('|---|---|---|')
@@ -271,58 +310,43 @@ const settings = Object.values(SettingParamEnum).map((id) => ({
 for (const s of settings) p(`| ${s.cc} | ${NAMES[s.id] ?? s.id} | ${s.range} |`)
 p()
 
-p('## Patch parameters — channels 1-12')
+p(`## Patch parameters — channels 1-${PATCH_CHANNELS}`)
 p()
 p('Value scaling: each parameter uses its native bit depth, left-aligned in')
 p('the 7-bit CC value (`value = param << (7 - bits)`).')
 p()
 p('| CC (scene A/C) | CC (scene B/D) | Parameter | Bits | Range |')
 p('|---|---|---|---|---|')
-const sceneParams = Object.values(SceneParamEnum)
-const chParams = ['lr', ...Object.values(ChannelParamEnum)]
-const opParams = Object.values(OperatorParamEnum)
-const patch = [
-  ...[...sceneParams, ...chParams].map((id) => ({ id, op: null })),
-  ...OPERATOR_DISPLAY_ORDER.flatMap((op) => opParams.map((id) => ({ id, op }))),
-].map(({ id, op }) => ({
-  id,
-  // the number the editor and the algorithm drawings show, not the register-order index
-  opDigit: op === null ? null : OP_TO_DIGIT[op],
-  ccA: getParamMidiCc(id, 0, 0, op ?? 0).cc,
-  ccB: getParamMidiCc(id, 1, 0, op ?? 0).cc,
-  es: es(id),
-  ...getParamMeta(id),
-}))
 for (const r of patch)
   p(
     `| ${r.ccA} | ${r.ccB} | ${r.opDigit === null ? '' : `Op${r.opDigit} `}${NAMES[r.id] ?? r.id} | ${r.bits} | 0-${r.max} |`,
   )
 p()
 
-p('## Commands — channel 16')
+p(`## Commands — channel ${COMMANDS_CHANNEL + 1}`)
 p()
 p('| CC | Command | Value |')
 p('|---|---|---|')
 const CMD_DESC = {
   BIND_X: [
     'Bind/unbind parameter to X',
-    '64+index binds, index unbinds',
+    `${PARAM_INDEX_HI}+index binds, index unbinds`,
     'Asignar o desasignar un parámetro a X',
-    '64+índice asigna, índice desasigna',
+    `${PARAM_INDEX_HI}+índice asigna, índice desasigna`,
   ],
   BIND_Y: ['Bind/unbind parameter to Y', 'idem', 'Ídem, a Y', 'ídem'],
   BIND_Z: ['Bind/unbind parameter to Z', 'idem', 'Ídem, a Z', 'ídem'],
   SET_SEQ_STEP_ON: [
     'Sequencer step on',
-    'voice*16 + step',
+    `voice*${SEQ_STEP_SLOTS} + step`,
     'Prender un paso del secuenciador',
-    'voz*16 + paso',
+    `voz*${SEQ_STEP_SLOTS} + paso`,
   ],
   SET_SEQ_STEP_OFF: [
     'Sequencer step off',
-    'voice*16 + step',
+    `voice*${SEQ_STEP_SLOTS} + step`,
     'Apagar un paso del secuenciador',
-    'voz*16 + paso',
+    `voz*${SEQ_STEP_SLOTS} + paso`,
   ],
   SAVE_STATE: [
     'Save everything to EEPROM',
@@ -339,9 +363,9 @@ const CMD_DESC = {
   ],
   SET_CALIBRATION_STEP: [
     'Calibration step',
-    '1-8 span capture, 9 rest capture, 0 exit',
+    `1-${CAL_STEP_CAPTURE_RESTS - 1} span capture, ${CAL_STEP_CAPTURE_RESTS} rest capture, 0 exit`,
     'Paso de calibración',
-    '1-8 captura de rango, 9 reposos, 0 sale',
+    `1-${CAL_STEP_CAPTURE_RESTS - 1} captura de rango, ${CAL_STEP_CAPTURE_RESTS} reposos, 0 sale`,
   ],
   TOGGLE_DEBUG: [
     'Telemetry stream toggle',
@@ -350,10 +374,10 @@ const CMD_DESC = {
     '0 = apagada, otro = prendida',
   ],
   SEND_CRC32_CHUNK: [
-    'Sync check, 8 nibbles',
-    '(index<<4) | nibble, low first',
+    `Sync check, ${CRC32_CHUNKS} nibbles`,
+    `(index<<${CRC32_CHUNK_BITS}) | nibble, low first`,
     'Chequeo de sincronía con el editor',
-    '(índice<<4) | nibble, el bajo primero',
+    `(índice<<${CRC32_CHUNK_BITS}) | nibble, el bajo primero`,
   ],
   RELEASE_W: [
     'Hand W back to the knob (gliding)',

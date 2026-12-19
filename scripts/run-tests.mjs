@@ -1,9 +1,9 @@
 // npm test: every suite in turn, a line each, the failures' output, and a summary.
-// node scripts/run-tests.mjs [--bail] [name ...]   (a name runs only the suites containing it)
+// node scripts/run-tests.mjs [--bail] [--browser] [name ...]   (a name runs only the suites containing it)
 import { spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 
-import { SUITES } from './suites.mjs'
+import { BROWSER_SUITES, SUITES } from './suites.mjs'
 
 // not unit suites: the browser ones need a built app and Chrome (npm run test:browser, test:browser-flash)
 const ELSEWHERE = new Set([
@@ -17,7 +17,9 @@ const TIMEOUT_MS = 300_000
 const UNMEASURED = new Set(['lint', 'typecheck'])
 const { NODE_V8_COVERAGE: _, ...QUIET_ENV } = process.env
 
-const wired = new Set(SUITES.flatMap(([, ...cmd]) => cmd))
+const wired = new Set(
+  [...SUITES, ...BROWSER_SUITES].flatMap(([, ...cmd]) => cmd),
+)
 const orphans = readdirSync(new URL('.', import.meta.url))
   .filter((f) => /^test-.*\.mjs$/.test(f))
   .map((f) => `scripts/${f}`)
@@ -26,9 +28,10 @@ const orphans = readdirSync(new URL('.', import.meta.url))
 const args = process.argv.slice(2)
 const bail = args.includes('--bail')
 const names = args.filter((a) => !a.startsWith('--'))
+const pool = args.includes('--browser') ? BROWSER_SUITES : SUITES
 const picked = names.length
-  ? SUITES.filter(([name]) => names.some((n) => name.includes(n)))
-  : SUITES
+  ? pool.filter(([name]) => names.some((n) => name.includes(n)))
+  : pool
 if (!picked.length) {
   console.error(`no suite matches ${names.join(', ')}`)
   process.exit(2)

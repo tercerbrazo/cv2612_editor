@@ -44,6 +44,15 @@ import {
 } from '../src/utils/categories.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
 import { followMessage, releaseMessage } from '../src/utils/follow.ts'
+import {
+  EVENT_INSTRUMENT,
+  EVENT_MODE,
+  EVENT_NOTE_OFF,
+  EVENT_NOTE_ON,
+  EVENT_RESTORE,
+  EVENT_SLOT_SHIFT,
+  GLOBAL_LFO_CC,
+} from '../src/utils/fwProtocol.gen.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { NAME_MAX } from '../src/utils/names.ts'
@@ -76,7 +85,7 @@ import {
   sceneLinkUrl,
 } from '../src/utils/shareLink.ts'
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
-import { buildStateMessages } from '../src/utils/syncMessages.ts'
+import { buildStateMessages, paramMessage } from '../src/utils/syncMessages.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
 import { servesBuild } from './browser-harness.mjs'
 import { FACTORY_JSON, FACTORY_SOUNDS } from './factory-bank.mjs'
@@ -92,7 +101,11 @@ import {
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 import { syxToFlash } from './syx-decode.mjs'
-import { keyPayload, frame as telemetryFrame } from './telemetry-frames.mjs'
+import {
+  firmwareFrames,
+  keyPayload,
+  frame as telemetryFrame,
+} from './telemetry-frames.mjs'
 import {
   ALLOW,
   auditPage,
@@ -471,9 +484,16 @@ const currentRow = (lib) =>
   `document.querySelector('${lib} nav.instrument-entry.current')`
 const rowButton = (row, label) =>
   `${row}?.querySelector('button[aria-label="${label}"]')`
-// a row's actions show on hover
+// a row's actions show on hover, over the name's end: point at its start
+const pointAtRow = async (row) =>
+  mouse(
+    'mouseMoved',
+    await js(
+      `(() => { const a = ${row}.querySelector('a'); a.scrollIntoView({ block: 'center' }); const r = a.getBoundingClientRect(); return [r.x + 4, r.y + r.height / 2] })()`,
+    ),
+  )
 const clickRow = async (row, label) => {
-  await hover(`${row}.querySelector('a')`)
+  await pointAtRow(row)
   await click(rowButton(row, label))
 }
 // one action on the current row, the popup closed again after
@@ -3127,6 +3147,27 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     const n = await rows()
     return (n.Y?.endsWith('*') && n.Z?.endsWith('*')) || null
   })
+  const logText = () =>
+    js(`document.querySelector('.monitor .event-log').textContent`)
+  // every event kind, as the firmware's encoder wrote it
+  const events = firmwareFrames().filter(({ want }) => want.type === 'E')
+  assert.deepEqual(
+    events.map(({ want }) => [want.kind, want.value]),
+    [
+      [EVENT_NOTE_ON, 70],
+      [EVENT_NOTE_OFF, 70],
+      [EVENT_MODE, 6],
+      [EVENT_INSTRUMENT, (2 << EVENT_SLOT_SHIFT) | 17],
+      [EVENT_RESTORE, 1],
+    ],
+    'the fixture events the log lines below expect',
+  )
+  for (const { bytes } of events)
+    await js(`window.__serial.feed(${JSON.stringify([...bytes])})`)
+  await until(
+    'the restore event in the log',
+    async () => (await logText()).includes('restored from EEPROM') || null,
+  )
   await click(
     `[...${bar}.querySelectorAll('button')].find((b) => b.textContent === 'Disconnect')`,
   )
@@ -3135,8 +3176,6 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `${bar}.querySelector('.status').textContent === '○ disconnected' || null`,
     ),
   )
-  const logText = () =>
-    js(`document.querySelector('.monitor .event-log').textContent`)
   await until(
     'the disconnect in the log',
     async () =>
@@ -3150,6 +3189,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       'mode → [MONO]',
       'Y connected',
       'Z connected',
+      'event noteOn 70',
+      'event noteOff 70',
+      'event modeChange → [POLY]',
+      `instrument ${FACTORY_JSON[16].name} (17) → scene C`,
+      'scene B restored from EEPROM',
       '--- serial disconnected ---',
     ],
     'the event log, in order',
@@ -3163,7 +3207,133 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     identifier: fake.identifier,
   })
   ok(
-    'monitor over a faked serial port: a v6 keyframe shows loop 1127/s, K 41, mods, tuning, TL, note 45 MONO and fw v2.5; two more jacks show; Disconnect clears the panel',
+    `monitor over a faked serial port: a v6 keyframe shows loop 1127/s, K 41, mods, tuning, TL, note 45 MONO and fw v2.5; two more jacks show; the firmware's ${events.length} encoded events log as text; Disconnect clears the panel`,
+  )
+}
+
+// the Monitor with a MIDI Out: Sine patch and the calibration wizard's capture reach the module
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__sent = []
+      const out = { id: 'mout', name: 'Monitor Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const ma = { inputs: new Map(), outputs: new Map([['mout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      navigator.requestMIDIAccess = async () => ma
+      let feed = null
+      const port = {
+        readable: null,
+        writable: new WritableStream({ write() {} }),
+        getInfo: () => ({ usbVendorId: 0x2341 }),
+        async open() { port.readable = new ReadableStream({ start(c) { feed = c } }) },
+        async close() { port.readable = null },
+        async setSignals() {},
+      }
+      window.__serial = { opened: () => !!feed }
+      Object.defineProperty(navigator, 'serial', {
+        value: { getPorts: async () => [port], requestPort: async () => port },
+      })
+    })()`,
+  })
+  await toBlank(cdp)
+  await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
+  const monitorTab = `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`
+  await until('the Monitor tab', () => js(monitorTab))
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'mout')`,
+  )
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor with the fake MIDI Out',
+    monitorTab,
+  )
+  await toView('Monitor')
+  const button = (txt) =>
+    `[...document.querySelectorAll('.monitor button')].find((b) => b.textContent.trim() === ${JSON.stringify(txt)})`
+  await until('Sine patch enabled', () =>
+    js(`${button('Sine patch')}?.disabled === false || null`),
+  )
+  const settle = async () => {
+    let n = -1
+    for (;;) {
+      await sleep(300)
+      const m = await js('window.__sent.length')
+      if (m === n) return
+      n = m
+    }
+  }
+  const sentBy = async (selector) => {
+    await settle()
+    await js('window.__sent = []')
+    await click(selector)
+    await settle()
+    return js('window.__sent')
+  }
+  const sine = await sentBy(button('Sine patch'))
+  const has = ([ch, cc, v]) =>
+    sine.some((s) => JSON.stringify(s) === JSON.stringify([0xb0 | ch, cc, v]))
+  for (const [what, m] of [
+    ['AL 7, four carriers', paramMessage('al', 0, 0, 0, 7)],
+    [
+      'operator 1 at the concert MUL',
+      paramMessage('mul', 0, 0, 0, CONCERT_MUL),
+    ],
+    ['operators 2-4 silent', paramMessage('tl', 0, 0, 3, 127)],
+    ['no LFO amplitude depth', paramMessage('ams', 0, 0, 0, 0)],
+  ])
+    assert.ok(has(m), `Sine patch sends ${what}: ${JSON.stringify(sine)}`)
+  assert.deepEqual(
+    sine.slice(-2),
+    [
+      [0xb0, MOD_W_CC, SCENE_W_CC[0]],
+      [0xb0, GLOBAL_LFO_CC, 0],
+    ],
+    'then W on scene A and the global LFO off',
+  )
+  await click(
+    `[...document.querySelectorAll('.monitor nav.monitor-bar button')].find((b) => b.textContent === 'Connect serial')`,
+  )
+  await until('the faked port open', () =>
+    js('window.__serial.opened() || null'),
+  )
+  await until('Calibrate module enabled', () =>
+    js(`${button('Calibrate module')}?.disabled === false || null`),
+  )
+  await click(button('Calibrate module'))
+  await until('the wizard', () => js(`!!${button('Next ▶')} || null`))
+  await click(button('Next ▶'))
+  await until('the capture step', () =>
+    js(`${button('▶ Capture rest')}?.disabled === false || null`),
+  )
+  const capture = await sentBy(button('▶ Capture rest'))
+  assert.deepEqual(
+    capture,
+    [
+      [
+        0xb0 | COMMANDS_CHANNEL,
+        MidiCommands.SET_CALIBRATION_STEP,
+        CAPTURE_RESTS_VALUE,
+      ],
+    ],
+    'Capture rest sends the capture command, once',
+  )
+  const logged = `CC${MidiCommands.SET_CALIBRATION_STEP} val ${CAPTURE_RESTS_VALUE} sent (capture rests)`
+  await until(
+    'the capture in the log',
+    async () =>
+      (
+        await js(`document.querySelector('.monitor .event-log').textContent`)
+      ).includes(logged) || null,
+  )
+  assert.equal(
+    await js(`${button('▶ Capture rest')}.disabled`),
+    true,
+    'one capture per visit to the step',
+  )
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    `monitor with a MIDI Out: Sine patch sends ${sine.length} messages (AL 7, concert MUL, three silent operators, W on A, LFO off); the wizard's Capture rest sends one command and logs "${logged}"`,
   )
 }
 
@@ -3730,6 +3900,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await until('the saved entry listed under its cut name', () =>
     js(`!!${row} || null`),
   )
+  await pointAtRow(row)
   await click(
     `${row}.querySelector('button[title="${TITLE.shareLibraryEntry}"]')`,
   )
@@ -7022,9 +7193,10 @@ const openPage = async () => {
   const SLIDER = `document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]`
   // each tab is a { js, cdp } pair; tab 1 is the suite's own page
   const tab1 = { js, cdp }
+  // read-only marks the editor's own frame inert; an open library popup inerts the panels beside it
   const view = (t) =>
     t.js(
-      `({ banner: document.querySelector('.tab-notice')?.textContent ?? null, inert: !!document.querySelector('.midi-panel').closest('[inert]'), value: ${SLIDER}.value })`,
+      `({ banner: document.querySelector('.tab-notice')?.textContent ?? null, inert: !!document.querySelector('.midi-panel').parentElement.closest('[inert]'), value: ${SLIDER}.value })`,
     )
   // synthetic input reaches a slider under inert: a read-only tab must refuse it below the UI
   const setValue = (t, v) =>
@@ -8636,6 +8808,37 @@ const openPage = async () => {
   assert.ok(`${stpCc.ch}:${stpCc.cc}` in paramCcs, 'fixture: stp moved')
   assert.match(await noticeText(), /^SEQ set for the whole module/)
 
+  // Clear every step, in SEQ mode: the module's CLEAR_SEQ once, and every step off in the editor
+  const pmSelect = `[...document.querySelectorAll('.dropdown')].find((d) => d.querySelector('label').textContent === 'pm').querySelector('select')`
+  const setPm = (v) =>
+    js(
+      `(() => { const s = ${pmSelect}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${v}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  const clearSteps = `document.querySelector('button[aria-label="Clear every step"]')`
+  await setPm(PLAY_MODE_NAMES.indexOf('SEQ'))
+  await until('the sequencer', () => js(`!!${clearSteps} || null`))
+  await settle()
+  await js(`window.__sent = []; ${clearSteps}.click()`)
+  const cleared = await until('the sequence cleared', async () => {
+    const s = await saved()
+    return s.settings.sequence.flat().every((v) => v === 0) ? s : null
+  })
+  await settle()
+  assert.deepEqual(
+    cleared.settings.sequence,
+    seq.settings.sequence.map((steps) => steps.map(() => 0)),
+    'every voice and step off, the shape kept',
+  )
+  assert.deepEqual(
+    await sentCmds(),
+    [[MidiCommands.CLEAR_SEQ, 127]],
+    'one CLEAR_SEQ, nothing else on the commands channel',
+  )
+  await setPm(seq.settings.pm)
+  await until('the play mode back', async () =>
+    (await saved()).settings.pm === seq.settings.pm ? true : null,
+  )
+
   // a patch preset, in the Patch Library: its ▶ plays and stops; a pick makes a new patch under
   // the asked name, the open one untouched; cancel adds none
   await closeLibrary(INST_LIB)
@@ -8705,7 +8908,7 @@ const openPage = async () => {
     identifier: fake.identifier,
   })
   ok(
-    `kits: three tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene kits and the Patch Library ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), over an unsaved edit without asking, sends exactly the diff, Undo restores the edit and sends that diff; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Band adds a patch (cancel adds none, a second gets a free name)`,
+    `kits: three tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene kits and the Patch Library ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), over an unsaved edit without asking, sends exactly the diff, Undo restores the edit and sends that diff; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Clear every step sends one CLEAR_SEQ and zeroes the sequence; Band adds a patch (cancel adds none, a second gets a free name)`,
   )
 }
 

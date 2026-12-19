@@ -6,6 +6,8 @@ export const SUITES = [
   ['typecheck', `${BIN}/tsc`, '--noEmit', '-p', '.'],
   ['import', 'node', TS, 'scripts/test-import.mjs'],
   ['frames', 'node', 'scripts/test-frames.mjs'],
+  ['telemetry-fixture', 'node', TS, 'scripts/test-telemetry-fixture.mjs'],
+  ['fw-literals', 'node', 'scripts/check-fw-literals.mjs'],
   ['checklist', 'node', 'scripts/test-checklist.mjs'],
   ['calibration', 'node', 'scripts/test-calibration.mjs'],
   ['cal-wizard', 'node', 'scripts/test-cal-wizard.mjs'],
@@ -75,4 +77,25 @@ export const SUITES = [
   ['manual-questions', 'node', 'scripts/test-manual-questions.mjs'],
   ['colours', 'node', 'scripts/test-colours.mjs'],
   ['internal-refs', 'node', 'scripts/test-internal-refs.mjs'],
+  ['ui-guards', 'node', TS, 'scripts/test-ui-guards.mjs'],
+]
+
+// one behaviour each in headless Chrome against a production build: run-tests.mjs --browser
+export const BROWSER_SUITES = [
+  ['browser-undo-views', 'node', TS, 'scripts/test-browser-undo-views.mjs'],
+  [
+    'browser-library-focus',
+    'node',
+    TS,
+    'scripts/test-browser-library-focus.mjs',
+  ],
+  [
+    'browser-manual-anchors',
+    'node',
+    TS,
+    'scripts/test-browser-manual-anchors.mjs',
+  ],
+  ['browser-taken-names', 'node', TS, 'scripts/test-browser-taken-names.mjs'],
+  ['browser-brief-notice', 'node', TS, 'scripts/test-browser-brief-notice.mjs'],
+  ['browser-library-rows', 'node', TS, 'scripts/test-browser-library-rows.mjs'],
 ]

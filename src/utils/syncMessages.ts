@@ -12,15 +12,19 @@ import {
   SettingParamEnum,
 } from '../enums.ts'
 import { calculate_crc32 } from './checksum.ts'
+import {
+  CRC32_CHUNK_BITS,
+  CRC32_CHUNKS,
+  PARAM_INDEX_HI,
+  SEQ_STEP_SLOTS,
+} from './fwProtocol.gen.ts'
+import { CHANNEL_IDS, OPERATOR_IDS, SCENE_IDS } from './moduleIds.ts'
 import { getParamMeta, getParamMidiCc } from './paramsHelpers.ts'
 import { COMMANDS_CHANNEL } from './settingsCC.ts'
 
 // [midi channel, cc number, value] — MidiIO.sendCC arguments
 type CcMessage = [number, number, number]
 
-const SC_IDXS = [0, 1, 2, 3] as const
-const CH_IDXS = [0, 1, 2, 3, 4, 5] as const
-const OP_IDXS = [0, 1, 2, 3] as const
 const SETTING_PARAMS = Object.values(SettingParamEnum)
 const BINDING_CMDS = [
   MidiCommands.BIND_X,
@@ -55,10 +59,12 @@ const cmd = (c: MidiCommands, val = 127): CcMessage => [
 // the CRC chunks VERIFY and SYNC end with, low nibble first
 const crcMessages = (state: State): CcMessage[] => {
   const crc32 = calculate_crc32(state)
-  return Array.from({ length: 8 }, (_, index) =>
+  const nibble = (1 << CRC32_CHUNK_BITS) - 1
+  return Array.from({ length: CRC32_CHUNKS }, (_, index) =>
     cmd(
       MidiCommands.SEND_CRC32_CHUNK,
-      (index << 4) | ((crc32 >> (index * 4)) & 0x0f),
+      (index << CRC32_CHUNK_BITS) |
+        ((crc32 >> (index * CRC32_CHUNK_BITS)) & nibble),
     ),
   )
 }
@@ -80,7 +86,12 @@ const buildStateMessages = (state: State): CcMessage[] => {
   state.settings.sequence.forEach((seq, voice) => {
     seq.forEach((step_on, step_index) => {
       if (step_on) {
-        out.push(cmd(MidiCommands.SET_SEQ_STEP_ON, voice * 16 + step_index))
+        out.push(
+          cmd(
+            MidiCommands.SET_SEQ_STEP_ON,
+            voice * SEQ_STEP_SLOTS + step_index,
+          ),
+        )
       }
     })
   })
@@ -95,18 +106,18 @@ type SoundPatch = Pick<Patch, 'routing' | 'scenes'>
 // routing, then each scene's lfo and cells: what the module plays
 const patchMessages = (patch: SoundPatch): CcMessage[] => {
   const out: CcMessage[] = []
-  for (const cid of CH_IDXS) {
+  for (const cid of CHANNEL_IDS) {
     out.push(paramMessage('lr', 0, cid, 0, patch.routing[cid]))
   }
-  for (const sid of SC_IDXS) {
+  for (const sid of SCENE_IDS) {
     const scene = patch.scenes[sid]
     out.push(paramMessage('lfo', sid, 0, 0, scene.lfo))
-    for (const cid of CH_IDXS) {
+    for (const cid of CHANNEL_IDS) {
       const ch = scene.channels[cid]
       for (const id of CHANNEL_PARAMS) {
         out.push(paramMessage(id, sid, cid, 0, ch[id]))
       }
-      for (const o of OP_IDXS) {
+      for (const o of OPERATOR_IDS) {
         for (const id of OPERATOR_PARAMS) {
           out.push(paramMessage(id, sid, cid, o, ch.operators[o][id]))
         }
@@ -119,7 +130,7 @@ const patchMessages = (patch: SoundPatch): CcMessage[] => {
 // binds only: the module adds them to whatever it holds, so CLEAR_BINDINGS goes first
 const bindingMessages = (bindings: State['bindings']): CcMessage[] =>
   bindings.flatMap((list, index) =>
-    list.map((bi) => cmd(BINDING_CMDS[index], 64 + bi)),
+    list.map((bi) => cmd(BINDING_CMDS[index], PARAM_INDEX_HI + bi)),
   )
 
 const settingMessage = (id: SettingParam, val: number): CcMessage =>

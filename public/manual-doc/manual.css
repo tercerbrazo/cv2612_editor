@@ -42,8 +42,8 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { animation: none !important; transition: none !important; } }
+/* no smooth scroll: a link to a section animates while the labs above it grow, and lands short */
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 body {
   margin: 0; background: var(--bg); color: var(--fg);
   font: 400 var(--step-0)/1.45 var(--f-mono);

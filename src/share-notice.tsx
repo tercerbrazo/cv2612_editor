@@ -1,6 +1,6 @@
 import React from 'react'
 import { proxy, useSnapshot } from 'valtio'
-import { deepClone } from 'valtio/utils'
+import { deepClone, subscribeKey } from 'valtio/utils'
 import {
   addSharedInstrument,
   importPatchFile,
@@ -15,6 +15,7 @@ import {
 } from './context'
 import { useNoticeEscape } from './escape'
 import { libraryUi } from './library-ui'
+import { BRIEF_NOTICE_MS } from './notice-timing'
 import { TITLE } from './section-actions'
 import { ownsEditor } from './tab-owner'
 import { copyName, toName } from './utils/names'
@@ -44,6 +45,8 @@ export const shareUi = proxy<{
   pendingScene: SharedScene | null
   // the notice offers Undo for the edit it reports
   offersUndo: boolean
+  // an Undid / Redid: it times out, and a popup opened after it does not carry it
+  brief: boolean
 }>({
   text: '',
   error: false,
@@ -52,10 +55,12 @@ export const shareUi = proxy<{
   pendingPatch: null,
   pendingScene: null,
   offersUndo: false,
+  brief: false,
 })
 
 export const say = (text: string, error = false) => {
   shareUi.offersUndo = false
+  shareUi.brief = false
   shareUi.text = text
   shareUi.error = error
 }
@@ -231,14 +236,26 @@ export const dismissPendingScene = () => {
   shareUi.pendingScene = null
 }
 
+let briefs = 0
 // Ctrl+Z, Ctrl+Shift+Z and the notice's Undo; false when there is nothing to take back
 const stepBack = (step: () => string | null, done: string) => () => {
   if (!ownsEditor()) return false
   const label = step()
   if (label === null) return false
   say(`${done}: ${label}`)
+  shareUi.brief = true
+  const mine = ++briefs
+  setTimeout(() => {
+    if (shareUi.brief && briefs === mine) say('')
+  }, BRIEF_NOTICE_MS)
   return true
 }
+
+const dropBrief = (open: boolean) => {
+  if (open && shareUi.brief) say('')
+}
+subscribeKey(state, 'browserOn', dropBrief, true)
+subscribeKey(libraryUi, 'patchOn', dropBrief, true)
 export const undoLast = stepBack(undoEdit, 'Undid')
 export const redoLast = stepBack(redoEdit, 'Redid')
 

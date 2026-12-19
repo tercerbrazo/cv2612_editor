@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SUITES } from './suites.mjs'
+import { BROWSER_SUITES, SUITES } from './suites.mjs'
 
 const ROOT = new URL('../', import.meta.url).pathname
 // [name, file, text, replacement, suites that must catch it]
@@ -215,15 +215,15 @@ const MUTATIONS = [
   [
     'sync CRC-32 polynomial',
     'src/utils/checksum.ts',
-    'const CRC32_POLY = 0x04c11db7',
-    'const CRC32_POLY = 0x04c11db5',
+    'crc = (crc << 1) ^ CRC32_POLY',
+    'crc = (crc << 1) ^ (CRC32_POLY ^ 2)',
     ['crc-vectors', 'sync-messages'],
   ],
   [
     'sync CRC nibbles high first',
     'src/utils/syncMessages.ts',
-    '((crc32 >> (index * 4)) & 0x0f)',
-    '((crc32 >> ((7 - index) * 4)) & 0x0f)',
+    '((crc32 >> (index * CRC32_CHUNK_BITS)) & nibble)',
+    '((crc32 >> ((CRC32_CHUNKS - 1 - index) * CRC32_CHUNK_BITS)) & nibble)',
     ['sync-messages', 'follow'],
   ],
   [
@@ -250,15 +250,15 @@ const MUTATIONS = [
   [
     'editor TL one bit short',
     'src/utils/paramsHelpers.ts',
-    '  tl: 7,\n',
-    '  tl: 6,\n',
+    'const paramBitness = PARAM_BITS\n',
+    'const paramBitness = { ...PARAM_BITS, tl: 6 }\n',
     ['fw-contract'],
   ],
   [
     'editor CC order rs/am swapped',
     'src/utils/paramsHelpers.ts',
-    "  'rs',\n  'am',\n",
-    "  'am',\n  'rs',\n",
+    'const PARAM_INDEXES = PARAM_NAMES\n',
+    "const PARAM_INDEXES = PARAM_NAMES.map((n) => (n === 'rs' ? 'am' : n === 'am' ? 'rs' : n))\n",
     ['fw-contract'],
   ],
   [
@@ -278,9 +278,128 @@ const MUTATIONS = [
   [
     'scene C sent on scene A channels',
     'src/utils/paramsHelpers.ts',
-    'const ch = cid + (sid < 2 ? 0 : 6)',
-    'const ch = cid + (sid < 3 ? 0 : 6)',
+    'const ch = cid + (sid < 2 ? 0 : CHANNELS_COUNT)',
+    'const ch = cid + (sid < 3 ? 0 : CHANNELS_COUNT)',
     ['fw-contract'],
+  ],
+  [
+    'CRC32 polynomial retyped',
+    'src/utils/checksum.ts',
+    'crc = (crc << 1) ^ CRC32_POLY',
+    'crc = (crc << 1) ^ 0x04c11db7',
+    ['fw-literals'],
+  ],
+  [
+    'bootloader CRC-16 polynomial retyped',
+    'src/utils/midiFlasher.ts',
+    '((crc << 1) ^ BOOT_CRC16_POLY)',
+    '((crc << 1) ^ 0x1021)',
+    ['fw-literals'],
+  ],
+  [
+    'global LFO CC retyped',
+    'src/monitor/stimuli.ts',
+    'MidiIO.sendCC(NOTE_CH, GLOBAL_LFO_CC, 0)',
+    'MidiIO.sendCC(NOTE_CH, 5, 0)',
+    ['fw-literals'],
+  ],
+  [
+    'quantize off retyped',
+    'src/utils/settingsCC.ts',
+    "settingCC('QUANTIZE', QUANTIZE_OFF)",
+    "settingCC('QUANTIZE', 0)",
+    ['fw-literals'],
+  ],
+  [
+    'a generated constant declared again',
+    'src/utils/persist.ts',
+    'export const SCENE_COUNT = PATCHES_COUNT\n',
+    'export const SCENE_COUNT = PATCHES_COUNT\nconst OP_PARAM_COUNT = 10\n',
+    ['fw-literals'],
+  ],
+  [
+    'voice count retyped',
+    'src/context.tsx',
+    'Array.from({ length: MAX_VOICES })',
+    'Array.from({ length: 6 })',
+    ['fw-literals'],
+  ],
+  [
+    'chart LFO row typed by hand',
+    'scripts/gen-midi-chart.mjs',
+    "effect: 'LFO rate, live",
+    "msg: 'CC5', effect: 'LFO rate, live",
+    ['fw-literals'],
+  ],
+  [
+    'chart mod wheel CC typed by hand',
+    'scripts/gen-midi-chart.mjs',
+    'cc: MOD_W_CC,',
+    'cc: 1,',
+    ['fw-literals'],
+  ],
+  [
+    'all notes off retyped in a raw message',
+    'src/diagnostics/tuning.ts',
+    '[0xb0 | ch, ALL_NOTES_OFF_CC, 0]',
+    '[0xb0 | ch, 123, 0]',
+    ['fw-literals'],
+  ],
+  [
+    'telemetry toggle CC typed into a tooltip',
+    'src/monitor/Monitor.tsx',
+    "'no MIDI output; pick one in the Editor tab'",
+    "'no MIDI output; pick one in the Editor tab (CC114)'",
+    ['fw-literals'],
+  ],
+  [
+    'an allowlist entry left behind',
+    'src/monitor/charts.ts',
+    'max: 1023,',
+    'max: 1022,',
+    ['fw-literals'],
+  ],
+  [
+    'telemetry jack bits crossed',
+    'src/monitor/frames.ts',
+    's.yConn = (v & JACK_Y) !== 0',
+    's.yConn = (v & JACK_Z) !== 0',
+    ['telemetry-fixture'],
+  ],
+  [
+    'telemetry loop rate one byte wide',
+    'src/monitor/frames.ts',
+    "F('loopRate', 2),",
+    "F('loopRate', 1),",
+    ['telemetry-fixture'],
+  ],
+  [
+    'Monitor log: the restored scene one slot off',
+    'src/monitor/frames.ts',
+    'SLOT_NAMES[value % SLOT_NAMES.length]',
+    'SLOT_NAMES[(value + 1) % SLOT_NAMES.length]',
+    ['telemetry-fixture'],
+  ],
+  [
+    'Monitor log: an instrument load names the first scene, not its own',
+    'src/monitor/frames.ts',
+    'SLOT_NAMES[slot]',
+    'SLOT_NAMES[0]',
+    ['telemetry-fixture'],
+  ],
+  [
+    'Monitor log: a mode change shows the raw mode number',
+    'src/monitor/frames.ts',
+    'modeName(value)',
+    'value',
+    ['telemetry-fixture'],
+  ],
+  [
+    "golden CRC not the firmware's",
+    'scripts/fixtures/golden-crc.json',
+    '"default": 1291195411',
+    '"default": 1291195412',
+    ['crc-vectors'],
   ],
   [
     "the manual's evenZone rounds its own way",
@@ -352,6 +471,195 @@ const MUTATIONS = [
     'export const BOOT_VERSION = 0x2',
     ['catalog'],
   ],
+  [
+    'shortcut acts on a hidden view',
+    'src/view-keys.ts',
+    '  if (shown !== view) return false\n',
+    '',
+    ['ui-guards', 'browser-undo-views'],
+  ],
+  [
+    'App never says which view is shown',
+    'src/App.tsx',
+    '  viewUi.shown = activeView\n',
+    '',
+    ['browser-undo-views'],
+  ],
+  [
+    'settings controls count as the patch view',
+    'src/App.tsx',
+    '<section className="panel module" {...keyScope(\'settings\')}>',
+    '<section className="panel module">',
+    ['browser-undo-views'],
+  ],
+  [
+    'a page-wide keydown outside listenForView',
+    'src/patch.tsx',
+    "    return listenForView('editor', {",
+    "    document.addEventListener('keydown', onKey)\n    return listenForView('editor', {",
+    ['ui-guards'],
+  ],
+  [
+    'Tab wraps out of a dialog',
+    'src/utils/focusStops.ts',
+    '% n\n',
+    '% (n + 1)\n',
+    ['ui-guards', 'browser-library-focus'],
+  ],
+  [
+    'dialog Tab left to the browser',
+    'src/modal.tsx',
+    "if (e.key !== 'Tab' ||",
+    "if (e.key !== 'Tabs' ||",
+    ['browser-library-focus'],
+  ],
+  [
+    'dialog leaves the page operable',
+    'src/modal.tsx',
+    "        sib.setAttribute(INERT, '')\n",
+    '',
+    ['browser-library-focus'],
+  ],
+  [
+    'dialog not aria-modal',
+    'src/modal.tsx',
+    'aria-modal="true"',
+    'aria-modal="false"',
+    ['ui-guards', 'browser-library-focus'],
+  ],
+  [
+    'focus not returned to the opener',
+    'src/modal.tsx',
+    '        back.focus()\n',
+    '        void back\n',
+    ['browser-library-focus'],
+  ],
+  [
+    'a dialog role outside the primitive',
+    'src/patch-library.tsx',
+    '<div id="patch-library" className="library">',
+    '<div id="patch-library" className="library" role="dialog">',
+    ['ui-guards'],
+  ],
+  [
+    'smooth scroll back in the manual',
+    'public/manual-doc/manual.css',
+    '* { box-sizing: border-box; }\n',
+    '* { box-sizing: border-box; }\nhtml { scroll-behavior: smooth; }\n',
+    ['ui-guards', 'browser-manual-anchors'],
+  ],
+  [
+    'manual section link lands once',
+    'public/manual-doc/draw.js',
+    'relander.observe(document.documentElement)',
+    'void relander',
+    ['browser-manual-anchors'],
+  ],
+  [
+    'rename counts its own name as taken',
+    'src/utils/names.ts',
+    '(id === self ? [] : [e.name])',
+    '[e.name]',
+    ['ui-guards', 'browser-taken-names'],
+  ],
+  [
+    'new library entry keeps a taken name',
+    'src/context.tsx',
+    'const name = nameAmong(state.library, raw)',
+    'const name = nameAmong({}, raw)',
+    ['browser-taken-names'],
+  ],
+  [
+    'instrument rename keeps a taken name',
+    'src/context.tsx',
+    'entry.name = nameAmong(state.library, name, id)',
+    'entry.name = nameAmong({}, name)',
+    ['browser-taken-names'],
+  ],
+  [
+    'new patch keeps a taken name',
+    'src/context.tsx',
+    'name: nameAmong(state.patches, patch.name)',
+    'name: nameAmong({}, patch.name)',
+    ['browser-taken-names'],
+  ],
+  [
+    'patch rename keeps a taken name',
+    'src/context.tsx',
+    'state.patches[pid].name = nameAmong(state.patches, raw, pid)',
+    'state.patches[pid].name = nameAmong({}, raw)',
+    ['browser-taken-names'],
+  ],
+  [
+    'a patch renamed around nameAmong',
+    'src/patch-library.tsx',
+    'if (name) renamePatch(pid, name)',
+    'if (name) state.patches[pid].name = name',
+    ['ui-guards'],
+  ],
+  [
+    'Undid notice never leaves',
+    'src/share-notice.tsx',
+    "if (shareUi.brief && briefs === mine) say('')",
+    "if (shareUi.brief && briefs === -mine) say('')",
+    ['browser-brief-notice'],
+  ],
+  [
+    'Undid notice carried into the instrument library',
+    'src/share-notice.tsx',
+    "subscribeKey(state, 'browserOn', dropBrief, true)\n",
+    '',
+    ['browser-brief-notice'],
+  ],
+  [
+    'Undid notice carried into the patch library',
+    'src/share-notice.tsx',
+    "subscribeKey(libraryUi, 'patchOn', dropBrief, true)\n",
+    '',
+    ['browser-brief-notice'],
+  ],
+  [
+    "library row actions reserve the name's width",
+    'src/styles.sass',
+    '      position: absolute\n      right: 100%',
+    '      position: static\n      right: 100%',
+    ['browser-library-rows'],
+  ],
+  [
+    'library row actions shown at rest',
+    'src/styles.sass',
+    '      visibility: hidden\n    &:hover, &:focus-within\n      .row-actions',
+    '      visibility: visible\n    &:hover, &:focus-within\n      .row-actions',
+    ['browser-library-rows'],
+  ],
+  [
+    'library row actions not shown on keyboard focus',
+    'src/styles.sass',
+    '    &:hover, &:focus-within\n      .row-actions',
+    '    &:hover\n      .row-actions',
+    ['browser-library-rows'],
+  ],
+  [
+    'library row name greyed on hover',
+    'src/styles.sass',
+    '      &:hover\n        background: none\n        color: inherit\n',
+    '',
+    ['browser-library-rows'],
+  ],
+  [
+    'library row hover tint not the current one',
+    'src/styles.sass',
+    '    &:hover\n      background: color.change($primary, $alpha: 0.1)',
+    '    &:hover\n      background: color.change($primary, $alpha: 0.3)',
+    ['browser-library-rows'],
+  ],
+  [
+    'library row actions hidden on touch',
+    'src/styles.sass',
+    '@media (hover: none) and (pointer: coarse)',
+    '@media (hover: none) and (pointer: none)',
+    ['browser-library-rows'],
+  ],
 ]
 
 const picked = process.argv.slice(2)
@@ -363,7 +671,7 @@ if (!run.length) {
   process.exit(2)
 }
 const suite = (name) => {
-  const s = SUITES.find(([n]) => n === name)
+  const s = [...SUITES, ...BROWSER_SUITES].find(([n]) => n === name)
   if (!s)
     throw new Error(`test-mutations: no suite named ${name} in suites.mjs`)
   return s

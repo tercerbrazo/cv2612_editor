@@ -3,15 +3,15 @@
  * ("Rest calibration"). The panel guides the operator through
  * capturing the module's resting levels (pitch + X/Y/Z + trimmer centers):
  * the module block-averages all inputs (~60ms) and persists the rests to
- * EEPROM when it receives SET_CALIBRATION_STEP (CC 113 on channel 15) with
- * value 9. Everything here is side-effect free and unit-testable in node:
+ * EEPROM when it receives SET_CALIBRATION_STEP with CAPTURE_RESTS_VALUE. Everything here is side-effect free and unit-testable in node:
  * `node scripts/test-calibration.mjs`. The UI in Monitor.tsx only collects
  * telemetry samples and renders the results.
  */
 
-// SET_CALIBRATION_STEP payload for "capture all rests at once" (steps 0-8
-// are the legacy per-point guided calibration)
-export const CAPTURE_RESTS_VALUE = 9
+import { CAL_STEP_CAPTURE_RESTS } from '../utils/fwProtocol.gen.ts'
+
+// SET_CALIBRATION_STEP payload for "capture all rests at once"
+export const CAPTURE_RESTS_VALUE = CAL_STEP_CAPTURE_RESTS
 
 // pre-check: every watched signal must stay within STABILITY_PP_MAX counts
 // peak-to-peak over the last STABILITY_WINDOW_MS before capturing

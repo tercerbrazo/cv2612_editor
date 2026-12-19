@@ -1,6 +1,8 @@
 // One channel_t (firmware src/types.h), the bytes the patch CRC and the instrument bank are made of.
 // Inverse: decodePatchChannel in monitor/frames.ts.
-export const CHANNEL_T_LEN = 26
+import { CHANNEL_T_BYTES } from './fwProtocol.gen.ts'
+
+export const CHANNEL_T_LEN = CHANNEL_T_BYTES
 
 type ChannelFields = Record<'al' | 'fb' | 'fms' | 'ams', number> & {
   operators: readonly Record<
