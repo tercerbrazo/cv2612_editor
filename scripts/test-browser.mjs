@@ -8808,6 +8808,37 @@ const openPage = async () => {
   assert.ok(`${stpCc.ch}:${stpCc.cc}` in paramCcs, 'fixture: stp moved')
   assert.match(await noticeText(), /^SEQ set for the whole module/)
 
+  // Clear every step, in SEQ mode: the module's CLEAR_SEQ once, and every step off in the editor
+  const pmSelect = `[...document.querySelectorAll('.dropdown')].find((d) => d.querySelector('label').textContent === 'pm').querySelector('select')`
+  const setPm = (v) =>
+    js(
+      `(() => { const s = ${pmSelect}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${v}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    )
+  const clearSteps = `document.querySelector('button[aria-label="Clear every step"]')`
+  await setPm(PLAY_MODE_NAMES.indexOf('SEQ'))
+  await until('the sequencer', () => js(`!!${clearSteps} || null`))
+  await settle()
+  await js(`window.__sent = []; ${clearSteps}.click()`)
+  const cleared = await until('the sequence cleared', async () => {
+    const s = await saved()
+    return s.settings.sequence.flat().every((v) => v === 0) ? s : null
+  })
+  await settle()
+  assert.deepEqual(
+    cleared.settings.sequence,
+    seq.settings.sequence.map((steps) => steps.map(() => 0)),
+    'every voice and step off, the shape kept',
+  )
+  assert.deepEqual(
+    await sentCmds(),
+    [[MidiCommands.CLEAR_SEQ, 127]],
+    'one CLEAR_SEQ, nothing else on the commands channel',
+  )
+  await setPm(seq.settings.pm)
+  await until('the play mode back', async () =>
+    (await saved()).settings.pm === seq.settings.pm ? true : null,
+  )
+
   // a patch preset, in the Patch Library: its ▶ plays and stops; a pick makes a new patch under
   // the asked name, the open one untouched; cancel adds none
   await closeLibrary(INST_LIB)
@@ -8877,7 +8908,7 @@ const openPage = async () => {
     identifier: fake.identifier,
   })
   ok(
-    `kits: three tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene kits and the Patch Library ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), over an unsaved edit without asking, sends exactly the diff, Undo restores the edit and sends that diff; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Band adds a patch (cancel adds none, a second gets a free name)`,
+    `kits: three tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene kits and the Patch Library ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), over an unsaved edit without asking, sends exactly the diff, Undo restores the edit and sends that diff; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Clear every step sends one CLEAR_SEQ and zeroes the sequence; Band adds a patch (cancel adds none, a second gets a free name)`,
   )
 }
 
