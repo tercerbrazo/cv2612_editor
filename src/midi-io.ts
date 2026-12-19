@@ -2,6 +2,7 @@ import { proxy } from 'valtio'
 import { subscribe } from 'valtio/vanilla'
 import { ownsEditor, tabOwner } from './tab-owner.ts'
 import { paceAfter } from './utils/pace.ts'
+import { PEDAL_CC, PEDAL_DOWN_MIN } from './utils/playModes.gen.ts'
 import { COMMANDS_CHANNEL } from './utils/settingsCC.ts'
 import {
   loadMidiOutId,
@@ -53,6 +54,7 @@ type EventMap = {
   midiOutSelected: { id: string } // every view of the selection follows this
   midiInputs: { inputs: MIDIInput[]; selected: string }
   midiNote: { note: number; on: boolean }
+  midiPedal: { down: boolean }
 }
 
 type Callback<T extends keyof EventMap> = (data: EventMap[T]) => void
@@ -63,6 +65,7 @@ const events: { [K in keyof EventMap]: Set<Callback<K>> } = {
   midiOutSelected: new Set(),
   midiInputs: new Set(),
   midiNote: new Set(),
+  midiPedal: new Set(),
 }
 
 // events that describe state: a late subscriber gets the last one, the rest are moments
@@ -120,12 +123,14 @@ const refresh = () => {
   listen()
 }
 
-// note on/off from the chosen input, any channel; velocity 0 is a note off
+// note on/off and the sustain pedal from the chosen input, any channel; velocity 0 is a note off
 const onMessage = (ev: MIDIMessageEvent) => {
   const [status, note, vel] = ev.data ?? []
   const kind = status & 0xf0
   if (kind === 0x90 || kind === 0x80)
     pub('midiNote', { note, on: kind === 0x90 && vel > 0 })
+  else if (kind === 0xb0 && note === PEDAL_CC)
+    pub('midiPedal', { down: vel >= PEDAL_DOWN_MIN })
 }
 
 let listening: MIDIInput | undefined
