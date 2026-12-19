@@ -680,6 +680,7 @@ export interface ModuleReport {
   app: string | null // 'v2.5', 'present (no stamp)' or null
   calibrated: boolean
   patchesValid: boolean // a global magic the current firmware loads without resetting
+  magic: number // EEPROM_MAGIC as stored: the layout of the patches and settings
 }
 
 const STAMP_SCAN = 4 * PAGE // the stamp sits in .progmem, right after the vectors
@@ -734,6 +735,7 @@ export async function readModule(
             : 'present (no stamp)',
       calibrated: calMagic === CAL_MAGIC,
       patchesValid: magic === EEPROM_MAGIC || magic === PREV_EEPROM_MAGIC,
+      magic,
     }
   } catch (e) {
     throw e instanceof IspError ? e : new IspError(errorText(e), 'untouched')

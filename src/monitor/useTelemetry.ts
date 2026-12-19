@@ -33,6 +33,7 @@ import {
   unpackInstrumentEvent,
   type VoicesFrame,
 } from './frames'
+import { fwSeen } from './fwSeen'
 import { type CvLine, type ModLine, parseLine } from './parsers'
 import { sendToggleDebug } from './stimuli'
 
@@ -295,6 +296,8 @@ export const useTelemetry = () => {
     }
     const st = f.state
     latestStateRef.current = st
+    if (st.fwVersion !== null && fwSeen.version !== st.fwVersion)
+      fwSeen.version = st.fwVersion
     rxFramesRef.current++
     // stamp every field this frame changed (delta bitmask / keyframe diff)
     for (const [name, bit] of Object.entries(FIELD_BITS)) {

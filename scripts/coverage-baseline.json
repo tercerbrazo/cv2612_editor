@@ -7,8 +7,8 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.17,
-      "lines": 8075,
+      "line": 98.18,
+      "lines": 8148,
       "missed": 148
     },
     "files": {
@@ -47,9 +47,14 @@
         "lines": 107,
         "missed": 0
       },
+      "src/flasher/downgrade.ts": {
+        "line": 100,
+        "lines": 43,
+        "missed": 0
+      },
       "src/flasher/firmwareCatalog.ts": {
-        "line": 95.41,
-        "lines": 109,
+        "line": 95.58,
+        "lines": 113,
         "missed": 5
       },
       "src/flasher/onModule.ts": {
@@ -149,7 +154,7 @@
       },
       "src/utils/checksum.ts": {
         "line": 100,
-        "lines": 208,
+        "lines": 202,
         "missed": 0
       },
       "src/utils/defaultBank.gen.ts": {
@@ -159,7 +164,7 @@
       },
       "src/utils/defaultSettings.ts": {
         "line": 100,
-        "lines": 21,
+        "lines": 25,
         "missed": 0
       },
       "src/utils/detune.ts": {
@@ -223,8 +228,8 @@
         "missed": 0
       },
       "src/utils/ispFlasher.ts": {
-        "line": 98.93,
-        "lines": 656,
+        "line": 98.94,
+        "lines": 658,
         "missed": 7
       },
       "src/utils/lastCell.ts": {
@@ -288,8 +293,8 @@
         "missed": 0
       },
       "src/utils/paramsHelpers.ts": {
-        "line": 96.22,
-        "lines": 238,
+        "line": 96.59,
+        "lines": 264,
         "missed": 9
       },
       "src/utils/patchFile.ts": {
@@ -458,6 +463,7 @@
       "src/monitor/VoicesPanel.tsx",
       "src/monitor/charts.ts",
       "src/monitor/format.ts",
+      "src/monitor/fwSeen.ts",
       "src/monitor/stimuli.ts",
       "src/monitor/useTelemetry.ts",
       "src/operator.tsx",
@@ -493,9 +499,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 79.61,
-      "lines": 13703,
-      "missed": 2794
+      "line": 79.79,
+      "lines": 13836,
+      "missed": 2796
     },
     "files": {
       "src/App.tsx": {
@@ -639,9 +645,9 @@
         "missed": 2
       },
       "src/flasher/BankPanel.tsx": {
-        "line": 99,
+        "line": 99.5,
         "lines": 200,
-        "missed": 2
+        "missed": 1
       },
       "src/flasher/CalibrationPanel.tsx": {
         "line": 75.68,
@@ -659,9 +665,9 @@
         "missed": 9
       },
       "src/flasher/FirmwareFlasher.tsx": {
-        "line": 74.77,
-        "lines": 555,
-        "missed": 140
+        "line": 76.26,
+        "lines": 594,
+        "missed": 141
       },
       "src/flasher/InterfaceTest.tsx": {
         "line": 72.73,
@@ -698,9 +704,14 @@
         "lines": 109,
         "missed": 13
       },
+      "src/flasher/downgrade.ts": {
+        "line": 90.91,
+        "lines": 44,
+        "missed": 4
+      },
       "src/flasher/firmwareCatalog.ts": {
-        "line": 61.63,
-        "lines": 86,
+        "line": 62.92,
+        "lines": 89,
         "missed": 33
       },
       "src/flasher/onModule.ts": {
@@ -863,6 +874,11 @@
         "lines": 436,
         "missed": 118
       },
+      "src/monitor/fwSeen.ts": {
+        "line": 100,
+        "lines": 1,
+        "missed": 0
+      },
       "src/monitor/parsers.ts": {
         "line": 12.79,
         "lines": 86,
@@ -874,9 +890,9 @@
         "missed": 53
       },
       "src/monitor/useTelemetry.ts": {
-        "line": 67.33,
-        "lines": 453,
-        "missed": 148
+        "line": 67.92,
+        "lines": 452,
+        "missed": 145
       },
       "src/operator.tsx": {
         "line": 100,
@@ -1024,8 +1040,8 @@
         "missed": 3
       },
       "src/utils/checksum.ts": {
-        "line": 93.33,
-        "lines": 60,
+        "line": 93.44,
+        "lines": 61,
         "missed": 4
       },
       "src/utils/defaultBank.gen.ts": {
@@ -1035,7 +1051,7 @@
       },
       "src/utils/defaultSettings.ts": {
         "line": 100,
-        "lines": 16,
+        "lines": 25,
         "missed": 0
       },
       "src/utils/detune.ts": {
@@ -1104,9 +1120,9 @@
         "missed": 6
       },
       "src/utils/ispFlasher.ts": {
-        "line": 17.99,
-        "lines": 578,
-        "missed": 474
+        "line": 17.96,
+        "lines": 579,
+        "missed": 475
       },
       "src/utils/lastCell.ts": {
         "line": 91.3,
@@ -1169,8 +1185,8 @@
         "missed": 0
       },
       "src/utils/paramsHelpers.ts": {
-        "line": 98.32,
-        "lines": 179,
+        "line": 98.6,
+        "lines": 215,
         "missed": 3
       },
       "src/utils/patchFile.ts": {
