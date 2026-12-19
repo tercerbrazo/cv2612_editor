@@ -23,9 +23,10 @@ import { TITLE } from './section-actions'
 import {
   cellLinkUrl,
   pasteEventLink,
+  redoLast,
   say,
   shareUi,
-  undoPastedScene,
+  undoLast,
 } from './share-notice'
 import { Stereo } from './stereo'
 import { ownsEditor } from './tab-owner'
@@ -154,14 +155,17 @@ const NavBar = () => {
   )
 }
 
-// a field where Ctrl+C / Ctrl+V edit text; sliders and buttons leave the keys to the cells
-const typesText = (t: EventTarget | null) =>
+// a field with its own text undo; a select has none, so Ctrl+Z there undoes the pick it made
+const editsText = (t: EventTarget | null) =>
   t instanceof HTMLElement &&
   (t.isContentEditable ||
     t instanceof HTMLTextAreaElement ||
-    t instanceof HTMLSelectElement ||
     (t instanceof HTMLInputElement &&
       !['range', 'checkbox', 'radio', 'button'].includes(t.type)))
+
+// a field where Ctrl+C / Ctrl+V edit text; sliders and buttons leave the keys to the cells
+const typesText = (t: EventTarget | null) =>
+  editsText(t) || t instanceof HTMLSelectElement
 
 function getRange(a: ChannelRef, b: ChannelRef) {
   const res: ChannelRef[] = []
@@ -197,6 +201,18 @@ const Patch = () => {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase()
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        (key === 'z' || key === 'y') &&
+        !editsText(e.target)
+      ) {
+        e.preventDefault()
+        if (key === 'y' || e.shiftKey) redoLast()
+        else undoLast()
+        return
+      }
       if (typesText(e.target)) return
       if (e.key === 'Escape' && holdUi.playing) {
         stopHold()
@@ -211,7 +227,6 @@ const Patch = () => {
         return
       }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
-      const key = e.key.toLowerCase()
       if (key === 'c') {
         if (window.getSelection()?.toString()) return
         const copy = copySelected()
@@ -232,11 +247,7 @@ const Patch = () => {
           const n = pasteSelected()
           if (n) say(`Pasted into ${n === 1 ? 'the cell' : `${n} cells`}`)
         })
-        return
-      } else if (key === 'z') {
-        if (!undoPastedScene()) return
-      } else return
-      e.preventDefault()
+      }
     }
     // a link on the clipboard opens its card, unless it is the one this tab's Ctrl+C wrote
     let linkPasted = false
@@ -328,7 +339,7 @@ const Patch = () => {
                   const from = dragFrom(ev)
                   if (!from) return
                   ev.preventDefault()
-                  if (!fillScene(from, sid)) return
+                  fillScene(from, sid)
                   state.selection = sceneCells(sid)
                   retake()
                 }}

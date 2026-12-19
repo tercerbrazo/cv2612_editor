@@ -57,6 +57,7 @@ export const SUITES = [
   ['storage', 'node', TS, 'scripts/test-storage.mjs'],
   ['categories', 'node', TS, 'scripts/test-categories.mjs'],
   ['tab-owner', 'node', TS, 'scripts/test-tab-owner.mjs'],
+  ['history', 'node', TS, 'scripts/test-history.mjs'],
   ['tab-owner-cases', 'node', TS, 'scripts/test-tab-owner-cases.mjs'],
   ['rescue', 'node', TS, 'scripts/test-rescue.mjs'],
   ['local-date', 'node', TS, 'scripts/test-local-date.mjs'],
