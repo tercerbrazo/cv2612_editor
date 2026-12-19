@@ -376,6 +376,8 @@ async function session(seed) {
   let fed = { mod: 0, other: 0 }
   // the module matches the editor only from a SYNC on, and until something reaches it no more
   let synced = true
+  // a save the fuzz corrupted, not yet rewritten by an editor change
+  let planted = false
   let prevBytes = null
   // '=': the state claimed last time, unchanged
   let claimed = '-'
@@ -1169,11 +1171,14 @@ async function session(seed) {
     let st
     try {
       st = JSON.parse(raw)
-      if (!st) throw new Error()
+      // a planted null-patches save parses: without this the checks below throw and lose the run
+      if (!st?.patches || typeof st.patches !== 'object') throw new Error()
+      planted = false
     } catch {
       // a corrupted save stays until the editor's first change; the rescue notice covers it
-      if (!/corrupt/.test(label))
-        fail(step, label, 'the saved state does not parse')
+      planted ||= /corrupt/.test(label)
+      if (!planted)
+        fail(step, label, 'the saved state does not parse or holds no patches')
       synced = false
       continue
     }
@@ -1426,7 +1431,7 @@ if (FW)
   for (const f of files) {
     try {
       execFileSync('bash', [join(FW, 'test/run.sh'), 'editor_replay'], {
-        env: { ...process.env, REPLAY_STREAM: f },
+        env: { ...process.env, REPLAY_STREAM: f, TESTS_ONLY: '1' },
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
       })
@@ -1434,12 +1439,13 @@ if (FW)
     } catch (e) {
       const kept = join(process.env.TMPDIR ?? tmpdir(), basename(f))
       if (!STREAM) copyFileSync(f, kept)
+      const lines = String(e.stdout)
+        .split('\n')
+        .filter((l) => /FAIL|module |differ|sessions|RESULT/.test(l))
+      const more =
+        lines.length > 30 ? `\n... ${lines.length - 30} more lines` : ''
       all.failures.push(
-        `firmware replay of ${STREAM ? f : kept}:\n${String(e.stdout)
-          .split('\n')
-          .filter((l) => /FAIL|module 0x|differ|sessions/.test(l))
-          .slice(0, 30)
-          .join('\n')}`,
+        `firmware replay of ${STREAM ? f : kept}:\n${lines.slice(0, 30).join('\n')}${more}`,
       )
     }
   }
