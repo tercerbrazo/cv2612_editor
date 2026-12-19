@@ -15,6 +15,7 @@ import {
   PITCH_REST_DEADBAND,
   TABLE_TRIM_CENTS,
 } from '../utils/pitchModel.ts'
+import { PEDAL_CC } from '../utils/playModes.gen.ts'
 import { TUNING_CENTER } from '../utils/settingsLimits.gen.ts'
 import {
   bindingMessages,
@@ -158,7 +159,7 @@ export const noteChannel = (settings: State['settings']): number =>
 // before the notes: wheel centred, pedal up, nothing held
 export const quietMessages = (ch: number): number[][] => [
   [0xe0 | ch, 0x00, 0x40],
-  [0xb0 | ch, 64, 0],
+  [0xb0 | ch, PEDAL_CC, 0],
   [0xb0 | ch, ALL_NOTES_OFF_CC, 0],
 ]
 

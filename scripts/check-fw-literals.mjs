@@ -35,24 +35,6 @@ const ALLOWED = [
   ],
   ['src/utils/bankFile.ts', 'value', '1024', 'bytes per KB, not EEPROM_BYTES'],
   [
-    'src/diagnostics/tuning.ts',
-    'midi',
-    '[0xb0 | ch, 64',
-    'PEDAL_CC arrives in playModes.gen.ts with cv2612_editor#72',
-  ],
-  [
-    'scripts/gen-midi-chart.mjs',
-    'midi',
-    'cc: 64',
-    'PEDAL_CC arrives in playModes.gen.ts with cv2612_editor#72',
-  ],
-  [
-    'scripts/gen-midi-chart.mjs',
-    'prose',
-    'CC64',
-    'PEDAL_CC arrives in playModes.gen.ts with cv2612_editor#72',
-  ],
-  [
     'scripts/gen-midi-chart.mjs',
     'prose',
     'CC74',
