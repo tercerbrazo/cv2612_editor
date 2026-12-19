@@ -1,0 +1,173 @@
+/*
+ * The flasher's downgrade warning (src/flasher/downgrade.ts): an image whose EEPROM layout is
+ * older than the module's resets its patches, settings and bindings, so Flash asks first.
+ */
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import {
+  downgradeOf,
+  downgradeText,
+  moduleLayout,
+} from '../src/flasher/downgrade.ts'
+import { parseCatalog } from '../src/flasher/firmwareCatalog.ts'
+
+let passed = 0
+const ok = (name) => {
+  passed++
+  console.log(`ok - ${name}`)
+}
+const fw = (version, eepromMagic, dev = false) => ({
+  id: `${version}-abcdef0`,
+  version,
+  label: `${version} (abcdef0)`,
+  file: `cv2612-${version}-abcdef0.hex`,
+  bytes: 1,
+  autoEnter: true,
+  dev,
+  eepromMagic,
+})
+const V28 = fw('v2.8', 0x2616, true)
+const V27 = fw('v2.7', 0x2616, true)
+const V26 = fw('v2.6', 0x2615)
+const V25 = fw('v2.5', 0x2615)
+const CAT = [V28, V27, V26, V25]
+const NOTHING_SEEN = { icsp: null, telemetry: null, lastFlash: null }
+const seen = (o) => Object.assign({}, NOTHING_SEEN, o)
+
+{
+  const d = downgradeOf(V26, { magic: 0x2616, seenAs: 'runs v2.7' }, CAT)
+  assert.deepEqual(d, { kind: 'older', seenAs: 'runs v2.7' })
+  const text = downgradeText(d)
+  assert.match(text, /^The module runs v2\.7, a newer memory layout/)
+  assert.match(text, /patches, settings and bindings go back to factory/)
+  assert.match(text, /Calibration is kept\.$/)
+  ok(
+    'module on a newer layout than the image: warn, naming what the module runs',
+  )
+}
+{
+  for (const [img, magic] of [
+    [V26, 0x2615],
+    [V27, 0x2616],
+    [V28, 0x2616],
+    [V27, 0x2615],
+  ]) {
+    const d = downgradeOf(img, { magic, seenAs: 'x' }, CAT)
+    assert.deepEqual(d, { kind: 'none' }, `${img.version} over ${magic}`)
+    assert.equal(downgradeText(d), null)
+  }
+  ok(
+    'same layout (v2.6 over 0x2615, v2.7/v2.8 over 0x2616) or an upgrade: no warning',
+  )
+}
+{
+  const d = downgradeOf(V26, null, CAT)
+  assert.deepEqual(d, { kind: 'unknown', since: 'v2.7' })
+  assert.match(
+    downgradeText(d),
+    /^If the module runs v2\.7 or later, its patches, settings and bindings go back to factory with this firmware\. Calibration is kept\.$/,
+  )
+  assert.deepEqual(
+    downgradeOf(V25, null, [V25, V27, V26, V28]),
+    { kind: 'unknown', since: 'v2.7' },
+    'since = the oldest version on the newest layout, whatever the catalog order',
+  )
+  ok(
+    'unknown module, image older than the newest layout: warn, from the first version on it',
+  )
+}
+{
+  for (const img of [V28, V27])
+    assert.deepEqual(downgradeOf(img, null, CAT), { kind: 'none' }, img.version)
+  assert.deepEqual(downgradeOf(V26, null, [V26, V25]), { kind: 'none' })
+  ok('unknown module, image on the newest layout: no warning')
+}
+{
+  const icsp = { magic: 0x2616, app: 'v2.7' }
+  assert.deepEqual(
+    moduleLayout(CAT, seen({ icsp, telemetry: 'v2.6', lastFlash: V25.label })),
+    { magic: 0x2616, seenAs: 'runs v2.7 (read over ICSP)' },
+    'Read module wins',
+  )
+  assert.deepEqual(
+    moduleLayout(
+      CAT,
+      seen({
+        icsp: { magic: 0xffff, app: null },
+        telemetry: 'v2.7',
+        lastFlash: V25.label,
+      }),
+    ),
+    { magic: 0x2616, seenAs: 'runs v2.7' },
+    'a magic no catalog image writes (blank EEPROM) says nothing: telemetry next',
+  )
+  assert.deepEqual(
+    moduleLayout(CAT, seen({ telemetry: 'v9.9', lastFlash: V27.label })),
+    {
+      magic: 0x2616,
+      seenAs: `was last flashed from this browser with ${V27.label}`,
+    },
+    'a version not in the catalog falls through to the last flash',
+  )
+  assert.equal(
+    moduleLayout(CAT, seen({ lastFlash: 'my build.hex' })),
+    null,
+    'a flashed .hex file is not a known layout',
+  )
+  assert.equal(moduleLayout(CAT, seen()), null)
+  ok(
+    'module layout: Read module, then telemetry, then the last flash from this browser; anything unrecognised is unknown',
+  )
+}
+{
+  const catalog = parseCatalog(
+    JSON.parse(
+      readFileSync(
+        new URL('../public/firmware/manifest.json', import.meta.url),
+        'utf8',
+      ),
+    ),
+  ).firmwares
+  const magics = [...new Set(catalog.map((f) => f.eepromMagic))].sort(
+    (a, b) => b - a,
+  )
+  assert.ok(
+    magics.length >= 2,
+    `the shipped catalog has ${magics.length} layout(s): nothing to downgrade across`,
+  )
+  const newest = catalog.filter((f) => f.eepromMagic === magics[0])
+  const older = catalog.filter((f) => f.eepromMagic < magics[0])
+  for (const img of older) {
+    const d = downgradeOf(
+      img,
+      { magic: magics[0], seenAs: `runs ${newest[0].version}` },
+      catalog,
+    )
+    assert.equal(d.kind, 'older', `${img.id} over ${newest[0].version}`)
+    assert.equal(downgradeOf(img, null, catalog).kind, 'unknown', img.id)
+  }
+  for (const img of newest)
+    assert.equal(downgradeOf(img, null, catalog).kind, 'none', img.id)
+  ok(
+    `shipped catalog: ${older.length} images below layout 0x${magics[0].toString(16)} warn, ${newest.length} on it do not`,
+  )
+}
+{
+  const good = {
+    bootloader: 'b.hex',
+    uno: 'u.hex',
+    firmwares: [V26],
+  }
+  assert.doesNotThrow(() => parseCatalog(good))
+  for (const bad of [undefined, '0x2615', -1, 0x10000, 1.5]) {
+    assert.throws(
+      () =>
+        parseCatalog({ ...good, firmwares: [{ ...V26, eepromMagic: bad }] }),
+      /invalid catalog entry/,
+      `eepromMagic ${bad}`,
+    )
+  }
+  ok('the catalog refuses an entry without a 16-bit eepromMagic')
+}
+
+console.log(`\n${passed} passed`)

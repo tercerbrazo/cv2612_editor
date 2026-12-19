@@ -9,7 +9,8 @@
       "file": "cv2612-v2.7-a3e02e0.hex",
       "bytes": 24684,
       "autoEnter": true,
-      "dev": true
+      "dev": true,
+      "eepromMagic": 9750
     },
     {
       "id": "v2.6-4f9ea91",
@@ -18,7 +19,8 @@
       "file": "cv2612-v2.6-4f9ea91.hex",
       "bytes": 29422,
       "autoEnter": true,
-      "dev": true
+      "dev": true,
+      "eepromMagic": 9749
     },
     {
       "id": "v2.5-739e40b",
@@ -27,7 +29,8 @@
       "file": "cv2612-v2.5-739e40b.hex",
       "bytes": 29366,
       "autoEnter": true,
-      "dev": true
+      "dev": true,
+      "eepromMagic": 9749
     },
     {
       "id": "v2.4-f11517d",
@@ -36,7 +39,8 @@
       "file": "cv2612-v2.4-f11517d.hex",
       "bytes": 29350,
       "autoEnter": true,
-      "dev": true
+      "dev": true,
+      "eepromMagic": 9749
     },
     {
       "id": "v2.3-2f31a60",
@@ -45,7 +49,8 @@
       "file": "cv2612-v2.3-2f31a60.hex",
       "bytes": 29254,
       "autoEnter": true,
-      "dev": false
+      "dev": false,
+      "eepromMagic": 9749
     },
     {
       "id": "v2.2-03b529c",
@@ -54,7 +59,8 @@
       "file": "cv2612-v2.2-03b529c.hex",
       "bytes": 29566,
       "autoEnter": true,
-      "dev": false
+      "dev": false,
+      "eepromMagic": 9749
     }
   ]
 }

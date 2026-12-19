@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { snapshot, useSnapshot } from 'valtio'
 import { DEFAULT_BANK_IDS, state } from '../context'
 import MidiIO from '../midi-io'
+import { fwSeen } from '../monitor/fwSeen'
 import { holdReload } from '../utils/appUpdate'
 import { errorText } from '../utils/errorText'
 import {
@@ -35,6 +36,7 @@ import {
 } from '../utils/serialBridge'
 import { flashUno } from '../utils/unoLoader'
 import { BankError, bankIds, bankSummary, withUserBank } from './bank'
+import { downgradeOf, downgradeText, moduleLayout } from './downgrade'
 import {
   appOnly,
   type Catalog,
@@ -53,7 +55,7 @@ import LedDot, { LED_NAME, LedLegend } from './LedDot'
 import MidiFlashGuide, { type MidiStep } from './MidiFlashGuide'
 import MidiOutputSelect from './MidiOutputSelect'
 import { type OnModule, recordFlash } from './onModule'
-import { saveOnModule } from './onModuleStore'
+import { onModule, saveOnModule } from './onModuleStore'
 import Panel from './Panel'
 import { flashLabel, ROUTE_LABEL, type Route } from './routes'
 import './flasher.sass'
@@ -74,8 +76,10 @@ const ROUTE_TITLE: Record<Route, string> = {
   midi: 'Module in use — update over MIDI',
   icsp: 'New module or recovery — program over ICSP',
 }
+// said only while no downgrade warning shows
+const MIDI_KEEPS = 'Keeps patches, settings and calibration.'
 const ROUTE_WHEN: Record<Route, string> = {
-  midi: 'The module already runs CV2612 firmware and lights up when powered. Keeps patches, settings and calibration.',
+  midi: 'The module already runs CV2612 firmware and lights up when powered.',
   icsp: 'A module that was never programmed, or one MIDI no longer reaches. Needs an Arduino Uno on the ICSP header.',
 }
 const ROUTE_INFO: Record<Route, string> = {
@@ -125,7 +129,10 @@ export default function FirmwareFlasher({
   const [midiStep, setMidiStep] = useState<MidiStep | null>(null)
   const [bankError, setBankError] = useState<string | null>(null)
   const [imageError, setImageError] = useState<string | null>(null)
+  const [acceptedReset, setAcceptedReset] = useState<string | null>(null)
   const snap = useSnapshot(state)
+  const seen = useSnapshot(fwSeen)
+  const lastFlash = useSnapshot(onModule).record?.firmware ?? null
   const bankKey = JSON.stringify(snap.bank)
   const busy = status?.kind === 'busy'
   const flashing = busy || midiStep !== null
@@ -165,6 +172,26 @@ export default function FirmwareFlasher({
   const midiOutId = MidiIO.getMidiOutId()
   const monitorHoldsUno = bridgeOwner() === 'monitor'
 
+  const all = catalog?.firmwares ?? []
+  const downgrade =
+    entry && !(route === 'icsp' && eeprom === 'reset')
+      ? downgradeOf(
+          entry,
+          moduleLayout(all, {
+            icsp: report && { magic: report.magic, app: report.app },
+            telemetry: seen.version,
+            lastFlash,
+          }),
+          // unknown module: judged against what this page offers, so beta layouts stay admin-only
+          releases,
+        )
+      : null
+  const resetText = downgrade && downgradeText(downgrade)
+  // the tick holds for this image, route and reason only
+  const keepsMemory = resetText === null
+  const resetKey = resetText && `${entry?.id} ${route} ${resetText}`
+  const resetPending = resetKey !== null && acceptedReset !== resetKey
+
   const blocker =
     !releases.length && !admin
       ? `no firmware for ${ROUTE_LABEL[route]} has been released yet`
@@ -180,7 +207,9 @@ export default function FirmwareFlasher({
                 ? `the firmware can't be loaded: ${imageError}`
                 : bankError
                   ? `your instrument bank can't go into this firmware: ${bankError}`
-                  : null
+                  : resetPending
+                    ? 'tick the box above to accept the reset to factory'
+                    : null
 
   // what a flash leaves in the module, as the bank panel compares against it
   const recordOf = ({ image, names }: Flashable): OnModule =>
@@ -422,7 +451,12 @@ export default function FirmwareFlasher({
                 }}
               />
               <span className="path-title">{ROUTE_TITLE[r]}</span>
-              <span className="info">{ROUTE_WHEN[r]}</span>
+              <span className="info">
+                {ROUTE_WHEN[r]}
+                {r === 'midi' && (route !== 'midi' || keepsMemory)
+                  ? ` ${MIDI_KEEPS}`
+                  : ''}
+              </span>
             </label>
           ))}
         </div>
@@ -483,6 +517,25 @@ export default function FirmwareFlasher({
             {bankSummary(snap.bank, DEFAULT_BANK_IDS)}
           </span>
         </div>
+        {resetText && (
+          <>
+            <span />
+            <div className="field" data-ui="flash-downgrade">
+              <span className="warn">{resetText}</span>
+              <label className="choice">
+                <input
+                  type="checkbox"
+                  checked={!resetPending}
+                  disabled={flashing}
+                  onChange={(ev) =>
+                    setAcceptedReset(ev.target.checked ? resetKey : null)
+                  }
+                />
+                Reset patches, settings and bindings to factory
+              </label>
+            </div>
+          </>
+        )}
         {route === 'midi' && entry && !entry.autoEnter && (
           <>
             <span />
@@ -569,8 +622,10 @@ export default function FirmwareFlasher({
             <span className="label">LED</span>
             <div className="field info">
               <LedLegend />
-              <span>
-                Keeps your patches; the module answers only with its LED.
+              <span data-ui="flash-led-note">
+                {keepsMemory
+                  ? 'Keeps your patches; the module answers only with its LED.'
+                  : 'The module answers only with its LED.'}
               </span>
             </div>
           </>
