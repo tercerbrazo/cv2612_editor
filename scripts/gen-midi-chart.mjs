@@ -24,6 +24,11 @@ import {
   getParamMeta,
   getParamMidiCc,
 } from '../src/utils/paramsHelpers.ts'
+import {
+  MAX_VOICES,
+  PEDAL_CC,
+  PEDAL_DOWN_MIN,
+} from '../src/utils/playModes.gen.ts'
 import { SETTING_PARAM_MIDI_CC } from '../src/utils/settingsCC.ts'
 import {
   AXIS_MODE_MAX,
@@ -71,11 +76,11 @@ const PERFORMANCE = [
     es: 'Velocidad del LFO, en vivo (salvo que el LFO esté asignado a un eje)',
   },
   {
-    cc: 64,
-    msg: 'CC64 (sustain)',
-    msgEs: 'CC64 (pedal)',
-    effect: 'Pedal: releasing keeps only keys still held down',
-    es: 'Pedal: al soltarlo quedan sólo las teclas todavía apretadas',
+    cc: PEDAL_CC,
+    msg: `CC${PEDAL_CC} (sustain)`,
+    msgEs: `CC${PEDAL_CC} (pedal)`,
+    effect: `Pedal: down from ${PEDAL_DOWN_MIN}; releasing keeps only keys still held down`,
+    es: `Pedal: abajo desde ${PEDAL_DOWN_MIN}; al soltarlo quedan sólo las teclas todavía apretadas`,
   },
   {
     cc: 120,
@@ -173,6 +178,7 @@ const es = (id) => {
   return NAMES_ES[id]
 }
 
+const MULTI_CHANNELS = `1-${MAX_VOICES}`
 p('# CV2612 — MIDI Implementation Chart')
 p()
 p('> Generated from the editor source (`scripts/gen-midi-chart.mjs`) — the')
@@ -185,6 +191,9 @@ p('|---|---|')
 p('| 1-12 | Patch params: channels 1-6 = scenes A/B, 7-12 = scenes C/D |')
 p(
   '| receive channel (or OMNI) | Notes, bend, performance CCs — voice allocation is per play mode |',
+)
+p(
+  `| ${MULTI_CHANNELS} in MULTI | Notes: channel n plays voice n, whatever the receive channel; bend and performance CCs stay on the receive channel and reach every voice |`,
 )
 const ccSpan = (ccs) => `CC ${Math.min(...ccs)}-${Math.max(...ccs)}`
 const commandCCs = Object.values(MidiCommands).filter(
@@ -376,6 +385,7 @@ if (process.argv[2] === '--json') {
     `${JSON.stringify({
       settingsChannel: SETTINGS_CHANNEL + 1,
       commandsChannel: COMMANDS_CHANNEL + 1,
+      multiChannels: MULTI_CHANNELS,
       performance: PERFORMANCE,
       settings,
       patch,

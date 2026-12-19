@@ -1,6 +1,7 @@
+import { MAX_VOICES } from '../utils/playModes.gen'
 import wasmUrl from './opn2.wasm?url'
 import type { renderPreview } from './opn2Core'
-import { allocateVoice } from './voiceAlloc'
+import { makePolyVoices } from './voiceAlloc.js'
 import {
   channelWrites,
   keyWrite,
@@ -18,14 +19,14 @@ type Inst = Parameters<typeof renderPreview>[1]
 
 // the tutorial's chip worklet: the same emulator as the preview, but running while keys are held
 const WORKLET = '/manual-doc/chip-worklet.js'
-const VOICES = 6 // the chip's six channels, all with the edited instrument
+const VOICES = MAX_VOICES // all with the edited instrument
 const LEVEL_NOTE = 60
 const LEVEL_S = 0.8
 
 let wasm: Promise<WebAssembly.Module> | null = null
 let ctx: AudioContext | null = null
 let node: Promise<AudioWorkletNode> | null = null
-const held = new Map<number, number>() // MIDI note -> chip channel
+const poly = makePolyVoices(VOICES)
 let gain = 1
 let levelled = ''
 
@@ -98,12 +99,12 @@ async function levelFor(inst: Inst) {
 
 // the channel is taken before any await, so a note-off that lands meanwhile finds it
 export async function noteOn(note: number, inst: Inst) {
-  const ch = allocateVoice(held, note, VOICES)
-  held.set(note, ch)
+  const ch = poly.noteOn(note)
+  if (ch < 0) return
   wake()
   const n = await voice()
   const g = await levelFor(inst)
-  if (held.get(note) !== ch) return // released or stolen while loading
+  if (poly.sounding(ch) !== note) return // released or stolen while loading
   const { fnum, block } = ymPitch(midiToHz(note))
   n.port.postMessage({
     scene: scene(inst),
@@ -117,17 +118,30 @@ export async function noteOn(note: number, inst: Inst) {
 }
 
 export async function noteOff(note: number) {
-  const ch = held.get(note)
-  if (ch === undefined) return
-  held.delete(note)
-  if (!node) return
-  ;(await node).port.postMessage({ live: [keyWrite(ch, false)], gain })
+  await keysOff([poly.noteOff(note)])
+}
+
+// the sustain pedal, as the module's POLY: lifting it keys off the voices it kept
+export async function pedal(down: boolean) {
+  await keysOff(poly.pedal(down))
+}
+
+async function keysOff(chs: number[]) {
+  const off = chs.filter((ch) => ch >= 0)
+  if (!off.length || !node) return
+  ;(await node).port.postMessage({
+    live: off.map((ch) => keyWrite(ch, false)),
+    gain,
+  })
 }
 
 // an edit while notes sound: the worklet rewrites only the registers that changed
 export async function liveInstrument(inst: Inst) {
-  if (!node || held.size === 0) return
+  if (!node || heldNotes().length === 0) return
   ;(await node).port.postMessage({ scene: scene(inst), gain })
 }
 
-export const heldNotes = () => [...held.keys()]
+export const heldNotes = () =>
+  Array.from({ length: VOICES }, (_, i) => poly.sounding(i)).filter(
+    (n) => n >= 0,
+  )

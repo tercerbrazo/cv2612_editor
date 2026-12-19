@@ -7,9 +7,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 97.95,
-      "lines": 7856,
-      "missed": 161
+      "line": 98.12,
+      "lines": 7871,
+      "missed": 148
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -17,9 +17,9 @@
         "lines": 103,
         "missed": 0
       },
-      "src/audio/voiceAlloc.ts": {
+      "src/audio/voiceAlloc.js": {
         "line": 100,
-        "lines": 14,
+        "lines": 58,
         "missed": 0
       },
       "src/audio/ym2612.js": {
@@ -63,9 +63,9 @@
         "missed": 0
       },
       "src/midi-io.ts": {
-        "line": 90.44,
-        "lines": 272,
-        "missed": 26
+        "line": 95.31,
+        "lines": 277,
+        "missed": 13
       },
       "src/monitor/calWizard.ts": {
         "line": 100,
@@ -480,9 +480,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 79.53,
-      "lines": 13619,
-      "missed": 2788
+      "line": 79.6,
+      "lines": 13657,
+      "missed": 2785
     },
     "files": {
       "src/App.tsx": {
@@ -530,10 +530,10 @@
         "lines": 56,
         "missed": 8
       },
-      "src/audio/voiceAlloc.ts": {
-        "line": 80,
-        "lines": 15,
-        "missed": 3
+      "src/audio/voiceAlloc.js": {
+        "line": 100,
+        "lines": 53,
+        "missed": 0
       },
       "src/audio/ym2612.js": {
         "line": 98.91,
