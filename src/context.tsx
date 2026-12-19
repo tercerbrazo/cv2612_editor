@@ -26,6 +26,7 @@ import {
 } from './utils/categories'
 import { initialSettings, ONE_VOICE_PER_STEP } from './utils/defaultSettings'
 import { factoryState } from './utils/factoryReset'
+import { followMessage } from './utils/follow'
 import { PARAM_INDEX_HI, SEQ_STEP_SLOTS } from './utils/fwProtocol.gen'
 import { History } from './utils/history'
 import {
@@ -573,6 +574,12 @@ const syncMidi = () => {
   // the message list IS the protocol — see utils/syncMessages.ts, shared
   // with the wire-level tests against the firmware's native suite
   MidiIO.sendSync(buildStateMessages(state))
+  // W is outside the CRC: Live parks it again, after the sync's receive channel
+  if (followUi.live && MidiIO.getMidiOutName() !== null) {
+    const { sid } = lastSelected(state.selection)
+    MidiIO.sendCC(...followMessage(sid, state.settings.rc))
+    followUi.sounding = sid
+  }
   sendCrc32()
 }
 
