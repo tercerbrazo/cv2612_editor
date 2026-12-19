@@ -27,6 +27,7 @@ import {
 import { initialSettings, ONE_VOICE_PER_STEP } from './utils/defaultSettings'
 import { factoryState } from './utils/factoryReset'
 import { PARAM_INDEX_HI, SEQ_STEP_SLOTS } from './utils/fwProtocol.gen'
+import { History } from './utils/history'
 import {
   followUi,
   lastCell,
@@ -185,7 +186,6 @@ subscribe(lastCell, () => {
 let adopting = false
 
 onTakeOver(() => {
-  dropSceneUndo()
   if (readItem(STORAGE_KEY.lastState) !== JSON.stringify(state)) {
     const saved = getInitialState()
     adopting = true
@@ -337,6 +337,125 @@ vanillaSubscribe(state, (ops) => {
   })
 })
 
+// Ctrl+Z history: the open patch and the library, recorded after each edit as one step
+type Doc = { pid: string; patch: Patch; library: Library }
+const takeDoc = (): Doc =>
+  deepClone({
+    pid: state.pid,
+    patch: state.patches[state.pid],
+    library: state.library,
+  })
+const docText = (d: Doc) => JSON.stringify([d.patch, d.library])
+
+const edits = new History<Doc>()
+const undoUi = proxy({ undo: 0, redo: 0 })
+let baseline = takeDoc()
+let baselineText = docText(baseline)
+const rebase = (doc = takeDoc()) => {
+  baseline = doc
+  baselineText = docText(doc)
+  undoUi.undo = edits.undoCount
+  undoUi.redo = edits.redoCount
+}
+
+// a drag is one pointer press: its edits of one parameter make one step
+let gesture = 0
+if (typeof document !== 'undefined')
+  for (const type of ['pointerdown', 'keydown'] as const)
+    document.addEventListener(
+      type,
+      (e) => {
+        if (!(e instanceof KeyboardEvent && e.repeat)) gesture++
+      },
+      true,
+    )
+
+// what the next edit is called in the Undid notice; one that never comes takes its name away
+let nextLabel: string | null = null
+const labelNextEdit = (what: string) => {
+  nextLabel = what
+  setTimeout(() => {
+    if (nextLabel === what) nextLabel = null
+  })
+}
+
+const OP_NAMES = ['op 1', 'op 2', 'op 3', 'op 4']
+const labelOf = (path: (string | symbol)[]): string => {
+  const [root, , , , , , field, oid, param] = path.map(String)
+  if (root === 'library') return 'library'
+  if (path.length === 9) return `${param} ${OP_NAMES[Number(oid)]}`
+  if (path.length === 7) return field
+  if (path.length === 6) return 'instrument'
+  if (path.length === 5) return 'lfo'
+  if (path.length === 4) return 'stereo'
+  return String(path[2] ?? 'patch')
+}
+
+subscribe(state, (ops) => {
+  const pid = baseline.pid
+  const touched = ops.filter(
+    ([, p]) =>
+      p[0] === 'library' ||
+      p[0] === 'pid' ||
+      (p[0] === 'patches' && (p.length === 1 || p[1] === pid)),
+  )
+  if (!touched.length) return
+  if (adopting || state.pid !== pid || !state.patches[pid]) {
+    edits.clear()
+    return rebase()
+  }
+  const now = takeDoc()
+  if (docText(now) === baselineText) return
+  const key = [...new Set(touched.map(([, p]) => p.join('/')))].join()
+  edits.record(baseline, nextLabel ?? labelOf(touched[0][1]), key, gesture)
+  nextLabel = null
+  rebase(now)
+})
+
+// a library entry another patch or the bank still plays stays, even when the step goes before it
+const usedOutside = (id: string) =>
+  Object.values(state.bank.overrides).includes(id) ||
+  Object.values(state.patches).some(
+    (p) =>
+      p.id !== state.pid &&
+      p.scenes.some((s) => s.channels.some((c) => c.origin === id)),
+  )
+
+// cell by cell, as an edit: the MIDI sync sends what changed and the CRC still matches
+const restoreDoc = (doc: Doc) => {
+  const patch = state.patches[doc.pid]
+  const same = (a: unknown, b: unknown) =>
+    JSON.stringify(a) === JSON.stringify(b)
+  for (const id of Object.keys(state.library))
+    if (!(id in doc.library) && !usedOutside(id)) delete state.library[id]
+  for (const [id, entry] of Object.entries(doc.library))
+    if (!same(state.library[id], entry)) state.library[id] = deepClone(entry)
+  patch.name = doc.patch.name
+  doc.patch.routing.forEach((r, cid) => {
+    if (patch.routing[cid] !== r) patch.routing[cid] = r
+  })
+  doc.patch.scenes.forEach((scene, sid) => {
+    const target = patch.scenes[sid]
+    if (target.lfo !== scene.lfo) target.lfo = scene.lfo
+    scene.channels.forEach((ch, cid) => {
+      if (!same(target.channels[cid], ch)) target.channels[cid] = deepClone(ch)
+    })
+  })
+  rebase()
+}
+
+// the name of the step undone or redone; null when there is none
+const undoEdit = (): string | null => {
+  const step = edits.undo(baseline)
+  if (step) restoreDoc(step.doc)
+  return step?.label ?? null
+}
+const redoEdit = (): string | null => {
+  const step = edits.redo(baseline)
+  if (step) restoreDoc(step.doc)
+  return step?.label ?? null
+}
+
 const toggleParamBinding = (id: Param, op: OperatorId) => {
   // return unchanged state if not binding
   if (state.bindingId === undefined) return
@@ -458,6 +577,7 @@ const syncMidi = () => {
 }
 
 const resetOperator = (op: OperatorId) => {
+  labelNextEdit(`reset ${OP_NAMES[op]}`)
   Object.entries(initialInstrument.operators[0]).forEach(([k, v]) => {
     updateParam(k as OperatorParam, op, v)
   })
@@ -590,6 +710,7 @@ function renameInstrument(id: string, edits?: Instrument): string | undefined {
     entry.system ? copyName(taken, entry.name) : entry.name,
   )
   if (!name) return undefined
+  labelNextEdit(`rename ${entry.name}`)
   if (entry.system) return addToLibrary(name, edits ?? entry.instrument)
   entry.name = name
   return id
@@ -620,25 +741,14 @@ export const ChannelName = ({
   lib: Snapshot<Library>
 }) => <UserName name={lib[ch.origin].name} edited={isChannelDirty(ch, lib)} />
 
-// false when the user keeps unsaved edits in one of the cells
-const fillCells = (
-  cells: CellSelection,
-  sound: Channel,
-  where = 'the selected cells',
-): boolean => {
+// unsaved edits in the cells are overwritten without asking: Ctrl+Z brings them back
+const fillCells = (cells: CellSelection, sound: Channel, what: string) => {
   const scenes = state.patches[state.pid].scenes
-  if (
-    cells.some((s) =>
-      isChannelDirty(scenes[s.sid].channels[s.cid], state.library),
-    ) &&
-    !window.confirm(`Discard the unsaved edits in ${where}?`)
-  )
-    return false
+  labelNextEdit(what)
   const copy = deepClone(sound)
   cells.forEach((s) => {
     scenes[s.sid].channels[s.cid] = deepClone(copy)
   })
-  return true
 }
 
 const sceneLetter = (sid: number) => 'ABCD'[sid]
@@ -660,11 +770,12 @@ const selectedScene = (sel: CellSelection): SceneId | null => {
 const voiceCells = (cid: number): ChannelRef[] =>
   state.patches[state.pid].scenes.map((_, sid) => ({ sid, cid }) as ChannelRef)
 
-const assignFromLibrary = (id: string): boolean =>
-  fillCells(state.selection, {
-    ...deepClone(state.library[id].instrument),
-    origin: id,
-  })
+const assignFromLibrary = (id: string) =>
+  fillCells(
+    state.selection,
+    { ...deepClone(state.library[id].instrument), origin: id },
+    state.library[id].name,
+  )
 
 const setBankSlot = (slot: number, id: string) => {
   if (id === shippedAt(slot)) delete state.bank.overrides[slot]
@@ -707,21 +818,24 @@ const loadBankFile = (file: BankFile, from: string): { added: string[] } => {
   return { added }
 }
 
-// one cell's sound, unsaved edits included, into another; asks before dropping edits there
-const copyCell = (from: ChannelRef, to: ChannelRef): boolean =>
-  !(from.sid === to.sid && from.cid === to.cid) &&
+const cellLabel = ({ sid, cid }: ChannelRef) => `${sceneLetter(sid)}${cid + 1}`
+
+// one cell's sound, unsaved edits included, into another; false when both are the same cell
+const copyCell = (from: ChannelRef, to: ChannelRef): boolean => {
+  if (from.sid === to.sid && from.cid === to.cid) return false
   fillCells(
     [to],
     state.patches[state.pid].scenes[from.sid].channels[from.cid],
-    'that cell',
+    `copy ${cellLabel(from)} to ${cellLabel(to)}`,
   )
+  return true
+}
 
-// the source cell, if in that scene, is left out of the edits check
-const fillScene = (from: ChannelRef, sid: number): boolean =>
+const fillScene = (from: ChannelRef, sid: number) =>
   fillCells(
     sceneCells(sid).filter((s) => s.sid !== from.sid || s.cid !== from.cid),
     state.patches[state.pid].scenes[from.sid].channels[from.cid],
-    `scene ${sceneLetter(sid)}`,
+    `fill scene ${sceneLetter(sid)}`,
   )
 
 // Ctrl+C / Ctrl+V between cells: the copy keeps unsaved edits
@@ -735,15 +849,20 @@ const copySelected = (): { name: string; sound: Channel } | null => {
   return { name: channelName(copied, state.library), sound: copied }
 }
 
-// how many cells took the copy; 0 = nothing copied yet or the user kept their edits
+// how many cells took the copy; 0 = nothing copied yet
 const pasteSelected = (): number => {
   const from = copied
   if (!from || !state.library[from.origin]) return 0
-  return fillCells(state.selection, from) ? state.selection.length : 0
+  fillCells(state.selection, from, 'paste')
+  return state.selection.length
 }
 
-const assignFromChannel = (sid: number, cid: number): boolean =>
-  fillCells(state.selection, state.patches[state.pid].scenes[sid].channels[cid])
+const assignFromChannel = (sid: number, cid: number) =>
+  fillCells(
+    state.selection,
+    state.patches[state.pid].scenes[sid].channels[cid],
+    `copy ${cellLabel({ sid, cid } as ChannelRef)}`,
+  )
 
 // restore a Save-Backup json: reject a wrong-version or malformed file (returns
 // the reason), else persist it and reboot through the same localStorage path
@@ -779,69 +898,19 @@ const writeScene = (pid: string, sid: SceneId, scene: Scene) => {
     target.channels[cid] = deepClone(scene.channels[cid])
 }
 
-// One step back for a scene paste or preset; the next one or any other edit to that scene drops it.
-const sceneUndo = proxy<{
-  pending: { pid: string; sid: SceneId; what: string } | null
-}>({
-  pending: null,
-})
-let undoScene: Scene | null = null
-let stopWatching: (() => void) | null = null
-
-const dropSceneUndo = () => {
-  stopWatching?.()
-  stopWatching = null
-  undoScene = null
-  sceneUndo.pending = null
+// scene `sid` of the open patch rewritten as one undoable step
+const replaceScene = (sid: SceneId, next: () => Scene, what: string) => {
+  labelNextEdit(what)
+  writeScene(state.pid, sid, next())
 }
 
-const watchScene = (pid: string, sid: SceneId) => {
-  const at = ['patches', pid, 'scenes', String(sid)]
-  stopWatching = subscribe(
-    state,
-    (ops) => {
-      const touches = ops.some(([, path]) =>
-        at.every((k, i) => i >= path.length || String(path[i]) === k),
-      )
-      if (touches) dropSceneUndo()
-    },
-    true,
-  )
-}
-
-// scene `sid` of the open patch rewritten as one undoable step; false when the user keeps their edits
-const replaceScene = (
-  sid: SceneId,
-  next: () => Scene,
-  what: string,
-): boolean => {
-  const pid = state.pid
-  if (
-    sceneCells(sid).some((s) =>
-      isChannelDirty(
-        state.patches[pid].scenes[s.sid].channels[s.cid],
-        state.library,
-      ),
-    ) &&
-    !window.confirm(`Discard the unsaved edits in scene ${sceneLetter(sid)}?`)
-  )
-    return false
-  dropSceneUndo()
-  const before = deepClone(state.patches[pid].scenes[sid])
-  writeScene(pid, sid, next())
-  undoScene = before
-  sceneUndo.pending = { pid, sid, what }
-  watchScene(pid, sid)
-  return true
-}
-
-// a shared scene over scene `sid` of the open patch; null when the user keeps their edits
+// a shared scene over scene `sid` of the open patch
 const pasteSharedScene = (
   shared: SharedScene,
   sid: SceneId,
-): { added: string[] } | null => {
+): { added: string[] } => {
   const added: string[] = []
-  const pasted = replaceScene(
+  replaceScene(
     sid,
     () => {
       const origin = originPlacer(
@@ -861,16 +930,16 @@ const pasteSharedScene = (
         })) as Scene['channels'],
       }
     },
-    'the paste',
+    `paste into scene ${sceneLetter(sid)}`,
   )
-  return pasted ? { added } : null
+  return { added }
 }
 
-// a scene preset's six instruments over the scene of the last selected cell, its LFO kept; null when kept
-const applyScenePreset = (name: string): SceneId | null => {
+// a scene preset's six instruments over the scene of the last selected cell, its LFO kept
+const applyScenePreset = (name: string): SceneId => {
   const sid = lastSelected(state.selection).sid
   const scene = state.patches[state.pid].scenes[sid]
-  return replaceScene(
+  replaceScene(
     sid,
     () => ({
       lfo: scene.lfo,
@@ -882,8 +951,7 @@ const applyScenePreset = (name: string): SceneId | null => {
     }),
     name,
   )
-    ? sid
-    : null
+  return sid
 }
 
 // a patch preset as a new patch, selected; the name asked, null when cancelled
@@ -906,18 +974,6 @@ const setSeqOneVoicePerStep = () => {
     })
   })
   state.settings.stp = ONE_VOICE_PER_STEP.stp
-}
-
-// the scene as it was before the paste, on its patch; false when there is nothing to undo
-const undoScenePaste = (): boolean => {
-  const at = sceneUndo.pending
-  const scene = undoScene
-  if (!at || !scene || !state.patches[at.pid]) return false
-  dropSceneUndo()
-  state.pid = at.pid
-  writeScene(at.pid, at.sid, scene)
-  state.selection = sceneCells(at.sid)
-  return true
 }
 
 const loadBackup = (raw: string): string | null => {
@@ -985,11 +1041,13 @@ export {
   fillScene,
   importPatchFile,
   isChannelDirty,
+  labelNextEdit,
   loadBackup,
   loadBankFile,
   PRESETS,
   pasteSelected,
   pasteSharedScene,
+  redoEdit,
   renameInstrument,
   resetBank,
   resetModuleToFactory,
@@ -997,7 +1055,6 @@ export {
   saveState,
   sceneCells,
   sceneLetter,
-  sceneUndo,
   selectedScene,
   sendCrc32,
   setBankSize,
@@ -1008,7 +1065,8 @@ export {
   syncMidi,
   toggleParamBinding,
   unbindAxis,
-  undoScenePaste,
+  undoEdit,
+  undoUi,
   updateParam,
   useBinding,
   useParam,

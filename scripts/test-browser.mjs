@@ -56,7 +56,11 @@ import {
   INIT_INSTRUMENT_ID,
 } from '../src/utils/persist.ts'
 import { CONCERT_MUL } from '../src/utils/pitchModel.ts'
-import { PLAY_MODE_NAMES } from '../src/utils/playModes.gen.ts'
+import {
+  PEDAL_CC,
+  PEDAL_DOWN_MIN,
+  PLAY_MODE_NAMES,
+} from '../src/utils/playModes.gen.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import {
@@ -493,6 +497,17 @@ const ctrl = async (key) => {
       code: `Key${key.toUpperCase()}`,
       windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0),
       modifiers: 2,
+    })
+}
+// Ctrl+Shift+<key>: redo
+const ctrlShift = async (key) => {
+  for (const type of ['keyDown', 'keyUp'])
+    await cdp('Input.dispatchKeyEvent', {
+      type,
+      key: key.toUpperCase(),
+      code: `Key${key.toUpperCase()}`,
+      windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0),
+      modifiers: 2 | 8,
     })
 }
 const doubleClick = async (el, modifiers = 0) => {
@@ -1462,7 +1477,7 @@ ok(
   await click(cell(3, 5))
   await click(cell(0, 0))
   assert.equal(await selected(), 'A1')
-  // the instrument picker asks before an arrow key throws away unsaved edits
+  // a pick over unsaved edits asks nothing: the picker, the library and Copy from Patch; Ctrl+Z brings them back
   const tl4 = (v) =>
     js(
       `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
@@ -1475,48 +1490,48 @@ ok(
     'A1 edited',
     async () => (await cellName()) !== 'DX Piano 01' || null,
   )
-  const pick = (answer) =>
-    js(
-      `(() => { window.confirm = () => ${answer}; const sel = document.querySelector('section.instrument nav.section-bar > select'); const other = [...sel.options].find((o) => !o.selected).value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, other); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-    )
-  await pick(false)
-  await sleep(200)
-  assert.equal(
-    await cellName(),
-    'DX Piano 01 (*)',
-    'cancelling keeps the edited instrument',
+  await js(
+    `window.__asked = []; window.confirm = (m) => (window.__asked.push(m), false)`,
   )
-  // the library window and Copy from Patch ask the same, and stay open on a no
+  const backToEdited = async (what) => {
+    await ctrl('z')
+    await until(
+      `Ctrl+Z after ${what}`,
+      async () => (await cellName()) === 'DX Piano 01 (*)' || null,
+    )
+  }
+  await js(
+    `(() => { const sel = document.querySelector('section.instrument nav.section-bar > select'); const other = [...sel.options].find((o) => !o.selected).value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, other); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await until(
+    'the picked instrument',
+    async () => !(await cellName()).startsWith('DX Piano 01') || null,
+  )
+  await backToEdited('a pick')
   await click(cell(0, 0))
   await until('the library window', () =>
     js(`!!document.querySelector('#browser') || null`),
   )
   await js(
-    `(() => { window.confirm = () => false; [...document.querySelectorAll('#browser .instruments-list nav a')].find((a) => a.textContent === 'Harp').click() })()`,
+    `[...document.querySelectorAll('#browser .instruments-list nav a')].find((a) => a.textContent === 'Harp').click()`,
   )
-  await sleep(200)
-  assert.equal(
-    await cellName(),
-    'DX Piano 01 (*)',
-    'cancelling a library pick keeps the edits',
-  )
+  await until('Harp', async () => (await cellName()) === 'Harp' || null)
   assert.ok(
     await js(`!!document.querySelector('#browser')`),
-    'and leaves the library open',
+    'a library pick leaves the library open',
   )
+  await backToEdited('a library pick')
   await click(browserTab('patch'))
   await until('the patch cells', () =>
     js(`document.querySelectorAll('#browser td.cell').length || null`),
   )
-  await js(
-    `(() => { window.confirm = () => false; document.querySelectorAll('#browser td.cell')[5].click() })()`,
+  await js(`document.querySelectorAll('#browser td.cell')[5].click()`)
+  await until(
+    'the copy from the patch',
+    async () => (await cellName()) !== 'DX Piano 01 (*)' || null,
   )
-  await sleep(200)
-  assert.equal(
-    await cellName(),
-    'DX Piano 01 (*)',
-    'cancelling a copy from the patch keeps the edits',
-  )
+  await backToEdited('a copy from the patch')
+  assert.deepEqual(await js(`window.__asked`), [], 'no dialog on the way')
   await click(browserTab('instruments'))
   await click(`document.querySelector('#browser [title="Close"]')`)
   await until('the library closed', () =>
@@ -1758,10 +1773,74 @@ ok(
       `window.__posted.some((m) => m.live?.some(([p, r, v]) => r === 0x28 && (v & 0xf0) === 0)) || null`,
     ),
   )
+  // the chip's key register (0x28) writes, in order: [channel bits, keyed]
+  const keys = () =>
+    js(
+      `window.__posted.flatMap((m) => m.live ?? []).filter(([, r]) => r === 0x28).map(([, , v]) => [v & 7, (v & 0xf0) === 0xf0])`,
+    )
+  const ons = async () => (await keys()).filter(([, on]) => on).map(([c]) => c)
+  const press = async (k, n) => {
+    await js(`window.__keys([0x90, ${k}, 100])`)
+    await until(
+      `note ${k} keys on`,
+      async () => (await ons()).length >= n || null,
+    )
+  }
+  await js(`window.__posted.length = 0`)
+  const full = [48, 50, 52, 53, 55, 57]
+  for (const [i, k] of full.entries()) await press(k, i + 1)
+  const taken = await ons()
+  assert.equal(
+    new Set(taken).size,
+    6,
+    `six held notes take the six channels: ${taken}`,
+  )
+  await press(59, 7)
+  assert.equal(
+    (await ons())[6],
+    taken[0],
+    "with every channel held, a new note takes the oldest held note's channel",
+  )
+  await js(`window.__keys([0x90, 50, 100])`)
+  await sleep(300)
+  assert.equal(
+    (await ons()).length,
+    7,
+    'a key already down is not struck again',
+  )
+  for (const k of [50, 52, 53, 55, 57, 59])
+    await js(`window.__keys([0x80, ${k}, 0])`)
+  await js(`window.__posted.length = 0`)
+  await js(`window.__keys([0xb0, ${PEDAL_CC}, ${PEDAL_DOWN_MIN}])`)
+  await press(62, 1)
+  const kept = (await ons())[0]
+  // a strike writes key-off then key-on: look only at what the release writes
+  await js(`window.__posted.length = 0`)
+  await js(`window.__keys([0x80, 62, 0])`)
+  await sleep(300)
+  assert.ok(
+    !(await keys()).some(([c, on]) => c === kept && !on),
+    'with the pedal down, a released key keeps sounding',
+  )
+  await press(62, 1)
+  assert.equal(
+    (await ons())[0],
+    kept,
+    'a key the pedal holds strikes its own channel again',
+  )
+  await js(`window.__posted.length = 0`)
+  await js(`window.__keys([0x80, 62, 0])`)
+  await js(`window.__keys([0xb0, ${PEDAL_CC}, ${PEDAL_DOWN_MIN - 1}])`)
+  await until(
+    'lifting the pedal keys the kept note off',
+    async () => (await keys()).some(([c, on]) => c === kept && !on) || null,
+  )
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
     identifier: fake.identifier,
   })
-  ok('MIDI In: a keyboard plays the edited instrument, edits sound while held')
+  ok(
+    'MIDI In: a keyboard plays the edited instrument, edits sound while held; a full chip steals the oldest note, the pedal keeps released keys',
+  )
 }
 
 // pb is one symmetric control: it writes both bend ranges
@@ -3615,7 +3694,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
 }
 
 // Patch 🔗 with one whole scene selected copies that scene; opened in a fresh page, its card pastes
-// it over a scene of the open patch, and Undo / Ctrl+Z bring that scene back until it is edited
+// it over a scene of the open patch, and Undo / Ctrl+Z bring that scene back, in edit order
 {
   await open(null)
   await js(
@@ -3792,7 +3871,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     })
   await ctrl('z')
   await backToBase('Ctrl+Z restores scene C')
-  assert.match(await noticeText(), /Scene C is back as it was before the paste/)
+  assert.match(await noticeText(), /^Undid: paste into scene C/)
   await ctrl('z')
   await sleep(200)
   assert.deepEqual(
@@ -3812,9 +3891,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'Undo is gone once used',
   )
 
-  // an edit to another scene keeps the undo; Ctrl+Z in a text field stays the field's
+  // an edit after the paste is undone first, then the paste; Ctrl+Z in a text field stays the field's
   await openCard()
-  await pasteInto(3)
+  const pastedD = await pasteInto(3)
   await click(gridCell(0, 2))
   await setTl(11)
   const otherEdit = await until('A3 edited', async () => {
@@ -3829,28 +3908,40 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await ctrl('z')
   await sleep(200)
   assert.deepEqual(
-    sceneOf(await saved(), 3),
-    sourceB,
-    'Ctrl+Z inside a text field does not undo the paste',
+    scenesOf(await saved()),
+    scenesOf(otherEdit),
+    'Ctrl+Z inside a text field undoes nothing in the patch',
   )
   await js(`document.getElementById('scratch-text').remove()`)
   await ctrl('z')
-  const undone = await until('D restored after an edit to A', async () => {
+  await until('A3 back before D', async () =>
+    JSON.stringify(scenesOf(await saved())) ===
+    JSON.stringify(scenesOf(pastedD))
+      ? true
+      : null,
+  )
+  await ctrl('z')
+  const undone = await until('D restored', async () => {
     const s = await saved()
     return JSON.stringify(sceneOf(s, 3)) === JSON.stringify(sceneOf(base, 3))
       ? s
       : null
   })
   assert.deepEqual(
-    sceneOf(undone, 0),
-    sceneOf(otherEdit, 0),
-    'the undo leaves the A3 edit alone',
+    scenesOf(undone),
+    scenesOf(base),
+    'two Ctrl+Z: the A3 edit, then the paste',
   )
+  await ctrlShift('z')
+  await until('Ctrl+Shift+Z pastes D again', async () =>
+    JSON.stringify(scenesOf(await saved())) ===
+    JSON.stringify(scenesOf(pastedD))
+      ? true
+      : null,
+  )
+  assert.match(await noticeText(), /^Redid: paste into scene D/)
 
-  // an edit to the pasted scene drops the undo
-  await openCard()
-  await pasteInto(2)
-  // a click on a selected cell opens the browser: leave scene C first
+  // a paste over unsaved edits asks nothing; Ctrl+Z brings the edits back
   await click(gridCell(1, 0))
   await click(gridCell(2, 4))
   await setTl(33)
@@ -3860,40 +3951,22 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       ? s
       : null
   })
-  assert.equal(
-    await js(`!!document.querySelector('.share-notice .card-action')`),
-    false,
-    'an edit to C takes the Undo away',
-  )
-  await ctrl('z')
-  await sleep(200)
-  assert.deepEqual(
-    scenesOf(await saved()),
-    scenesOf(editedC),
-    'Ctrl+Z after an edit to C changes nothing',
-  )
-
-  // unsaved edits on the target are asked about, as a cell paste does; keeping them keeps the card
   await openCard()
   await js(
     `window.__asked = []; window.confirm = (m) => { window.__asked.push(m); return false }`,
   )
-  await click(
-    `document.querySelector('.scene-card button[aria-label="Paste into scene C"]')`,
-  )
-  assert.deepEqual(await js(`window.__asked`), [
-    'Discard the unsaved edits in scene C?',
-  ])
-  assert.ok(
-    await js(`!!document.querySelector('.scene-card')`),
-    'keeping the edits keeps the card open',
-  )
-  assert.deepEqual(scenesOf(await saved()), scenesOf(editedC), 'nothing pasted')
-  await click(
-    `[...document.querySelectorAll('.scene-card .card-actions button')].at(-1)`,
+  const overEdit = await pasteInto(2)
+  assert.deepEqual(await js(`window.__asked`), [], 'no dialog')
+  assert.deepEqual(sceneOf(overEdit, 2), sourceB, 'the paste lands over C5')
+  await ctrl('z')
+  await until('the C5 edit back', async () =>
+    JSON.stringify(scenesOf(await saved())) ===
+    JSON.stringify(scenesOf(editedC))
+      ? true
+      : null,
   )
   ok(
-    'Patch 🔗 copies scene B (unsaved edits included) when B alone is selected, else the patch; the scene card pastes it over C leaving A/B/D and routing alone; Undo and Ctrl+Z restore C, not after an edit to C, not from a text field',
+    'Patch 🔗 copies scene B (unsaved edits included) when B alone is selected, else the patch; the scene card pastes it over C leaving A/B/D and routing alone, over unsaved edits without asking; Undo and Ctrl+Z restore C, a later edit first, Ctrl+Shift+Z redoes, not from a text field',
   )
 }
 
@@ -4167,7 +4240,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'the cell keeps its instrument',
   )
   assert.ok((await cellName()).endsWith('(*)'), 'and its unsaved edit')
-  // a double click applies once and closes; declined, it asks once and stays open
+  // a double click over an edit applies once, asks nothing and closes; one Ctrl+Z brings the edit back
   const dbl = async (name) => {
     await js(`${entry(name)}.scrollIntoView({ block: 'center' })`)
     await doubleClick(entry(name))
@@ -4175,16 +4248,8 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await js(
     `window.__asked = 0; window.confirm = () => { window.__asked++; return false }`,
   )
-  await dbl('SyncLead')
-  await sleep(300)
-  assert.equal(
-    await js('window.__asked'),
-    1,
-    'a double click asks once before dropping an edit',
-  )
-  assert.ok(await isOpen(INST_LIB), 'declined, the Library stays open')
-  assert.ok((await cellName()).endsWith('(*)'), 'declined, the edit stays')
-  await js(`window.confirm = () => true`)
+  const saved = () => js(`JSON.parse(localStorage.getItem(${SK.lastState}))`)
+  const beforeDbl = await saved()
   await dbl('SyncLead')
   await until(
     'SyncLead by a double click',
@@ -4193,6 +4258,22 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await until(
     'a double click closes the Library',
     async () => !(await isOpen(INST_LIB)) || null,
+  )
+  assert.equal(await js('window.__asked'), 0, 'a double click asks nothing')
+  await ctrl('z')
+  await until('one Ctrl+Z undoes the double click', async () => {
+    const s = await saved()
+    return JSON.stringify(s.patches) === JSON.stringify(beforeDbl.patches)
+      ? true
+      : null
+  })
+  assert.ok((await cellName()).endsWith('(*)'), 'the edit is back')
+  await js(`window.confirm = () => true`)
+  await openLibrary(INST_LIB)
+  await dbl('SyncLead')
+  await until(
+    'SyncLead again',
+    async () => (await cellName()) === 'SyncLead' || null,
   )
   await openLibrary(INST_LIB)
   await click(
@@ -5015,23 +5096,27 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
         JSON.stringify(afterPick.library[c6.origin].instrument),
     'C6 carries unsaved edits (the Ctrl+V above)',
   )
-  // keeping the edits in scene C: the drop asks and changes nothing
+  // a drop over the edits in scene C asks nothing; one Ctrl+Z puts the scene back, edits included
   await js(
     `window.__asked = []; window.confirm = (m) => (window.__asked.push(m), false)`,
   )
   const beforeDrop = await saved()
   await dropOnLetter([1, 0], 2)
-  assert.deepEqual(
-    await js(`window.__asked`),
-    ['Discard the unsaved edits in scene C?'],
-    'the drop asks once before dropping edits in scene C',
+  await until(
+    'scene C filled from B1',
+    async () =>
+      rowOf(await saved(), 2).every(
+        (c) => JSON.stringify(c) === JSON.stringify(cell(beforeDrop, 1, 0)),
+      ) || null,
   )
-  assert.deepEqual(
-    (await saved()).patches,
-    beforeDrop.patches,
-    'a refused drop changes no cell',
+  assert.deepEqual(await js(`window.__asked`), [], 'the drop asks nothing')
+  await ctrl('z')
+  await until('Ctrl+Z puts scene C back', async () =>
+    JSON.stringify((await saved()).patches) ===
+    JSON.stringify(beforeDrop.patches)
+      ? true
+      : null,
   )
-  await js(`window.confirm = () => true`)
   const dragged = cell(await saved(), 2, 5)
   assert.ok(
     rowOf(beforeDrop, 0).some(
@@ -7191,7 +7276,7 @@ const openPage = async () => {
   await click(`document.querySelector('.share-notice .card-action')`)
   await until(
     'the scene back',
-    async () => /back as it was/.test(await notice()) || null,
+    async () => /^Undid: paste into scene C/.test(await notice()) || null,
   )
   assert.equal(
     JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)).pid,
@@ -8236,26 +8321,9 @@ const openPage = async () => {
   )
   assert.match(TITLE.seqOneVoicePerStep, /whole module/)
 
-  // a no to the unsaved-edit question keeps scene C and sends nothing
+  // over the unsaved edit in C: no question; C's six voices are the kit, nothing else moves, the module gets exactly the difference
   await js(
     `window.__asked = []; window.confirm = (m) => (window.__asked.push(m), false); window.__sent = []`,
-  )
-  await js(`${presetLink('Drum Kit')}.click()`)
-  await sleep(300)
-  assert.deepEqual(await js('window.__asked'), [
-    'Discard the unsaved edits in scene C?',
-  ])
-  const kept = await saved()
-  assert.deepEqual(
-    [kept.patches, kept.settings, kept.library, kept.selection],
-    [base.patches, base.settings, base.library, base.selection],
-    'cancelled: the state is unchanged',
-  )
-  assert.deepEqual(await js('window.__sent'), [], 'cancelled: nothing sent')
-
-  // yes: C's six voices are the kit, nothing else moves, the module gets exactly the difference
-  await js(
-    `window.__asked = []; window.confirm = (m) => (window.__asked.push(m), true); window.__sent = []`,
   )
   await js(`${presetLink('Drum Kit')}.click()`)
   const filled = await until('Drum Kit saved into C', async () => {
@@ -8292,6 +8360,7 @@ const openPage = async () => {
     'the MIDI sent is exactly what changed in scene C',
   )
   assert.deepEqual(await sentCmds(), [], 'and no command')
+  assert.deepEqual(await js('window.__asked'), [], 'no question asked')
   assert.match(
     await noticeText(),
     /^Drum Kit is in scene C of .*Undo/,
@@ -8321,7 +8390,7 @@ const openPage = async () => {
     'the unsaved edit is back',
   )
   assert.deepEqual(await sentCcs(), diffCcs(filled, undone), 'undo sent')
-  assert.match(await noticeText(), /Scene C is back as it was before Drum Kit/)
+  assert.match(await noticeText(), /^Undid: Drum Kit/)
 
   // Set SEQ: the staircase over 6 steps, the play mode and every other setting as they were
   await js('window.__sent = []')
@@ -8454,7 +8523,472 @@ const openPage = async () => {
     identifier: fake.identifier,
   })
   ok(
-    `kits: three tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene kits and the Patch Library ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), asks before dropping an edit (no = nothing sent), sends exactly the diff, Undo restores the edit; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Band adds a patch (cancel adds none, a second gets a free name)`,
+    `kits: three tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene kits and the Patch Library ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), over an unsaved edit without asking, sends exactly the diff, Undo restores the edit and sends that diff; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Band adds a patch (cancel adds none, a second gets a free name)`,
+  )
+}
+
+// Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y: one history for the grid, the instrument editor and the library;
+// an undo reaches the module as an edit does, so what it holds always matches the editor
+{
+  const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__sent = []
+      window.__asked = []
+      window.confirm = (m) => (window.__asked.push(m), false)
+      const out = { id: 'uout', name: 'Undo Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__sent.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
+      const ma = { inputs: new Map(), outputs: new Map([['uout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
+      navigator.requestMIDIAccess = async () => ma
+    })()`,
+  })
+  const saved = () => js(`JSON.parse(localStorage.getItem(${SK.lastState}))`)
+  const notice = () =>
+    js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+  const gridCell = (sid, cid) =>
+    `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
+  const tlInput = `document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]`
+  const picker = `document.querySelector('section.instrument nav.section-bar > select')`
+  const action = (title) =>
+    `document.querySelector('section.instrument nav.section-bar button[title=${JSON.stringify(title)}]')`
+  const cellOf = (s, sid, cid) => s.patches[s.pid].scenes[sid].channels[cid]
+  const docOf = (s) => JSON.stringify([s.patches[s.pid], s.library])
+  const params = (s) =>
+    buildStateMessages(s).filter(([ch]) => ch !== COMMANDS_CHANNEL)
+  const diffCcs = (a, b) => {
+    const was = new Map(params(a).map(([ch, cc, v]) => [`${ch}:${cc}`, v]))
+    const want = {}
+    for (const [ch, cc, v] of params(b))
+      if (was.get(`${ch}:${cc}`) !== v) want[`${ch}:${cc}`] = v
+    return want
+  }
+  const settle = async () => {
+    let n = -1
+    for (;;) {
+      await sleep(150)
+      const m = await js('window.__sent.length')
+      if (m === n) return
+      n = m
+    }
+  }
+  // the emulated module: the editor's state at load, then every parameter CC sent since
+  let model = new Map()
+  let fed = 0
+  const feed = async () => {
+    const sent = await js('window.__sent')
+    for (const d of sent.slice(fed))
+      if ((d[0] & 0xf0) === 0xb0 && (d[0] & 15) !== COMMANDS_CHANNEL)
+        model.set(`${d[0] & 15}:${d[1]}`, d[2])
+    fed = sent.length
+  }
+  const inSync = async (what) => {
+    await settle()
+    await feed()
+    const s = await saved()
+    const off = params(s).filter(
+      ([ch, cc, v]) => model.get(`${ch}:${cc}`) !== v,
+    )
+    assert.deepEqual(off, [], `${what}: the module holds what the editor shows`)
+    return s
+  }
+  // the CCs sent by `run`, last value per channel:cc
+  const sentBy = async (run) => {
+    await settle()
+    await feed()
+    const from = fed
+    await run()
+    await settle()
+    const sent = await js('window.__sent')
+    const m = {}
+    for (const d of sent.slice(from))
+      if ((d[0] & 0xf0) === 0xb0 && (d[0] & 15) !== COMMANDS_CHANNEL)
+        m[`${d[0] & 15}:${d[1]}`] = d[2]
+    return m
+  }
+  const changed = (from, what) =>
+    until(what, async () => {
+      const s = await saved()
+      return docOf(s) !== docOf(from) ? s : null
+    })
+  const backTo = (to, what) =>
+    until(what, async () => {
+      const s = await saved()
+      return docOf(s) === docOf(to) ? s : null
+    })
+  // a real drag on a range input: one press, moves through `at` (fractions of its width), one release
+  const drag = async (input, at) => {
+    const r = await js(
+      `(() => { const e = ${input}; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + r.height / 2, w: r.width } })()`,
+    )
+    const p = (f) => ({ x: r.x + r.w * f, y: r.y })
+    const send = (type, f, buttons) =>
+      cdp('Input.dispatchMouseEvent', {
+        type,
+        ...p(f),
+        button: 'left',
+        buttons,
+        clickCount: type === 'mouseMoved' ? 0 : 1,
+      })
+    await send('mouseMoved', at[0], 0)
+    await send('mousePressed', at[0], 1)
+    for (const f of at.slice(1)) {
+      await send('mouseMoved', f, 1)
+      await sleep(30)
+    }
+    await send('mouseReleased', at.at(-1), 0)
+  }
+
+  await open(null)
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'uout')`,
+  )
+  await reloaded(
+    () => cdp('Page.reload'),
+    'the editor with the fake MIDI Out',
+    `!!document.querySelector('button[title="${TITLE.browse}"]')`,
+  )
+  await click(gridCell(0, 1))
+  await click(gridCell(0, 0))
+  const s0 = await until('the fresh state saved', saved)
+  model = new Map(params(s0).map(([ch, cc, v]) => [`${ch}:${cc}`, v]))
+  fed = 0
+  await ctrl('z')
+  await sleep(200)
+  assert.equal(docOf(await saved()), docOf(s0), 'nothing to undo at load')
+
+  // a drag is one step: one Ctrl+Z puts the slider where the drag began
+  const tlAt = (s) => cellOf(s, 0, 0).operators[3].tl
+  const tl0 = tlAt(s0)
+  const tlSent = await sentBy(() => drag(tlInput, [0.2, 0.35, 0.5, 0.65, 0.8]))
+  const dragged = await inSync('after the drag')
+  assert.notEqual(tlAt(dragged), tl0, 'the drag moved TL')
+  const tlKey = Object.keys(diffCcs(s0, dragged))
+  assert.equal(tlKey.length, 1, 'the drag edits one parameter')
+  const tlValues = (await js('window.__sent')).filter(
+    (d) => `${d[0] & 15}:${d[1]}` === tlKey[0],
+  ).length
+  assert.ok(tlValues >= 3, `the drag sent ${tlValues} TL values, one per move`)
+  assert.ok(tlSent[tlKey[0]] !== undefined)
+  const undoSent = await sentBy(() => ctrl('z'))
+  const undragged = await backTo(s0, 'one Ctrl+Z undoes the whole drag')
+  assert.deepEqual(
+    undoSent,
+    diffCcs(dragged, undragged),
+    'the undo sends TL back',
+  )
+  assert.match(await notice(), /^Undid: tl op 4/)
+  await inSync('after undoing the drag')
+  // two drags of the same slider are two steps
+  await drag(tlInput, [0.2, 0.3])
+  const firstDrag = await changed(s0, 'the first drag')
+  await drag(tlInput, [0.6, 0.7])
+  await changed(firstDrag, 'the second drag')
+  await ctrl('z')
+  await backTo(firstDrag, 'Ctrl+Z undoes the second drag only')
+  await ctrl('z')
+  await backTo(s0, 'and the next one the first')
+  await inSync('after undoing two drags')
+
+  // a pick over unsaved edits: no dialog; Ctrl+Z, with the picker still focused, brings the edits back
+  await drag(tlInput, [0.3, 0.9])
+  const edited = await changed(s0, 'A1 edited')
+  await js(
+    `(() => { const sel = ${picker}; sel.focus(); sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); const other = [...sel.options].find((o) => o.value && !o.selected && o.textContent === 'Harp').value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, other); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  const picked = await changed(edited, 'Harp picked')
+  assert.equal(picked.library[cellOf(picked, 0, 0).origin].name, 'Harp')
+  assert.deepEqual(await js('window.__asked'), [], 'no dialog')
+  await inSync('after the pick')
+  assert.equal(await js(`document.activeElement === ${picker}`), true)
+  const pickUndo = await sentBy(() => ctrl('z'))
+  const unpicked = await backTo(
+    edited,
+    'Ctrl+Z on the picker restores the edited sound',
+  )
+  assert.deepEqual(
+    pickUndo,
+    diffCcs(picked, unpicked),
+    'the module gets the edited sound back',
+  )
+  assert.ok(
+    Object.keys(pickUndo).length > 10,
+    'fixture: Harp differs in many CCs',
+  )
+  assert.match(await notice(), /^Undid: Harp/)
+  await ctrlShift('z')
+  await backTo(picked, 'Ctrl+Shift+Z picks Harp again')
+  assert.match(await notice(), /^Redid: Harp/)
+  await ctrl('z')
+  await backTo(edited, 'and Ctrl+Z again')
+  await ctrl('y')
+  await backTo(picked, 'Ctrl+Y redoes too')
+  await inSync('after redo')
+
+  // Ctrl+C / Ctrl+V into B2, undone and redone; a focused picker keeps Ctrl+C to itself
+  await js('document.activeElement.blur()')
+  await ctrl('c')
+  await click(gridCell(1, 1))
+  await ctrl('v')
+  const pasted = await changed(picked, 'the paste')
+  assert.deepEqual(cellOf(pasted, 1, 1), cellOf(pasted, 0, 0))
+  await inSync('after the paste')
+  const pasteUndo = await sentBy(() => ctrl('z'))
+  await backTo(picked, 'Ctrl+Z undoes the paste')
+  assert.deepEqual(
+    pasteUndo,
+    diffCcs(pasted, picked),
+    'the module gets B2 back',
+  )
+  await ctrl('y')
+  await backTo(pasted, 'Ctrl+Y pastes again')
+
+  // the instrument editor: the algorithm, undone and redone, the module told each time
+  const alOf = (s) => cellOf(s, 1, 1).al
+  const nextAl = (alOf(pasted) + 1) % 8
+  await click(
+    `document.querySelector('.algo-strip button[aria-label="algorithm ${nextAl}"]')`,
+  )
+  const withAl = await changed(pasted, 'the algorithm picked')
+  assert.equal(alOf(withAl), nextAl)
+  const alUndo = await sentBy(() => ctrl('z'))
+  await backTo(pasted, 'Ctrl+Z puts the algorithm back')
+  assert.deepEqual(
+    alUndo,
+    diffCcs(withAl, pasted),
+    'one CC: the algorithm back',
+  )
+  assert.equal(Object.keys(alUndo).length, 1)
+  const alRedo = await sentBy(() => ctrlShift('z'))
+  await backTo(withAl, 'Ctrl+Shift+Z sets it again')
+  assert.deepEqual(alRedo, diffCcs(pasted, withAl), 'and the module hears it')
+  await inSync('after the algorithm')
+
+  // the library: Save as…, Save and rename are steps too; none of them sends a CC
+  await js(`window.prompt = (_, d) => d`)
+  const libSent = await sentBy(() => click(action(TITLE.copyInstrument)))
+  const savedAs = await changed(withAl, 'Save as…')
+  const copyId = cellOf(savedAs, 1, 1).origin
+  assert.equal(savedAs.library[copyId].system, false, 'B2 plays the new copy')
+  assert.deepEqual(libSent, {}, 'Save as sends nothing')
+  await ctrl('z')
+  const unsavedAs = await backTo(withAl, 'Ctrl+Z takes Save as… back')
+  assert.equal(unsavedAs.library[copyId], undefined, 'the copy is gone')
+  await ctrl('y')
+  await backTo(savedAs, 'Ctrl+Y adds it again, same id')
+  await drag(tlInput, [0.1, 0.4])
+  const editedCopy = await changed(savedAs, 'the copy edited')
+  await click(action(TITLE.save))
+  const savedOver = await changed(editedCopy, 'Save')
+  assert.deepEqual(
+    savedOver.library[copyId].instrument.operators[3].tl,
+    cellOf(editedCopy, 1, 1).operators[3].tl,
+    'Save writes the edit into the library',
+  )
+  await ctrl('z')
+  await backTo(
+    editedCopy,
+    'Ctrl+Z takes Save back: the library as it was, the cell still edited',
+  )
+  await openLibrary(INST_LIB)
+  await js(`window.prompt = () => 'Undo Renamed'`)
+  await clickRow(currentRow(INST_LIB), 'rename')
+  const renamed = await changed(editedCopy, 'the rename')
+  assert.equal(renamed.library[copyId].name, 'Undo Renamed')
+  // Ctrl+Z in a text field is the field's
+  await js(
+    `(() => { const i = document.querySelector('#browser .paste-link input'); i.focus() })()`,
+  )
+  await ctrl('z')
+  await sleep(200)
+  assert.equal(
+    docOf(await saved()),
+    docOf(renamed),
+    'Ctrl+Z in the link field leaves the library alone',
+  )
+  await js(`document.activeElement.blur()`)
+  await ctrl('z')
+  await backTo(editedCopy, 'Ctrl+Z takes the rename back')
+  await closeLibrary(INST_LIB)
+  await inSync('after the library steps')
+
+  // a step only the patch it was made on undoes: switching patches leaves nothing to undo
+  await js(`window.prompt = () => 'Undo Second'`)
+  await openLibrary(PATCH_LIB)
+  await click(
+    `document.querySelector('#patch-library > nav .toolbar button[aria-label="new"]')`,
+  )
+  await closeLibrary(PATCH_LIB)
+  const second = await until('the new patch', async () => {
+    const s = await saved()
+    return s.patches[s.pid].name === 'Undo Second' ? s : null
+  })
+  await inSync('after the switch')
+  await ctrl('z')
+  await sleep(300)
+  assert.equal(
+    JSON.stringify(await saved()),
+    JSON.stringify(second),
+    'nothing to undo after a switch',
+  )
+
+  // seeded fuzz: edits across the grid, the instrument editor and the library, Ctrl+Z/Shift+Z/Y and
+  // patch switches, against a model of the two stacks; the module in sync after every step
+  const seed = Number(process.env.UNDO_FUZZ_SEED ?? 2612)
+  const rnd = rng(seed)
+  const int = (n) => Math.floor(rnd() * n)
+  const withPointer = (el) =>
+    `${el}.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`
+  const FUZZ = [
+    [
+      'slider',
+      async () => {
+        const n = await js(
+          `document.querySelectorAll('.channel input[type=range]').length`,
+        )
+        const el = `document.querySelectorAll('.channel input[type=range]')[${int(n)}]`
+        await js(
+          `(() => { const r = ${el}; ${withPointer('r')}; const v = Number(r.min) + ${rnd()} * (Number(r.max) - Number(r.min)); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, String(Math.round(v))); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+        )
+      },
+    ],
+    [
+      'algorithm',
+      () =>
+        click(
+          `document.querySelector('.algo-strip button[aria-label="algorithm ${int(8)}"]')`,
+        ),
+    ],
+    [
+      'pick',
+      () =>
+        js(
+          `(() => { const sel = ${picker}; ${withPointer('sel')}; const o = [...sel.options].filter((o) => o.value); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, o[Math.floor(${rnd()} * o.length)].value); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+        ),
+    ],
+    [
+      'select',
+      async () => {
+        const [sid, cid] = [int(4), int(6)]
+        if (!(await js(`${gridCell(sid, cid)}.classList.contains('active')`)))
+          await click(gridCell(sid, cid), rnd() < 0.3 ? 2 : 0)
+      },
+    ],
+    [
+      'paste',
+      async () => {
+        await ctrl('c')
+        const [sid, cid] = [int(4), int(6)]
+        if (!(await js(`${gridCell(sid, cid)}.classList.contains('active')`)))
+          await click(gridCell(sid, cid))
+        await ctrl('v')
+      },
+    ],
+    [
+      'stereo',
+      () =>
+        click(
+          `document.querySelectorAll('.instruments-matrix th .stereo .out')[${int(12)}]`,
+        ),
+    ],
+    [
+      'save as',
+      async () => {
+        if (await js(`${action(TITLE.copyInstrument)}.disabled`)) return
+        await js(
+          `window.prompt = () => 'Fuzz ${seed}-' + Math.random().toString(36).slice(2, 7)`,
+        )
+        await click(action(TITLE.copyInstrument))
+      },
+    ],
+    [
+      'save',
+      async () =>
+        (await js(`${action(TITLE.save)}.disabled`)) ||
+        click(action(TITLE.save)),
+    ],
+    [
+      'revert',
+      async () =>
+        (await js(`${action(TITLE.revert)}.disabled`)) ||
+        click(action(TITLE.revert)),
+    ],
+    ['undo', () => ctrl('z')],
+    ['undo', () => ctrl('z')],
+    ['redo', () => ctrlShift('z')],
+    ['redo', () => ctrl('y')],
+    [
+      'switch',
+      () =>
+        js(
+          `(() => { const sel = document.querySelector('select[aria-label="patch"]'); const o = [...sel.options].find((o) => !o.selected); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, o.value); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+        ),
+    ],
+  ]
+  const STEPS = Number(process.env.UNDO_FUZZ_STEPS ?? 80)
+  let past = []
+  let future = []
+  let cur = await saved()
+  const counts = {}
+  for (let step = 0; step < STEPS; step++) {
+    const [name, run] = FUZZ[int(FUZZ.length)]
+    counts[name] = (counts[name] ?? 0) + 1
+    const where = `undo fuzz seed ${seed} step ${step} (${name})`
+    await run()
+    const s = await inSync(where)
+    if (name === 'switch') {
+      assert.notEqual(s.pid, cur.pid, `${where}: switched`)
+      past = []
+      future = []
+    } else if (name === 'undo') {
+      if (past.length) {
+        future.push(cur)
+        const want = past.pop()
+        assert.equal(
+          docOf(s),
+          docOf(want),
+          `${where}: back to the state before the step`,
+        )
+      } else assert.equal(docOf(s), docOf(cur), `${where}: nothing to undo`)
+    } else if (name === 'redo') {
+      if (future.length) {
+        past.push(cur)
+        const want = future.pop()
+        assert.equal(docOf(s), docOf(want), `${where}: the step again`)
+      } else assert.equal(docOf(s), docOf(cur), `${where}: nothing to redo`)
+    } else if (docOf(s) !== docOf(cur)) {
+      past.push(cur)
+      future = []
+    }
+    cur = s
+    assert.deepEqual(await js('window.__asked'), [], `${where}: no dialog`)
+  }
+  // all the way back, byte for byte, and all the way forward again
+  const last = future[0] ?? cur
+  const start = past[0] ?? cur
+  const depth = past.length
+  for (let i = 0; i <= depth; i++) await ctrl('z')
+  assert.equal(
+    docOf(await inSync('undo all')),
+    docOf(start),
+    `seed ${seed}: undo all reaches the segment's first state`,
+  )
+  for (let i = 0; i <= depth + future.length; i++) await ctrl('y')
+  assert.equal(
+    docOf(await inSync('redo all')),
+    docOf(last),
+    `seed ${seed}: redo all reaches the newest state`,
+  )
+
+  await js(`window.prompt = (_, d) => d`)
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', {
+    identifier: fake.identifier,
+  })
+  ok(
+    `undo: no dialog over unsaved edits; one Ctrl+Z per drag, pick (picker focused), paste, algorithm, Save as…, Save and rename; Ctrl+Shift+Z and Ctrl+Y redo; the module gets exactly the diff back; not from a text field; nothing to undo after a patch switch; fuzz seed ${seed}: ${STEPS} steps (${Object.entries(
+      counts,
+    )
+      .map(([k, v]) => `${k} ${v}`)
+      .join(
+        ', ',
+      )}) against a model of the stacks, the module in sync after each, undo all and redo all ${depth} deep byte-identical`,
   )
 }
 

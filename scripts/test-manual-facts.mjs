@@ -269,6 +269,15 @@ checks++
       z,
       `zone ${z} centre lands elsewhere`,
     )
+  // fw-data voices.chord is the firmware's even_zone(trim_edge_snap(k), CHORD_COUNT)
+  const { makeMod } = await import('../public/manual-doc/mod-engine.js')
+  const snap = makeMod(fw.modfacts).edgeSnap
+  for (let k = -128; k <= 127; k++)
+    assert.equal(
+      evenZone(snap(k), fw.voices.chords.length),
+      fw.voices.chord[k + 128],
+      `evenZone disagrees with the firmware's even_zone at knob ${k}`,
+    )
   const dial = readFileSync(
     new URL('../public/manual-doc/config-dial.js', import.meta.url),
     'utf8',

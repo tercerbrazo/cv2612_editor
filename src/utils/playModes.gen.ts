@@ -14,3 +14,6 @@ export type PlayModeEnum = (typeof PlayModeEnum)[keyof typeof PlayModeEnum]
 export const PLAY_MODE_NAMES = ['MONO', 'DUO', 'TRIO', 'CHORD', 'SEQ', 'RAND', 'POLY', 'MULTI'] as const
 // the chip's voices; in MULTI, MIDI channels 1..MAX_VOICES play voices 1..MAX_VOICES
 export const MAX_VOICES = 6
+// the sustain pedal: its CC, and the lowest value that holds it down
+export const PEDAL_CC = 64
+export const PEDAL_DOWN_MIN = 64
