@@ -54,6 +54,17 @@ export function freeName(taken: Iterable<string>, name: string): Name {
   return unique
 }
 
+// every name typed or carried for a library entry or patch: one another entry has gets " (2)"...
+export const nameAmong = (
+  entries: Record<string, { name: string }>,
+  raw: string,
+  self?: string,
+): Name =>
+  freeName(
+    Object.entries(entries).flatMap(([id, e]) => (id === self ? [] : [e.name])),
+    raw,
+  )
+
 // a copy of `name`: its numbered suffix is dropped first, so a copy of "Bass (2)" is "Bass (3)"
 export const copyName = (taken: Iterable<string>, name: string): Name =>
   freeName(taken, name.replace(/ \(\d+\)$/, ''))

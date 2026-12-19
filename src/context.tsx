@@ -40,7 +40,7 @@ import {
   OPERATOR_IDS,
   SCENE_IDS,
 } from './utils/moduleIds'
-import { copyName, freeName, type Name, toName } from './utils/names'
+import { copyName, freeName, type Name, nameAmong } from './utils/names'
 import {
   getParamBindingIndex,
   getParamMidiCc,
@@ -607,8 +607,7 @@ const resetModuleToFactory = async (name: string) => {
   )
   state.settings = next.settings
   state.bindings = next.bindings
-  state.patches[next.pid] = next.patches[next.pid]
-  state.pid = next.pid
+  state.pid = addPatch(next.patches[next.pid])
   for (const [ch, cc, val] of buildStateMessages(next))
     MidiIO.sendCC(ch, cc, val)
   await saveState()
@@ -684,9 +683,24 @@ const useParam = (id: Param, op: OperatorId) => {
   }
 }
 
+// the patches' one way in, under a name no other patch has; returns its id
+function addPatch(patch: Patch): string {
+  const id = crypto.randomUUID()
+  state.patches[id] = {
+    ...patch,
+    id,
+    name: nameAmong(state.patches, patch.name),
+  }
+  return id
+}
+
+function renamePatch(pid: string, raw: string) {
+  state.patches[pid].name = nameAmong(state.patches, raw, pid)
+}
+
 // the library's one way in: a name that breaks the rule throws, never lands as an entry
 function addToLibrary(raw: string, inst?: Instrument) {
-  const name = toName(raw)
+  const name = nameAmong(state.library, raw)
   const instrument = deepClone(inst ? inst : initialInstrument)
   const id = crypto.randomUUID()
 
@@ -712,7 +726,7 @@ function renameInstrument(id: string, edits?: Instrument): string | undefined {
   if (!name) return undefined
   labelNextEdit(`rename ${entry.name}`)
   if (entry.system) return addToLibrary(name, edits ?? entry.instrument)
-  entry.name = name
+  entry.name = nameAmong(state.library, name, id)
   return id
 }
 
@@ -882,12 +896,9 @@ const importPatchFile = (
       return r.id
     },
   )
-  const id = crypto.randomUUID()
   const taken = Object.values(state.patches).map((p) => p.name)
-  const name = nameAs(taken, patch.name)
-  state.patches[id] = { ...patch, id, name }
-  state.pid = id
-  return { patch: name, added }
+  state.pid = addPatch({ ...patch, name: nameAs(taken, patch.name) })
+  return { patch: state.patches[state.pid].name, added }
 }
 
 // lfo and each channel written apart: the MIDI sync reads a whole-scene write as routing
@@ -960,9 +971,8 @@ const addPatchPreset = (preset: string): string | null => {
   const name = askName('Patch name:', freeName(taken, preset))
   if (!name) return null
   const id = crypto.randomUUID()
-  state.patches[id] = presetPatch(PRESETS, preset, state.library, id, name)
-  state.pid = id
-  return name
+  state.pid = addPatch(presetPatch(PRESETS, preset, state.library, id, name))
+  return state.patches[state.pid].name
 }
 
 // only the sequence and its length: the play mode and everything else stay
@@ -1024,6 +1034,7 @@ const loadBackup = (raw: string): string | null => {
 }
 
 export {
+  addPatch,
   addPatchPreset,
   addSharedInstrument,
   addToLibrary,
@@ -1049,6 +1060,7 @@ export {
   pasteSharedScene,
   redoEdit,
   renameInstrument,
+  renamePatch,
   resetBank,
   resetModuleToFactory,
   resetOperator,

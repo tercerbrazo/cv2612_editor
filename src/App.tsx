@@ -30,6 +30,7 @@ import {
   takeLegacyAdminTab,
   useAdmin,
 } from './use-hash-view'
+import { keyScope, viewUi } from './view-keys'
 import './styles.sass'
 
 // Lazy so they stay out of the editor bundle until their tab is opened.
@@ -168,6 +169,7 @@ const App = () => {
     ? ['editor', 'system', 'manual', 'monitor']
     : ['editor', 'system', 'manual']
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
+  viewUi.shown = activeView
   // System mounts on first visit and then stays: a flash runs on past a tab switch
   const [systemSeen, setSystemSeen] = useState(false)
   if (activeView === 'system' && !systemSeen) setSystemSeen(true)
@@ -219,12 +221,13 @@ const App = () => {
       </nav>
       <div
         style={{ display: activeView === 'editor' ? undefined : 'none' }}
+        {...keyScope('editor')}
         {...inertIf(readOnly)}
       >
-        <section className="panel midi-panel">
+        <section className="panel midi-panel" {...keyScope('settings')}>
           <Midi />
         </section>
-        <section className="panel module">
+        <section className="panel module" {...keyScope('settings')}>
           <nav className="section-bar">
             <span>Module</span>
           </nav>
@@ -266,6 +269,7 @@ const App = () => {
       {systemSeen && (
         <div
           style={{ display: activeView === 'system' ? undefined : 'none' }}
+          {...keyScope('system')}
           {...inertIf(readOnly)}
         >
           <Suspense fallback={null}>

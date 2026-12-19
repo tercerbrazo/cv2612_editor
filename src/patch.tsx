@@ -33,6 +33,7 @@ import { ownsEditor } from './tab-owner'
 import { followMessage, releaseMessage } from './utils/follow'
 import { followUi, lastCell, lastSelected } from './utils/lastCell'
 import { STORAGE_KEY, writeItem } from './utils/storage'
+import { listenForView } from './view-keys'
 
 const playScene = (sid: number, rc: number) => {
   MidiIO.sendCC(...followMessage(sid, rc))
@@ -264,14 +265,11 @@ const Patch = () => {
       linkPasted = true
       e.preventDefault()
     }
-    document.addEventListener('keydown', onKey)
-    document.addEventListener('paste', onPaste)
-    document.addEventListener('copy', onCopy)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('paste', onPaste)
-      document.removeEventListener('copy', onCopy)
-    }
+    return listenForView('editor', {
+      keydown: onKey,
+      paste: onPaste,
+      copy: onCopy,
+    })
   }, [])
 
   // a scene row or a voice column; ctrl adds it to the selection

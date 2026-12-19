@@ -2,9 +2,11 @@ import React from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import {
+  addPatch,
   addPatchPreset,
   createPatch,
   PRESETS,
+  renamePatch,
   sceneLetter,
   selectedScene,
   state,
@@ -17,6 +19,7 @@ import {
   PATCH_LIBRARY_TABS,
   type PatchLibraryTab,
 } from './library-ui'
+import { Dialog } from './modal'
 import { exportPatch, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
 import { copyPatchOrSceneLink, ShareNotice, say } from './share-notice'
@@ -28,9 +31,7 @@ import { XButton } from './x-button'
 const createPatchAction = () => {
   const name = askName('Patch name:')
   if (!name) return
-  const patch = createPatch(name)
-  state.patches[patch.id] = deepClone(patch)
-  state.pid = patch.id
+  state.pid = addPatch(deepClone(createPatch(name)))
 }
 
 const copyPatchAction = (pid: string) => {
@@ -38,9 +39,7 @@ const copyPatchAction = (pid: string) => {
   const taken = Object.values(state.patches).map((p) => p.name)
   const name = askName('Patch name:', copyName(taken, source.name))
   if (!name) return
-  const id = crypto.randomUUID()
-  state.patches[id] = { ...deepClone(source), id, name }
-  state.pid = id
+  state.pid = addPatch({ ...deepClone(source), name })
 }
 
 // the patch being played switches first: the pid change syncs the module against the patch it leaves
@@ -57,7 +56,7 @@ const deletePatchAction = (pid: string) => {
 
 const renamePatchAction = (pid: string) => {
   const name = askName('Patch name:', state.patches[pid].name)
-  if (name) state.patches[pid].name = name
+  if (name) renamePatch(pid, name)
 }
 
 const PatchList = () => {
@@ -160,54 +159,49 @@ export const PatchLibrary = () => {
   if (!ui.patchOn) return null
 
   return (
-    <div className="modal">
-      <div
-        className="modal-content"
-        role="dialog"
-        aria-label={`Patch library: ${PATCH_LIBRARY_TABS[ui.patchTab]}`}
-      >
-        <div id="patch-library" className="library">
-          <ShareNotice inBrowser />
-          <nav>
-            <div className="browser-tabs" data-ui="patch-library-tabs">
-              {(Object.keys(PATCH_LIBRARY_TABS) as PatchLibraryTab[]).map(
-                (t) => (
-                  // biome-ignore lint/a11y/useValidAnchor: tab used as a button, like the view tabs
-                  <a
-                    href="#"
-                    key={t}
-                    data-tab={t}
-                    className={ui.patchTab === t ? 'active' : ''}
-                    onClick={(ev) => {
-                      ev.preventDefault()
-                      libraryUi.patchTab = t
-                    }}
-                  >
-                    {PATCH_LIBRARY_TABS[t]}
-                  </a>
-                ),
-              )}
-            </div>
-            <div className="spacer" />
-            <div className="toolbar">
-              <Action
-                icon="create"
-                label="new"
-                title={TITLE.createPatch}
-                onClick={createPatchAction}
-              />
-              <Action
-                icon="import"
-                title={TITLE.importPatch}
-                onClick={importPatch}
-              />
-              <XButton title="Close" onClick={close} />
-            </div>
-          </nav>
-          <br />
-          {ui.patchTab === 'kits' ? <PatchKits /> : <PatchList />}
-        </div>
+    <Dialog
+      className="modal-content"
+      label={`Patch library: ${PATCH_LIBRARY_TABS[ui.patchTab]}`}
+    >
+      <div id="patch-library" className="library">
+        <ShareNotice inBrowser />
+        <nav>
+          <div className="browser-tabs" data-ui="patch-library-tabs">
+            {(Object.keys(PATCH_LIBRARY_TABS) as PatchLibraryTab[]).map((t) => (
+              // biome-ignore lint/a11y/useValidAnchor: tab used as a button, like the view tabs
+              <a
+                href="#"
+                key={t}
+                data-tab={t}
+                className={ui.patchTab === t ? 'active' : ''}
+                onClick={(ev) => {
+                  ev.preventDefault()
+                  libraryUi.patchTab = t
+                }}
+              >
+                {PATCH_LIBRARY_TABS[t]}
+              </a>
+            ))}
+          </div>
+          <div className="spacer" />
+          <div className="toolbar">
+            <Action
+              icon="create"
+              label="new"
+              title={TITLE.createPatch}
+              onClick={createPatchAction}
+            />
+            <Action
+              icon="import"
+              title={TITLE.importPatch}
+              onClick={importPatch}
+            />
+            <XButton title="Close" onClick={close} />
+          </div>
+        </nav>
+        <br />
+        {ui.patchTab === 'kits' ? <PatchKits /> : <PatchList />}
       </div>
-    </div>
+    </Dialog>
   )
 }

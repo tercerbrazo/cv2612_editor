@@ -25,6 +25,7 @@ import {
   exportLibrary,
   importInstruments,
 } from './instrument-files'
+import { Dialog } from './modal'
 import { TITLE } from './section-actions'
 import {
   copyCellLink,
@@ -378,95 +379,89 @@ export const Browser = () => {
     : ALL_CATEGORIES
 
   return (
-    <div className="modal">
-      <div
-        className="modal-content"
-        role="dialog"
-        aria-label={BROWSER_TABS[snap.browserType]}
-      >
-        <div id="browser">
-          <ShareNotice inBrowser />
-          <nav>
-            <div className="browser-tabs" data-ui="browser-tabs">
-              {(Object.keys(BROWSER_TABS) as BrowserTab[]).map((t) => (
-                // biome-ignore lint/a11y/useValidAnchor: tab used as a button, like the view tabs
-                <a
-                  href="#"
-                  key={t}
-                  data-tab={t}
-                  className={snap.browserType === t ? 'active' : ''}
-                  onClick={(ev) => {
-                    ev.preventDefault()
-                    state.browserType = t
-                  }}
-                >
-                  {BROWSER_TABS[t]}
-                </a>
-              ))}
-            </div>
-            {snap.browserType === 'instruments' && (
-              <>
-                <span>Category:</span>
-                <select
-                  onChange={(ev) => {
-                    state.browserCategory = toCategoryFilter(ev.target.value)
-                  }}
-                  value={category}
-                >
-                  {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
-            <div className="spacer" />
-            <PasteLink />
-            <div className="toolbar">
-              {snap.browserType === 'kits' && (
-                <Action
-                  icon="steps"
-                  label="set seq one voice per step"
-                  title={TITLE.seqOneVoicePerStep}
-                  onClick={() => {
-                    setSeqOneVoicePerStep()
-                    say(
-                      'SEQ set for the whole module: voice 1 on step 1 to voice 6 on step 6, 6 steps',
-                    )
-                  }}
-                />
-              )}
-              <Action
-                icon="create"
-                label="new"
-                title={TITLE.createInstrument}
-                onClick={createInstrument}
-              />
-              <Action
-                icon="import"
-                title={IMPORT_TITLE}
-                onClick={importInstruments}
-              />
-              <Action
-                icon="export"
-                label="export library"
-                title={TITLE.exportLibrary}
-                onClick={exportLibrary}
-              />
-              <XButton title="Close" onClick={closeAction} />
-            </div>
-          </nav>
-          <br />
-          {snap.browserType === 'patch' ? (
-            <PatchBrowser />
-          ) : snap.browserType === 'kits' ? (
-            <ScenePresets />
-          ) : (
-            <LibraryBrowser category={category} />
+    <Dialog className="modal-content" label={BROWSER_TABS[snap.browserType]}>
+      <div id="browser">
+        <ShareNotice inBrowser />
+        <nav>
+          <div className="browser-tabs" data-ui="browser-tabs">
+            {(Object.keys(BROWSER_TABS) as BrowserTab[]).map((t) => (
+              // biome-ignore lint/a11y/useValidAnchor: tab used as a button, like the view tabs
+              <a
+                href="#"
+                key={t}
+                data-tab={t}
+                className={snap.browserType === t ? 'active' : ''}
+                onClick={(ev) => {
+                  ev.preventDefault()
+                  state.browserType = t
+                }}
+              >
+                {BROWSER_TABS[t]}
+              </a>
+            ))}
+          </div>
+          {snap.browserType === 'instruments' && (
+            <>
+              <span>Category:</span>
+              <select
+                onChange={(ev) => {
+                  state.browserCategory = toCategoryFilter(ev.target.value)
+                }}
+                value={category}
+              >
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </>
           )}
-        </div>
+          <div className="spacer" />
+          <PasteLink />
+          <div className="toolbar">
+            {snap.browserType === 'kits' && (
+              <Action
+                icon="steps"
+                label="set seq one voice per step"
+                title={TITLE.seqOneVoicePerStep}
+                onClick={() => {
+                  setSeqOneVoicePerStep()
+                  say(
+                    'SEQ set for the whole module: voice 1 on step 1 to voice 6 on step 6, 6 steps',
+                  )
+                }}
+              />
+            )}
+            <Action
+              icon="create"
+              label="new"
+              title={TITLE.createInstrument}
+              onClick={createInstrument}
+            />
+            <Action
+              icon="import"
+              title={IMPORT_TITLE}
+              onClick={importInstruments}
+            />
+            <Action
+              icon="export"
+              label="export library"
+              title={TITLE.exportLibrary}
+              onClick={exportLibrary}
+            />
+            <XButton title="Close" onClick={closeAction} />
+          </div>
+        </nav>
+        <br />
+        {snap.browserType === 'patch' ? (
+          <PatchBrowser />
+        ) : snap.browserType === 'kits' ? (
+          <ScenePresets />
+        ) : (
+          <LibraryBrowser category={category} />
+        )}
       </div>
-    </div>
+    </Dialog>
   )
 }

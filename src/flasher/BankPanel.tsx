@@ -16,6 +16,7 @@ import {
   importInstrumentLink,
 } from '../import-instruments'
 import { InstrumentOptions } from '../instrument-options'
+import { Dialog } from '../modal'
 import { BANK_CAPACITY } from '../utils/defaultBank.gen'
 import { INIT_INSTRUMENT_ID } from '../utils/persist'
 import {
@@ -52,11 +53,11 @@ function AddToSlot({ slot, onDone }: { slot: number; onDone: () => void }) {
     onDone()
   }
   return (
-    <div
-      ref={box}
+    <Dialog
+      boxRef={box}
+      backdrop={null}
       className="bank-add"
-      role="dialog"
-      aria-label={`Add an instrument to position ${slot + 1}`}
+      label={`Add an instrument to position ${slot + 1}`}
     >
       <div className="title">
         Load an instrument into position {slot + 1}
@@ -94,7 +95,6 @@ function AddToSlot({ slot, onDone }: { slot: number; onDone: () => void }) {
         }}
       >
         <input
-          // biome-ignore lint/a11y/noAutofocus: the field opens on the user's click on +
           autoFocus
           type="text"
           placeholder="Paste a share link"
@@ -105,7 +105,7 @@ function AddToSlot({ slot, onDone }: { slot: number; onDone: () => void }) {
           Add
         </button>
       </form>
-    </div>
+    </Dialog>
   )
 }
 
