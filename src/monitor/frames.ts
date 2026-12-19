@@ -145,7 +145,7 @@ export const FIELD_BITS = {
 
 export type EventFrame = {
   type: 'event'
-  kind: number // 1=noteOn 2=noteOff 3=modeChange
+  kind: number // EVENT_KINDS
   value: number
 }
 
@@ -340,6 +340,25 @@ export const unpackInstrumentEvent = (
 })
 
 export const modeName = (m: number): string => PLAY_MODE_NAMES[m] ?? `?${m}`
+
+// an event frame as the Monitor logs it; nameOf: dial position → bank instrument name
+export const eventText = (
+  { kind, value }: Pick<EventFrame, 'kind' | 'value'>,
+  nameOf: (instrument: number) => string | null,
+): string => {
+  if (kind === EVENT_INSTRUMENT) {
+    const { slot, instrument } = unpackInstrumentEvent(value)
+    const name = nameOf(instrument)
+    return `instrument ${name !== null ? `${name} (${instrument})` : instrument} → scene ${SLOT_NAMES[slot]}`
+  }
+  // dial position 0: the slot reloaded from EEPROM (undo)
+  if (kind === EVENT_RESTORE)
+    return `scene ${SLOT_NAMES[value % SLOT_NAMES.length]} restored from EEPROM`
+  const name = EVENT_KINDS[kind] ?? `event#${kind}`
+  return kind === EVENT_MODE
+    ? `event ${name} → [${modeName(value)}]`
+    : `event ${name} ${value}`
+}
 
 const SOF = TELEMETRY_SYNC
 const VERSION = TELEMETRY_VER

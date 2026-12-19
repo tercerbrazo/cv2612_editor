@@ -6,7 +6,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import MidiIO from '../midi-io'
 import { errorText } from '../utils/errorText'
-import { EVENT_INSTRUMENT, EVENT_RESTORE } from '../utils/fwProtocol.gen'
 import {
   BRIDGE_BAUD,
   claimBridge,
@@ -21,7 +20,7 @@ import { type Sample, WINDOW_MS } from './charts'
 import { instrumentName } from './format'
 import {
   centsOffset,
-  EVENT_KINDS,
+  eventText,
   FIELD_BITS,
   FrameDemux,
   type MonitorState,
@@ -29,8 +28,6 @@ import {
   NUM_VOICES,
   type ParsedFrame,
   type PatchFrame,
-  SLOT_NAMES,
-  unpackInstrumentEvent,
   type VoicesFrame,
 } from './frames'
 import { fwSeen } from './fwSeen'
@@ -257,31 +254,7 @@ export const useTelemetry = () => {
   const handleFrame = (f: ParsedFrame) => {
     const rt = performance.now()
     if (f.type === 'event') {
-      if (f.kind === EVENT_INSTRUMENT) {
-        // config-mode instrument load: the slot and the dial position
-        const { slot, instrument } = unpackInstrumentEvent(f.value)
-        const name = instrumentName(instrument)
-        pushLog(
-          null,
-          `instrument ${name !== null ? `${name} (${instrument})` : instrument} → scene ${SLOT_NAMES[slot]}`,
-        )
-        return
-      }
-      if (f.kind === EVENT_RESTORE) {
-        // config-mode dial position 0: slot reloaded from EEPROM (undo)
-        pushLog(
-          null,
-          `scene ${SLOT_NAMES[f.value % SLOT_NAMES.length]} restored from EEPROM`,
-        )
-        return
-      }
-      const kind = EVENT_KINDS[f.kind] ?? `event#${f.kind}`
-      pushLog(
-        null,
-        kind === 'modeChange'
-          ? `event ${kind} → [${modeName(f.value)}]`
-          : `event ${kind} ${f.value}`,
-      )
+      pushLog(null, eventText(f, instrumentName))
       return
     }
     if (f.type === 'voices') {

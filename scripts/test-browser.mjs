@@ -44,6 +44,14 @@ import {
 } from '../src/utils/categories.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
 import { followMessage, releaseMessage } from '../src/utils/follow.ts'
+import {
+  EVENT_INSTRUMENT,
+  EVENT_MODE,
+  EVENT_NOTE_OFF,
+  EVENT_NOTE_ON,
+  EVENT_RESTORE,
+  EVENT_SLOT_SHIFT,
+} from '../src/utils/fwProtocol.gen.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { NAME_MAX } from '../src/utils/names.ts'
@@ -92,7 +100,11 @@ import {
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 import { syxToFlash } from './syx-decode.mjs'
-import { keyPayload, frame as telemetryFrame } from './telemetry-frames.mjs'
+import {
+  firmwareFrames,
+  keyPayload,
+  frame as telemetryFrame,
+} from './telemetry-frames.mjs'
 import {
   ALLOW,
   auditPage,
@@ -3127,6 +3139,27 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     const n = await rows()
     return (n.Y?.endsWith('*') && n.Z?.endsWith('*')) || null
   })
+  const logText = () =>
+    js(`document.querySelector('.monitor .event-log').textContent`)
+  // every event kind, as the firmware's encoder wrote it
+  const events = firmwareFrames().filter(({ want }) => want.type === 'E')
+  assert.deepEqual(
+    events.map(({ want }) => [want.kind, want.value]),
+    [
+      [EVENT_NOTE_ON, 70],
+      [EVENT_NOTE_OFF, 70],
+      [EVENT_MODE, 6],
+      [EVENT_INSTRUMENT, (2 << EVENT_SLOT_SHIFT) | 17],
+      [EVENT_RESTORE, 1],
+    ],
+    'the fixture events the log lines below expect',
+  )
+  for (const { bytes } of events)
+    await js(`window.__serial.feed(${JSON.stringify([...bytes])})`)
+  await until(
+    'the restore event in the log',
+    async () => (await logText()).includes('restored from EEPROM') || null,
+  )
   await click(
     `[...${bar}.querySelectorAll('button')].find((b) => b.textContent === 'Disconnect')`,
   )
@@ -3135,8 +3168,6 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `${bar}.querySelector('.status').textContent === '○ disconnected' || null`,
     ),
   )
-  const logText = () =>
-    js(`document.querySelector('.monitor .event-log').textContent`)
   await until(
     'the disconnect in the log',
     async () =>
@@ -3150,6 +3181,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       'mode → [MONO]',
       'Y connected',
       'Z connected',
+      'event noteOn 70',
+      'event noteOff 70',
+      'event modeChange → [POLY]',
+      `instrument ${FACTORY_JSON[16].name} (17) → scene C`,
+      'scene B restored from EEPROM',
       '--- serial disconnected ---',
     ],
     'the event log, in order',
@@ -3163,7 +3199,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     identifier: fake.identifier,
   })
   ok(
-    'monitor over a faked serial port: a v6 keyframe shows loop 1127/s, K 41, mods, tuning, TL, note 45 MONO and fw v2.5; two more jacks show; Disconnect clears the panel',
+    `monitor over a faked serial port: a v6 keyframe shows loop 1127/s, K 41, mods, tuning, TL, note 45 MONO and fw v2.5; two more jacks show; the firmware's ${events.length} encoded events log as text; Disconnect clears the panel`,
   )
 }
 

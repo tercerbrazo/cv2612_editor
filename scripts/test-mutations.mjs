@@ -374,6 +374,27 @@ const MUTATIONS = [
     ['telemetry-fixture'],
   ],
   [
+    'Monitor log: the restored scene one slot off',
+    'src/monitor/frames.ts',
+    'SLOT_NAMES[value % SLOT_NAMES.length]',
+    'SLOT_NAMES[(value + 1) % SLOT_NAMES.length]',
+    ['telemetry-fixture'],
+  ],
+  [
+    'Monitor log: an instrument load names the first scene, not its own',
+    'src/monitor/frames.ts',
+    'SLOT_NAMES[slot]',
+    'SLOT_NAMES[0]',
+    ['telemetry-fixture'],
+  ],
+  [
+    'Monitor log: a mode change shows the raw mode number',
+    'src/monitor/frames.ts',
+    'modeName(value)',
+    'value',
+    ['telemetry-fixture'],
+  ],
+  [
     "golden CRC not the firmware's",
     'scripts/fixtures/golden-crc.json',
     '"default": 1291195411',
