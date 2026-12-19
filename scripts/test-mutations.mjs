@@ -345,6 +345,13 @@ const MUTATIONS = [
     '      last = k\n',
     ['manual-engine', 'voice-alloc'],
   ],
+  [
+    'shipped bootloader.hex stamped with another BOOT_VERSION',
+    'src/utils/bootProtocol.gen.ts',
+    'export const BOOT_VERSION = 0x3',
+    'export const BOOT_VERSION = 0x2',
+    ['catalog'],
+  ],
 ]
 
 const picked = process.argv.slice(2)
