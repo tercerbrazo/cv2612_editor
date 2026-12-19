@@ -40,7 +40,6 @@ import {
   getParamMidiCc,
 } from '../src/utils/paramsHelpers.ts'
 import {
-  MAX_VOICES,
   PEDAL_CC,
   PEDAL_DOWN_MIN,
 } from '../src/utils/playModes.gen.ts'
@@ -210,7 +209,6 @@ const patch = [
 }))
 const paramCCs = patch.flatMap((r) => [r.ccA, r.ccB])
 const PATCH_CHANNELS = 2 * CHANNELS_COUNT
-const MULTI_CHANNELS = `1-${MAX_VOICES}`
 p('# CV2612 — MIDI Implementation Chart')
 p()
 p('> Generated from the editor source (`scripts/gen-midi-chart.mjs`) — the')
@@ -225,9 +223,6 @@ p(
 )
 p(
   '| receive channel (or OMNI) | Notes, bend, performance CCs — voice allocation is per play mode |',
-)
-p(
-  `| ${MULTI_CHANNELS} in MULTI | Notes: channel n plays voice n, whatever the receive channel; bend and performance CCs stay on the receive channel and reach every voice |`,
 )
 const ccSpan = (ccs) => `CC ${Math.min(...ccs)}-${Math.max(...ccs)}`
 const commandCCs = Object.values(MidiCommands).filter(
@@ -409,7 +404,6 @@ if (process.argv[2] === '--json') {
     `${JSON.stringify({
       settingsChannel: SETTINGS_CHANNEL + 1,
       commandsChannel: COMMANDS_CHANNEL + 1,
-      multiChannels: MULTI_CHANNELS,
       performance: PERFORMANCE,
       settings,
       patch,

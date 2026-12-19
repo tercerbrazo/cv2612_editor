@@ -364,7 +364,7 @@ const PROTOCOL = {
   },
   // the settings table: [min, max], and whether a value outside is clamped or refused
   settingRange: {
-    pm: [0, 7, 'refused'],
+    pm: [0, 6, 'refused'],
     lb: [0, 127, 'clamped'],
     tr: [16, 112, 'clamped'],
     tu: [32, 96, 'clamped'],

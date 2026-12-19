@@ -34,7 +34,6 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
     SEQ: 'Cada nota avanza un paso. De fábrica, una escalera: paso 1 la voz 1, paso 2 la voz 2… y vuelve a empezar.',
     RAND: 'Cada nota cae en una voz al azar, nunca en la misma dos veces seguidas. Tocá la misma tecla varias veces.',
     POLY: 'Una nota por voz, hasta 6. Con «Mantener teclas» armá un acorde de 7: la séptima le roba la voz a la más vieja.',
-    MULTI: 'El canal MIDI elige la voz: canal 1, voz 1 … canal 6, voz 6. Acá las teclas 1 a 6 de la compu cambian el canal. Otra nota en el mismo canal redispara su voz.',
   }
   // --- mode selector
   const tabs = $('mode-tabs')
@@ -75,17 +74,16 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
   kbd.innerHTML = whites.map((n) => `<div class="w" data-n="${n}">${n % 12 === 0 ? noteName(n) : ''}</div>`).join('') +
     whites.filter((n) => NAMES[(n + 1) % 12].includes('#') && n + 1 <= HIGH).map((n) => `<div class="b" data-n="${n + 1}" style="left:calc(${((whites.indexOf(n) + 1) / whites.length) * 100}% - 2.2%)"></div>`).join('')
   const down = new Set()
-  const chanOf = new Map() // the MIDI channel each held key went down on
-  let latch = false, octave = 0, chan = 0
+  let latch = false, octave = 0
   function press(n) {
     if (latch && down.has(n)) return release(n, true)
     if (down.has(n)) return
     ensureSound()
-    chanOf.set(n, chan); down.add(n); eng.noteOn(n, chan); show()
+    down.add(n); eng.noteOn(n); show()
   }
   function release(n, force) {
     if (!down.has(n) || (latch && !force)) return
-    down.delete(n); eng.noteOff(n, chanOf.get(n)); show()
+    down.delete(n); eng.noteOff(n); show()
   }
   kbd.addEventListener('pointerdown', (e) => { const k = e.target.closest('[data-n]'); if (k) { e.preventDefault(); kbd.setPointerCapture?.(e.pointerId); press(+k.dataset.n); kbd.dataset.p = k.dataset.n } })
   const up = () => { if (kbd.dataset.p) { release(+kbd.dataset.p); delete kbd.dataset.p } }
@@ -97,7 +95,6 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !inView() || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return
     const i = KEYS.indexOf(e.key.toLowerCase())
     if (i >= 0 && LOW + 12 + octave * 12 + i <= HIGH) { e.preventDefault(); press(LOW + 12 + octave * 12 + i) }
-    if (e.key >= '1' && e.key <= '6') chan = +e.key - 1
     if (e.key === '-') octave = -1
     if (e.key === '+' || e.key === '=') octave = 0
   })
@@ -170,7 +167,7 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
   // strike again in the new mode, so the same chord can be compared across modes
   function setMode(m) {
     eng.setMode(m); eng.setY(ty.get()); eng.setZ(tz.get())
-    for (const n of down) eng.noteOn(n, chanOf.get(n))
+    for (const n of down) eng.noteOn(n)
     show()
   }
   // the play-mode table's X · Y · Z column, from the same measurement
