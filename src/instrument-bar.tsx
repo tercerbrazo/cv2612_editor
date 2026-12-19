@@ -7,6 +7,7 @@ import {
   assignFromLibrary,
   channelName,
   isChannelDirty,
+  labelNextEdit,
   sceneLetter,
   state,
 } from './context'
@@ -45,11 +46,13 @@ const InstrumentBar = () => {
     const { origin: _, ...sound } = deepClone(
       state.patches[state.pid].scenes[sid].channels[cid],
     )
+    labelNextEdit(`save ${state.library[ch.origin].name}`)
     state.library[ch.origin].instrument = sound
   }
 
   const restoreAction = () => {
     const index = ch.origin
+    labelNextEdit('revert')
     state.patches[state.pid].scenes[sid].channels[cid] = {
       ...deepClone(state.library[index].instrument),
       origin: index,
