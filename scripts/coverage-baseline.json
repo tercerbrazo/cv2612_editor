@@ -7,8 +7,8 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.15,
-      "lines": 8013,
+      "line": 98.16,
+      "lines": 8054,
       "missed": 148
     },
     "files": {
@@ -197,6 +197,11 @@
         "lines": 4,
         "missed": 0
       },
+      "src/utils/focusStops.ts": {
+        "line": 100,
+        "lines": 5,
+        "missed": 0
+      },
       "src/utils/follow.ts": {
         "line": 100,
         "lines": 15,
@@ -269,7 +274,7 @@
       },
       "src/utils/names.ts": {
         "line": 100,
-        "lines": 36,
+        "lines": 44,
         "missed": 0
       },
       "src/utils/pace.ts": {
@@ -309,7 +314,7 @@
       },
       "src/utils/playModes.gen.ts": {
         "line": 100,
-        "lines": 12,
+        "lines": 15,
         "missed": 0
       },
       "src/utils/readDmp.ts": {
@@ -391,6 +396,11 @@
         "line": 100,
         "lines": 25,
         "missed": 0
+      },
+      "src/view-keys.ts": {
+        "line": 100,
+        "lines": 25,
+        "missed": 0
       }
     },
     "notLoaded": [
@@ -442,6 +452,7 @@
       "src/midi-field.tsx",
       "src/midi-in.tsx",
       "src/midi.tsx",
+      "src/modal.tsx",
       "src/modulation.tsx",
       "src/monitor/CalibrationMode.tsx",
       "src/monitor/ChartsPanel.tsx",
@@ -456,6 +467,7 @@
       "src/monitor/fwSeen.ts",
       "src/monitor/stimuli.ts",
       "src/monitor/useTelemetry.ts",
+      "src/notice-timing.ts",
       "src/operator.tsx",
       "src/patch-card.tsx",
       "src/patch-files.ts",
