@@ -5860,6 +5860,34 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `receive channel ${to}: the setting, then W on channel ${ch + 1}`,
     )
   }
+  // SYNC: W is outside the CRC, so Live parks it again after the receive channel the sync sends
+  const syncFrom = await js('window.__all.length')
+  await click(`document.querySelector('a[title="Sync MIDI"]')`)
+  let syncLen = -1
+  await until(
+    'the SYNC drained',
+    async () => {
+      await sleep(1000)
+      const n = await js('window.__all.length')
+      const still = n === syncLen && n > syncFrom
+      syncLen = n
+      return still || null
+    },
+    60000,
+  )
+  const synced = (await js('window.__all')).slice(syncFrom)
+  const rcAt = synced.findLastIndex(
+    ([s, cc]) => s === (0xb0 | rc.ch) && cc === rc.cc,
+  )
+  const wAt = synced.findLastIndex(
+    ([s, cc]) => (s & 0xf0) === 0xb0 && cc === MOD_W_CC,
+  )
+  assert.ok(rcAt >= 0, 'fixture: the SYNC sends the receive channel')
+  assert.deepEqual(
+    [synced[wAt], wAt > rcAt],
+    [[0xb0 | MidiChannelEnum.CH1, MOD_W_CC, SCENE_W_CC[1]], true],
+    'SYNC: W on scene B again, after the receive channel, on channel 1 (OMNI)',
+  )
   // no MIDI Out: nothing sent and no letter; back, one CC1 for the scene selected meanwhile
   const before = (await sent()).length
   await js('window.__plug(false)')
