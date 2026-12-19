@@ -39,10 +39,7 @@ import {
   getParamMeta,
   getParamMidiCc,
 } from '../src/utils/paramsHelpers.ts'
-import {
-  PEDAL_CC,
-  PEDAL_DOWN_MIN,
-} from '../src/utils/playModes.gen.ts'
+import { PEDAL_CC, PEDAL_DOWN_MIN } from '../src/utils/playModes.gen.ts'
 import { SETTING_PARAM_MIDI_CC } from '../src/utils/settingsCC.ts'
 import {
   AXIS_MODE_MAX,
