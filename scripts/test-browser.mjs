@@ -471,9 +471,16 @@ const currentRow = (lib) =>
   `document.querySelector('${lib} nav.instrument-entry.current')`
 const rowButton = (row, label) =>
   `${row}?.querySelector('button[aria-label="${label}"]')`
-// a row's actions show on hover
+// a row's actions show on hover, over the name's end: point at its start
+const pointAtRow = async (row) =>
+  mouse(
+    'mouseMoved',
+    await js(
+      `(() => { const a = ${row}.querySelector('a'); a.scrollIntoView({ block: 'center' }); const r = a.getBoundingClientRect(); return [r.x + 4, r.y + r.height / 2] })()`,
+    ),
+  )
 const clickRow = async (row, label) => {
-  await hover(`${row}.querySelector('a')`)
+  await pointAtRow(row)
   await click(rowButton(row, label))
 }
 // one action on the current row, the popup closed again after
@@ -3730,6 +3737,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await until('the saved entry listed under its cut name', () =>
     js(`!!${row} || null`),
   )
+  await pointAtRow(row)
   await click(
     `${row}.querySelector('button[title="${TITLE.shareLibraryEntry}"]')`,
   )
@@ -7022,9 +7030,10 @@ const openPage = async () => {
   const SLIDER = `document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]`
   // each tab is a { js, cdp } pair; tab 1 is the suite's own page
   const tab1 = { js, cdp }
+  // read-only marks the editor's own frame inert; an open library popup inerts the panels beside it
   const view = (t) =>
     t.js(
-      `({ banner: document.querySelector('.tab-notice')?.textContent ?? null, inert: !!document.querySelector('.midi-panel').closest('[inert]'), value: ${SLIDER}.value })`,
+      `({ banner: document.querySelector('.tab-notice')?.textContent ?? null, inert: !!document.querySelector('.midi-panel').parentElement.closest('[inert]'), value: ${SLIDER}.value })`,
     )
   // synthetic input reaches a slider under inert: a read-only tab must refuse it below the UI
   const setValue = (t, v) =>
