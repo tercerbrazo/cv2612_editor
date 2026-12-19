@@ -5863,7 +5863,18 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   // SYNC: W is outside the CRC, so Live parks it again after the receive channel the sync sends
   const syncFrom = await js('window.__all.length')
   await click(`document.querySelector('a[title="Sync MIDI"]')`)
-  await settle()
+  let syncLen = -1
+  await until(
+    'the SYNC drained',
+    async () => {
+      await sleep(1000)
+      const n = await js('window.__all.length')
+      const still = n === syncLen && n > syncFrom
+      syncLen = n
+      return still || null
+    },
+    60000,
+  )
   const synced = (await js('window.__all')).slice(syncFrom)
   const rcAt = synced.findLastIndex(
     ([s, cc]) => s === (0xb0 | rc.ch) && cc === rc.cc,
