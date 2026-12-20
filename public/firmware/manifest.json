@@ -3,11 +3,11 @@
   "uno": "uno-combo.hex",
   "firmwares": [
     {
-      "id": "v2.7-a3e02e0",
+      "id": "v2.7-5b29585",
       "version": "v2.7",
-      "label": "v2.7 (a3e02e0)",
-      "file": "cv2612-v2.7-a3e02e0.hex",
-      "bytes": 24684,
+      "label": "v2.7 (5b29585)",
+      "file": "cv2612-v2.7-5b29585.hex",
+      "bytes": 24664,
       "autoEnter": true,
       "dev": true,
       "eepromMagic": 9750
