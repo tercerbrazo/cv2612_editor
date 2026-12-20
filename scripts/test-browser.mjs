@@ -3142,6 +3142,22 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await js(`${bar}.querySelector('.status').textContent`),
     '● connected 38400',
   )
+  // two values in one pixel column, then drawn: the charts' column spread and window min/max
+  await js(
+    `window.__serial.feed(${JSON.stringify([
+      ...telemetryFrame(
+        'K',
+        keyPayload({ ...tail, pitchRaw: 100, cv: 200, k: -60 }),
+      ),
+      ...telemetryFrame(
+        'K',
+        keyPayload({ ...tail, pitchRaw: 900, cv: 1300, k: 90 }),
+      ),
+    ])})`,
+  )
+  await js(
+    'new Promise((r) => setTimeout(() => { let n = 6; const f = () => (--n ? requestAnimationFrame(f) : r()); requestAnimationFrame(f) }, 100))',
+  )
   await send({ jackFlags: 0b111 })
   await until('Y and Z jacks in', async () => {
     const n = await rows()
