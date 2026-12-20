@@ -363,6 +363,11 @@ async function session(seed) {
     `localStorage.clear(); sessionStorage.clear(); window.__wire = { mod: [], other: [] }`,
   )
   await reload()
+  // the last session's page may still send (Live's CC1) after the clear: start the wire after it drained
+  await drain()
+  await js(
+    `window.__wire = { mod: [], other: [] }; sessionStorage.setItem('wire', JSON.stringify(window.__wire))`,
+  )
   // turbo: a step drains in a few hundred ms
   await selectValue(q('nav.midi select.speed'), 'turbo')
   await selectValue(q('nav.midi select.out'), 'mod')
@@ -1008,6 +1013,7 @@ async function session(seed) {
           `document.querySelector('.panel.instrument button[title=${JSON.stringify(TITLE.browse)}]')`,
         )
         await click(`document.querySelector('#browser .x-button')`)
+        planted = true
         return `corrupt saved state (${how}), reload`
       },
     ],
@@ -1162,7 +1168,7 @@ async function session(seed) {
     for (const e of consoleErrors.slice(consBefore))
       if (
         !/Failed to load resource|favicon|fonts\.g/.test(e) &&
-        !(/corrupt/.test(label) && /saved state not loaded/.test(e))
+        !(planted && /saved state not loaded/.test(e))
       )
         fail(step, label, `console ${e}`)
 
@@ -1176,7 +1182,6 @@ async function session(seed) {
       planted = false
     } catch {
       // a corrupted save stays until the editor's first change; the rescue notice covers it
-      planted ||= /corrupt/.test(label)
       if (!planted)
         fail(step, label, 'the saved state does not parse or holds no patches')
       synced = false

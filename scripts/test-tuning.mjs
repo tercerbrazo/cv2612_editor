@@ -29,17 +29,27 @@ import {
   uniformPatch,
   WOBBLE_CENTS,
 } from '../src/diagnostics/tuning.ts'
+import {
+  cleanStateRestoreMessages,
+  sineMessages,
+  sineRestoreMessages,
+} from '../src/monitor/stimulusMessages.ts'
+import { initialSettings } from '../src/utils/defaultSettings.ts'
+import { MidiChannelEnum } from '../src/utils/fwEnums.gen.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
+import { MOD_W_CC } from '../src/utils/morphScenes.gen.ts'
 import {
   CENTS_PER_COUNT,
   CONCERT_MUL,
   packCv,
   TABLE_TRIM_CENTS,
 } from '../src/utils/pitchModel.ts'
+import { cleanStateCCs } from '../src/utils/settingsCC.ts'
 import {
   buildStateMessages,
   settingMessage,
 } from '../src/utils/syncMessages.ts'
+import { state as vectorState } from './vector-states.mjs'
 
 let checks = 0
 const ok = (cond, msg) => {
@@ -420,7 +430,15 @@ function soundShift7() {
   const inst = { ...TEST_INSTRUMENT }
   const state = {
     pid: 'p',
-    settings: { pm: 3, portamento: 40, qz: 2, rc: 16, tr: 64, tu: 64 },
+    settings: {
+      ...initialSettings,
+      pm: 3,
+      portamento: 40,
+      qz: 2,
+      rc: 16,
+      tr: 64,
+      tu: 64,
+    },
     bindings: [[1, 2], [], [7]],
     patches: {
       p: {
@@ -478,6 +496,38 @@ function soundShift7() {
     back.findIndex(([, cc]) => cc === MidiCommands.CLEAR_BINDINGS) <
       back.findIndex(([ch, cc]) => ch === 15 && cc === MidiCommands.BIND_X),
     'bindings cleared before they are re-sent',
+  )
+}
+
+// --- the Monitor's held stimuli send back every CC they sent, at the editor's value --------
+{
+  const st = vectorState(true)
+  const patch = st.patches[st.pid]
+  const key = ([ch, cc]) => `${ch}:${cc}`
+  const full = new Map(buildStateMessages(st).map((m) => [key(m), m[2]]))
+  for (const [name, sent, back] of [
+    ['sine patch', sineMessages(st.settings), sineRestoreMessages(patch)],
+    ['clean state', cleanStateCCs(), cleanStateRestoreMessages(st.settings)],
+  ]) {
+    const backKeys = new Set(back.map(key))
+    const notBack = sent
+      .filter(([, cc]) => cc !== MOD_W_CC)
+      .filter((m) => !backKeys.has(key(m)))
+    ok(
+      sent.length > 1 && notBack.length === 0,
+      `${name}: sent and never sent back: ${notBack.map(key).join(', ')}`,
+    )
+    const wrong = back.filter((m) => full.get(key(m)) !== m[2])
+    ok(
+      wrong.length === 0,
+      `${name}: sent back a value a sync would not send: ${wrong.map(key).join(', ')}`,
+    )
+  }
+  ok(
+    sineMessages({ ...st.settings, rc: MidiChannelEnum.CH5 }).some(
+      ([ch, cc]) => cc === MOD_W_CC && ch === MidiChannelEnum.CH5,
+    ),
+    'sine patch: W on the channel the module listens on',
   )
 }
 

@@ -97,6 +97,11 @@
         "lines": 147,
         "missed": 0
       },
+      "src/monitor/stimulusMessages.ts": {
+        "line": 100,
+        "lines": 52,
+        "missed": 0
+      },
       "src/section-actions.ts": {
         "line": 100,
         "lines": 47,
@@ -905,6 +910,11 @@
         "line": 50.53,
         "lines": 95,
         "missed": 47
+      },
+      "src/monitor/stimulusMessages.ts": {
+        "line": 100,
+        "lines": 44,
+        "missed": 0
       },
       "src/monitor/useTelemetry.ts": {
         "line": 72.98,

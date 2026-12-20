@@ -51,7 +51,6 @@ import {
   EVENT_NOTE_ON,
   EVENT_RESTORE,
   EVENT_SLOT_SHIFT,
-  GLOBAL_LFO_CC,
 } from '../src/utils/fwProtocol.gen.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
@@ -3282,13 +3281,47 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   ])
     assert.ok(has(m), `Sine patch sends ${what}: ${JSON.stringify(sine)}`)
   assert.deepEqual(
-    sine.slice(-2),
+    sine.slice(-5),
     [
+      ...[0, 1, 2, 3].map((sid) => {
+        const [ch, cc, v] = paramMessage('lfo', sid, 0, 0, 0)
+        return [0xb0 | ch, cc, v]
+      }),
       [0xb0, MOD_W_CC, SCENE_W_CC[0]],
-      [0xb0, GLOBAL_LFO_CC, 0],
     ],
-    'then W on scene A and the global LFO off',
+    'then the LFO of every scene off and W on scene A',
   )
+  // held until pressed again: then every CC it changed goes back at the editor's value, then the CRC
+  const synced = (st) =>
+    new Map(
+      buildStateMessages(st).map(([ch, cc, v]) => [`${0xb0 | ch}:${cc}`, v]),
+    )
+  const editor = synced(
+    JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)),
+  )
+  for (const [name, on] of [
+    ['Sine patch', sine],
+    ['Clean state', await sentBy(button('Clean state'))],
+  ]) {
+    const back = await sentBy(button(`◼ ${name}`))
+    const last = new Map(back.map(([s, cc, v]) => [`${s}:${cc}`, v]))
+    const notBack = on.filter(
+      ([s, cc]) =>
+        cc !== MOD_W_CC && last.get(`${s}:${cc}`) !== editor.get(`${s}:${cc}`),
+    )
+    assert.deepEqual(
+      [
+        notBack,
+        back.filter(
+          ([s, cc]) =>
+            s === (0xb0 | COMMANDS_CHANNEL) &&
+            cc === MidiCommands.SEND_CRC32_CHUNK,
+        ).length,
+      ],
+      [[], 8],
+      `${name} switched off: what it sent goes back at the editor's value, then the CRC`,
+    )
+  }
   await click(
     `[...document.querySelectorAll('.monitor nav.monitor-bar button')].find((b) => b.textContent === 'Connect serial')`,
   )
@@ -3329,6 +3362,38 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     true,
     'one capture per visit to the step',
   )
+  // Reset to factory writes the settings whole: only what a sync of the state it leaves would send
+  await toView('Editor')
+  await js(
+    `(() => { const s = [...document.querySelectorAll('.dropdown')].find((d) => d.querySelector('label').textContent === 'pm').querySelector('select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${PLAY_MODE_NAMES.indexOf('SEQ')}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  const offStep = `document.querySelector('.seq .seq-cell:not(.seq-header):not(.step-on)')`
+  await until('a step off in the sequencer', () => js(`!!${offStep} || null`))
+  await js(`${offStep}.click()`)
+  await toView('System')
+  const reset = `document.querySelector('details.flasher.factory-reset')`
+  await until('the reset panel', () => js(`!!${reset} || null`))
+  await js(
+    `(() => { const d = ${reset}; d.open = true; d.querySelector('input[type=checkbox]').click() })()`,
+  )
+  const resetSent = await sentBy(
+    `document.querySelector('button[data-ui="factory-reset-midi"]')`,
+  )
+  const after = synced(
+    JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)),
+  )
+  const stray = resetSent.filter(
+    ([s, cc, v]) =>
+      s !== (0xb0 | COMMANDS_CHANNEL) &&
+      cc !== MOD_W_CC &&
+      after.get(`${s}:${cc}`) !== v,
+  )
+  assert.deepEqual(
+    [stray, resetSent.length > 100],
+    [[], true],
+    'Reset to factory: nothing a sync of the state it leaves would not send',
+  )
+  await toView('Monitor')
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
     identifier: fake.identifier,
   })

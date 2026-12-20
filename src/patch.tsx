@@ -35,15 +35,19 @@ import { followUi, lastCell, lastSelected } from './utils/lastCell'
 import { STORAGE_KEY, writeItem } from './utils/storage'
 import { listenForView } from './view-keys'
 
-const playScene = (sid: number, rc: number) => {
-  MidiIO.sendCC(...followMessage(sid, rc))
+// rc from the live state: a render snapshot keeps the old one until something re-renders
+const playScene = (sid: number) => {
+  MidiIO.sendCC(...followMessage(sid, state.settings.rc))
   followUi.sounding = sid
 }
+
+const byKey = (cells: CellSelection) =>
+  new Map(cells.map((s) => [`${s.sid}:${s.cid}`, s]))
 
 // every pick re-sends: the PATCH knob may have taken W since, and the editor can't see it
 const retake = () => {
   if (followUi.live && hasMidiOutput())
-    playScene(lastSelected(state.selection).sid, state.settings.rc)
+    playScene(lastSelected(state.selection).sid)
 }
 
 // sends when Live, the Out or the receive channel change; the grid re-takes W on each pick
@@ -57,7 +61,7 @@ const LiveButton = () => {
   const ports = MidiIO.getOutputs()
     .map((o) => o.id)
     .join()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ports is the trigger: an unplugged device that held W is back
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rc and ports are triggers: a new channel, a device back
   useEffect(() => {
     for (const id of held.current)
       if ((!live || id !== outId) && MidiIO.sendCCTo(id, ...releaseMessage()))
@@ -66,7 +70,7 @@ const LiveButton = () => {
       followUi.sounding = null
       return
     }
-    playScene(lastSelected(state.selection).sid, rc)
+    playScene(lastSelected(state.selection).sid)
     held.current.add(outId)
   }, [live, outId, rc, ports])
   return (
@@ -348,7 +352,7 @@ const Patch = () => {
                   aria-pressed={sounding === sid}
                   title={TITLE.scene(sceneLetter(sid), out, live)}
                   onClick={() => {
-                    if (out && live) playScene(sid, snap.settings.rc)
+                    if (out && live) playScene(sid)
                   }}
                   onDoubleClick={(ev) =>
                     selectCells(sceneCells(sid), ev.ctrlKey || ev.metaKey)
@@ -400,9 +404,7 @@ const Patch = () => {
                       } as ChannelRef)
 
                       const next: Map<string, ChannelRef> = isExtend
-                        ? new Map(
-                            snap.selection.map((s) => [`${s.sid}:${s.cid}`, s]),
-                          )
+                        ? byKey(state.selection)
                         : new Map()
 
                       for (const s of range) {
@@ -425,14 +427,9 @@ const Patch = () => {
 
                       if (isClick && ev.shiftKey) {
                         // no click yet: span from the cell being edited
-                        const from = lastSelected(snap.selection)
+                        const from = lastSelected(state.selection)
                         const next: Map<string, ChannelRef> = isExtend
-                          ? new Map(
-                              snap.selection.map((s) => [
-                                `${s.sid}:${s.cid}`,
-                                s,
-                              ]),
-                            )
+                          ? byKey(state.selection)
                           : new Map()
                         for (const s of getRange(from as ChannelRef, here))
                           next.set(`${s.sid}:${s.cid}`, s)
@@ -441,7 +438,7 @@ const Patch = () => {
                         lastCell.ref = here
                         if (active && !isExtend) {
                           state.browserOn = true
-                        } else if (active && snap.selection.length > 1) {
+                        } else if (active && state.selection.length > 1) {
                           // ctrl+click on a selected cell takes it out; the last one stays
                           state.selection = state.selection.filter(
                             (s) => s.sid !== sid || s.cid !== cid,
@@ -450,12 +447,7 @@ const Patch = () => {
                           // select single cell on click
 
                           const next: Map<string, ChannelRef> = isExtend
-                            ? new Map(
-                                snap.selection.map((s) => [
-                                  `${s.sid}:${s.cid}`,
-                                  s,
-                                ]),
-                              )
+                            ? byKey(state.selection)
                             : new Map()
 
                           next.set(`${sid}:${cid}`, { sid, cid } as ChannelRef)

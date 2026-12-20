@@ -271,13 +271,19 @@ const sendCCTo = (
   }
   // commands on channel 16 differ by value, so a value is not a newer copy of another
   const key = `${id}-${channel}-${number}${channel === COMMANDS_CHANNEL ? `-${value}` : ''}`
-  // data bytes capped to 7 bits: a high bit would read as a status byte downstream
-  const msg = [0xb0 + (channel & 0x0f), number & 0x7f, value & 0x7f]
+  const msg = [0xb0 + channel, number, value]
+  // a masked undefined or 128 would go out as a valid 0
+  if (!isCC(channel, number, value)) throw new Error(`not a CC: ${msg}`)
   queue.delete(key)
   queue.set(key, { out: id, msg })
   if (!pump) pump = paceAfter(MINIMUM_THROTTLE, tick)
   return true
 }
+
+const isByte = (v: number, max: number) =>
+  Number.isInteger(v) && v >= 0 && v <= max
+const isCC = (channel: number, number: number, value: number) =>
+  isByte(channel, 0x0f) && isByte(number, 0x7f) && isByte(value, 0x7f)
 
 const sendCC = (channel: number, number: number, value: number) =>
   sendCCTo(state.midiOutId, channel, number, value)

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import ts from 'typescript'
 import { nextStop } from '../src/utils/focusStops.ts'
 import { nameAmong } from '../src/utils/names.ts'
 import {
@@ -185,6 +186,49 @@ for (const f of SRC) {
     )
 }
 
+// a handler reads state, not the render's snapshot: a field the render did not read is stale there
+const TSX = SRC.filter((f) => f.endsWith('.tsx'))
+let snapshotObjects = 0
+for (const f of TSX) {
+  const sf = ts.createSourceFile(
+    f,
+    read(f),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  )
+  const snaps = new Set()
+  const stale = []
+  const visit = (node, handler) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer?.getText().startsWith('useSnapshot(')
+    )
+      snaps.add(node.name.text)
+    if (ts.isJsxAttribute(node) && /^on[A-Z]/.test(node.name.getText()))
+      handler = node.name.getText()
+    if (
+      handler &&
+      ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      snaps.has(node.expression.text)
+    )
+      stale.push(`${handler} ${node.getText()}`)
+    ts.forEachChild(node, (c) => visit(c, handler))
+  }
+  visit(sf, null)
+  snapshotObjects += snaps.size
+  check(
+    !stale.length,
+    `${f}: snapshot read in a handler (${stale.join(', ')}); read state there`,
+  )
+}
+check(
+  snapshotObjects >= 10,
+  `the snapshot sweep found ${snapshotObjects} useSnapshot objects, expected 10 at least`,
+)
+
 // no smooth scroll: a fragment link animates while the page above it grows, and lands short
 const STYLES = [
   ...walk('public', /\.(css|html)$/),
@@ -202,5 +246,5 @@ for (const f of STYLES)
 
 assert.deepEqual(failures, [], failures.join('\n'))
 console.log(
-  `ok - ${checks} checks: view-scoped shortcuts, one dialog primitive, free entry names, no smooth scroll`,
+  `ok - ${checks} checks: view-scoped shortcuts, one dialog primitive, free entry names, no snapshot in handlers, no smooth scroll`,
 )

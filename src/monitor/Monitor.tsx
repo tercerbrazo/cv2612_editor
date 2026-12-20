@@ -183,7 +183,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           onExit={() => setCalMode(false)}
         />
       )}
-      <StimuliPanel />
+      <StimuliPanel visible={visible} />
       <VoicesPanel voices={voices} st={st} />
       <LivePatch channels={patchChRef.current} />
       <div className="monitor-body">

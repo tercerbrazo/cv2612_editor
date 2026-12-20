@@ -1,9 +1,12 @@
 // The SYNC stream's framing, in literal values: what the firmware's parser is handed.
 import assert from 'node:assert/strict'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
+import { getParamMeta, getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import {
   buildStateMessages,
   buildSyncMessages,
+  paramMessage,
+  settingsMessages,
 } from '../src/utils/syncMessages.ts'
 import { EXPECTED, state } from './vector-states.mjs'
 
@@ -64,5 +67,66 @@ const commands = (msgs, c) =>
   assert.deepEqual(commands(msgs, MidiCommands.SET_SEQ_STEP_ON), [])
   console.log(
     'ok - sync: bindings cleared, sequence cleared then 12 steps set, an empty one cleared too',
+  )
+}
+
+// the settings written whole (a factory reset): each changed setting and step, nothing else
+{
+  const prev = state(false).settings
+  const next = state(true).settings
+  const settingsOf = (st) =>
+    new Map(
+      buildStateMessages(st)
+        .filter(([ch]) => ch === 14)
+        .map(([ch, cc, v]) => [`${ch}:${cc}`, v]),
+    )
+  const before = settingsOf(state(false))
+  const changed = [...settingsOf(state(true))].filter(
+    ([k, v]) => before.get(k) !== v,
+  )
+  const msgs = settingsMessages(prev, next)
+  assert.ok(changed.length > 0, 'fixture: the two states differ in settings')
+  assert.deepEqual(
+    msgs.filter(([ch]) => ch === 14).map(([ch, cc, v]) => [`${ch}:${cc}`, v]),
+    changed,
+    'a whole-settings write sends the changed settings as a sync would',
+  )
+  const steps = new Set(
+    prev.sequence.flatMap((seq, v) =>
+      seq.flatMap((on, i) => (on ? [`${v}:${i}`] : [])),
+    ),
+  )
+  for (const [, c, val] of msgs.filter(([ch]) => ch === 15)) {
+    const k = `${Math.floor(val / prev.sequence[0].length)}:${val % prev.sequence[0].length}`
+    if (c === MidiCommands.SET_SEQ_STEP_ON) steps.add(k)
+    else if (c === MidiCommands.SET_SEQ_STEP_OFF) steps.delete(k)
+    else assert.fail(`a whole-settings write sent command ${c}`)
+  }
+  assert.deepEqual(
+    [...steps].sort(),
+    next.sequence
+      .flatMap((seq, v) => seq.flatMap((on, i) => (on ? [`${v}:${i}`] : [])))
+      .sort(),
+    'its step messages turn the old sequence into the new one',
+  )
+  assert.deepEqual(settingsMessages(next, next), [], 'unchanged: nothing')
+  for (const [what, args] of [
+    ['no parameter', [undefined, 0, 0, 0, 0]],
+    ['an unknown parameter', ['settings', 0, 0, 0, 0]],
+    ['no value', ['tl', 0, 0, 0, undefined]],
+    ['a value that is not a number', ['tl', 0, 0, 0, {}]],
+    ['a fraction', ['lb', 0, 0, 0, 1.5]],
+  ])
+    assert.throws(
+      () => paramMessage(...args),
+      `paramMessage with ${what} must refuse, not send a CC`,
+    )
+  for (const [what, call] of [
+    ['getParamMeta', () => getParamMeta('settings')],
+    ['getParamMidiCc', () => getParamMidiCc('settings', 0, 0, 0)],
+  ])
+    assert.throws(call, `${what} of an unknown parameter must refuse`)
+  console.log(
+    `ok - settings written whole: ${msgs.length} messages for the changed settings and steps; paramMessage refuses 5 malformed calls`,
   )
 }

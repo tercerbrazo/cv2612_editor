@@ -3,16 +3,20 @@ import React, { useEffect, useRef, useState } from 'react'
 import MidiIO from '../midi-io'
 import { noteName } from './format'
 import {
+  holdCleanState,
+  holdSinePatch,
   noteOff,
   noteOn,
   type Runner,
   runBendRamp,
   runNoteSweep,
-  sendCleanState,
-  sendSinePatch,
   TEST_NOTE_DEFAULT,
 } from './stimuli'
-export const StimuliPanel = () => {
+
+const HELD_TITLE =
+  "Sent to the module until pressed again or you leave the Monitor; then the editor's values go back"
+
+export const StimuliPanel = ({ visible }: { visible: boolean }) => {
   const [, setTick] = useState(0)
   const [note, setNote] = useState(TEST_NOTE_DEFAULT)
   const [held, setHeld] = useState(false)
@@ -22,6 +26,10 @@ export const StimuliPanel = () => {
   const heldNoteRef = useRef<number | null>(null)
   const sweepRef = useRef<Runner | null>(null)
   const bendRef = useRef<Runner | null>(null)
+  const sineRef = useRef<Runner | null>(null)
+  const cleanRef = useRef<Runner | null>(null)
+  const [sine, setSine] = useState(false)
+  const [clean, setClean] = useState(false)
 
   // re-render when MIDI outputs change so the output name stays fresh
   useEffect(
@@ -39,8 +47,39 @@ export const StimuliPanel = () => {
     [],
   )
 
+  // the Monitor stays mounted on other tabs: leaving it, or closing it, lets go of the held stimuli
+  useEffect(() => {
+    if (!visible) return
+    return () => {
+      for (const [ref, set] of [
+        [sineRef, setSine],
+        [cleanRef, setClean],
+      ] as const) {
+        ref.current?.cancel()
+        ref.current = null
+        set(false)
+      }
+    }
+  }, [visible])
+
   const outName = MidiIO.getMidiOutName()
   const noOut = outName === null
+
+  // on until pressed again or the Monitor is left; off, the editor's values go back
+  const toggleHeld = (
+    ref: React.MutableRefObject<Runner | null>,
+    start: () => Runner,
+    set: (on: boolean) => void,
+  ) => {
+    if (ref.current) {
+      ref.current.cancel()
+      ref.current = null
+      set(false)
+    } else {
+      ref.current = start()
+      set(true)
+    }
+  }
 
   const toggleNote = () => {
     if (heldNoteRef.current !== null) {
@@ -84,11 +123,25 @@ export const StimuliPanel = () => {
     <div className="stimuli">
       <h5>MIDI stimuli</h5>
       <div className="row-btns">
-        <button type="button" disabled={noOut} onClick={sendCleanState}>
-          Clean state
+        <button
+          type="button"
+          className={clean ? 'active' : ''}
+          aria-pressed={clean}
+          title={HELD_TITLE}
+          disabled={noOut}
+          onClick={() => toggleHeld(cleanRef, holdCleanState, setClean)}
+        >
+          {clean ? '◼ Clean state' : 'Clean state'}
         </button>
-        <button type="button" disabled={noOut} onClick={sendSinePatch}>
-          Sine patch
+        <button
+          type="button"
+          className={sine ? 'active' : ''}
+          aria-pressed={sine}
+          title={HELD_TITLE}
+          disabled={noOut}
+          onClick={() => toggleHeld(sineRef, holdSinePatch, setSine)}
+        >
+          {sine ? '◼ Sine patch' : 'Sine patch'}
         </button>
         <label>
           note
