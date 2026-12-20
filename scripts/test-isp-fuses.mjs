@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import {
+  BOARD_EFUSE,
   BOARD_HFUSE_EESAVE,
   BOOT_LOCK_BITS,
   BOOT_START,
@@ -192,6 +193,45 @@ const noop = () => {}
   ok(
     'link dies inside the bootloader: needs ICSP, says which hfuse it left (EESAVE programmed, boot bits untouched)',
   )
+}
+
+{
+  const { port, chip } = await programmerRig({
+    hfuse: 0xdc,
+    lfuse: 0xff,
+    efuseStuck: true,
+    eeprom: new Uint8Array(1024).fill(0x42),
+  })
+  rigs.push(chip)
+  await assert.rejects(
+    () => flashFirmware(port, image(true), noop, 'keep'),
+    (e) =>
+      e instanceof IspError &&
+      e.chip === 'bootloader' &&
+      /efuse verify failed/.test(e.message),
+    'an efuse write that does not land must fail the flash, naming it',
+  )
+  assert.equal(
+    chip.efuseWrites.length,
+    1,
+    'one efuse write, then the read-back',
+  )
+  ok(
+    'efuse write that does not land: read back, flash fails, the bootloader waits',
+  )
+}
+
+{
+  const { port, chip } = await fakeTarget({ hfuse: 0xdc })
+  chip.efuse = BOARD_EFUSE & 0x0f
+  const r = await flashFirmware(port, image(true), noop, 'keep')
+  assert.equal(
+    r.efuseBefore,
+    BOARD_EFUSE,
+    'read the brown-out fuse already set',
+  )
+  assert.equal(chip.efuseWrites.length, 0, 'no needless efuse write')
+  ok('brown-out fuse already set is left untouched')
 }
 
 // a v2.1 unit keeps its calibration at the legacy slot under the legacy magic;

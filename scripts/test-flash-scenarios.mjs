@@ -161,6 +161,12 @@ for (const [sname, mk] of Object.entries(START))
       `${tag}: powers up into the app`,
     )
     assert.equal(r.chip.lfuse, K.BOARD_LFUSE, `${tag}: clock fuse`)
+    assert.equal(r.chip.efuse | 0xf0, K.BOARD_EFUSE, `${tag}: brown-out fuse`)
+    assert.equal(
+      res.efuseAfter,
+      K.BOARD_EFUSE,
+      `${tag}: the result reports the brown-out fuse`,
+    )
     assert.equal(r.chip.lock & 0x3f, K.BOOT_LOCK_BITS & 0x3f, `${tag}: lock`)
     const startH = mk().chip.hfuse
     assert.equal(
@@ -203,7 +209,7 @@ for (const [sname, mk] of Object.entries(START))
     )
   }
 ok(
-  '5 starts x 2 EEPROM options: new app + bootloader, clock and boot fuses, lock, EEPROM as chosen',
+  '5 starts x 2 EEPROM options: new app + bootloader, clock, brown-out and boot fuses, lock, EEPROM as chosen',
 )
 
 // a cut at each step of the flash: what the module does matches what the page says
@@ -216,18 +222,20 @@ ok(
   }
   const boot = pagesOf(K.BOOT_START, 32768)
   const app = pagesOf(128, K.BOOT_START)
-  // units on a virgin: EESAVE fuse, erase, boot pages, boot fuse, clock fuse, app pages, page 0, hfuse, lock
+  // units on a virgin: EESAVE fuse, erase, boot pages, boot fuse, clock fuse, brown-out fuse,
+  // app pages, page 0, hfuse, lock
   const steps = [
     ['the EESAVE fuse write', 1, 'untouched', null],
     ['the chip erase', 2, 'needs-icsp', 'dead'],
     ['the first bootloader page', 3, 'needs-icsp', 'dead'],
     ['the boot fuse write', 3 + boot, 'needs-icsp', 'dead'],
     ['the clock fuse write', 4 + boot, 'needs-icsp', 'dead: clock'],
-    ['the first app page', 5 + boot, 'bootloader', 'blue'],
-    ['the last app page', 4 + boot + app, 'bootloader', 'blue'],
-    ['page 0', 5 + boot + app, 'bootloader', 'blue'],
-    ['the final hfuse write', 6 + boot + app, 'app', 'app'],
-    ['the lock write', 7 + boot + app, 'app', 'app'],
+    ['the brown-out fuse write', 5 + boot, 'bootloader', 'blue'],
+    ['the first app page', 6 + boot, 'bootloader', 'blue'],
+    ['the last app page', 5 + boot + app, 'bootloader', 'blue'],
+    ['page 0', 6 + boot + app, 'bootloader', 'blue'],
+    ['the final hfuse write', 7 + boot + app, 'app', 'app'],
+    ['the lock write', 8 + boot + app, 'app', 'app'],
   ]
   for (const [what, at, said, does] of steps)
     for (const kind of ['cut', 'unplug']) {
@@ -256,7 +264,7 @@ ok(
   // a bit that does not stick: in the bootloader nothing past it runs; in the app the bootloader waits
   for (const [what, at, said, does] of [
     ['a bootloader page', 3, 'needs-icsp', 'dead'],
-    ['an app page', 5 + boot, 'bootloader', 'blue'],
+    ['an app page', 6 + boot, 'bootloader', 'blue'],
   ]) {
     const r = rig({ fault: { kind: 'flip', at } })
     await r.port.open({ baudRate: 38400 })
@@ -314,14 +322,28 @@ ok(
   assert.ok(
     m.calibrated && m.patchesValid && m.clockOk && m.bootFuses && !m.eepromKept,
   )
+  assert.ok(
+    !m.brownOutOk,
+    'a unit flashed before the brown-out fuse reads as off',
+  )
   const v = START.virgin()
   await v.port.open({ baudRate: 38400 })
   const mv = await readModule(v.port, noop)
   assert.ok(
     mv.app === null && mv.bootloader === null && !mv.clockOk && !mv.calibrated,
   )
+  const f = START['in use, EESAVE off']()
+  await f.port.open({ baudRate: 38400 })
+  await flashFirmware(f.port, IMG, noop, 'keep')
+  await f.port.close()
+  await f.port.open({ baudRate: 38400 })
+  const mf = await readModule(f.port, noop)
+  assert.ok(
+    mf.brownOutOk,
+    `after an ICSP flash: efuse 0x${mf.efuse.toString(16)}`,
+  )
   ok(
-    `Read module: in use -> ${m.app} + bootloader ${m.bootloader}, calibrated; virgin -> empty, 1 MHz, not calibrated`,
+    `Read module: in use -> ${m.app} + bootloader ${m.bootloader}, calibrated, brown-out off until flashed; virgin -> empty, 1 MHz, not calibrated`,
   )
 }
 
@@ -452,6 +474,7 @@ while (Date.now() - t0 < seconds * 1000) {
   const r = rig({
     lfuse,
     hfuse,
+    efuse: pick([K.BOARD_EFUSE_BLANK, K.BOARD_EFUSE, Math.floor(rnd() * 256)]),
     lock: Math.floor(rnd() * 256),
     flash,
     eeprom,
@@ -532,6 +555,11 @@ while (Date.now() - t0 < seconds * 1000) {
       at.subarray(K.BOOT_START).every((b, i) => b === IMG[K.BOOT_START + i]),
       `${tag}: lfuse written before the bootloader verified`,
     )
+  for (const [, at] of c.efuseWrites)
+    assert.ok(
+      at.subarray(K.BOOT_START).every((b, i) => b === IMG[K.BOOT_START + i]),
+      `${tag}: efuse written before the bootloader verified`,
+    )
   if (!err) {
     if (op === 'flash') {
       assert.deepEqual(
@@ -540,6 +568,11 @@ while (Date.now() - t0 < seconds * 1000) {
         `${tag}: success over a wrong image`,
       )
       assert.equal(state, 'app', `${tag}: success but powers up ${state}`)
+      assert.equal(
+        c.efuse | 0xf0,
+        K.BOARD_EFUSE,
+        `${tag}: success with the brown-out fuse at 0x${c.efuse.toString(16)}`,
+      )
       assert.equal(
         c.hfuse & K.BOARD_HFUSE_EESAVE,
         before.hfuse & K.BOARD_HFUSE_EESAVE,

@@ -82,6 +82,30 @@ const MUTATIONS = [
     'clockOk: true,',
   ],
   [
+    'brown-out fuse never written',
+    F,
+    "if (fuseMatches('efuse', efuseBefore, BOARD_EFUSE)) return",
+    'return',
+  ],
+  [
+    'brown-out fuse written before the bootloader verifies',
+    F,
+    "      await write(bootPages, 'bootloader')\n",
+    "      await setBrownOut()\n      await write(bootPages, 'bootloader')\n",
+  ],
+  [
+    'fuse read-back ignored',
+    F,
+    'if (!fuseMatches(fuse, got, v))',
+    'if (false)',
+  ],
+  [
+    'Read module: brown-out always fine',
+    F,
+    "brownOutOk: fuseMatches('efuse', efuse, BOARD_EFUSE),",
+    'brownOutOk: true,',
+  ],
+  [
     'an app overlapping the bootloader accepted',
     C,
     'if (touches && !sameBoot(img, boot))',
