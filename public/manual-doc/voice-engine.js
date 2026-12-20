@@ -25,7 +25,8 @@ function makeVoiceEngine(T) {
           if (stack.length === 0) trigger(i, n)
           else { v[i].note = n; v[i].age = age; v[i].state = HELD }
         }
-        if (!stack.includes(n) && stack.length < 16) stack.push(n)
+        stack = stack.filter((x) => x !== n)
+        if (stack.length < 16) stack.push(n)
         break
       case 'SEQ':
         step = step >= T.sequence_steps ? 0 : step + 1

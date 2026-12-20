@@ -451,6 +451,20 @@ const MUTATIONS = [
     ['voice-alloc'],
   ],
   [
+    'the voice lab keeps a re-pressed key where it was in the stack',
+    'public/manual-doc/voice-engine.js',
+    '        stack = stack.filter((x) => x !== n)\n        if (stack.length < 16)',
+    '        if (!stack.includes(n) && stack.length < 16)',
+    ['voice-alloc'],
+  ],
+  [
+    "the voice lab's note stack holds a 17th key",
+    'public/manual-doc/voice-engine.js',
+    'if (stack.length < 16) stack.push(n)',
+    'if (stack.length < 17) stack.push(n)',
+    ['voice-alloc'],
+  ],
+  [
     "the voice lab's allocator copy drifts from src/",
     'public/manual-doc/voice-alloc.js',
     '      last = (last + 1) % n\n',

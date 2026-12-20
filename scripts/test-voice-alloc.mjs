@@ -12,8 +12,22 @@ const { traces } = JSON.parse(
     'utf8',
   ),
 )
+// the lab runs on the manual's own firmware tables, as modes-lab.js does
+const { voices: tables } = JSON.parse(
+  readFileSync(
+    new URL('../public/manual-doc.html', import.meta.url),
+    'utf8',
+  ).match(
+    /<script id="fw-data" type="application\/json">([\s\S]*?)<\/script>/,
+  )[1],
+)
+assert.ok(tables, "manual-doc.html's fw-data has no voice tables")
 const modes = new Set(traces.map((t) => t.mode))
-assert.deepEqual([...modes], ['POLY'], 'the traces are POLY plays')
+assert.deepEqual(
+  [...modes].sort(),
+  ['CHORD', 'DUO', 'MONO', 'POLY', 'TRIO'],
+  'the traces cover every mode the lab allocates deterministically',
+)
 
 // ops as tools/manual_modes.cpp reads them; at each snap, [keyed mask, note of each keyed voice]
 function replay(ops, player) {
@@ -59,7 +73,7 @@ const preview = () => {
   }
 }
 const lab = (mode) => {
-  const e = makeVoiceEngine({ counts_per_semi: 1 })
+  const e = makeVoiceEngine(tables)
   e.setMode(mode)
   return {
     on: (n) => e.noteOn(n),
