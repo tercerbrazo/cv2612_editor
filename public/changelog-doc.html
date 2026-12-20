@@ -49,7 +49,7 @@
     <li>Con <b>Live</b> prendido, el primer clic en la letra de una escena después de cambiar el canal de recepción sale por el canal nuevo; antes salía por el anterior y el módulo no lo oía.</li>
     <li>En el <b>Monitor</b> (modo admin), <b>Sine patch</b> y <b>Clean state</b> quedan prendidos hasta que los apagás. Al apagarlos, o al salir del Monitor, el módulo vuelve a lo que tiene el editor y el editor repite el VERIFY. Las notas, el bend y W del Monitor salen por el canal de recepción.</li>
     <li><b>Asistente de calibración</b> (Monitor, modo admin): al terminar, salir o dejar el Monitor le devuelve al módulo el modo de juego, quantize, transpose y tuning del editor, así VERIFY queda en verde sin hacer SYNC.</li>
-    <li><b>Program over ICSP</b> activa el detector de baja tensión del módulo (se resetea por debajo de 4,3 V), para que un corte de alimentación no corrompa la memoria; <b>Read module</b> muestra si está activo. Por MIDI no se puede activar: hace falta un flasheo por ICSP.</li>
+    <li><b>Program over ICSP</b> activa el detector de baja tensión del módulo (se resetea por debajo de 4,3 V), para que en un corte de alimentación no siga escribiendo la memoria con tensión de menos; <b>Read module</b> muestra si está activo. Por MIDI no se puede activar: un módulo que sólo actualizaste por MIDI lo tiene apagado hasta que lo grabes una vez por ICSP; con una vez alcanza.</li>
   </ul>
   <h3>Al actualizar</h3>
   <ul class="prose">
