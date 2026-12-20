@@ -25,6 +25,17 @@ jobs:
         with:
           node-version: 22
       - run: corepack enable && yarn install --immutable
+      - name: a src/ or manual change carries its line under «Sin publicar» in the changelog, or the no-changelog label
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          NO_CHANGELOG: ${{ contains(github.event.pull_request.labels.*.name, 'no-changelog') }}
+        run: |
+          git fetch -q --depth 1 origin "$BASE"
+          git diff --name-only "$BASE" HEAD > "$RUNNER_TEMP/changed"
+          git show "$BASE:public/changelog-doc.html" > "$RUNNER_TEMP/base.html"
+          node scripts/changelog.mjs guard --repo editor --base "$RUNNER_TEMP/base.html" --head public/changelog-doc.html \
+            --changed "$RUNNER_TEMP/changed" $([ "$NO_CHANGELOG" = true ] && echo --no-changelog)
       - name: unit suites, V8 coverage held to scripts/coverage-baseline.json
         run: NODE_V8_COVERAGE=$RUNNER_TEMP/cov-unit yarn test && node scripts/coverage.mjs unit "$RUNNER_TEMP/cov-unit"
       - name: mutations (each must make one of its suites fail; the browser ones build the app)

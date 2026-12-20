@@ -30,6 +30,8 @@ import {
   takeLegacyAdminTab,
   useAdmin,
 } from './use-hash-view'
+import { CHANGELOG_FILE } from './utils/pages'
+import { VERSION } from './utils/version.gen'
 import { keyScope, viewUi } from './view-keys'
 import './styles.sass'
 
@@ -57,6 +59,15 @@ const Header = ({ admin }: { admin: boolean }) => {
       <div className="col">
         <h3 style={{ textAlign: 'right' }}>
           CV2612 Editor
+          <a
+            className="app-version"
+            href={CHANGELOG_FILE}
+            target="_blank"
+            rel="noreferrer"
+            title="What changed in each version"
+          >
+            {VERSION}
+          </a>
           {admin && (
             <span
               className="admin-badge"

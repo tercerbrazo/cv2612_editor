@@ -1,7 +1,7 @@
 // Writes src/theme.gen.ts and the changelog page's #theme-tokens from src/_theme.sass;
 // test-colours.mjs fails while either is stale.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { CHANGELOG_FILE } from '../src/flasher/firmwareCatalog.ts'
+import { CHANGELOG_FILE } from '../src/utils/pages.ts'
 import { THEME_TOKENS_RE, THEME_TS, themeTokens, themeTs } from './theme.mjs'
 
 writeFileSync(THEME_TS, themeTs())
