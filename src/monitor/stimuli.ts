@@ -36,21 +36,19 @@ const holdStimulus = (
   restore: () => CcMessage[],
 ): Runner => {
   sendAll(setup)
-  return {
-    cancel: () => {
-      sendAll(restore())
-      void sendCrc32()
-    },
-  }
+  return { cancel: () => putBack(restore()) }
+}
+
+const putBack = (messages: CcMessage[]) => {
+  sendAll(messages)
+  void sendCrc32()
 }
 
 export const sendCleanState = () => sendAll(cleanStateCCs())
 
 // what Clean state and the calibration wizard change, back at the editor's values, then the CRC
-export const restoreCleanState = () => {
-  sendAll(cleanStateRestoreMessages(state.settings))
-  void sendCrc32()
-}
+export const restoreCleanState = () =>
+  putBack(cleanStateRestoreMessages(state.settings))
 
 export const holdCleanState = (): Runner => {
   sendCleanState()

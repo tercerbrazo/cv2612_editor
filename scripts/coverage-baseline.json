@@ -576,6 +576,11 @@
         "lines": 274,
         "missed": 3
       },
+      "src/axis-mark.tsx": {
+        "line": 87.5,
+        "lines": 8,
+        "missed": 1
+      },
       "src/backup.ts": {
         "line": 100,
         "lines": 10,
@@ -1095,6 +1100,11 @@
         "line": 100,
         "lines": 16,
         "missed": 0
+      },
+      "src/utils/drivingAxis.ts": {
+        "line": 88.24,
+        "lines": 17,
+        "missed": 2
       },
       "src/utils/eepromLayout.gen.ts": {
         "line": 100,
