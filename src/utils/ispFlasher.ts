@@ -7,6 +7,7 @@
 // setSignals() for the DTR reset that restarts the Uno into ArduinoISP.
 
 import {
+  BOARD_EFUSE,
   BOARD_HFUSE_BOOTRST,
   BOARD_HFUSE_EESAVE,
   BOARD_HFUSE_RSTDISBL,
@@ -18,6 +19,7 @@ import {
   BOOT_PAGE_SIZE,
   BOOT_STAMP_PREFIX,
   BOOT_START,
+  ISP_FUSES,
 } from './bootProtocol.gen.ts'
 import {
   CAL_MAGIC,
@@ -120,16 +122,22 @@ export const universalCmd = (
   c: number,
   d: number,
 ): number[] => [0x56, a, b, c, d, EOP]
-export const READ_HFUSE = [0x58, 0x08, 0x00, 0x00] as const
-export const WRITE_HFUSE = (v: number) => [0xac, 0xa8, 0x00, v] as const
-export const READ_LOCK = [0x58, 0x00, 0x00, 0x00] as const
-export const WRITE_LOCK = (v: number) => [0xac, 0xe0, 0x00, v] as const
-export const READ_LFUSE = [0x50, 0x00, 0x00, 0x00] as const
-export const WRITE_LFUSE = (v: number) => [0xac, 0xa0, 0x00, v] as const
+export type FuseName = keyof typeof ISP_FUSES
+const readFuseCmd = (f: FuseName) => [...ISP_FUSES[f].read, 0x00] as const
+const writeFuseCmd = (f: FuseName) => (v: number) =>
+  [...ISP_FUSES[f].write, v] as const
+export const READ_HFUSE = readFuseCmd('hfuse')
+export const WRITE_HFUSE = writeFuseCmd('hfuse')
+export const READ_LOCK = readFuseCmd('lock')
+export const WRITE_LOCK = writeFuseCmd('lock')
+export const READ_LFUSE = readFuseCmd('lfuse')
+export const WRITE_LFUSE = writeFuseCmd('lfuse')
+export const READ_EFUSE = readFuseCmd('efuse')
+export const WRITE_EFUSE = writeFuseCmd('efuse')
 // lfuse = clock: a virgin 328PB runs at 1 MHz RC; flash+verify still pass over SCK
-export const READ_EFUSE = [0x50, 0x08, 0x00, 0x00] as const
 export const LFUSE_16MHZ_XTAL = BOARD_LFUSE
-const LOCK_MASK = 0x3f // bits 7..6 are unimplemented and may read either way
+export const fuseMatches = (f: FuseName, got: number, want: number) =>
+  (got & ISP_FUSES[f].mask) === (want & ISP_FUSES[f].mask)
 
 // hfuse for an image: with a bootloader, BOOTSZ/BOOTRST from bootProtocol;
 // app-only, BOOTRST unprogrammed so reset starts at 0x0000 as before.
@@ -165,6 +173,8 @@ interface FlashResult {
   lock: number | null
   lfuseBefore: number
   lfuseAfter: number
+  efuseBefore: number
+  efuseAfter: number
   // the calibration magic was in place before the flash (EEPROM kept, so still is)
   calibrated: boolean
 }
@@ -387,18 +397,14 @@ export class Stk500 {
       )
     return r[1]
   }
-  async writeFuseChecked(
-    label: string,
-    write: readonly number[],
-    read: readonly number[],
-    mask = 0xff,
-  ) {
-    await this.universal(write)
+  // every fuse write is read back and compared under the fuse's mask (bootProtocol ISP_FUSES)
+  async writeFuseChecked(fuse: FuseName, v: number, label: string = fuse) {
+    await this.universal(writeFuseCmd(fuse)(v))
     await this.sleep(10 * ISP_TIMING.settle)
-    const got = await this.universal(read)
-    if ((got & mask) !== (write[3] & mask))
+    const got = await this.universal(readFuseCmd(fuse))
+    if (!fuseMatches(fuse, got, v))
       throw new Error(
-        `${label} verify failed: got 0x${got.toString(16)}, want 0x${(write[3] & 0xff).toString(16)}`,
+        `${label} verify failed: got 0x${got.toString(16)}, want 0x${(v & 0xff).toString(16)}`,
       )
   }
   private async loadAddress(wordAddr: number) {
@@ -546,7 +552,7 @@ export async function flashFirmware(
   }
   const setHfuse = async (v: number, label: string) => {
     if (v === hfuseNow) return
-    await stk.writeFuseChecked(label, WRITE_HFUSE(v), READ_HFUSE)
+    await stk.writeFuseChecked('hfuse', v, label)
     hfuseNow = v
   }
   try {
@@ -556,6 +562,7 @@ export async function flashFirmware(
     hfuseNow = hfuseBefore
     hfuseAfter = planHfuse(hfuseBefore, bootloader)
     const lfuseBefore = await stk.universal(READ_LFUSE)
+    const efuseBefore = await stk.universal(READ_EFUSE)
     const calibrated =
       u16(await stk.readEeprom(CAL_MAGIC_ADDRESS, 2)) === CAL_MAGIC
     await setHfuse(hfuseBefore & ~BOARD_HFUSE_EESAVE, 'hfuse (EESAVE)')
@@ -563,15 +570,19 @@ export async function flashFirmware(
     await stk.chipErase()
     const t0 = performance.now()
     let lfuseAfter = lfuseBefore
+    let efuseAfter = efuseBefore
+    // clock and brown-out level: written only over a verified image, skipped when already right
     const setClock = async () => {
-      if (lfuseBefore === LFUSE_16MHZ_XTAL) return
+      if (fuseMatches('lfuse', lfuseBefore, LFUSE_16MHZ_XTAL)) return
       onProgress('lfuse', 1, 1)
-      await stk.writeFuseChecked(
-        'lfuse',
-        WRITE_LFUSE(LFUSE_16MHZ_XTAL),
-        READ_LFUSE,
-      )
+      await stk.writeFuseChecked('lfuse', LFUSE_16MHZ_XTAL)
       lfuseAfter = LFUSE_16MHZ_XTAL
+    }
+    const setBrownOut = async () => {
+      if (fuseMatches('efuse', efuseBefore, BOARD_EFUSE)) return
+      onProgress('efuse', 1, 1)
+      await stk.writeFuseChecked('efuse', BOARD_EFUSE)
+      efuseAfter = BOARD_EFUSE
     }
     if (bootloader) {
       await write(bootPages, 'bootloader')
@@ -580,6 +591,7 @@ export async function flashFirmware(
       await setHfuse(hfuseAfter & ~BOARD_HFUSE_EESAVE, 'hfuse (boot)')
       await setClock()
       chip = 'bootloader'
+      await setBrownOut()
       await write(appPages, 'flash')
       const bad = await verify(appPages, 'verify')
       // page 0 stays erased: the bootloader keeps the module in update mode
@@ -594,17 +606,13 @@ export async function flashFirmware(
       if (bad) throw new Error(`verify failed on ${bad} pages`)
       chip = 'app'
       await setClock()
+      await setBrownOut()
     }
     if (eeprom === 'reset') await clobberMagic(stk)
     await setHfuse(hfuseAfter, 'hfuse')
     let lock: number | null = null
     if (bootloader) {
-      await stk.writeFuseChecked(
-        'lock',
-        WRITE_LOCK(BOOT_LOCK_BITS),
-        READ_LOCK,
-        LOCK_MASK,
-      )
+      await stk.writeFuseChecked('lock', BOOT_LOCK_BITS)
       lock = BOOT_LOCK_BITS
     }
     return {
@@ -617,6 +625,8 @@ export async function flashFirmware(
       lock,
       lfuseBefore,
       lfuseAfter,
+      efuseBefore,
+      efuseAfter,
       calibrated,
     }
   } catch (e) {
@@ -626,11 +636,7 @@ export async function flashFirmware(
     let leftover = ''
     if (hfuseBefore >= 0 && hfuseNow !== target)
       try {
-        await stk.writeFuseChecked(
-          'hfuse (restore)',
-          WRITE_HFUSE(target),
-          READ_HFUSE,
-        )
+        await stk.writeFuseChecked('hfuse', target, 'hfuse (restore)')
       } catch {
         leftover = ` (hfuse left at 0x${hfuseNow.toString(16)}: the next ICSP flash sets it back)`
       }
@@ -672,8 +678,10 @@ export interface ModuleReport {
   signature: string
   lfuse: number
   hfuse: number
+  efuse: number
   lock: number
   clockOk: boolean
+  brownOutOk: boolean // efuse BODLEVEL as the ICSP flash sets it
   eepromKept: boolean // EESAVE programmed: a chip erase keeps the EEPROM
   bootloader: string | null // 'v3', 'v1 (no stamp)' or null
   bootFuses: boolean // reset enters the boot section
@@ -703,6 +711,7 @@ export async function readModule(
     await enterIsp(stk, onProgress)
     const lfuse = await stk.universal(READ_LFUSE)
     const hfuse = await stk.universal(READ_HFUSE)
+    const efuse = await stk.universal(READ_EFUSE)
     const lock = await stk.universal(READ_LOCK)
     const boot: number[] = []
     for (let a = BOOT_START; a < FLASH_SIZE; a += BOOT_PAGE_SIZE)
@@ -718,8 +727,10 @@ export async function readModule(
       signature: TARGET_SIGNATURE,
       lfuse,
       hfuse,
+      efuse,
       lock,
       clockOk: lfuse === LFUSE_16MHZ_XTAL,
+      brownOutOk: fuseMatches('efuse', efuse, BOARD_EFUSE),
       eepromKept: !(hfuse & BOARD_HFUSE_EESAVE),
       bootloader: boot.every((b) => b === 0xff)
         ? null

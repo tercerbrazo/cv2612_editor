@@ -4,6 +4,7 @@ import { DEFAULT_BANK_IDS, state } from '../context'
 import MidiIO from '../midi-io'
 import { fwSeen } from '../monitor/fwSeen'
 import { holdReload } from '../utils/appUpdate'
+import { BOARD_BOD_MV } from '../utils/bootProtocol.gen.ts'
 import { errorText } from '../utils/errorText'
 import {
   type ChipState,
@@ -387,7 +388,7 @@ export default function FirmwareFlasher({
               eeprom,
             ),
           )
-          const fuse = `lfuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)}, hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}`
+          const fuse = `lfuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)}, hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}, efuse 0x${r.efuseBefore.toString(16)}→0x${r.efuseAfter.toString(16)}`
           saveOnModule(recordOf(flashable))
           const calibrate = r.calibrated
             ? ''
@@ -748,8 +749,15 @@ function ModuleReportView({ r }: { r: ModuleReport }) {
       r.patchesValid,
     ],
     [
+      'Brown-out reset',
+      r.brownOutOk
+        ? `at ${BOARD_BOD_MV / 1000} V (efuse ${hex2(r.efuse)})`
+        : `off (efuse ${hex2(r.efuse)}): a power cut can corrupt the memory; flash over ICSP`,
+      r.brownOutOk,
+    ],
+    [
       'Fuses',
-      `hfuse ${hex2(r.hfuse)} · lock ${hex2(r.lock)} · chip erase ${r.eepromKept ? 'keeps' : 'clears'} the memory`,
+      `hfuse ${hex2(r.hfuse)} · efuse ${hex2(r.efuse)} · lock ${hex2(r.lock)} · chip erase ${r.eepromKept ? 'keeps' : 'clears'} the memory`,
       true,
     ],
   ]

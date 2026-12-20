@@ -28,9 +28,11 @@ export function makeFakeUno(K, opts = {}) {
     lfuse: opts.lfuse ?? K.BOARD_LFUSE_BLANK,
     hfuse: opts.hfuse ?? K.BOARD_HFUSE_BLANK,
     lock: opts.lock ?? 0xff,
+    efuse: (opts.efuse ?? K.BOARD_EFUSE_BLANK) & 0x0f, // bits 7..4 not implemented, read 1 (table 32-5)
     flash: new Uint8Array(opts.flash ?? new Uint8Array(FLASH).fill(0xff)),
     eeprom: new Uint8Array(opts.eeprom ?? new Uint8Array(1024).fill(0xff)),
     lfuseWrites: [], // [value, flash at that moment]
+    efuseWrites: [], // [value, flash at that moment]
     erases: 0,
     unexpected: [], // commands a real ArduinoISP + 328PB would not take
     connected: opts.connected ?? true, // the ICSP cable on the module
@@ -39,6 +41,7 @@ export function makeFakeUno(K, opts = {}) {
     flash: new Uint8Array(opts.unoFlash ?? new Uint8Array(32768).fill(0xff)),
     sketch: opts.unoSketch ?? null, // the programmer sketch's image, to know when it runs
   }
+  // efuseStuck: efuse writes are taken but do not land
   // fault: { kind: 'cut' | 'unplug' | 'flip' | 'garbage', at: n-th unit (page, EEPROM chunk, fuse write,
   // erase), on: 'page' to count flash pages only }; flipAt: byte address of a page whose first bit won't stick
   const fault = { ...(opts.fault ?? {}), units: 0, tripped: false }
@@ -140,7 +143,7 @@ export function makeFakeUno(K, opts = {}) {
           return reply(0)
         }
         if (x === 0x50 && y === 0x00) return reply(chip.lfuse)
-        if (x === 0x50 && y === 0x08) return reply(0xf7)
+        if (x === 0x50 && y === 0x08) return reply(chip.efuse | 0xf0)
         if (x === 0x58 && y === 0x08) return reply(chip.hfuse)
         if (x === 0x58 && y === 0x00) return reply(chip.lock | 0xc0)
         if (!KNOWN_UNIVERSAL.has((x << 8) | y))
@@ -149,7 +152,10 @@ export function makeFakeUno(K, opts = {}) {
           chip.lfuseWrites.push([d, chip.flash.slice()])
           chip.lfuse = d
         } else if (x === 0xac && y === 0xa8) chip.hfuse = d
-        else if (x === 0xac && y === 0xe0) chip.lock &= d
+        else if (x === 0xac && y === 0xa4) {
+          chip.efuseWrites.push([d, chip.flash.slice()])
+          if (!opts.efuseStuck) chip.efuse = d & 0x0f
+        } else if (x === 0xac && y === 0xe0) chip.lock &= d
         return reply(0)
       }
       case 0x64: {

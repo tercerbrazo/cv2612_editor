@@ -28,5 +28,15 @@ export const BOARD_HFUSE_SPIEN = 0x20
 export const BOARD_HFUSE_EESAVE = 0x8
 export const BOARD_HFUSE_BOOTRST = 0x1
 export const BOOT_CRC16_POLY = 0x1021
+export const BOARD_EFUSE = 0xF4
+export const BOARD_EFUSE_BLANK = 0xF7
+export const BOARD_BOD_MV = 0x10CC
 export const BOOT_SYX_MFR_BYTES: readonly number[] = [0x7D]
 export const BOOT_STAMP_PREFIX = 'CV2612-BOOT v'
+// bootloader/isp_fuses.py: serial-programming instruction bytes 1..3 and the bits a read-back compares
+export const ISP_FUSES = {
+  lfuse: { read: [0x50, 0x00, 0x00], write: [0xAC, 0xA0, 0x00], mask: 0xFF },
+  hfuse: { read: [0x58, 0x08, 0x00], write: [0xAC, 0xA8, 0x00], mask: 0xFF },
+  efuse: { read: [0x50, 0x08, 0x00], write: [0xAC, 0xA4, 0x00], mask: 0x0F },
+  lock: { read: [0x58, 0x00, 0x00], write: [0xAC, 0xE0, 0x00], mask: 0x3F },
+} as const
