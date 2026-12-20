@@ -99,6 +99,7 @@ import {
 } from './furnace-oracle.mjs'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
+import { coverageFile } from './suites.mjs'
 import { syxToFlash } from './syx-decode.mjs'
 import {
   firmwareFrames,
@@ -413,7 +414,7 @@ const writeCoverage = async () => {
   assert.ok(kept.length, 'browser coverage: no script with a source map ran')
   mkdirSync(COVERAGE_DIR, { recursive: true })
   writeFileSync(
-    join(COVERAGE_DIR, `browser-${process.pid}.json`),
+    join(COVERAGE_DIR, coverageFile(process.argv[1])),
     JSON.stringify({ result: kept, bundles }),
   )
   console.log(
