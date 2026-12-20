@@ -13,6 +13,7 @@
   <a class="brand" href="/">CV2612</a>
   <div class="part">Firmware</div>
   <ol>
+    <li><a href="#v2.8">v2.8 beta</a></li>
     <li><a href="#v2.7">v2.7 beta</a></li>
     <li><a href="#v2.6">v2.6 beta</a></li>
     <li><a href="#v2.5">v2.5 beta</a></li>
@@ -31,6 +32,23 @@
     <h1>CV<span>2612</span></h1>
     <p class="tag">Qué cambia en cada versión del firmware del módulo y en el editor, de la más nueva a la más vieja. El firmware se actualiza desde la pestaña <b>System</b> del editor, por el jack MIDI IN.</p>
   </div>
+</section>
+
+<section id="v2.8">
+  <h2>v2.8 <span class="silk">d019be8 · 20/12/2026 · beta</span></h2>
+  <h3>Módulo</h3>
+  <ul class="prose">
+    <li><b>Spread afinado también en las notas agudas</b>: con el spread alto, las notas de arriba (desde la nota MIDI 91 con spread 31) salían desafinadas. Ahora el abanico es el mismo en todo el teclado.</li>
+    <li><b>POLY roba siempre la voz más vieja</b>, aunque tengas un drone sostenido hace rato. Antes, después de muchas notas, el drone pasaba por la voz más nueva y POLY cortaba una más reciente.</li>
+    <li><b>Quantize con escala lleva a la nota más cercana</b> de la escala. Antes un CV apenas por debajo de una nota de la escala podía caer en la nota de abajo.</li>
+    <li><b>Guardar ya no congela el módulo</b>: mientras guarda sigue sonando y leyendo MIDI, así ninguna nota queda colgada. Antes se frenaba hasta unos dos segundos y se perdían los note-off que llegaban en ese rato.</li>
+    <li><b>Calibración</b>: una calibración de X, Y o Z que dejás por la mitad ya no hace que la entrada lea cualquier cosa, y un atenuverter con el centro guardado fuera de rango se corrige al prender.</li>
+  </ul>
+  <h3>Al actualizar</h3>
+  <ul class="prose">
+    <li>Conservás patches, ajustes, asignaciones y calibración de v2.7: la memoria del módulo tiene el mismo formato. Si volvés a v2.7, también se conservan.</li>
+    <li>v2.8 es una beta, como v2.4 a v2.7: sólo aparece en el selector de firmware de <b>System</b> en modo admin, hasta probarla en el módulo. La versión estable sigue siendo v2.3.</li>
+  </ul>
 </section>
 
 <section id="v2.7">
