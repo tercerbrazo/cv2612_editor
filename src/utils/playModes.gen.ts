@@ -16,3 +16,15 @@ export const MAX_VOICES = 6
 // the sustain pedal: its CC, and the lowest value that holds it down
 export const PEDAL_CC = 64
 export const PEDAL_DOWN_MIN = 64
+// the axis that drives a param, by play mode and by the axes it is bound to (bit 0 = X):
+// render_axis() run on the host; RENDER_AXIS_W = none of them
+export const RENDER_AXIS_W = 3
+export const DRIVING_AXIS: readonly (readonly number[])[] = [
+  [3, 0, 1, 0, 2, 0, 1, 0],
+  [3, 0, 3, 0, 2, 0, 2, 0],
+  [3, 0, 3, 0, 3, 0, 3, 0],
+  [3, 0, 3, 0, 2, 0, 2, 0],
+  [3, 0, 1, 0, 2, 0, 1, 0],
+  [3, 0, 1, 0, 2, 0, 1, 0],
+  [3, 0, 1, 0, 2, 0, 1, 0],
+]
