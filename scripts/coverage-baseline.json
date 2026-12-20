@@ -7,9 +7,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.19,
-      "lines": 8185,
-      "missed": 148
+      "line": 98.27,
+      "lines": 8285,
+      "missed": 143
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -68,8 +68,8 @@
         "missed": 0
       },
       "src/midi-io.ts": {
-        "line": 95.31,
-        "lines": 277,
+        "line": 95.39,
+        "lines": 282,
         "missed": 13
       },
       "src/monitor/calWizard.ts": {
@@ -99,7 +99,7 @@
       },
       "src/monitor/stimulusMessages.ts": {
         "line": 100,
-        "lines": 52,
+        "lines": 56,
         "missed": 0
       },
       "src/section-actions.ts": {
@@ -139,7 +139,7 @@
       },
       "src/utils/bootProtocol.gen.ts": {
         "line": 100,
-        "lines": 30,
+        "lines": 39,
         "missed": 0
       },
       "src/utils/carriers.ts": {
@@ -238,9 +238,9 @@
         "missed": 0
       },
       "src/utils/ispFlasher.ts": {
-        "line": 98.94,
-        "lines": 658,
-        "missed": 7
+        "line": 99.25,
+        "lines": 667,
+        "missed": 5
       },
       "src/utils/lastCell.ts": {
         "line": 82.61,
@@ -303,9 +303,9 @@
         "missed": 0
       },
       "src/utils/paramsHelpers.ts": {
-        "line": 96.22,
-        "lines": 238,
-        "missed": 9
+        "line": 97.49,
+        "lines": 239,
+        "missed": 6
       },
       "src/utils/patchFile.ts": {
         "line": 100,
@@ -329,7 +329,7 @@
       },
       "src/utils/playModes.gen.ts": {
         "line": 100,
-        "lines": 15,
+        "lines": 24,
         "missed": 0
       },
       "src/utils/readDmp.ts": {
@@ -398,8 +398,8 @@
         "missed": 0
       },
       "src/utils/syncMessages.ts": {
-        "line": 98.23,
-        "lines": 113,
+        "line": 98.39,
+        "lines": 124,
         "missed": 2
       },
       "src/utils/unoLoader.ts": {
@@ -427,6 +427,7 @@
       "src/audio/live.ts",
       "src/audio/patterns.ts",
       "src/audio/preview.ts",
+      "src/axis-mark.tsx",
       "src/backup.ts",
       "src/bank-files.ts",
       "src/card-actions.tsx",
@@ -501,6 +502,7 @@
       "src/theme.gen.ts",
       "src/tooltip.tsx",
       "src/user-name.tsx",
+      "src/utils/drivingAxis.ts",
       "src/utils/factoryReset.ts",
       "src/utils/factorySeeds.gen.ts",
       "src/utils/pickFile.ts",
