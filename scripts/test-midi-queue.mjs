@@ -52,6 +52,25 @@ const NORMAL_MS = 8
 MidiIO.setSpeedPreset('normal')
 MidiIO.chooseMidiOut('a')
 
+// a CC that is not three bytes refuses: masked, undefined or 128 would go out as a valid 0
+for (const cc of [
+  [0, 8, undefined],
+  [0, undefined, 0],
+  [undefined, 8, 0],
+  [0, 8, 128],
+  [0, 128, 1],
+  [16, 8, 0],
+  [0, 8, 1.5],
+  [0, 8, -1],
+])
+  assert.throws(
+    () => MidiIO.sendCC(...cc),
+    `sendCC(${cc.join(', ')}) must refuse, not send`,
+  )
+await new Promise((r) => setTimeout(r, 50))
+assert.deepEqual([sent.a, sent.b], [[], []], 'the refused CCs sent nothing')
+console.log('ok - a CC with a byte out of range or missing refuses: 8 cases')
+
 const gaps = (list) => list.slice(1).map((s, i) => s.at - list[i].at)
 const reset = () => {
   sent.a = []

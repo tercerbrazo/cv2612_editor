@@ -190,6 +190,7 @@ const getParamMidiCc = (
   const offset = PARAM_CC_OFFSET + scene_offset
 
   const index = PARAM_INDEXES.indexOf(id)
+  if (index < 0) throw new Error(`no CC for parameter ${id}`)
 
   return {
     ch,
@@ -249,6 +250,7 @@ const settingMin: Partial<Record<SettingParam, number>> = {
 const ENUM_SETTINGS: readonly SettingParam[] = ['pm', 'rc', 'mmx', 'mmy', 'mmz']
 
 const getParamMeta = (id: Param): ParamMeta => {
+  if (!(id in paramTitle)) throw new Error(`unknown parameter ${id}`)
   const bits = isSettingParam(id) ? 7 : paramBitness[id]
   const title = paramTitle[id]
   const max = isSettingParam(id)

@@ -78,6 +78,8 @@ import {
   buildStateMessages,
   crcMessages,
   paramMessage,
+  seqStepMessage,
+  settingsMessages,
 } from './utils/syncMessages'
 
 // valtio v2: subscribe ops are opt-in
@@ -235,20 +237,14 @@ vanillaSubscribe(state, (ops) => {
     }
 
     if (path[0] === 'settings') {
-      if (path[1] === 'sequence') {
+      if (path.length === 1) {
+        for (const m of settingsMessages(prev as Settings, value as Settings))
+          MidiIO.sendCC(...m)
+      } else if (path[1] === 'sequence') {
         // the clear sequence is already handled
         if (path.length !== 4) return
-
-        const voice = Number(path[2])
-        const step = Number(path[3])
-
-        const val = voice * SEQ_STEP_SLOTS + step
-
-        sendMidiCmd(
-          prev === 0
-            ? MidiCommands.SET_SEQ_STEP_ON
-            : MidiCommands.SET_SEQ_STEP_OFF,
-          val,
+        MidiIO.sendCC(
+          ...seqStepMessage(Number(path[2]), Number(path[3]), prev === 0),
         )
       } else {
         const param = path[1] as SettingParam
@@ -259,7 +255,7 @@ vanillaSubscribe(state, (ops) => {
     if (path[0] === 'patches') {
       switch (path.length) {
         case 4:
-          {
+          if (path[2] === 'routing') {
             const cid = Number(path[3]) as SceneId
             const newRouting = value as Routing
             if (newRouting !== prev) {
@@ -268,7 +264,7 @@ vanillaSubscribe(state, (ops) => {
           }
           break
         case 5:
-          {
+          if (path[4] === 'lfo') {
             // path[3] is the SCENE index — sending it as the channel routed
             // live lfo edits of scenes B/C/D onto scene A's CC map
             const sid = Number(path[3]) as SceneId
@@ -278,7 +274,7 @@ vanillaSubscribe(state, (ops) => {
           }
           break
         case 6:
-          {
+          if (path[4] === 'channels') {
             const sid = Number(path[3]) as SceneId
             const cid = Number(path[5]) as ChannelId
             const channel = value as Instrument

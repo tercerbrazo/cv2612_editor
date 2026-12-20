@@ -41,6 +41,7 @@ const paramMessage = (
 ): CcMessage => {
   const { bits, min, max } = getParamMeta(id)
   const { ch, cc } = getParamMidiCc(id, sid, cid, op)
+  if (!Number.isInteger(val)) throw new Error(`param ${id}: no value ${val}`)
   // out of range would wrap in the 7-bit data byte and land as another value
   const clamped = val < min ? min : val > max ? max : val
   if (clamped !== val)
@@ -85,14 +86,7 @@ const buildStateMessages = (state: State): CcMessage[] => {
   out.push(cmd(MidiCommands.CLEAR_SEQ))
   state.settings.sequence.forEach((seq, voice) => {
     seq.forEach((step_on, step_index) => {
-      if (step_on) {
-        out.push(
-          cmd(
-            MidiCommands.SET_SEQ_STEP_ON,
-            voice * SEQ_STEP_SLOTS + step_index,
-          ),
-        )
-      }
+      if (step_on) out.push(seqStepMessage(voice, step_index, true))
     })
   })
 
@@ -136,6 +130,26 @@ const bindingMessages = (bindings: State['bindings']): CcMessage[] =>
 const settingMessage = (id: SettingParam, val: number): CcMessage =>
   paramMessage(id, 0, 0, 0, val)
 
+const seqStepMessage = (voice: number, step: number, on: boolean): CcMessage =>
+  cmd(
+    on ? MidiCommands.SET_SEQ_STEP_ON : MidiCommands.SET_SEQ_STEP_OFF,
+    voice * SEQ_STEP_SLOTS + step,
+  )
+
+// the settings written whole: each setting and sequence step that differs
+const settingsMessages = (prev: Settings, next: Settings): CcMessage[] => [
+  ...SETTING_PARAMS.filter((id) => next[id] !== prev[id]).map((id) =>
+    settingMessage(id, next[id]),
+  ),
+  ...next.sequence.flatMap((seq, voice) =>
+    seq.flatMap((on, step) =>
+      Boolean(on) === Boolean(prev.sequence[voice]?.[step])
+        ? []
+        : [seqStepMessage(voice, step, Boolean(on))],
+    ),
+  ),
+]
+
 const clearBindingsMessage = (): CcMessage => cmd(MidiCommands.CLEAR_BINDINGS)
 
 // the whole SYNC on the wire, as the firmware's native suite replays it
@@ -153,5 +167,7 @@ export {
   crcMessages,
   paramMessage,
   patchMessages,
+  seqStepMessage,
   settingMessage,
+  settingsMessages,
 }
