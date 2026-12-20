@@ -3,6 +3,16 @@
   "uno": "uno-combo.hex",
   "firmwares": [
     {
+      "id": "v2.8-d019be8",
+      "version": "v2.8",
+      "label": "v2.8 (d019be8)",
+      "file": "cv2612-v2.8-d019be8.hex",
+      "bytes": 24598,
+      "autoEnter": true,
+      "dev": true,
+      "eepromMagic": 9750
+    },
+    {
       "id": "v2.7-5b29585",
       "version": "v2.7",
       "label": "v2.7 (5b29585)",
