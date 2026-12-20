@@ -1,6 +1,7 @@
 // What reaches the module: a letter after a new receive channel, a factory reset, the Monitor's held stimuli.
 import assert from 'node:assert/strict'
 import { MidiChannelEnum } from '../src/utils/fwEnums.gen.ts'
+import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
 import { buildStateMessages } from '../src/utils/syncMessages.ts'
@@ -17,6 +18,19 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', {
     const out = { id: 'fout', name: 'Wire Out', state: 'connected', connection: 'open', type: 'output', send(d) { window.__all.push(Array.from(d)) }, open: async () => out, close: async () => out, addEventListener() {}, removeEventListener() {} }
     const ma = { inputs: new Map(), outputs: new Map([['fout', out]]), sysexEnabled: true, onstatechange: null, addEventListener() {}, removeEventListener() {} }
     navigator.requestMIDIAccess = async () => ma
+    let fed = false
+    const port = {
+      readable: null,
+      writable: new WritableStream({ write() {} }),
+      getInfo: () => ({ usbVendorId: 0x2341 }),
+      async open() { port.readable = new ReadableStream({ start() { fed = true } }) },
+      async close() { port.readable = null },
+      async setSignals() {},
+    }
+    window.__serialOpen = () => fed
+    Object.defineProperty(navigator, 'serial', {
+      value: { getPorts: async () => [port], requestPort: async () => port },
+    })
   })()`,
 })
 await cdp('Page.navigate', { url: `${b.origin}/#admin` })
@@ -185,6 +199,69 @@ for (const [rc, ch] of [
   }
 }
 
+// the calibration wizard puts back the settings it sent and re-sends the CRC: on Finish, Exit and leaving the Monitor
+{
+  const button = (name) =>
+    `[...document.querySelectorAll('.monitor button')].find((b) => b.textContent.trim() === ${JSON.stringify(name)})`
+  const stepIs = (title) =>
+    until(`the wizard's ${title} step`, () =>
+      js(
+        `document.querySelector('.cal-step h4')?.textContent === ${JSON.stringify(title)} || null`,
+      ),
+    )
+  const next = async (title) => {
+    await js(`${button('Next ▶')}.click()`)
+    await stepIs(title)
+  }
+  await tab('Monitor')
+  await until('Connect serial', () =>
+    js(`!!${button('Connect serial')} || null`),
+  )
+  await js(`${button('Connect serial')}.click()`)
+  await until('the faked port open', () => js('window.__serialOpen() || null'))
+  const steps = ['Jack detection', 'Y range (DUO)', 'Z range (TRIO)', 'Tuning']
+  for (const [how, through, leave] of [
+    ['Finish', [...steps, 'Done'], () => js(`${button('Finish')}.click()`)],
+    ['Exit', steps.slice(0, -1), () => js(`${button('Exit')}.click()`)],
+    ['leaving the Monitor', steps, () => tab('Editor')],
+  ]) {
+    await tab('Monitor')
+    await until('Calibrate module enabled', () =>
+      js(`${button('Calibrate module')}?.disabled === false || null`),
+    )
+    const from = (await drained(0)).length
+    await js(`${button('Calibrate module')}.click()`)
+    await stepIs('Prepare')
+    await next('Capture rest')
+    await js(`${button('▶ Capture rest')}.click()`)
+    for (const t of through) await next(t)
+    await leave()
+    const closed = await until('the wizard closed', () =>
+      js(`!document.querySelector('.cal-mode') || null`),
+    ).catch(() => false)
+    if (!closed) {
+      failures.push(`calibration wizard, ${how}: still open`)
+      break
+    }
+    const sent = await drained(from)
+    const values = syncedValues(await editorState())
+    const isSetting = (m) =>
+      (m[0] & 0xf0) === 0xb0 && m[0] !== COMMANDS && m[1] !== MOD_W_CC
+    const last = new Map(sent.filter(isSetting).map((m) => [ccKey(m), m[2]]))
+    const notBack = [...last].filter(([k, v]) => values.get(k) !== v)
+    const crcFrom = sent.findLastIndex(isSetting) + 1
+    const crc = sent
+      .slice(crcFrom)
+      .filter(
+        (m) => m[0] === COMMANDS && m[1] === MidiCommands.SEND_CRC32_CHUNK,
+      )
+    if (!last.size || notBack.length || crc.length !== 8)
+      failures.push(
+        `calibration wizard, ${how}: ${last.size} settings sent, ${notBack.length} left away from the editor's value ${JSON.stringify(notBack)}, ${crc.length} CRC chunks after the last`,
+      )
+  }
+}
+
 const errors = [
   ...b.exceptions,
   ...b.console.filter((c) => c.startsWith('error')),
@@ -192,6 +269,6 @@ const errors = [
 if (errors.length) failures.push(`page errors: ${errors.join(' | ')}`)
 assert.deepEqual(failures, [], failures.join('\n'))
 console.log(
-  'ok - module wire: a letter after a new receive channel goes out on it; a factory reset sends nothing a sync would not; Sine patch and Clean state put back what they sent, W and the CRC, when switched off or the Monitor is left; no page errors',
+  'ok - module wire: a letter after a new receive channel goes out on it; a factory reset sends nothing a sync would not; Sine patch and Clean state put back what they sent, W and the CRC, when switched off or the Monitor is left; the calibration wizard puts back its settings and the CRC on Finish, Exit and leaving the Monitor; no page errors',
 )
 process.exit(0)

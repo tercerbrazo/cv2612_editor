@@ -25,6 +25,7 @@ import {
   USER_CATEGORY,
 } from './utils/categories'
 import { initialSettings, ONE_VOICE_PER_STEP } from './utils/defaultSettings'
+import { drivingAxis } from './utils/drivingAxis'
 import { factoryState } from './utils/factoryReset'
 import { followMessage } from './utils/follow'
 import { PARAM_INDEX_HI, SEQ_STEP_SLOTS } from './utils/fwProtocol.gen'
@@ -629,19 +630,13 @@ const clearSequence = () => {
 const useBinding = (id: Param, op: OperatorId) => {
   const snap = useSnapshot(state)
   const bindingIndex = getParamBindingIndex(id, op)
-
-  let boundTo: BindingId | undefined
-  if (bindingIndex !== undefined) {
-    BINDING_IDS.forEach((mod) => {
-      if (snap.bindings[mod].includes(bindingIndex)) {
-        boundTo = mod
-      }
-    })
-  }
-
+  const mark =
+    bindingIndex === undefined
+      ? { blocked: false }
+      : drivingAxis(snap.bindings, bindingIndex, snap.settings.pm)
   return {
     bindingIndex,
-    boundTo,
+    mark,
     bindingId: snap.bindingId,
   }
 }

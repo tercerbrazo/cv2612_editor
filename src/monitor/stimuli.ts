@@ -46,8 +46,16 @@ const holdStimulus = (
 
 export const sendCleanState = () => sendAll(cleanStateCCs())
 
-export const holdCleanState = (): Runner =>
-  holdStimulus(cleanStateCCs(), () => cleanStateRestoreMessages(state.settings))
+// what Clean state and the calibration wizard change, back at the editor's values, then the CRC
+export const restoreCleanState = () => {
+  sendAll(cleanStateRestoreMessages(state.settings))
+  void sendCrc32()
+}
+
+export const holdCleanState = (): Runner => {
+  sendCleanState()
+  return { cancel: restoreCleanState }
+}
 
 // W goes back to Live's scene, or to the PATCH knob
 const wBack = (): CcMessage => {

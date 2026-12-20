@@ -17,6 +17,41 @@ const ROOT = new URL('../', import.meta.url).pathname
 // [name, file, text, replacement, suites that must catch it]
 const MUTATIONS = [
   [
+    'axis mark: the last bound axis wins',
+    'src/utils/drivingAxis.ts',
+    'const driving = DRIVING_AXIS[pm]?.[mask]',
+    'const driving = 31 - Math.clz32(mask)',
+    ['browser-axis-mark'],
+  ],
+  [
+    'axis mark: a muted axis not marked blocked',
+    'src/utils/drivingAxis.ts',
+    'blocked: driving !== undefined',
+    'blocked: false',
+    ['browser-axis-mark'],
+  ],
+  [
+    'calibration wizard leaves its settings on the module',
+    'src/monitor/CalibrationMode.tsx',
+    'if (changedRef.current) restoreCleanState()',
+    '',
+    ['browser-module-wire'],
+  ],
+  [
+    'calibration wizard: a play mode it sends goes unrecorded',
+    'src/monitor/CalibrationMode.tsx',
+    "      changedRef.current = true\n      MidiIO.sendCC(...settingCC('PLAY_MODE', mode))",
+    "      MidiIO.sendCC(...settingCC('PLAY_MODE', mode))",
+    ['browser-module-wire'],
+  ],
+  [
+    'calibration wizard stays open when the Monitor is left',
+    'src/monitor/Monitor.tsx',
+    'if (!visible) setCalMode(false)',
+    'if (!visible) return',
+    ['browser-module-wire'],
+  ],
+  [
     'history depth not capped',
     'src/utils/history.ts',
     'if (this.past.length > this.depth) this.past.shift()',

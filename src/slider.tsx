@@ -4,9 +4,8 @@ import React, {
   type PointerEvent,
   useRef,
 } from 'react'
-import { useSnapshot } from 'valtio'
+import { AxisMark } from './axis-mark'
 import {
-  state,
   toggleParamBinding,
   updateParam,
   useBinding,
@@ -36,7 +35,7 @@ const Slider = ({
   label = id,
 }: SliderProps) => {
   const { title, min, max } = getParamMeta(id)
-  const { bindingIndex, boundTo, bindingId } = useBinding(id, op)
+  const { bindingIndex, mark, bindingId } = useBinding(id, op)
   const { value, mixed: ownMixed, ccHint } = useParam(id, op)
   // a mirrored pair that differs (an older save) reads as mixed until it is moved
   const twin = useParam(mirror ?? id, op)
@@ -46,12 +45,6 @@ const Slider = ({
   const className = `slider ${learn ? 'learn' : ''} ${mixed ? 'mixed' : ''} ${
     inert ? 'inert' : ''
   }`
-
-  // binding blocked by play mode: Y in DUO/TRIO/CHORD, Z in TRIO (allow_y/z_mod)
-  const pm = useSnapshot(state).settings.pm
-  const bindingBlocked =
-    (boundTo === 1 && (pm === 1 || pm === 2 || pm === 3)) ||
-    (boundTo === 2 && pm === 2)
 
   const write = (val: number) => {
     updateParam(id, op, val)
@@ -90,16 +83,7 @@ const Slider = ({
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>
         {label}
-        <i
-          className={`${boundTo !== undefined ? 'xyz'[boundTo] : ''} ${
-            bindingBlocked ? 'blocked' : ''
-          }`}
-          title={
-            bindingBlocked && boundTo !== undefined
-              ? `${'XYZ'[boundTo]} doesn't drive this in the current play mode`
-              : undefined
-          }
-        />
+        <AxisMark {...mark} />
       </label>
       <input
         type="range"

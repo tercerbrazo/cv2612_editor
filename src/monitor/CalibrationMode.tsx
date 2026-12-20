@@ -8,6 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import MidiIO from '../midi-io'
 import { MidiCommands } from '../utils/midiCommands.gen'
+import { PlayModeEnum } from '../utils/playModes.gen'
 import { settingCC } from '../utils/settingsCC'
 import {
   CAPTURE_RESTS_VALUE,
@@ -32,15 +33,15 @@ import {
   type WizSample,
   type WizStepId,
 } from './calWizard.ts'
-import { noteOff, noteOn, sendCaptureRests, sendCleanState } from './stimuli'
+import {
+  noteOff,
+  noteOn,
+  restoreCleanState,
+  sendCaptureRests,
+  sendCleanState,
+} from './stimuli'
 
-const MODE_MONO = 0
-const MODE_DUO = 1
-const MODE_TRIO = 2
 const A4_NOTE = 69
-
-const setPlayMode = (mode: number) =>
-  MidiIO.sendCC(...settingCC('PLAY_MODE', mode))
 
 type CaptureState = {
   sentAt: number
@@ -95,6 +96,15 @@ export const CalibrationMode = ({
   const [pass, setPass] = useState<Record<string, boolean | null>>({})
   const [, setTick] = useState(0)
   const a4HeldRef = useRef(false)
+  // the settings below are the editor's again once the wizard closes, however it closes
+  const changedRef = useRef(false)
+  useEffect(
+    () => () => {
+      if (a4HeldRef.current) noteOff(A4_NOTE)
+      if (changedRef.current) restoreCleanState()
+    },
+    [],
+  )
 
   // live telemetry feed: buffer samples and update the active step's trackers
   useEffect(
@@ -128,7 +138,14 @@ export const CalibrationMode = ({
   // entering a step prepares its side (mode + fresh trackers)
   useEffect(() => {
     const id = WIZARD_STEPS[idx].id
-    if (WIZARD_STEPS[idx].cleanState) sendCleanState()
+    const setPlayMode = (mode: number) => {
+      changedRef.current = true
+      MidiIO.sendCC(...settingCC('PLAY_MODE', mode))
+    }
+    if (WIZARD_STEPS[idx].cleanState) {
+      changedRef.current = true
+      sendCleanState()
+    }
     // leaving the tuning step: stop the held reference note
     if (id !== 'tuning' && a4HeldRef.current) {
       noteOff(A4_NOTE)
@@ -136,10 +153,10 @@ export const CalibrationMode = ({
     }
     if (id === 'sweepY') {
       spanYRef.current = emptySpan()
-      setPlayMode(MODE_DUO)
+      setPlayMode(PlayModeEnum.DUO)
     } else if (id === 'sweepZ') {
       spanZRef.current = emptySpan()
-      setPlayMode(MODE_TRIO)
+      setPlayMode(PlayModeEnum.TRIO)
     } else if (id === 'jacks') {
       jackRef.current = {
         x: emptyJackProbe(),
@@ -214,15 +231,6 @@ export const CalibrationMode = ({
     if (idx < WIZARD_STEPS.length - 1) setIdx(idx + 1)
   }
 
-  const exit = () => {
-    if (a4HeldRef.current) {
-      noteOff(A4_NOTE)
-      a4HeldRef.current = false
-    }
-    setPlayMode(MODE_MONO)
-    onExit()
-  }
-
   const holdA4 = () => {
     if (a4HeldRef.current) {
       noteOff(A4_NOTE)
@@ -246,7 +254,7 @@ export const CalibrationMode = ({
         <span className="cal-progress">
           step {idx + 1}/{WIZARD_STEPS.length}
         </span>
-        <button type="button" className="cal-exit" onClick={exit}>
+        <button type="button" className="cal-exit" onClick={onExit}>
           Exit
         </button>
       </div>
@@ -426,7 +434,7 @@ export const CalibrationMode = ({
           </button>
         )}
         {step.id === 'done' ? (
-          <button type="button" onClick={exit}>
+          <button type="button" onClick={onExit}>
             Finish
           </button>
         ) : (

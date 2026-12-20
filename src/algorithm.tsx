@@ -1,4 +1,5 @@
 import React from 'react'
+import { AxisMark } from './axis-mark'
 import {
   toggleParamBinding,
   updateParam,
@@ -117,7 +118,7 @@ export const AlgorithmView = ({
 // al: the eight diagrams side by side, click one; in learn mode the click binds al to X/Y/Z instead
 export const AlgorithmPicker = () => {
   const { value, mixed, ccHint } = useParam('al', 0)
-  const { bindingIndex, boundTo, bindingId } = useBinding('al', 0)
+  const { bindingIndex, mark, bindingId } = useBinding('al', 0)
   const learn = bindingIndex !== undefined && bindingId !== undefined
   return (
     <div
@@ -127,7 +128,7 @@ export const AlgorithmPicker = () => {
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>
         al
-        <i className={boundTo !== undefined ? 'xyz'[boundTo] : ''} />
+        <AxisMark {...mark} />
       </label>
       {ALGORITHMS.map((al) => {
         const on = !mixed && al === value

@@ -32,6 +32,10 @@ import './monitor.sass'
 const Monitor = ({ visible }: { visible: boolean }) => {
   const serialSupported = getSerial() !== undefined
   const [calMode, setCalMode] = useState(false)
+  // leaving the Monitor closes the wizard, which puts the module's settings back
+  useEffect(() => {
+    if (!visible) setCalMode(false)
+  }, [visible])
   const {
     conn,
     connError,
