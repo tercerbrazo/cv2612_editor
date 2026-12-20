@@ -79,6 +79,10 @@ const broken = {
   'Sin publicar after a release': page
     .replace(UNREL, '')
     .replace('</main>', `${emptyUnreleased()}\n</main>`),
+  'unknown subsection in a release': page.replace(
+    '<h3>Al actualizar</h3>',
+    '<h3>Al actualisar</h3>',
+  ),
   'unknown subsection': two.replace('<h3>Manual</h3>', '<h3>Manuel</h3>'),
   'a part missing from Sin publicar': two.replace(
     /<h3>Editor<\/h3>\s*<ul class="prose">\s*<\/ul>/,
