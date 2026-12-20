@@ -264,6 +264,7 @@ try {
   assert.match(rep.Clock, /not the crystal/)
   assert.match(rep.Firmware, /^none/)
   assert.match(rep.Calibration, /^none/)
+  assert.match(rep['Brown-out reset'], /^off \(efuse 0xf7\)/)
   await shot('read-virgin')
   await click(button(flashLabel('icsp')))
   s = await done('the virgin flash', 120000)
@@ -287,6 +288,10 @@ try {
   assert.match(rep.Clock, /16 MHz/)
   assert.equal(rep.Firmware, released[0].version)
   assert.match(rep['MIDI bootloader'], /^v\d+$/)
+  assert.equal(
+    rep['Brown-out reset'],
+    `at ${BP.BOARD_BOD_MV / 1000} V (efuse 0x${BP.BOARD_EFUSE.toString(16)})`,
+  )
   await shot('read-flashed')
   ok(
     `virgin module: Read shows 1 MHz/no firmware/no calibration; Flash -> runs ${released[0].version}, page asks for Calibrate rests; Read agrees`,
