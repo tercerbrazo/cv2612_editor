@@ -271,4 +271,5 @@ assert.deepEqual(failures, [], failures.join('\n'))
 console.log(
   'ok - module wire: a letter after a new receive channel goes out on it; a factory reset sends nothing a sync would not; Sine patch and Clean state put back what they sent, W and the CRC, when switched off or the Monitor is left; the calibration wizard puts back its settings and the CRC on Finish, Exit and leaving the Monitor; no page errors',
 )
+await b.close()
 process.exit(0)
