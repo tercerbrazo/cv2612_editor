@@ -78,10 +78,13 @@ export const SUITES = [
   ['colours', 'node', 'scripts/test-colours.mjs'],
   ['internal-refs', 'node', 'scripts/test-internal-refs.mjs'],
   ['ui-guards', 'node', TS, 'scripts/test-ui-guards.mjs'],
+  ['suite-wiring', 'node', 'scripts/test-suite-wiring.mjs'],
 ]
 
-// one behaviour each in headless Chrome against a production build: run-tests.mjs --browser
+// headless Chrome against a production build: run-tests.mjs --browser, BROWSER_COVERAGE=DIR to measure
 export const BROWSER_SUITES = [
+  ['browser', 'node', TS, 'scripts/test-browser.mjs'],
+  ['browser-flash', 'node', TS, 'scripts/test-browser-flash.mjs'],
   ['browser-undo-views', 'node', TS, 'scripts/test-browser-undo-views.mjs'],
   [
     'browser-library-focus',
@@ -102,3 +105,21 @@ export const BROWSER_SUITES = [
   ['browser-module-wire', 'node', TS, 'scripts/test-browser-module-wire.mjs'],
   ['browser-axis-mark', 'node', TS, 'scripts/test-browser-axis-mark.mjs'],
 ]
+
+// a browser suite outside BROWSER_SUITES runs, if at all, outside the coverage run
+export const unwiredBrowserSuites = (files) => {
+  const listed = new Set(BROWSER_SUITES.map((s) => s.at(-1)))
+  return files.filter(
+    (f) => /^scripts\/test-browser.*\.mjs$/.test(f) && !listed.has(f),
+  )
+}
+export const coverageFile = (script) =>
+  `${script
+    .split(/[\\/]/)
+    .pop()
+    .replace(/\.mjs$/, '')}.json`
+// the browser suites that left no coverage in a BROWSER_COVERAGE dir holding `names`
+export const missingCoverage = (names) =>
+  BROWSER_SUITES.map((s) => coverageFile(s.at(-1))).filter(
+    (f) => !names.includes(f),
+  )

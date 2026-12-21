@@ -814,6 +814,20 @@ const MUTATIONS = [
     'if (!visible) return\n    return () => {\n      return',
     ['browser-module-wire'],
   ],
+  [
+    'a browser suite outside BROWSER_SUITES goes unreported',
+    'scripts/suites.mjs',
+    '/^scripts\\/test-browser.*\\.mjs$/.test(f) && !listed.has(f)',
+    '/^scripts\\/test-browser.*\\.mjs$/.test(f) && false',
+    ['suite-wiring'],
+  ],
+  [
+    'a browser suite that wrote no coverage goes unreported',
+    'scripts/suites.mjs',
+    '(f) => !names.includes(f)',
+    '(f) => !f',
+    ['suite-wiring'],
+  ],
 ]
 
 const picked = process.argv.slice(2)

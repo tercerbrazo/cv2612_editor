@@ -1,8 +1,10 @@
 // The built editor in a headless Chrome with a fresh profile, driven over CDP.
 // CHROME=/path overrides the lookup; without a Chrome it fails, never skips.
+// BROWSER_COVERAGE=DIR: close() writes the page's V8 coverage there, for coverage.mjs browser DIR
 import { execFileSync, spawn } from 'node:child_process'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
@@ -11,6 +13,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { coverageFile } from './suites.mjs'
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -78,14 +82,15 @@ export async function startBrowser({ port }) {
         },
       )
   }
-  const close = () => {
+  const COVERAGE_DIR = process.env.BROWSER_COVERAGE
+  const kill = () => {
     for (const p of procs)
       try {
         process.kill(-p.pid, 'SIGKILL')
       } catch {}
     rmSync(work, { recursive: true, force: true })
   }
-  process.on('exit', close)
+  process.on('exit', kill)
   for (const sig of ['SIGINT', 'SIGTERM'])
     process.on(sig, () => process.exit(1))
 
@@ -94,7 +99,15 @@ export async function startBrowser({ port }) {
   const outDir = join(work, 'dist')
   execFileSync(
     process.execPath,
-    [VITE, 'build', '--outDir', outDir, '--logLevel', 'error'],
+    [
+      VITE,
+      'build',
+      '--outDir',
+      outDir,
+      '--logLevel',
+      'error',
+      ...(COVERAGE_DIR ? ['--sourcemap'] : []),
+    ],
     { stdio: 'inherit' },
   )
   const vite = start('vite preview', process.execPath, [
@@ -170,7 +183,7 @@ export async function startBrowser({ port }) {
         `${msg.params.response.status} ${msg.params.response.url.replace(origin, '')}`,
       )
   }
-  const cdp = (method, params = {}) =>
+  const send = (method, params = {}) =>
     new Promise((resolve, reject) => {
       const id = nextId++
       const timer = setTimeout(() => {
@@ -189,6 +202,55 @@ export async function startBrowser({ port }) {
       })
       ws.send(JSON.stringify({ id, method, params }))
     })
+  // precise coverage resets on each take: take it before every navigation, sum them at the end
+  const coverage = []
+  const takeCoverage = async () =>
+    coverage.push(...(await send('Profiler.takePreciseCoverage')).result)
+  const cdp = async (method, params = {}) => {
+    if (
+      COVERAGE_DIR &&
+      (method === 'Page.navigate' || method === 'Page.reload')
+    )
+      await takeCoverage()
+    return send(method, params)
+  }
+  if (COVERAGE_DIR) {
+    await send('Profiler.enable')
+    await send('Profiler.startPreciseCoverage', {
+      callCount: true,
+      detailed: true,
+    })
+  }
+  const writeCoverage = async () => {
+    await takeCoverage()
+    const bundles = {}
+    for (const r of coverage) {
+      if (bundles[r.url] || !r.url.startsWith(origin)) continue
+      const built = join(outDir, new URL(r.url).pathname)
+      if (!existsSync(`${built}.map`)) continue
+      bundles[r.url] = {
+        base: pathToFileURL(built).href,
+        lineLengths: readFileSync(built, 'utf8')
+          .split('\n')
+          .map((l) => l.length),
+        map: JSON.parse(readFileSync(`${built}.map`, 'utf8')),
+      }
+    }
+    // an empty file still says the suite ran measured: one on a static page runs no bundle
+    const kept = coverage.filter((r) => bundles[r.url])
+    mkdirSync(COVERAGE_DIR, { recursive: true })
+    writeFileSync(
+      join(COVERAGE_DIR, coverageFile(process.argv[1])),
+      JSON.stringify({ result: kept, bundles }),
+    )
+  }
+  const close = async () => {
+    try {
+      if (COVERAGE_DIR) await writeCoverage()
+    } finally {
+      kill()
+    }
+  }
   await cdp('Runtime.enable')
   await cdp('Network.enable')
   await cdp('Page.enable')
