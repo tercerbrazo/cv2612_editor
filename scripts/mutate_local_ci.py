@@ -23,6 +23,10 @@ MUTATIONS = [
     ("working-directory ignored", 'substitute(step.get("working-directory", "."), ctx)', '"."'),
     ("a failure exits 0", 'return 1 if failed or counts["FAIL"] else 0', "return 0"),
     ("a missing pip package passes", "(CI installs {req})\")\n                rc = 1", "(CI installs {req})\")\n                rc = 0"),
+    ("no ports allocated", "        env.update({k: str(free_port()) for k in PORT_ENV})\n", ""),
+    ("one port shared by all", "{k: str(free_port()) for k in PORT_ENV}", "dict.fromkeys(PORT_ENV, str(free_port()))"),
+    ("another gate's lock not waited for", "    fcntl.flock(f, fcntl.LOCK_EX)\n    return f, \"taken after waiting\"", "    return f, \"taken after waiting\""),
+    ("any lock holder counts as the caller", "if lock_holders(path) & ancestors():", "if True:"),
     ("the matrix collapsed", "combos = [dict(c, **{k: v}) for c in combos for v in vals]", "combos = [dict(c, **{k: vals[0]}) for c in combos]"),
 ]
 

@@ -11,7 +11,8 @@ Machine-specific paths come from the JSON file in $CV2612_LOCAL_CI_CONFIG (defau
 ~/.config/cv2612/local-ci.json):
   {"repos": {"owner/name": "/local/clone"},   checkouts of other repositories
    "cache": {"~/simavr-root": "/prebuilt/dir"}, every actions/cache path, to where it lives here
-   "env": {"K": "V"}}                          added to every step (e.g. C_INCLUDE_PATH)
+   "env": {"K": "V"},                          added to every step (e.g. C_INCLUDE_PATH)
+   "lock": "/path/gate.lock"}                  held for the whole run ($CV2612_GATE_LOCK overrides)
 Writes <out>/summary.txt, summary.json and one log per step; exits 1 if a step failed."""
 import argparse
 import fnmatch
@@ -24,6 +25,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -34,6 +36,9 @@ import yaml
 REPO = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ".github/workflows/ci.yml"
 CONFIG_ENV = "CV2612_LOCAL_CI_CONFIG"
+LOCK_ENV = "CV2612_GATE_LOCK"
+# the editor's browser scripts serve on these; each job gets free ones so concurrent gates never share
+PORT_ENV = ("BROWSER_TEST_PORT", "FUZZ_PORT")
 DEFAULT_CONFIG = "~/.config/cv2612/local-ci.json"
 
 WORKFLOW_KEYS = {"name", "on", "permissions", "env", "concurrency", "jobs"}
@@ -482,6 +487,7 @@ class Job:
     def base_env(self):
         g = self.r.github(self.ws, self.temp)
         env = dict(self.r.config.get("env", {}))
+        env.update({k: str(free_port()) for k in PORT_ENV})
         env.update(self.r.args.env)
         env.update({"CI": "true", "GITHUB_WORKSPACE": str(self.ws), "RUNNER_TEMP": str(self.temp),
                     "GITHUB_HEAD_REF": g["head_ref"], "GITHUB_BASE_REF": g["base_ref"],
@@ -683,6 +689,41 @@ class Job:
         return rc, outputs
 
 
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def ancestors():
+    pid, out = os.getpid(), set()
+    while pid > 1:
+        out.add(pid)
+        pid = int(pathlib.Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+    return out
+
+
+def lock_holders(path):
+    ino = os.stat(path).st_ino
+    lines = pathlib.Path("/proc/locks").read_text().splitlines() if os.path.exists("/proc/locks") else []
+    return {int(f[4]) for f in (l.split() for l in lines) if len(f) > 5 and f[1] == "FLOCK" and f[5].endswith(f":{ino}")}
+
+
+def take_lock(path):
+    """Holds the gate lock for the whole run; a caller already holding it (flock <lock> local_ci.py) counts."""
+    import fcntl
+    f = open(path, "a")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f, "taken"
+    except BlockingIOError:
+        if lock_holders(path) & ancestors():
+            return f, "held by the caller"
+    print(f"local_ci: waiting for the gate lock {path}", flush=True)
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return f, "taken after waiting"
+
+
 def load_config():
     path = pathlib.Path(os.path.expanduser(os.environ.get(CONFIG_ENV) or DEFAULT_CONFIG))
     if not path.is_file():
@@ -754,6 +795,11 @@ def main(argv=None):
     if any(pathlib.Path(a.out).iterdir()):
         raise SystemExit(f"local_ci: {a.out} is not empty")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("local_ci: terminated"))  # so the worktrees go
+    lock = os.environ.get(LOCK_ENV) or config.get("lock")
+    lock_note = "no gate lock configured: concurrent gates may collide"
+    if lock:
+        held, how = take_lock(os.path.expanduser(lock))
+        lock_note = f"gate lock {lock} {how}"
     run = Run(a, config)
     run.paired = []
     started = time.time()
@@ -762,6 +808,7 @@ def main(argv=None):
     finally:
         if not a.keep:
             run.cleanup()
+    run.notes.append(lock_note)
     if cpath:
         run.notes.append(f"config {cpath}")
     text, counts = summary(run, a, started)

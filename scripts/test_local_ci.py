@@ -9,6 +9,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+import fcntl
 
 HERE = pathlib.Path(__file__).resolve().parent
 RUNNER = pathlib.Path(os.environ.get("LOCAL_CI_RUNNER") or next(
@@ -56,6 +58,15 @@ def test_own_workflow():
     by_text = steps_by_text(path.read_text())
     check(sorted(by_job) == sorted(by_text) and sum(by_job) > 0,
           f"{lc.WORKFLOW}: the plan has every step the file lists ({by_job} planned, {by_text} in the text)")
+
+
+def test_port_names():
+    scripts = sorted((REPO / "scripts").glob("*.mjs"))
+    if not scripts:
+        print(f"NOT CHECKED: no scripts/*.mjs in {REPO}; the editor's run checks PORT_ENV")
+        return
+    read = {m for f in scripts for m in re.findall(r"process\.env\.([A-Z_]*PORT)\b", f.read_text())}
+    check(read and read <= set(lc.PORT_ENV), f"every port a script reads is allocated per job ({sorted(read)} vs {lc.PORT_ENV})")
 
 
 def refused(wf, what):
@@ -135,7 +146,24 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - run: pip install no-such-package-for-local-ci==1.0
+  four:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "ports $BROWSER_TEST_PORT $FUZZ_PORT"
 """
+
+
+def test_lock_waits_for_another_holder():
+    with tempfile.TemporaryDirectory(prefix="local-ci-lock-") as tmp:
+        lock = pathlib.Path(tmp, "gate.lock")
+        other = subprocess.Popen(["flock", str(lock), "sleep", "2"])
+        time.sleep(0.5)
+        t0 = time.time()
+        f, how = lc.take_lock(str(lock))
+        waited = time.time() - t0
+        other.wait()
+        f.close()
+        check(how == "taken after waiting" and waited > 1, f"a gate lock another gate holds is waited for ({how}, {waited:.1f}s)")
 
 
 def test_synthetic_run():
@@ -149,8 +177,11 @@ def test_synthetic_run():
         for c in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "synthetic"],
                   ["remote", "add", "origin", "https://example.com/owner/repo.git"]):
             subprocess.run(git + c, check=True)
-        env = dict(os.environ, CV2612_LOCAL_CI_CONFIG=str(pathlib.Path(tmp, "config.json")))
+        lock = pathlib.Path(tmp, "gate.lock")
+        env = dict(os.environ, CV2612_LOCAL_CI_CONFIG=str(pathlib.Path(tmp, "config.json")), CV2612_GATE_LOCK=str(lock))
         pathlib.Path(tmp, "config.json").write_text("{}")
+        held = open(lock, "a")
+        fcntl.flock(held, fcntl.LOCK_EX)
         r = subprocess.run([sys.executable, str(RUNNER), "--repo", str(repo), "--head", "HEAD", "--base", "HEAD",
                             "--out", str(out), "--keep"], env=env, capture_output=True, text=True)
         print(r.stdout[-3000:] + r.stderr[-3000:])
@@ -170,6 +201,12 @@ def test_synthetic_run():
         check(two == [("two-1", "ok"), ("two-2", "ok")], f"the matrix runs once per value ({two})")
         logs = "".join(pathlib.Path(s["log"]).read_text() for s in res if s["job"].startswith("two"))
         check("n=1" in logs and "n=2" in logs, "matrix values reach the step")
+        notes = json.loads((out / "summary.json").read_text())["notes"]
+        check(any("held by the caller" in n for n in notes), f"a gate lock its caller holds is not waited on ({notes})")
+        four = "".join(pathlib.Path(s["log"]).read_text() for s in res if s["job"] == "four")
+        ports = re.findall(r"^ports (\d+) (\d+)$", four, re.M)
+        check(len(ports) == 1 and len(set(ports[0])) == 2 and all(int(p) > 1024 for p in ports[0]),
+              f"each job gets its own free BROWSER_TEST_PORT and FUZZ_PORT ({ports})")
         three = [s["status"] for s in res if s["job"] == "three"]
         check(three == ["FAIL"], f"a pip install of a package missing here fails ({three})")
         subprocess.run(["git", "-C", str(repo), "worktree", "prune"])
@@ -178,8 +215,10 @@ def test_synthetic_run():
 if __name__ == "__main__":
     print(f"runner: {RUNNER}")
     test_own_workflow()
+    test_port_names()
     test_refusals()
     test_expressions()
+    test_lock_waits_for_another_holder()
     test_synthetic_run()
     if fails:
         sys.exit(f"test_local_ci: {len(fails)} failed")
