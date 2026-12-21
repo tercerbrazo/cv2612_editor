@@ -27,6 +27,8 @@ MUTATIONS = [
     ("one port shared by all", "{k: str(free_port()) for k in PORT_ENV}", "dict.fromkeys(PORT_ENV, str(free_port()))"),
     ("another gate's lock not waited for", "    fcntl.flock(f, fcntl.LOCK_EX)\n    return f, \"taken after waiting\"", "    return f, \"taken after waiting\""),
     ("any lock holder counts as the caller", "if lock_holders(path) & ancestors():", "if True:"),
+    ("the queue position ignored", "if pos is None or pos > QUEUE_WAIT:", "if False:"),
+    ("queue comments counted", 'if l.strip() and not l.startswith("#")]', 'if l.strip()]'),
     ("the matrix collapsed", "combos = [dict(c, **{k: v}) for c in combos for v in vals]", "combos = [dict(c, **{k: vals[0]}) for c in combos]"),
 ]
 

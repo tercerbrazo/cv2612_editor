@@ -164,6 +164,19 @@ def test_lock_waits_for_another_holder():
         other.wait()
         f.close()
         check(how == "taken after waiting" and waited > 1, f"a gate lock another gate holds is waited for ({how}, {waited:.1f}s)")
+        queue = pathlib.Path(tmp, "queue.txt")
+        queue.write_text("# comment\nfirst  a #1\n\nsecond b #2\nthird  c #3\n")
+        other = subprocess.Popen(["flock", str(lock), "sleep", "2"])
+        time.sleep(0.5)
+        try:
+            lc.take_lock(str(lock), str(queue), "third")
+            check(False, "a gate past the queue's head positions does not wait for the lock")
+        except SystemExit:
+            check(True, "a gate past the queue's head positions does not wait for the lock")
+        f, how = lc.take_lock(str(lock), str(queue), "second")
+        other.wait()
+        f.close()
+        check(how == "taken after waiting", f"the second in the queue waits for the lock ({how})")
 
 
 def test_synthetic_run():

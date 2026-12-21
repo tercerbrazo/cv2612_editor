@@ -12,7 +12,8 @@ Machine-specific paths come from the JSON file in $CV2612_LOCAL_CI_CONFIG (defau
   {"repos": {"owner/name": "/local/clone"},   checkouts of other repositories
    "cache": {"~/simavr-root": "/prebuilt/dir"}, every actions/cache path, to where it lives here
    "env": {"K": "V"},                          added to every step (e.g. C_INCLUDE_PATH)
-   "lock": "/path/gate.lock"}                  held for the whole run ($CV2612_GATE_LOCK overrides)
+   "lock": "/path/gate.lock",                  held for the whole run ($CV2612_GATE_LOCK overrides)
+   "queue": "/path/merge-queue.txt"}           with --front NAME: wait for the lock only in its first QUEUE_WAIT lines
 Writes <out>/summary.txt, summary.json and one log per step; exits 1 if a step failed."""
 import argparse
 import fnmatch
@@ -37,6 +38,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ".github/workflows/ci.yml"
 CONFIG_ENV = "CV2612_LOCAL_CI_CONFIG"
 LOCK_ENV = "CV2612_GATE_LOCK"
+QUEUE_WAIT = 2
 # the editor's browser scripts serve on these; each job gets free ones so concurrent gates never share
 PORT_ENV = ("BROWSER_TEST_PORT", "FUZZ_PORT")
 DEFAULT_CONFIG = "~/.config/cv2612/local-ci.json"
@@ -709,7 +711,12 @@ def lock_holders(path):
     return {int(f[4]) for f in (l.split() for l in lines) if len(f) > 5 and f[1] == "FLOCK" and f[5].endswith(f":{ino}")}
 
 
-def take_lock(path):
+def queue_position(queue, front):
+    names = [l.split()[0] for l in pathlib.Path(queue).read_text().splitlines() if l.strip() and not l.startswith("#")]
+    return names.index(front) + 1 if front in names else None
+
+
+def take_lock(path, queue=None, front=None):
     """Holds the gate lock for the whole run; a caller already holding it (flock <lock> local_ci.py) counts."""
     import fcntl
     f = open(path, "a")
@@ -719,6 +726,10 @@ def take_lock(path):
     except BlockingIOError:
         if lock_holders(path) & ancestors():
             return f, "held by the caller"
+    if queue:
+        pos = queue_position(queue, front)
+        if pos is None or pos > QUEUE_WAIT:
+            raise SystemExit(f"local_ci: {front!r} is at position {pos} of {queue}; only the first {QUEUE_WAIT} wait for the gate lock")
     print(f"local_ci: waiting for the gate lock {path}", flush=True)
     fcntl.flock(f, fcntl.LOCK_EX)
     return f, "taken after waiting"
@@ -761,6 +772,7 @@ def main(argv=None):
     p.add_argument("--job", action="append", help="run only this job (repeatable)")
     p.add_argument("--env", action="append", default=[], help="K=V added to every step (repeatable)")
     p.add_argument("--comment", action="store_true", help="post the summary on the PR with gh")
+    p.add_argument("--front", help="this gate's name in the config's merge queue (required with \"queue\")")
     p.add_argument("--keep", action="store_true", help="keep the job worktrees")
     p.add_argument("--plan", action="store_true", help="only map every step and print the plan")
     a = p.parse_args(argv)
@@ -798,7 +810,10 @@ def main(argv=None):
     lock = os.environ.get(LOCK_ENV) or config.get("lock")
     lock_note = "no gate lock configured: concurrent gates may collide"
     if lock:
-        held, how = take_lock(os.path.expanduser(lock))
+        queue = config.get("queue")
+        if queue and not a.front:
+            raise SystemExit("local_ci: the config names a merge queue: pass --front <your line's name>")
+        held, how = take_lock(os.path.expanduser(lock), queue and os.path.expanduser(queue), a.front)
         lock_note = f"gate lock {lock} {how}"
     run = Run(a, config)
     run.paired = []

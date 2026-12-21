@@ -102,8 +102,9 @@ directory (`--out` to choose it). `--comment` posts the summary on the pull requ
 `--pr` it checks `HEAD` merged into `origin/main`. `run:` steps run as written; each `uses:`
 action maps to a local equivalent in `scripts/local_ci.py`, and anything it cannot map is an
 error. Paths that differ per machine (clones of other repositories, cache directories, extra
-environment) go in the JSON file named by `$CV2612_LOCAL_CI_CONFIG`, default
-`~/.config/cv2612/local-ci.json`; the script's `--help` shows the format.
+environment, a gate lock and the merge queue that orders waiting for it) go in the JSON file
+named by `$CV2612_LOCAL_CI_CONFIG`, default `~/.config/cv2612/local-ci.json`; the script's
+`--help` shows the format. Each job gets free ports for the browser scripts.
 
 ## Files generated from the firmware
 
