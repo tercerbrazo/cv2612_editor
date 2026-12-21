@@ -151,5 +151,5 @@ assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
   'ok - Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y on System, Tutorial and the settings controls leave the patch and the module alone',
 )
-b.close()
+await b.close()
 process.exit(0)

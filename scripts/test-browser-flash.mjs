@@ -526,5 +526,5 @@ try {
   if (SHOTS) console.log(`screenshots: ${shots.length} in ${SHOTS}`)
   console.log(`\n${passed} passed`)
 } finally {
-  b.close()
+  await b.close()
 }

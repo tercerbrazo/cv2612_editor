@@ -99,6 +99,7 @@ import {
 } from './furnace-oracle.mjs'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
+import { coverageFile } from './suites.mjs'
 import { syxToFlash } from './syx-decode.mjs'
 import {
   firmwareFrames,
@@ -413,7 +414,7 @@ const writeCoverage = async () => {
   assert.ok(kept.length, 'browser coverage: no script with a source map ran')
   mkdirSync(COVERAGE_DIR, { recursive: true })
   writeFileSync(
-    join(COVERAGE_DIR, `browser-${process.pid}.json`),
+    join(COVERAGE_DIR, coverageFile(process.argv[1])),
     JSON.stringify({ result: kept, bundles }),
   )
   console.log(
@@ -3140,6 +3141,22 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   assert.equal(
     await js(`${bar}.querySelector('.status').textContent`),
     '● connected 38400',
+  )
+  // two values in one pixel column, then drawn: the charts' column spread and window min/max
+  await js(
+    `window.__serial.feed(${JSON.stringify([
+      ...telemetryFrame(
+        'K',
+        keyPayload({ ...tail, pitchRaw: 100, cv: 200, k: -60 }),
+      ),
+      ...telemetryFrame(
+        'K',
+        keyPayload({ ...tail, pitchRaw: 900, cv: 1300, k: 90 }),
+      ),
+    ])})`,
+  )
+  await js(
+    'new Promise((r) => setTimeout(() => { let n = 6; const f = () => (--n ? requestAnimationFrame(f) : r()); requestAnimationFrame(f) }, 100))',
   )
   await send({ jackFlags: 0b111 })
   await until('Y and Z jacks in', async () => {
