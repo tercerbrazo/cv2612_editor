@@ -38,6 +38,7 @@ export const SUITES = [
   ['isp-fuses', 'node', 'scripts/test-isp-fuses.mjs'],
   ['flash-scenarios', 'node', 'scripts/test-flash-scenarios.mjs'],
   ['system', 'node', 'scripts/test-system.mjs'],
+  ['midi-out-select', 'node', TS, 'scripts/test-midi-out-select.mjs'],
   ['licenses', 'node', 'scripts/test-licenses.mjs'],
   ['names', 'node', TS, 'scripts/test-names.mjs'],
   ['manual-engine', 'node', 'scripts/gen-manual-engine.mjs', '--check'],
@@ -56,8 +57,9 @@ export const SUITES = [
   ['sync-messages', 'node', TS, 'scripts/test-sync-messages.mjs'],
   ['biome-json', 'node', 'scripts/test-biome-json.mjs'],
   ['fw-contract', 'node', TS, 'scripts/test-fw-contract.mjs'],
+  ['fw-gate', 'node', TS, 'scripts/test-fw-gate.mjs'],
   ['app-update', 'node', 'scripts/test-app-update.mjs'],
-  ['midi-access', 'node', 'scripts/test-midi-access.mjs'],
+  ['midi-access', 'node', TS, 'scripts/test-midi-access.mjs'],
   ['storage', 'node', TS, 'scripts/test-storage.mjs'],
   ['categories', 'node', TS, 'scripts/test-categories.mjs'],
   ['tab-owner', 'node', TS, 'scripts/test-tab-owner.mjs'],
@@ -106,6 +108,7 @@ export const BROWSER_SUITES = [
   ['browser-row-actions', 'node', TS, 'scripts/test-browser-row-actions.mjs'],
   ['browser-module-wire', 'node', TS, 'scripts/test-browser-module-wire.mjs'],
   ['browser-axis-mark', 'node', TS, 'scripts/test-browser-axis-mark.mjs'],
+  ['browser-fw-gate', 'node', TS, 'scripts/test-browser-fw-gate.mjs'],
 ]
 
 // a browser suite outside BROWSER_SUITES runs, if at all, outside the coverage run

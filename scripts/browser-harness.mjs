@@ -14,7 +14,12 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { STORAGE_KEY } from '../src/utils/storage.ts'
 import { coverageFile } from './suites.mjs'
+
+// for page scripts: a module on firmware main unless the page saved another target
+// a document without storage (about:blank, a sandboxed frame, a test that blocks it) is left alone
+export const FW_MAIN_TARGET = `try { localStorage.getItem(${JSON.stringify(STORAGE_KEY.fwTarget)}) ?? localStorage.setItem(${JSON.stringify(STORAGE_KEY.fwTarget)}, '{"v":1,"version":"main","from":"pick"}') } catch {}`
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 

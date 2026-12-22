@@ -1,5 +1,6 @@
 import React from 'react'
 import { updateParam, useParam } from './context'
+import { useParamGate } from './fwTargetStore'
 import { getParamMeta, getParamOptions } from './utils/paramsHelpers'
 
 type DropdownProps = {
@@ -14,6 +15,7 @@ const Dropdown = ({ id, hint, label = id }: DropdownProps) => {
   const { value, ccHint } = useParam(id, 0)
   const options = getParamOptions(id, value)
   const { title } = getParamMeta(id)
+  const locked = useParamGate(id)
 
   const onChange = (ev: React.ChangeEvent<HTMLSelectElement>) => {
     ev.preventDefault()
@@ -22,10 +24,20 @@ const Dropdown = ({ id, hint, label = id }: DropdownProps) => {
   }
 
   return (
-    <div className="dropdown" data-title={`${title} - ${ccHint}`} title={hint}>
+    <div
+      className={`dropdown ${locked ? 'fw-locked' : ''}`}
+      data-title={locked ?? `${title} - ${ccHint}`}
+      data-param={id}
+      title={locked ? undefined : hint}
+    >
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>{label}</label>
-      <select onChange={onChange} value={value}>
+      <select
+        onChange={onChange}
+        value={value}
+        disabled={!!locked}
+        aria-disabled={!!locked}
+      >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}

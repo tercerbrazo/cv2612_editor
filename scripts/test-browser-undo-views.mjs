@@ -124,7 +124,10 @@ for (const view of ['System', 'Tutorial']) {
 // the module's settings, bindings and X/Y/Z modes are not undoable: focus on them is not the patch's
 await toView('Editor')
 const SETTINGS_CONTROLS = [
-  ['a settings slider', 'section.panel.module input[type=range]'],
+  [
+    'a settings slider',
+    'section.panel.module input[type=range]:not(:disabled)',
+  ],
   ['a settings menu', 'section.panel.module select'],
   ['a MIDI panel control', 'section.panel.midi-panel select'],
 ]
