@@ -93,14 +93,14 @@ for (const [k, cc] of Object.entries(SETTING_PARAM_MIDI_CC)) {
   const id = SettingParamEnum[k]
   eq(
     F.PARAM_SINCE[id],
-    firstWith((r) => Object.values(r.settings).includes(cc)),
+    firstWith((r) => r.settingCcs.includes(cc)),
     `setting ${k} (CC ${cc})`,
   )
 }
 for (const name of Object.keys(F.COMMAND_SINCE))
   eq(
     F.COMMAND_SINCE[name],
-    firstWith((r) => Object.values(r.commands).includes(MidiCommands[name])),
+    firstWith((r) => r.commandCcs.includes(MidiCommands[name])),
     `command ${name}`,
   )
 const settingIds = new Set(Object.values(SettingParamEnum))

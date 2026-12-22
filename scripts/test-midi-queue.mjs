@@ -62,18 +62,20 @@ MidiIO.setSpeedPreset('normal')
 MidiIO.chooseMidiOut('a')
 
 // a CC that is not three bytes refuses: masked, undefined or 128 would go out as a valid 0
+// (CC1 is in the firmware's tables, so only the byte check can refuse it)
 for (const cc of [
-  [0, 8, undefined],
+  [0, 1, undefined],
   [0, undefined, 0],
-  [undefined, 8, 0],
-  [0, 8, 128],
+  [undefined, 1, 0],
+  [0, 1, 128],
   [0, 128, 1],
-  [16, 8, 0],
-  [0, 8, 1.5],
-  [0, 8, -1],
+  [16, 1, 0],
+  [0, 1, 1.5],
+  [0, 1, -1],
 ])
   assert.throws(
     () => MidiIO.sendCC(...cc),
+    /not a CC/,
     `sendCC(${cc.join(', ')}) must refuse, not send`,
   )
 await new Promise((r) => setTimeout(r, 50))

@@ -33,7 +33,7 @@ import { moduleStateBytes } from '../src/utils/checksum.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { SETTING_PARAM_MIDI_CC } from '../src/utils/settingsCC.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
-import { servesBuild } from './browser-harness.mjs'
+import { FW_MAIN_TARGET, servesBuild } from './browser-harness.mjs'
 
 const arg = (name, dflt) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -237,6 +237,8 @@ const js = async (e) => {
 await cdp('Runtime.enable')
 await cdp('Page.enable')
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: STUB })
+// --fw replays the wire against firmware main
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FW_MAIN_TARGET })
 
 const q = (s) => `document.querySelector(${JSON.stringify(s)})`
 const LIVE = q('nav.section-bar button[aria-label="live"]')

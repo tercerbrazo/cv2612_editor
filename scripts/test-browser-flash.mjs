@@ -22,7 +22,7 @@ import { encodeChannel } from '../src/utils/channelBytes.ts'
 import * as EL from '../src/utils/eepromLayout.gen.ts'
 import { parseIntelHex } from '../src/utils/ispFlasher.ts'
 import { defaultBankIds, factoryLibrary } from '../src/utils/persist.ts'
-import { startBrowser, until } from './browser-harness.mjs'
+import { FW_MAIN_TARGET, startBrowser, until } from './browser-harness.mjs'
 import { FACTORY_JSON } from './factory-bank.mjs'
 import { makeFakeUno, powerUp } from './fake-isp-chip.mjs'
 
@@ -59,6 +59,8 @@ const shot = async (name) => {
   }
 }
 
+// editor_reset.hex is firmware main's stream: the module here runs main
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FW_MAIN_TARGET })
 await cdp('Page.addScriptToEvaluateOnNewDocument', {
   source: `(() => {
     const makeFakeUno = ${makeFakeUno.toString()}

@@ -86,7 +86,7 @@ import {
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { buildStateMessages, paramMessage } from '../src/utils/syncMessages.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
-import { servesBuild } from './browser-harness.mjs'
+import { FW_MAIN_TARGET, servesBuild } from './browser-harness.mjs'
 import { FACTORY_JSON, FACTORY_SOUNDS } from './factory-bank.mjs'
 import {
   randomFurnace,
@@ -610,6 +610,8 @@ const open = async (localState) => {
 }
 await cdp('Page.enable')
 await cdp('Runtime.enable')
+// the protocol checks below replay against firmware main; the gate itself is test-browser-fw-gate's
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FW_MAIN_TARGET })
 // the instrument browser's tab for a BROWSER_TABS key, and the key of the one shown
 const browserTab = (t) =>
   `document.querySelector('#browser .browser-tabs a[data-tab="${t}"]')`

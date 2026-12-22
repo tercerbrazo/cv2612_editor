@@ -78,7 +78,20 @@ const tags = git('tag', '--list', 'v*')
   })
 if (!tags.length) throw new Error(`${fw}: no vX.Y tags`)
 const history = {
-  releases: Object.fromEntries(tags.map((t) => [t, read(t)])),
+  // releases by CC: old enum names (a since-renamed setting) stay out of the repo
+  releases: Object.fromEntries(
+    tags.map((t) => {
+      const { settings, commands, ...r } = read(t)
+      return [
+        t,
+        {
+          ...r,
+          settingCcs: Object.values(settings),
+          commandCcs: Object.values(commands),
+        },
+      ]
+    }),
+  ),
   main: read('HEAD'),
 }
 const text = `${JSON.stringify(history, null, 1)}\n`
