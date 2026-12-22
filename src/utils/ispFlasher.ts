@@ -26,11 +26,10 @@ import {
   CAL_MAGIC_ADDRESS,
   CALIBRATION_ADDRESS,
   CALIBRATION_BYTES,
-  EEPROM_MAGIC,
   LEGACY_CAL_EEPROM_MAGIC,
   LEGACY_CALIBRATION_ADDRESS,
   MAGIC_ADDRESS,
-  PREV_EEPROM_MAGIC,
+  MAGICS_LOADED_IN_PLACE,
 } from './eepromLayout.gen.ts'
 import { errorText } from './errorText.ts'
 import { FW_STAMP_PREFIX } from './firmwareVersion.gen.ts'
@@ -745,7 +744,7 @@ export async function readModule(
             ? `v${appVer}`
             : 'present (no stamp)',
       calibrated: calMagic === CAL_MAGIC,
-      patchesValid: magic === EEPROM_MAGIC || magic === PREV_EEPROM_MAGIC,
+      patchesValid: MAGICS_LOADED_IN_PLACE.includes(magic),
       magic,
     }
   } catch (e) {

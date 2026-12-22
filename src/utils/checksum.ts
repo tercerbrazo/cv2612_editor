@@ -38,8 +38,9 @@ typedef struct {
   modulation_mode_t modulation_mode_y;
   modulation_mode_t modulation_mode_z;
   uint8_t quantize_cv;
-  uint8_t spread; // hashed only when non-zero
-} settings_t; // 27 bytes (avr packs everything byte-aligned)
+  uint8_t spread; // hashed when spread or morph is non-zero
+  uint8_t morph;  // hashed only when non-zero
+} settings_t; // 28 bytes (avr packs everything byte-aligned)
 
 
 Bindings layout: (ch_bitmask_t)
@@ -260,8 +261,9 @@ const moduleStateBytes = (state: State): number[] => {
   // both sides dropped that exclusion in the scales release, so a module on
   // older firmware hashes 25 bytes and will mismatch until reflashed.
   data.push(settings.qz) // quantize_cv
-  // the firmware's settings_crc_bytes(): spread 0 hashes as a module without spread
-  if (settings.sp) data.push(settings.sp)
+  // the firmware's settings_crc_bytes(): 0 hashes as a module without the setting
+  if (settings.mo) data.push(settings.sp, settings.mo)
+  else if (settings.sp) data.push(settings.sp)
   return data
 }
 

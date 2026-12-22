@@ -17,12 +17,13 @@ import {
   PARAM_INDEX_HI,
   PARAM_NAMES,
 } from './fwProtocol.gen.ts'
-import { MOD_MODE_MENU, MOD_MODE_NAMES } from './modModes.ts'
+import { MOD_MODE_MENU, MOD_MODE_NAMES, MORPH_MODE_NAMES } from './modModes.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
 import {
   AXIS_MODE_MAX,
   MIDI_CHANNEL_MAX,
   MIDI_DATA_MAX,
+  MORPH_MAX,
   PLAY_MODE_MAX,
   QUANTIZE_MAX,
   SEQ_STEPS_MAX,
@@ -75,6 +76,7 @@ const paramTitle: Record<Param, string> = {
   mmz: 'Z Axis Mode',
   qz: 'Quantize',
   sp: 'Spread (cents)',
+  mo: 'Morph',
   lfo: 'Low Frequency Oscillator',
   lr: 'Stereo Mode',
   ams: 'Tremolo (ams)',
@@ -151,6 +153,8 @@ const getParamOptions = (id: Param, current = -1): ParamOption[] => {
       return receiveChannelOptions(current)
     case 'qz':
       return quantizeOptions.map((label, value) => ({ label, value }))
+    case 'mo':
+      return MORPH_MODE_NAMES.map((label, value) => ({ label, value }))
     case 'mmx':
     case 'mmy':
     case 'mmz':
@@ -240,6 +244,7 @@ const settingMax: Partial<Record<SettingParam, number>> = {
   mmz: AXIS_MODE_MAX,
   qz: QUANTIZE_MAX,
   sp: SPREAD_MAX,
+  mo: MORPH_MAX,
 }
 const settingMin: Partial<Record<SettingParam, number>> = {
   tr: TRANSPOSE_MIN,
@@ -247,7 +252,14 @@ const settingMin: Partial<Record<SettingParam, number>> = {
 }
 
 // the module refuses these out of range (keeps the value, loads the default) instead of clamping
-const ENUM_SETTINGS: readonly SettingParam[] = ['pm', 'rc', 'mmx', 'mmy', 'mmz']
+const ENUM_SETTINGS: readonly SettingParam[] = [
+  'pm',
+  'rc',
+  'mmx',
+  'mmy',
+  'mmz',
+  'mo',
+]
 
 const getParamMeta = (id: Param): ParamMeta => {
   if (!(id in paramTitle)) throw new Error(`unknown parameter ${id}`)

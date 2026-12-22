@@ -359,6 +359,7 @@ const PROTOCOL = {
     30: 'mmx',
     31: 'mmy',
     32: 'mmz',
+    33: 'mo',
     34: 'qz',
     35: 'sp',
   },
@@ -379,6 +380,7 @@ const PROTOCOL = {
     mmz: [0, 2, 'refused'],
     qz: [0, 7, 'clamped'],
     sp: [0, 31, 'clamped'],
+    mo: [0, 2, 'refused'],
   },
 }
 // the editor offers bend up to two octaves on purpose; the module takes more

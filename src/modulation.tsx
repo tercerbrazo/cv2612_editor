@@ -2,7 +2,7 @@ import React from 'react'
 import { useSnapshot } from 'valtio'
 import { bindAll, state, unbindAxis } from './context'
 import Dropdown from './dropdown'
-import { MOD_MODE_HINT } from './utils/modModes'
+import { MOD_MODE_HINT, MORPH_MODE_HINT } from './utils/modModes'
 import { BINDING_IDS } from './utils/moduleIds'
 import { XButton } from './x-button'
 
@@ -48,8 +48,9 @@ const Modulation = () => {
             </div>
           </div>
         ))}
-        {/* keeps X/Y/Z on the Global grid's first three columns */}
-        <div className="col" />
+        <div className="col">
+          <Dropdown id="mo" hint={MORPH_MODE_HINT} />
+        </div>
       </div>
       {learning !== undefined && (
         <p className="learn-hint">
