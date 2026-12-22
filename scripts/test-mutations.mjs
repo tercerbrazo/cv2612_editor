@@ -703,6 +703,41 @@ const MUTATIONS = [
     ['browser-library-rows'],
   ],
   [
+    'library row shorter than its actions',
+    'src/styles.sass',
+    '    min-height: $control-h\n',
+    '',
+    ['browser-row-actions'],
+  ],
+  [
+    'library row a little shorter than its actions',
+    'src/styles.sass',
+    '    min-height: $control-h\n',
+    '    min-height: 1.4em\n',
+    ['browser-row-actions'],
+  ],
+  [
+    'library row actions offset above the row',
+    'src/styles.sass',
+    '      top: 0\n      bottom: 0\n      display: flex',
+    '      top: -6px\n      bottom: 0\n      display: flex',
+    ['browser-row-actions'],
+  ],
+  [
+    'library row actions backdrop collapsed to the toolbar',
+    'src/styles.sass',
+    '      align-self: stretch\n      margin-block: 0\n',
+    '      margin-block: 0\n',
+    ['browser-row-actions'],
+  ],
+  [
+    'library row actions backdrop centred by the shared toolbar margins',
+    'src/styles.sass',
+    '      align-self: stretch\n      margin-block: 0\n',
+    '      align-self: stretch\n',
+    ['browser-row-actions'],
+  ],
+  [
     'Live letter plays the receive channel of the render snapshot',
     'src/patch.tsx',
     'if (out && live) playScene(sid)',
@@ -834,6 +869,20 @@ const MUTATIONS = [
     'el.prepend(svg)',
     '',
     ['browser-manual-ui'],
+  ],
+  [
+    'a browser suite outside BROWSER_SUITES goes unreported',
+    'scripts/suites.mjs',
+    '/^scripts\\/test-browser.*\\.mjs$/.test(f) && !listed.has(f)',
+    '/^scripts\\/test-browser.*\\.mjs$/.test(f) && false',
+    ['suite-wiring'],
+  ],
+  [
+    'a browser suite that wrote no coverage goes unreported',
+    'scripts/suites.mjs',
+    '(f) => !names.includes(f)',
+    '(f) => !f',
+    ['suite-wiring'],
   ],
 ]
 
