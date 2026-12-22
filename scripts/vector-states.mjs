@@ -79,6 +79,7 @@ const state = (rich) => ({
         mmz: 2,
         qz: 3,
         sp: 13,
+        dv: 0,
       }
     : {
         // vector 1 = the firmware's DEFAULT_SETTINGS, everything else zeroed
@@ -103,6 +104,7 @@ const state = (rich) => ({
         mmz: 2,
         qz: 0,
         sp: 0,
+        dv: 0,
       },
 })
 

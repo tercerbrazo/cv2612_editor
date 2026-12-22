@@ -745,7 +745,12 @@ export async function readModule(
             ? `v${appVer}`
             : 'present (no stamp)',
       calibrated: calMagic === CAL_MAGIC,
-      patchesValid: magic === EEPROM_MAGIC || magic === PREV_EEPROM_MAGIC,
+      // the layouts the firmware migrates in place (settings_bytes_of); magics between belong to other layouts
+      patchesValid: [
+        EEPROM_MAGIC,
+        PREV_EEPROM_MAGIC,
+        LEGACY_CAL_EEPROM_MAGIC,
+      ].includes(magic),
       magic,
     }
   } catch (e) {

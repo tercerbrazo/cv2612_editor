@@ -1,12 +1,20 @@
 import React, { useEffect, useState } from 'react'
 import { subscribe } from 'valtio'
 import { deepClone } from 'valtio/utils'
-import { liveInstrument, noteOff, noteOn, pedal } from './audio/live'
+import {
+  liveInstrument,
+  noteOff,
+  noteOn,
+  pedal,
+  setFmVoices,
+} from './audio/live'
 import { state } from './context'
 import { MidiField } from './midi-field'
 import MidiIO from './midi-io'
 import { say } from './share-notice'
+import { PERC_MIDI_CHANNEL, PERC_VOICE } from './utils/fwProtocol.gen'
 import { lastSelected } from './utils/lastCell'
+import { MAX_VOICES } from './utils/playModes.gen'
 
 // the instrument being edited, as the preview plays it
 export const edited = () => {
@@ -28,14 +36,20 @@ export const MidiIn = () => {
     let blink: ReturnType<typeof setTimeout> | undefined
     const play = (p: Promise<void>) =>
       p.catch((e) => say(`Playing failed: ${e.message}`, true))
-    const offNote = MidiIO.sub('midiNote', ({ note, on }) => {
+    const offNote = MidiIO.sub('midiNote', ({ note, on, ch }) => {
+      // the module's percussion voice is not previewable (the emulator's write queue)
+      if (state.settings.dv && ch === PERC_MIDI_CHANNEL) return
       setActivity(true)
       clearTimeout(blink)
       blink = setTimeout(() => setActivity(false), 100)
       play(on ? noteOn(note, edited()) : noteOff(note))
     })
     const offPedal = MidiIO.sub('midiPedal', ({ down }) => play(pedal(down)))
+    const fmVoices = () =>
+      setFmVoices(state.settings.dv ? PERC_VOICE : MAX_VOICES)
+    fmVoices()
     const offEdit = subscribe(state, () => {
+      fmVoices()
       liveInstrument(edited())
     })
     return () => {

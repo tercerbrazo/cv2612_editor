@@ -26,7 +26,8 @@ const LEVEL_S = 0.8
 let wasm: Promise<WebAssembly.Module> | null = null
 let ctx: AudioContext | null = null
 let node: Promise<AudioWorkletNode> | null = null
-const poly = makePolyVoices(VOICES)
+let fmVoices = VOICES
+let poly = makePolyVoices(fmVoices)
 let gain = 1
 let levelled = ''
 
@@ -145,3 +146,11 @@ export const heldNotes = () =>
   Array.from({ length: VOICES }, (_, i) => poly.sounding(i)).filter(
     (n) => n >= 0,
   )
+
+// as the module with the percussion voice on: channel 6 is not FM, so the preview keys five
+export function setFmVoices(n: number) {
+  if (n === fmVoices) return
+  void keysOff(Array.from({ length: VOICES }, (_, ch) => ch))
+  fmVoices = n
+  poly = makePolyVoices(n)
+}

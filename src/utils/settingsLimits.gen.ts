@@ -12,4 +12,5 @@ export const MIDI_CHANNEL_MAX = 16
 export const AXIS_MODE_MAX = 2
 export const QUANTIZE_MAX = 7
 export const SPREAD_MAX = 31
+export const DAC_VOICE_MAX = 2
 export const MIDI_DATA_MAX = 127

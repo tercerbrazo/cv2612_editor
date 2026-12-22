@@ -82,6 +82,10 @@ const Settings = () => {
           dataTitle="Spread: voices on the same note detune up to ± this many cents (0 = off)"
         />
         <Dropdown id="rc" />
+        <Dropdown
+          id="dv"
+          hint="Channel 6 becomes a drum voice on the YM2612's DAC (kick, snare, hats) and five voices stay FM. MIDI channel 10 plays it by note: C kick, D snare, F# closed hat, A# open hat. With 'the gate plays it too', the gate strikes the sound the pitch CV names, and FM plays from MIDI only."
+        />
       </div>
       <div className="col">
         <Slider id="tr" />
