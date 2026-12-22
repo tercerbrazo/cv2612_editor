@@ -248,6 +248,13 @@ const MUTATIONS = [
     ['bank'],
   ],
   [
+    'fw gate: morph offered to released firmware',
+    'src/utils/fwFeatures.ts',
+    "  mo: 'next',",
+    "  mo: 'v2.0',",
+    ['fw-gate'],
+  ],
+  [
     'sync CRC: morph not hashed',
     'src/utils/checksum.ts',
     'if (settings.mo) data.push(settings.sp, settings.mo)',
