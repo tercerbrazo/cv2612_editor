@@ -152,5 +152,12 @@
  "Calibración de reposos en <b>System</b>.": "Rest calibration in <b>System</b>.",
  "v2 resetea la memoria del módulo (formato nuevo, una sola vez): hacé un backup desde el editor antes, recalibrá después y actualizá editor y firmware juntos.": "v2 resets the module's memory (new format, once only): make a backup from the editor first, calibrate again afterwards and update editor and firmware together.",
  "Versiones": "Versions",
- "<a href=\"changelog-doc.html\" hreflang=\"es\" lang=\"es\">Español</a> · <a href=\"changelog-doc.en.html\" hreflang=\"en\" lang=\"en\">English</a>": "<a href=\"changelog-doc.html\" hreflang=\"es\" lang=\"es\">Español</a> · <a href=\"changelog-doc.en.html\" hreflang=\"en\" lang=\"en\">English</a>"
+ "<a href=\"changelog-doc.html\" hreflang=\"es\" lang=\"es\">Español</a> · <a href=\"changelog-doc.en.html\" hreflang=\"en\" lang=\"en\">English</a>": "<a href=\"changelog-doc.html\" hreflang=\"es\" lang=\"es\">Español</a> · <a href=\"changelog-doc.en.html\" hreflang=\"en\" lang=\"en\">English</a>",
+ "<a href=\"#v2.3\">v2.3</a>": "<a href=\"#v2.3\">v2.3</a>",
+ "<a href=\"#v2.2\">v2.2</a>": "<a href=\"#v2.2\">v2.2</a>",
+ "<a href=\"#v2.1\">v2.1</a>": "<a href=\"#v2.1\">v2.1</a>",
+ "<a href=\"#v2.0\">v2.0</a>": "<a href=\"#v2.0\">v2.0</a>",
+ "v2.3 <span class=\"silk\">2f31a60 · 16/12/2026</span>": "v2.3 <span class=\"silk\">2f31a60 · 2026-12-16</span>",
+ "v2.2 <span class=\"silk\">03b529c · 15/12/2026</span>": "v2.2 <span class=\"silk\">03b529c · 2026-12-15</span>",
+ "v2.0 <span class=\"silk\">ad9cb64 · 24/08/2026</span>": "v2.0 <span class=\"silk\">ad9cb64 · 2026-08-24</span>"
 }

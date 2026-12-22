@@ -18,6 +18,7 @@ import {
   blocks,
   englishFile,
   PAGES,
+  SPANISH,
   sourceFile,
   tableFile,
 } from './gen-docs-en.mjs'
@@ -148,6 +149,21 @@ for (const page of PAGES) {
     `${page}.en.html names other UI/panel labels than ${page}.html`,
   )
   assert.ok(keys.size > 100, `${page}: only ${keys.size} text blocks found`)
+  // the same check browser-i18n runs on the rendered page, here on all of it, hidden parts included
+  const shown = enHtml
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/g, ' ')
+    .replace(
+      /<[^>]*\b(?:alt|aria-label|title|placeholder)="([^"]*)"[^>]*>/g,
+      ' $1 ',
+    )
+    .replace(/<[^>]*>/g, ' ')
+    .replaceAll(LANG_NAME.es, '')
+  const left = [
+    ...shown.matchAll(new RegExp(`.{0,30}(?:${SPANISH.source}).{0,30}`, 'gi')),
+  ]
+  problems.push(
+    ...left.map((m) => `${page}.en.html shows Spanish: ${m[0].trim()}`),
+  )
 }
 const DIR = new URL('public/manual-doc/', ROOT)
 let pairs = 0

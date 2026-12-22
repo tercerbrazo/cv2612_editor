@@ -8,6 +8,7 @@ import { MANUAL_FILE, MANUAL_PATH } from '../src/use-hash-view.ts'
 import { docFile, LANG_NAME, LANGS } from '../src/utils/lang.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
 import { startBrowser, until } from './browser-harness.mjs'
+import { SPANISH } from './gen-docs-en.mjs'
 
 const b = await startBrowser({
   port: Number(process.env.BROWSER_TEST_PORT) || 4626,
@@ -15,9 +16,6 @@ const b = await startBrowser({
 const { js, cdp } = b
 const SHOTS = process.env.SHOTS_DIR
 const SECTION = '#modes'
-// Spanish that an English page must not show: its letters, and words English never uses
-const SPANISH =
-  /[áéíóúñ¿¡]|\b(?:de|la|el|que|los|las|con|para|por|una|del|sin|perilla|escena|voz|voces)\b/i
 // a Spanish word may stand in an English page only as a language name
 const ALLOWED = [LANG_NAME.es]
 

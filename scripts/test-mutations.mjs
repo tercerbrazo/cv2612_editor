@@ -38,6 +38,20 @@ const MUTATIONS = [
     ['i18n'],
   ],
   [
+    'English tutorial page shows a Spanish word',
+    'public/manual-doc.en.html',
+    'id="g-voz">Voice<',
+    'id="g-voz">Voz<',
+    ['i18n'],
+  ],
+  [
+    'a short Spanish block left out of the English table',
+    'scripts/gen-docs-en.mjs',
+    'export const needsWords = (s) => /[a-záéíóúñü]/.test(',
+    'export const needsWords = (s) => /[a-záéíóúñü]{3,}/.test(',
+    ['docs-en'],
+  ],
+  [
     'English tutorial page not regenerated',
     'public/manual-doc.en.html',
     '<html lang="en">',

@@ -5,6 +5,9 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
+// Spanish an English page must not show: its letters, and words English never uses
+export const SPANISH =
+  /[áéíóúñ¿¡]|\b(?:de|la|el|que|los|las|con|para|por|una|del|sin|perilla|escena|voz|voces)\b/i
 export const PAGES = ['manual-doc', 'changelog-doc']
 export const sourceFile = (page) => `${ROOT}public/${page}.html`
 export const englishFile = (page) => `${ROOT}public/${page}.en.html`
@@ -26,13 +29,14 @@ const FW_PROSE = new Set(['es', 'msg', 'range', 'value'])
 
 const tagName = (tok) => /^<\/?([a-z0-9-]+)/i.exec(tok)?.[1].toLowerCase()
 const isText = (tok) => tok[0] !== '<'
+const blankFacts = (s) => s.replace(FACT, '$1$3')
 const decode = (s) =>
   s
     .replace(/<[^>]*>/g, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/&[a-z]+;|&#\d+;/g, '·')
-// a block needs an entry when it has a lowercase word; "MONO", "v2.3" and "A4 = 440 Hz" do not
-export const needsWords = (s) => /[a-záéíóúñü]{3,}/.test(decode(s))
+// any lowercase letter outside a fact needs an entry, "El LED" and "mm" too; "MONO" and "A4 = 440" do not
+export const needsWords = (s) => /[a-záéíóúñü]/.test(decode(blankFacts(s)))
 // a block with no words only changes its number format: "0,5" -> "0.5", "16/12/2026" -> "2026-12-16"
 export const enNumbers = (s) =>
   s
@@ -41,7 +45,6 @@ export const enNumbers = (s) =>
       /\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g,
       (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`,
     )
-const blankFacts = (s) => s.replace(FACT, '$1$3')
 const tagsOf = (s) => (blankFacts(s).match(/<[^>]+>/g) ?? []).sort()
 
 // Text blocks: maximal runs of text and inline tags; a block tag, a script or a comment ends one.
