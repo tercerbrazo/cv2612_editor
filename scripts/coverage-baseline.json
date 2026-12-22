@@ -7,9 +7,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.27,
-      "lines": 8285,
-      "missed": 143
+      "line": 98.24,
+      "lines": 8534,
+      "missed": 150
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -53,8 +53,8 @@
         "missed": 0
       },
       "src/flasher/firmwareCatalog.ts": {
-        "line": 95.58,
-        "lines": 113,
+        "line": 95.93,
+        "lines": 123,
         "missed": 5
       },
       "src/flasher/onModule.ts": {
@@ -67,10 +67,15 @@
         "lines": 3,
         "missed": 0
       },
+      "src/fwTargetStore.ts": {
+        "line": 71.15,
+        "lines": 52,
+        "missed": 15
+      },
       "src/midi-io.ts": {
-        "line": 95.39,
-        "lines": 282,
-        "missed": 13
+        "line": 96.28,
+        "lines": 269,
+        "missed": 10
       },
       "src/monitor/calWizard.ts": {
         "line": 100,
@@ -91,6 +96,11 @@
         "line": 99.67,
         "lines": 602,
         "missed": 2
+      },
+      "src/monitor/fwSeen.ts": {
+        "line": 100,
+        "lines": 2,
+        "missed": 0
       },
       "src/monitor/parsers.ts": {
         "line": 100,
@@ -222,9 +232,19 @@
         "lines": 2,
         "missed": 0
       },
+      "src/utils/fwFeatures.ts": {
+        "line": 99.34,
+        "lines": 152,
+        "missed": 1
+      },
       "src/utils/fwProtocol.gen.ts": {
         "line": 100,
         "lines": 72,
+        "missed": 0
+      },
+      "src/utils/fwTarget.ts": {
+        "line": 100,
+        "lines": 47,
         "missed": 0
       },
       "src/utils/history.ts": {
@@ -303,9 +323,9 @@
         "missed": 0
       },
       "src/utils/paramsHelpers.ts": {
-        "line": 97.49,
+        "line": 100,
         "lines": 239,
-        "missed": 6
+        "missed": 0
       },
       "src/utils/patchFile.ts": {
         "line": 100,
@@ -394,12 +414,12 @@
       },
       "src/utils/storage.ts": {
         "line": 100,
-        "lines": 78,
+        "lines": 73,
         "missed": 0
       },
       "src/utils/syncMessages.ts": {
-        "line": 98.39,
-        "lines": 124,
+        "line": 98.44,
+        "lines": 128,
         "missed": 2
       },
       "src/utils/unoLoader.ts": {
@@ -448,6 +468,7 @@
       "src/flasher/EditorDataPanel.tsx",
       "src/flasher/FactoryResetPanel.tsx",
       "src/flasher/FirmwareFlasher.tsx",
+      "src/flasher/FwTargetSelect.tsx",
       "src/flasher/InterfaceTest.tsx",
       "src/flasher/LedDot.tsx",
       "src/flasher/MidiFlashGuide.tsx",
@@ -480,7 +501,6 @@
       "src/monitor/VoicesPanel.tsx",
       "src/monitor/charts.ts",
       "src/monitor/format.ts",
-      "src/monitor/fwSeen.ts",
       "src/monitor/stimuli.ts",
       "src/monitor/useTelemetry.ts",
       "src/notice-timing.ts",
@@ -518,9 +538,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 89.29,
-      "lines": 14133,
-      "missed": 1513
+      "line": 89.5,
+      "lines": 14443,
+      "missed": 1517
     },
     "files": {
       "src/App.tsx": {
@@ -605,7 +625,7 @@
       },
       "src/context.tsx": {
         "line": 99.47,
-        "lines": 748,
+        "lines": 749,
         "missed": 4
       },
       "src/diagnostics/Diagnostic.tsx": {
@@ -650,7 +670,7 @@
       },
       "src/dropdown.tsx": {
         "line": 100,
-        "lines": 21,
+        "lines": 30,
         "missed": 0
       },
       "src/enums.ts": {
@@ -689,9 +709,14 @@
         "missed": 0
       },
       "src/flasher/FirmwareFlasher.tsx": {
-        "line": 98.85,
-        "lines": 609,
+        "line": 98.87,
+        "lines": 619,
         "missed": 7
+      },
+      "src/flasher/FwTargetSelect.tsx": {
+        "line": 97.96,
+        "lines": 49,
+        "missed": 1
       },
       "src/flasher/InterfaceTest.tsx": {
         "line": 73.86,
@@ -720,7 +745,7 @@
       },
       "src/flasher/SystemPage.tsx": {
         "line": 100,
-        "lines": 17,
+        "lines": 18,
         "missed": 0
       },
       "src/flasher/bank.ts": {
@@ -734,8 +759,8 @@
         "missed": 0
       },
       "src/flasher/firmwareCatalog.ts": {
-        "line": 86.52,
-        "lines": 89,
+        "line": 87.76,
+        "lines": 98,
         "missed": 12
       },
       "src/flasher/onModule.ts": {
@@ -751,6 +776,11 @@
       "src/flasher/routes.ts": {
         "line": 100,
         "lines": 3,
+        "missed": 0
+      },
+      "src/fwTargetStore.ts": {
+        "line": 100,
+        "lines": 35,
         "missed": 0
       },
       "src/grip.tsx": {
@@ -814,8 +844,8 @@
         "missed": 3
       },
       "src/midi-io.ts": {
-        "line": 95.1,
-        "lines": 245,
+        "line": 95.16,
+        "lines": 248,
         "missed": 12
       },
       "src/midi.tsx": {
@@ -995,7 +1025,7 @@
       },
       "src/slider.tsx": {
         "line": 100,
-        "lines": 59,
+        "lines": 64,
         "missed": 0
       },
       "src/stereo.tsx": {
@@ -1153,9 +1183,19 @@
         "lines": 19,
         "missed": 0
       },
+      "src/utils/fwFeatures.ts": {
+        "line": 97.79,
+        "lines": 136,
+        "missed": 3
+      },
       "src/utils/fwProtocol.gen.ts": {
         "line": 100,
         "lines": 21,
+        "missed": 0
+      },
+      "src/utils/fwTarget.ts": {
+        "line": 100,
+        "lines": 48,
         "missed": 0
       },
       "src/utils/history.ts": {
@@ -1330,12 +1370,12 @@
       },
       "src/utils/storage.ts": {
         "line": 100,
-        "lines": 68,
+        "lines": 69,
         "missed": 0
       },
       "src/utils/syncMessages.ts": {
-        "line": 96.81,
-        "lines": 94,
+        "line": 96.91,
+        "lines": 97,
         "missed": 3
       },
       "src/utils/unoLoader.ts": {

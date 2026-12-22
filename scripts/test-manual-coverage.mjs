@@ -21,6 +21,8 @@ const LEFT_OUT = {
 }
 // documented nowhere yet, waiting for the manual owner: id → what is missing (printed on every run)
 const UNDOCUMENTED = {
+  'fw-target':
+    "System's Module firmware row: which firmware the editor speaks to, and why a control it lacks is disabled",
   'cmd:CLEAR_SEQ':
     "the sequencer's × (Clear every step) in Module; the manual mentions the grid, not how to empty it",
   'setting:SEQ_STEPS':
