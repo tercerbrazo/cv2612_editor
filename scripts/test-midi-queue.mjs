@@ -27,8 +27,17 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 // the storage events another tab's writes raise
 globalThis.window = new EventTarget()
-const { default: MidiIO, sendCut } = await import('../src/midi-io.ts')
 const { STORAGE_KEY } = await import('../src/utils/storage.ts')
+// a module on firmware main: every CC known, the queue alone under test (test-fw-gate holds the gate)
+saved.set(
+  STORAGE_KEY.fwTarget,
+  JSON.stringify({
+    v: 1,
+    version: 'main',
+    from: 'pick',
+  }),
+)
+const { default: MidiIO, sendCut } = await import('../src/midi-io.ts')
 const { tabOwner } = await import('../src/tab-owner.ts')
 await new Promise((r) => setTimeout(r, 20))
 

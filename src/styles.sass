@@ -376,6 +376,13 @@ p
     label, input, span
       opacity: 0.6
 
+  // the target firmware lacks it: disabled, the tooltip says which firmware has it
+  .slider.fw-locked, .dropdown.fw-locked
+    label, input, select, span
+      opacity: 0.4
+    input, select
+      cursor: not-allowed
+
   // operator role tag (carrier = TL is volume, mod = TL is timbre)
   .op-role
     display: block

@@ -280,8 +280,26 @@ try {
     'a report read before the flash is not left on screen after it',
   )
   await shot('flash-virgin')
+  const fwTarget = () =>
+    js(
+      `(() => { const r = document.querySelector('[data-ui="fw-target"]'); return { v: r.querySelector('select').value, info: r.querySelector('.info').textContent } })()`,
+    )
+  let target = await fwTarget()
+  assert.equal(
+    target.v,
+    released[0].version,
+    'the editor speaks to what it flashed',
+  )
+  assert.match(target.info, /last flashed from this browser/)
   await click(button('Read module'))
   await done('the second read')
+  target = await fwTarget()
+  assert.equal(
+    target.v,
+    released[0].version,
+    'the editor speaks to what it read',
+  )
+  assert.match(target.info, /read from the module over ICSP/)
   rep = await js(
     `Object.fromEntries([...document.querySelectorAll('[data-ui="module-report"] dt')].map((d) => [d.textContent, d.nextElementSibling.textContent]))`,
   )
@@ -294,7 +312,7 @@ try {
   )
   await shot('read-flashed')
   ok(
-    `virgin module: Read shows 1 MHz/no firmware/no calibration; Flash -> runs ${released[0].version}, page asks for Calibrate rests; Read agrees`,
+    `virgin module: Read shows 1 MHz/no firmware/no calibration; Flash -> runs ${released[0].version}, page asks for Calibrate rests, Module firmware follows the flash; Read agrees`,
   )
 
   // a module in use, both memory options and the reset-only button

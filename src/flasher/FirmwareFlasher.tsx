@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { snapshot, useSnapshot } from 'valtio'
 import { DEFAULT_BANK_IDS, state } from '../context'
+import { saveTarget } from '../fwTargetStore'
 import MidiIO from '../midi-io'
 import { fwSeen } from '../monitor/fwSeen'
 import { holdReload } from '../utils/appUpdate'
 import { BOARD_BOD_MV } from '../utils/bootProtocol.gen.ts'
 import { errorText } from '../utils/errorText'
+import { isTargetVersion } from '../utils/fwTarget'
 import {
   type ChipState,
   type EepromMode,
@@ -45,6 +47,7 @@ import {
   type FirmwareEntry,
   type Image,
   imageFromHex,
+  imageVersion,
   loadBootloader,
   loadCatalog,
   loadImage,
@@ -221,8 +224,17 @@ export default function FirmwareFlasher({
       route,
       new Date(),
     )
+  // the record and the firmware the editor then speaks to, saved together
+  const flashed = ({ image, names }: Flashable): (() => void) => {
+    const record = recordOf({ image, names })
+    const version = entry?.version ?? imageVersion(image)
+    return () => {
+      saveOnModule(record)
+      saveTarget(isTargetVersion(version) ? version : null, 'flash')
+    }
+  }
   // a MIDI flash counts once the user confirms the green LED
-  const midiSent = useRef<OnModule | null>(null)
+  const midiSent = useRef<(() => void) | null>(null)
 
   // every route flashes this: the chosen firmware carrying the user's bank. Bank and names
   // come from one snapshot taken before any await, so an edit mid-flash can't split them.
@@ -363,7 +375,7 @@ export default function FirmwareFlasher({
         memToFrames(flashable.image.mem),
         (d, t) => progress(d, t),
       )
-      midiSent.current = recordOf(flashable)
+      midiSent.current = flashed(flashable)
       setMidiStep('ask-done')
       return `Firmware sent over MIDI (${r.frames} pages, ${r.seconds.toFixed(0)} s).`
     })
@@ -389,7 +401,7 @@ export default function FirmwareFlasher({
             ),
           )
           const fuse = `lfuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)}, hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}, efuse 0x${r.efuseBefore.toString(16)}→0x${r.efuseAfter.toString(16)}`
-          saveOnModule(recordOf(flashable))
+          flashed(flashable)()
           const calibrate = r.calibrated
             ? ''
             : ' This module has no calibration yet: run Calibrate rests below.'
@@ -413,6 +425,8 @@ export default function FirmwareFlasher({
         readModule(port, (ph, d, t) => progress(d, t, ph)),
       )
       setReport(r)
+      if (r.app !== null)
+        saveTarget(isTargetVersion(r.app) ? r.app : null, 'read')
       return 'Module read: see the report below. Nothing was written.'
     })
 
@@ -704,7 +718,7 @@ export default function FirmwareFlasher({
           onSend={() => void sendMidi()}
           onStep={setMidiStep}
           onDone={() => {
-            if (midiSent.current) saveOnModule(midiSent.current)
+            midiSent.current?.()
             midiSent.current = null
             setMidiStep(null)
             setStatus({ kind: 'ok', text: 'Firmware updated.' })
