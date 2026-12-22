@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { COMMANDS_CHANNEL } from '../src/enums.ts'
 import { TITLE } from '../src/section-actions.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
-import { sleep, startBrowser, until } from './browser-harness.mjs'
+import { drainWire, sleep, startBrowser, until } from './browser-harness.mjs'
 
 const b = await startBrowser({
   port: Number(process.env.BROWSER_TEST_PORT) || 4614,
@@ -49,16 +49,8 @@ const key = async (k, modifiers) => {
     })
 }
 // the queue paces CCs out: an edit's tail must not be counted against the next key
-const QUIET_MS = 600
-const quiet = async () => {
-  let n = await js('window.__sent.length')
-  for (;;) {
-    await sleep(QUIET_MS)
-    const m = await js('window.__sent.length')
-    if (m === n) return
-    n = m
-  }
-}
+const quiet = (what) =>
+  drainWire(js, 'window.__sent.length', { what, sends: false })
 const UNDO_KEYS = [
   ['Ctrl+Z', 'z', 2],
   ['Ctrl+Shift+Z', 'z', 2 | 8],
@@ -74,7 +66,7 @@ const toView = async (name) => {
     ),
   )
   await js('document.activeElement?.blur()')
-  await quiet()
+  await quiet(`the ${name} view`)
 }
 
 // two picks in A1: one step to undo and, after it, one to redo
@@ -103,7 +95,7 @@ for (const view of ['System', 'Tutorial']) {
     const before = await doc()
     const sent = await paramCcs()
     await key(k, mods)
-    await sleep(400)
+    await quiet(`${label} on ${view}`)
     const after = await doc()
     const more = (await paramCcs()) - sent
     if (after !== before || more)
@@ -141,7 +133,7 @@ for (const [what, css] of SETTINGS_CONTROLS) {
     const before = await doc()
     const sent = await paramCcs()
     await key(k, mods)
-    await sleep(400)
+    await quiet(`${label} with focus on ${what}`)
     const more = (await paramCcs()) - sent
     if ((await doc()) !== before || more)
       failures.push(

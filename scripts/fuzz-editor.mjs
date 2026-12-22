@@ -33,7 +33,7 @@ import { moduleStateBytes } from '../src/utils/checksum.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { SETTING_PARAM_MIDI_CC } from '../src/utils/settingsCC.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
-import { FW_MAIN_TARGET, servesBuild } from './browser-harness.mjs'
+import { drainWire, FW_MAIN_TARGET, servesBuild } from './browser-harness.mjs'
 
 const arg = (name, dflt) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -249,19 +249,13 @@ const reload = async () => {
   await cdp('Page.reload')
   await until('the reload', () => js(`!window.__beforeReload && !!${LIVE}`))
 }
-const wireLen = () =>
-  js('window.__wire.mod.length + window.__wire.other.length')
-// no byte for `quiet` ms on either output
-const drain = async (quiet = 250) => {
-  let n = -1
-  for (let i = 0; i < 400; i++) {
-    const m = await wireLen()
-    if (m === n) return
-    n = m
-    await sleep(quiet)
-  }
-  throw new Error('the MIDI queue never drained')
-}
+// both outputs: the light covers whichever the editor sends to
+const drain = () =>
+  drainWire(js, 'window.__wire.mod.length + window.__wire.other.length', {
+    what: 'a fuzz step',
+    sends: false,
+    quietMs: 250,
+  })
 
 // ---- input ----
 const mouse = (type, [x, y], modifiers = 0, clickCount = 1) =>

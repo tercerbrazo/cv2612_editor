@@ -1,6 +1,7 @@
 // The built editor in a headless Chrome with a fresh profile, driven over CDP.
 // CHROME=/path overrides the lookup; without a Chrome it fails, never skips.
 // BROWSER_COVERAGE=DIR: close() writes the page's V8 coverage there, for coverage.mjs browser DIR
+// BROWSER_CPU_THROTTLE=N: the page runs N times slower, to shake out waits that race the editor
 import { execFileSync, spawn } from 'node:child_process'
 import {
   existsSync,
@@ -38,6 +39,60 @@ export async function until(what, fn, ms = 10000) {
     const v = await fn().catch(() => undefined)
     if (v !== undefined && v !== null && v !== false) return v
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await sleep(50)
+  }
+}
+
+// picks `value` in a <select> once it lists it: a value it lacks would leave it on its first option
+export async function selectOption(js, select, value, what = select) {
+  const v = JSON.stringify(String(value))
+  await until(`${what}: option ${v}`, () =>
+    js(
+      `[...((${select})?.options ?? [])].some((o) => o.value === ${v}) || null`,
+    ),
+  )
+  const now = await js(
+    `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${v}); s.dispatchEvent(new Event('change', { bubbles: true })); return s.value })()`,
+  )
+  if (now !== String(value))
+    throw new Error(
+      `${what}: picked ${v}, the select reads ${JSON.stringify(now)}`,
+    )
+}
+
+// the MIDI Out light: lit from the editor's first send until 80 ms after its CC queue empties
+const OUT_LIGHT = `document.querySelector('.midi-panel i')`
+// until the light is off and `count` (a page expression) still for quietMs; returns the count.
+// sends: true also needs a message past `from`, so a queue that has not started yet is not drained
+export async function drainWire(
+  js,
+  count,
+  { what, sends, from = 0, quietMs = 500, ms = 60000 },
+) {
+  if (typeof sends !== 'boolean')
+    throw new Error(`drainWire(${what}): say whether a send is expected`)
+  const end = Date.now() + ms
+  let last
+  let moved = Date.now()
+  let dark = Date.now()
+  for (;;) {
+    const { n, lit } = await js(
+      `({ n: ${count}, lit: ${OUT_LIGHT}?.classList.contains('active') ?? null })`,
+    )
+    if (lit === null) throw new Error(`${what}: no MIDI Out light on the page`)
+    if (!Number.isInteger(n)) throw new Error(`${what}: ${count} is ${n}`)
+    const now = Date.now()
+    if (n !== last) [last, moved, dark] = [n, now, now]
+    if (lit) dark = now
+    else if (now - dark >= quietMs && (!sends || n > from)) return n
+    if (lit && now - moved > 3000)
+      throw new Error(
+        `${what}: the MIDI Out light on, nothing sent for 3 s (${n} out)`,
+      )
+    if (now > end)
+      throw new Error(
+        `${what}: ${sends && n <= from ? 'nothing sent' : 'still sending'} after ${ms / 1000} s (${n} out, from ${from})`,
+      )
     await sleep(50)
   }
 }
@@ -259,6 +314,10 @@ export async function startBrowser({ port }) {
   await cdp('Runtime.enable')
   await cdp('Network.enable')
   await cdp('Page.enable')
+  if (process.env.BROWSER_CPU_THROTTLE)
+    await cdp('Emulation.setCPUThrottlingRate', {
+      rate: Number(process.env.BROWSER_CPU_THROTTLE),
+    })
   const js = async (expression) => {
     const r = await cdp('Runtime.evaluate', {
       expression,
