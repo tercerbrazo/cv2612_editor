@@ -14,7 +14,7 @@ assert.deepEqual(
   'a late subscriber gets the last port list',
 )
 
-MidiIO.pub('midiNote', { note: 60, on: true })
+MidiIO.pub('midiNote', { note: 60, on: true, ch: 0 })
 let notes = 0
 MidiIO.sub('midiNote', () => notes++)
 assert.equal(notes, 0, 'a note that already happened is not replayed')

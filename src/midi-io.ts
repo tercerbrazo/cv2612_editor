@@ -55,7 +55,7 @@ type EventMap = {
   midiOutProgress: { done: boolean }
   midiOutSelected: { id: string } // every view of the selection follows this
   midiInputs: { inputs: MIDIInput[]; selected: string }
-  midiNote: { note: number; on: boolean }
+  midiNote: { note: number; on: boolean; ch: number }
   midiPedal: { down: boolean }
 }
 
@@ -130,7 +130,7 @@ const onMessage = (ev: MIDIMessageEvent) => {
   const [status, note, vel] = ev.data ?? []
   const kind = status & 0xf0
   if (kind === 0x90 || kind === 0x80)
-    pub('midiNote', { note, on: kind === 0x90 && vel > 0 })
+    pub('midiNote', { note, on: kind === 0x90 && vel > 0, ch: status & 0x0f })
   else if (kind === 0xb0 && note === PEDAL_CC)
     pub('midiPedal', { down: vel >= PEDAL_DOWN_MIN })
 }

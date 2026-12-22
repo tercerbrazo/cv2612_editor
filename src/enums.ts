@@ -25,6 +25,7 @@ enum SettingParamEnum {
   MODULATION_MODE_Z = 'mmz',
   QUANTIZE = 'qz',
   SPREAD = 'sp',
+  DAC_VOICE = 'dv',
 }
 
 enum SceneParamEnum {

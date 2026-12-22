@@ -21,6 +21,7 @@ import { MOD_MODE_MENU, MOD_MODE_NAMES } from './modModes.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
 import {
   AXIS_MODE_MAX,
+  DAC_VOICE_MAX,
   MIDI_CHANNEL_MAX,
   MIDI_DATA_MAX,
   PLAY_MODE_MAX,
@@ -75,6 +76,7 @@ const paramTitle: Record<Param, string> = {
   mmz: 'Z Axis Mode',
   qz: 'Quantize',
   sp: 'Spread (cents)',
+  dv: 'Percussion voice',
   lfo: 'Low Frequency Oscillator',
   lr: 'Stereo Mode',
   ams: 'Tremolo (ams)',
@@ -141,6 +143,13 @@ const getParamOptions = (id: Param, current = -1): ParamOption[] => {
     'Pentatonic minor',
   ]
 
+  // dac_voice_t, by value: channel 6 as the YM DAC percussion voice
+  const dacVoiceOptions = [
+    'Off (6 FM voices)',
+    'On: MIDI ch 10 plays it',
+    'On: the gate plays it too',
+  ]
+
   switch (id) {
     case 'pm':
       return Object.values(playmodeOptions).map((label, value) => ({
@@ -151,6 +160,8 @@ const getParamOptions = (id: Param, current = -1): ParamOption[] => {
       return receiveChannelOptions(current)
     case 'qz':
       return quantizeOptions.map((label, value) => ({ label, value }))
+    case 'dv':
+      return dacVoiceOptions.map((label, value) => ({ label, value }))
     case 'mmx':
     case 'mmy':
     case 'mmz':
@@ -240,6 +251,7 @@ const settingMax: Partial<Record<SettingParam, number>> = {
   mmz: AXIS_MODE_MAX,
   qz: QUANTIZE_MAX,
   sp: SPREAD_MAX,
+  dv: DAC_VOICE_MAX,
 }
 const settingMin: Partial<Record<SettingParam, number>> = {
   tr: TRANSPOSE_MIN,
@@ -247,7 +259,14 @@ const settingMin: Partial<Record<SettingParam, number>> = {
 }
 
 // the module refuses these out of range (keeps the value, loads the default) instead of clamping
-const ENUM_SETTINGS: readonly SettingParam[] = ['pm', 'rc', 'mmx', 'mmy', 'mmz']
+const ENUM_SETTINGS: readonly SettingParam[] = [
+  'pm',
+  'rc',
+  'mmx',
+  'mmy',
+  'mmz',
+  'dv',
+]
 
 const getParamMeta = (id: Param): ParamMeta => {
   if (!(id in paramTitle)) throw new Error(`unknown parameter ${id}`)
