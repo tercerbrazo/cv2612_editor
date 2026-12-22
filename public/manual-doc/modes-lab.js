@@ -1,3 +1,4 @@
+import { tr } from './lang.js'
 import { num } from './num.js'
 import { isSounding, live, play, register, stop } from './audio.js'
 import { REDRAW, reserveText } from './draw.js'
@@ -22,18 +23,20 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
   const mark = (m) => (lum[m] > 0.85 ? 'var(--ink)' : rgb[m])
   // what each mode takes from X/Y/Z, measured on the firmware bench (gen_manual_data.py: voices.axes)
   const AXES = T.axes; if (!AXES) throw new Error('play-mode lab: #fw-data has no voices.axes: run gen_manual_data.py --inject')
-  const ROLE = { interval: 'intervalo', chord: 'acorde' }
+  const ROLE = { interval: tr('intervalo', 'interval'), chord: tr('acorde', 'chord') }
   const takenBy = (m, a) => AXES[m][a].trim.pitch !== 'none'
   const span = (mask) => { const v = [1, 2, 3, 4, 5, 6].filter((i) => (mask >> (i - 1)) & 1); return v.length > 1 ? `${v[0]}–${v.at(-1)}` : `${v[0]}` }
-  const roleText = (m, a) => { const t = AXES[m][a].trim; return takenBy(m, a) ? `tomado por ${m}: ${ROLE[t.pitch]} de las voces ${span(t.voices)}; lo asignado a ${a.toUpperCase()} queda en la perilla PATCH` : 'libre: modula lo que le asignes' }
+  const roleText = (m, a) => { const t = AXES[m][a].trim; return takenBy(m, a)
+      ? tr(`tomado por ${m}: ${ROLE[t.pitch]} de las voces ${span(t.voices)}; lo asignado a ${a.toUpperCase()} queda en la perilla PATCH`, `taken by ${m}: ${ROLE[t.pitch]} of voices ${span(t.voices)}; what is bound to ${a.toUpperCase()} stays on the PATCH knob`)
+      : tr('libre: modula lo que le asignes', 'free: modulates what you bind to it') }
   const SAY = {
-    MONO: 'Las 6 voces tocan la misma nota. Apretá una tecla y, sin soltarla, otra: la altura cambia sin volver a atacar. Soltá la segunda y vuelve a la primera.',
-    DUO: 'Voces 1 a 3 en la nota; 4 a 6, un intervalo arriba o abajo. Girá Y: el intervalo es continuo; al centro, unísono.',
-    TRIO: 'Tres pares: 1-2 en la nota, 3-4 al intervalo de Y, 5-6 al de Z. Girá las dos perillas.',
-    CHORD: 'Una tecla, tres notas, dos voces por nota. Girá Y para elegir el acorde. Los de séptima (min7, dom7, maj7) omiten la quinta.',
-    SEQ: 'Cada nota avanza un paso. De fábrica, una escalera: paso 1 la voz 1, paso 2 la voz 2… y vuelve a empezar.',
-    RAND: 'Cada nota cae en una voz al azar, nunca en la misma dos veces seguidas. Tocá la misma tecla varias veces.',
-    POLY: 'Una nota por voz, hasta 6. Con «Mantener teclas» armá un acorde de 7: la séptima le roba la voz a la más vieja.',
+    MONO: tr('Las 6 voces tocan la misma nota. Apretá una tecla y, sin soltarla, otra: la altura cambia sin volver a atacar. Soltá la segunda y vuelve a la primera.', 'All 6 voices play the same note. Press a key and, without letting go, another: the pitch changes without a new attack. Let go of the second and it goes back to the first.'),
+    DUO: tr('Voces 1 a 3 en la nota; 4 a 6, un intervalo arriba o abajo. Girá Y: el intervalo es continuo; al centro, unísono.', 'Voices 1 to 3 on the note; 4 to 6, an interval above or below. Turn Y: the interval is continuous; at the center, unison.'),
+    TRIO: tr('Tres pares: 1-2 en la nota, 3-4 al intervalo de Y, 5-6 al de Z. Girá las dos perillas.', 'Three pairs: 1-2 on the note, 3-4 at the interval of Y, 5-6 at that of Z. Turn both knobs.'),
+    CHORD: tr('Una tecla, tres notas, dos voces por nota. Girá Y para elegir el acorde. Los de séptima (min7, dom7, maj7) omiten la quinta.', 'One key, three notes, two voices per note. Turn Y to pick the chord. The seventh chords (min7, dom7, maj7) leave out the fifth.'),
+    SEQ: tr('Cada nota avanza un paso. De fábrica, una escalera: paso 1 la voz 1, paso 2 la voz 2… y vuelve a empezar.', 'Each note advances one step. From the factory, a staircase: step 1 voice 1, step 2 voice 2… and it starts over.'),
+    RAND: tr('Cada nota cae en una voz al azar, nunca en la misma dos veces seguidas. Tocá la misma tecla varias veces.', 'Each note lands on a random voice, never the same one twice in a row. Play the same key several times.'),
+    POLY: tr('Una nota por voz, hasta 6. Con «Mantener teclas» armá un acorde de 7: la séptima le roba la voz a la más vieja.', 'One note per voice, up to 6. With «Hold keys» build a 7-note chord: the seventh steals the oldest one\'s voice.'),
   }
   // --- mode selector
   const tabs = $('mode-tabs')
@@ -61,7 +64,7 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
     if (cv.pitch !== want.pitch || cv.voices !== want.voices || want.param === takenBy(m, a) || cv.param === takenBy(m, a))
       throw new Error(`play-mode lab: ${m} ${a.toUpperCase()} breaks the legend: ${JSON.stringify(AXES[m][a])}`)
   }
-  const semis = (x) => { const r = Math.round(x * 100) / 100; return r === 0 ? 'unísono' : (r > 0 ? '+' : '−') + num(Math.abs(r), Math.abs(r) % 1 ? 2 : 0) + ' st' }
+  const semis = (x) => { const r = Math.round(x * 100) / 100; return r === 0 ? tr('unísono', 'unison') : (r > 0 ? '+' : '−') + num(Math.abs(r), Math.abs(r) % 1 ? 2 : 0) + ' st' }
   // --- keyboard: two octaves, C3..B4
   const LOW = 48, HIGH = 71
   const kbd = $('mode-kbd'), whites = []
@@ -113,7 +116,7 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
     const e = makeVoiceEngine(T); e.setMode(eng.mode); e.setY(eng.y); e.setZ(eng.z); e.noteOn(60)
     return { writes: [...setup(), ...voiceWrites(e.voices())] }
   }
-  const lab = register('modeslab', { idle: '🔊 Sonido', scene: () => ({ writes: setup() }), measure: () => [reference()], loudKey: () => 'voices ' + eng.mode })
+  const lab = register('modeslab', { idle: tr('🔊 Sonido', '🔊 Sound'), scene: () => ({ writes: setup() }), measure: () => [reference()], loudKey: () => 'voices ' + eng.mode })
   let wantSound = true, sent = []
   async function ensureSound() {
     if (!wantSound || isSounding(lab)) return
@@ -135,11 +138,11 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
   }
   $('modes-play').addEventListener('click', (e) => {
     wantSound = !wantSound; const b = e.currentTarget
-    b.setAttribute('aria-pressed', wantSound); b.textContent = wantSound ? '🔊 Sonido' : '🔇 Sin sonido'
+    b.setAttribute('aria-pressed', wantSound); b.textContent = wantSound ? tr('🔊 Sonido', '🔊 Sound') : tr('🔇 Sin sonido', '🔇 No sound')
     if (!wantSound && isSounding(lab)) stop(lab)
   })
   // --- view
-  $('mode-voices').innerHTML = [1, 2, 3, 4, 5, 6].map((n) => `<div class="v off"><small>voz ${n}</small><b>·</b><i></i></div>`).join('')
+  $('mode-voices').innerHTML = [1, 2, 3, 4, 5, 6].map((n) => `<div class="v off"><small>${tr('voz', 'voice')} ${n}</small><b>·</b><i></i></div>`).join('')
   function show() {
     const m = eng.mode, c = mark(m), vs = eng.voices()
     tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.m === m))
@@ -171,7 +174,7 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
     show()
   }
   // the play-mode table's X · Y · Z column, from the same measurement
-  const SAYS = { interval: 'fija el intervalo', chord: 'elige el acorde' }
+  const SAYS = { interval: tr('fija el intervalo', 'sets the interval'), chord: tr('elige el acorde', 'picks the chord') }
   for (const el of document.querySelectorAll('[data-axes]')) {
     const m = el.dataset.axes
     if (!AXES[m]) throw new Error(`play-mode table: no axes for ${m}`)

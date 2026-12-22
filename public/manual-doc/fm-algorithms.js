@@ -1,3 +1,4 @@
+import { tr } from './lang.js'
 import { register, snapshot, toggleSound, update } from './audio.js'
 import { drawSpectrum, drawWave, REDRAW } from './draw.js'
 import { ALGOS, carriersOf, inst, noteScene, op, PERIOD, SLOT_OF_OP, tlForIndex } from './opn2.js'
@@ -46,7 +47,7 @@ import { ALGOS, carriersOf, inst, noteScene, op, PERIOD, SLOT_OF_OP, tlForIndex 
     b.type = 'button'; b.className = 'algo'
     // crop to the drawing: node radius on the sides, the feedback loop above, the speaker below
     const x0 = S / 2 - R - 8, x1 = (cols - 1) * S + S / 2 + R + 8, y0 = S / 2 - R - 22, y1 = bus + 36
-    b.innerHTML = `<span class="t">Algoritmo ${n}</span><svg viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" data-w="${x1 - x0}" data-h="${y1 - y0}" role="img" aria-label="algoritmo ${n}">${g}</svg><span class="d">${car.size} portadora${car.size > 1 ? 's' : ''}</span>`
+    b.innerHTML = `<span class="t">${tr('Algoritmo', 'Algorithm')} ${n}</span><svg viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" data-w="${x1 - x0}" data-h="${y1 - y0}" role="img" aria-label="${tr('algoritmo', 'algorithm')} ${n}">${g}</svg><span class="d">${car.size} ${tr('portadora', 'carrier')}${car.size > 1 ? 's' : ''}</span>`
     b.addEventListener('click', () => select(n))
     box.appendChild(b)
     return b

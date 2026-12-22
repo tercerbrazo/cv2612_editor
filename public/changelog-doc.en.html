@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CV2612 release notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@400;700&display=swap">
+<link rel="stylesheet" href="manual-doc/manual.css">
+<style id="theme-tokens">:root { --black: #222; --white: #ddd; --primary: #3ed107; --red: #ff5252; --amber: #e8b23a; --cyan: #81e5ff; --blue: #7b9bff; --orange: #ff9800; --green: #4caf50; --sky: #42a5f5; --yellow: #e8e15a; --teal: #4dd0e1; --vermilion: #e5533d; --salmon: #ff8a80; --lavender: #c39bff; --wine: #6d3a36; --rust: #7a3500; --mint: #2f9e68; --led-blue: #4d84ff; --knob-hw: #73d216; --hw-panel: #fafaf8; --hw-ink: #000; --hw-cut: #008000; --hw-nut-boxed: #333; --hw-led-rim: #1a1a1a; --hw-led: #0078d9; --hw-led-hi: #0085fe; --hw-led-glint: #00ceb3; --grey-9: #161616; --grey-16: #282828; --grey-20: #333; --grey-27: #444; --grey-29: #4a4a4a; --grey-33: #555; --grey-40: #666; --grey-47: #777; --grey-53: #888; --grey-60: #999; --grey-73: #bbb; --grey-80: #ccc; --pure-white: #fff; --pure-black: #000; }</style>
+
+<div class="shell">
+<nav class="toc" aria-label="Versions">
+  <a class="brand" href="/">CV2612</a>
+  <p class="langs"><a href="changelog-doc.html" hreflang="es" lang="es">Español</a> · <a href="changelog-doc.en.html" hreflang="en" lang="en">English</a></p>
+  <div class="part">Firmware</div>
+  <ol>
+    <li><a href="#v2.8">v2.8 beta</a></li>
+    <li><a href="#v2.7">v2.7 beta</a></li>
+    <li><a href="#v2.6">v2.6 beta</a></li>
+    <li><a href="#v2.5">v2.5 beta</a></li>
+    <li><a href="#v2.4">v2.4 beta</a></li>
+    <li><a href="#v2.3">v2.3</a></li>
+    <li><a href="#v2.2">v2.2</a></li>
+    <li><a href="#v2.1">v2.1</a></li>
+    <li><a href="#v2.0">v2.0</a></li>
+  </ol>
+</nav>
+<main>
+
+<section class="cover" id="top">
+  <div>
+    <span class="silk">Release notes</span>
+    <h1>CV<span>2612</span></h1>
+    <p class="tag">What changes in each version of the module's firmware and in the editor, newest first. The firmware is updated from the editor's <b>System</b> tab, through the MIDI IN jack.</p>
+  </div>
+</section>
+
+<section id="v2.8">
+  <h2>v2.8 <span class="silk">d019be8 · 2026-12-20 · beta</span></h2>
+  <h3>Module</h3>
+  <ul class="prose">
+    <li><b>Spread in tune on high notes too</b>: with a high spread, the top notes (from MIDI note 91 with spread 31) came out of tune. Now the fan is the same across the whole keyboard.</li>
+    <li><b>POLY always steals the oldest voice</b>, even if you have a drone held for a long time. Before, after many notes, the drone passed as the newest voice and POLY cut a more recent one.</li>
+    <li><b>Quantize with a scale goes to the nearest note</b> of the scale. Before, a CV just below a scale note could land on the note below.</li>
+    <li><b>Saving no longer freezes the module</b>: while it saves it keeps playing and reading MIDI, so no note gets stuck. Before, it stalled for up to about two seconds and the note-offs arriving meanwhile were lost.</li>
+    <li><b>Calibration</b>: an X, Y or Z calibration you leave halfway no longer makes the input read garbage, and an attenuverter with its stored center out of range is corrected at power-on.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li>With <b>Live</b> on, the first click on a scene's letter after changing the receive channel goes out on the new channel; before, it went out on the old one and the module did not hear it.</li>
+    <li>In the <b>Monitor</b> (admin mode), <b>Sine patch</b> and <b>Clean state</b> stay on until you turn them off. When you turn them off, or leave the Monitor, the module goes back to what the editor has and the editor repeats the VERIFY. The Monitor's notes, bend and W go out on the receive channel.</li>
+    <li><b>Calibration wizard</b> (Monitor, admin mode): finishing, quitting or leaving the Monitor gives the module back the editor's play mode, quantize, transpose and tuning, so VERIFY stays green without a SYNC.</li>
+    <li><b>Program over ICSP</b> turns on the module's brown-out detector (it resets below 4.3 V), so that during a power cut it does not keep writing memory on too little voltage; <b>Read module</b> shows whether it is on. It cannot be turned on over MIDI: a module you only updated over MIDI has it off until you flash it once over ICSP; once is enough.</li>
+  </ul>
+  <h3>When updating</h3>
+  <ul class="prose">
+    <li>You keep the patches, settings, bindings and calibration from v2.7: the module's memory has the same format. If you go back to v2.7, they are kept too.</li>
+    <li>v2.8 is a beta, like v2.4 to v2.7: it only shows up in the firmware picker of <b>System</b> in admin mode, until it is tested on the module. The stable version is still v2.3.</li>
+  </ul>
+</section>
+
+<section id="v2.7">
+  <h2>v2.7 <span class="silk">5b29585 · 2026-12-20 · beta</span></h2>
+  <h3>Module</h3>
+  <ul class="prose">
+    <li><b>POLY shares notes round-robin</b>: each new note goes to the free voice after the last one you used, so a note you let go finishes its tail without another cutting it.</li>
+    <li><b>At power-on</b>: if you press the button right away, it no longer picks scene C whatever the knob says; a trimmer you did not touch no longer counts as moved; and the first note already plays with the real knobs, trimmers and CV.</li>
+    <li><b>Spread</b> (CC 35, from 0 to 31 cents, in the editor's <b>Global</b>): fans out the voices one strike puts on the same note. You hear it in MONO, DUO, TRIO, CHORD and on the SEQ steps that play several voices. At 0 it sounds exactly as before.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>Library for patches and instruments</b>: the Patch bar keeps the picker, Live and <b>Library</b>. In the <b>Patch Library</b> each patch has rename, duplicate, export, 🔗 and delete on its row; new and import are at the top. A click on a patch opens it and closes the window.</li>
+    <li><b>Deleting a patch</b>, from its row in the Patch Library: it asks with its name before deleting, and the last remaining patch cannot be deleted.</li>
+    <li><b>Instrument bar</b>: picker, ▶ and ⟳, save, revert, <b>save as…</b> (saves a copy with the unsaved changes) and <b>Library</b>. In the <b>Instrument Library</b> a click puts the sound into the selected cells and leaves it open to keep trying; a double click puts it and closes it. Rename, duplicate, export and 🔗 are on each row; new, import and export of the library, at the top.</li>
+    <li><b>Categories in every instrument picker</b> (Instrument bar and bank positions): the factory ones grouped by category and <b>Your instruments</b> at the end.</li>
+    <li><b>Three tabs in the instrument library</b>: <b>Instruments</b>, <b>Kits</b> and <b>Copy from Patch</b>. In Instruments, ALL shows the factory ones grouped by category, and the category filter offers only those that have something.</li>
+    <li><b>27 new community instruments</b>, three per category (DRUM, LEAD, BASS, BELL, PAD, PLUCK, DRONE, METAL, SFX): the factory library grows to 70. The dial bank does not change, and links to the instruments that were already there keep working.</li>
+    <li><b>Kits</b>: nine scene kits (Drum Kit, Glitch Kit, Metal Kit, Mallets, Basses, Guitars, Keys, Pads, Ensemble) put six instruments, one per voice, into the selected cell's scene; the scene's LFO stays as it was. If the scene had unsaved changes, Ctrl+Z brings them back. Each kit's ▶ plays its six voices one after another. The patch kits (<b>Drums A–D</b> and <b>Band</b>) are in the Kits tab of the Patch Library and add a new patch, without overwriting the open one. A kit sounds like a kit in SEQ and RAND, where each step triggers one voice.</li>
+    <li><b>Set SEQ: one voice per step</b>, in the Kits tab: sets the sequence to voice 1 on step 1 up to voice 6 on step 6. It changes the whole module's sequence; the play mode stays the same.</li>
+    <li><b>Spread</b> in <b>Global</b>, below Play Mode. With spread at 0, a module with an earlier firmware still gives a green VERIFY.</li>
+    <li><b>SYNC in a background tab</b>: keeps its normal speed; before, it dropped to one message per second. An editor update waits for the SYNC to finish before reloading the page.</li>
+    <li>If another tab takes over the editor in the middle of a SYNC, both say so, and the new one offers <b>Send SYNC</b> to finish it. Choosing <b>Not Connected</b> as the MIDI output is remembered.</li>
+    <li>If the browser does not allow saving, <b>Your changes are not being saved</b> appears with a backup download. A save the editor cannot read is never overwritten: it is kept aside.</li>
+    <li>With several cells selected, the one being edited is always the last one you touched. A broken link pasted with Ctrl+V reports the error instead of being pasted, and a broken one in <b>Paste a link</b> leaves the library open with the error. More truncated instrument links are rejected instead of opening.</li>
+    <li>Names follow a single rule in links, library, patches and backups: empty ones are not accepted and invisible control characters are dropped.</li>
+    <li>With Live on and several cells selected, Escape first drops the cells and then closes the Live notice.</li>
+    <li><b>Undo and redo</b>: Ctrl+Z undoes the last change to the open patch or the library (a parameter, and a whole drag is one step; loading or pasting an instrument, filling a scene, save, save as… or renaming), and Ctrl+Shift+Z or Ctrl+Y redo it (⌘ on Mac). The module receives only what changes. It keeps up to 100 steps and empties when you change patch.</li>
+    <li>No more <b>Discard the unsaved edits</b>: picking an instrument, pasting with Ctrl+V, dragging a cell or applying a scene kit takes effect at once, even with unsaved changes, and Ctrl+Z brings them back. Only deleting a patch, replacing the bank and restoring a backup ask first.</li>
+    <li><b>Flash firmware warns before going back to an earlier firmware</b>: if the chosen version stores memory in an older format than the module's, it says that patches, settings and bindings go back to factory (calibration is kept) and does not flash until you tick <b>Reset patches, settings and bindings to factory</b>.</li>
+    <li><b>MIDI In sounds like the module</b>: in POLY it shares notes round-robin, like the firmware, and respects the sustain pedal.</li>
+    <li><b>Undo, redo, copy, paste and Escape act only in the Editor view</b>: in System, the Monitor or the tutorial they do not touch the patch, nor with focus on the Module or MIDI settings. Module settings, bindings and X/Y/Z modes are left out of undo.</li>
+    <li><b>Dialogs</b>: all of them keep focus inside on Tab, make what is behind inactive and, when closed, return focus to where it was.</li>
+    <li><b>Repeated names</b>: a patch or instrument with a name that already exists becomes «Name (2)», «(3)»…, when created, renamed, imported or pasted.</li>
+    <li>The <b>Undid / Redid</b> notice goes away on its own after 4 seconds.</li>
+    <li><b>Library rows</b>: the name uses the full width, left-aligned, and the buttons appear over it on hover or focus; on touch screens they are always visible.</li>
+    <li>Links to the manual land right on the section.</li>
+    <li>With <b>Live</b> on, a SYNC (when the module reconnects or the receive channel changes) sends the selected scene's W again; before, the module could be left with another one.</li>
+    <li><b>The panel in the tutorial</b> is drawn like the maker's faceplate: knobs, trimmers, lettering and the TBRZ logo, which also goes in the editor's header and its icon.</li>
+  </ul>
+  <h3>When updating</h3>
+  <ul class="prose">
+    <li>You keep patches, settings, bindings and calibration; spread starts at 0.</li>
+    <li><b>If you later go back to an earlier firmware, patches, settings and bindings return to factory.</b> Calibration is kept.</li>
+    <li>v2.7 is a beta, like v2.4 to v2.6: it only shows up in the firmware picker of <b>System</b> in admin mode, until it is tested on the module. The stable version is still v2.3.</li>
+  </ul>
+</section>
+
+<section id="v2.6">
+  <h2>v2.6 <span class="silk">4f9ea91 · 2026-12-16 · beta</span></h2>
+  <h3>Module</h3>
+  <ul class="prose">
+    <li><b>Standard YM2612 tuning</b>: an operator at MUL 1 plays the note, as in Furnace, DefleMask, .dmp/.tfi files and the editor's preview. Imported instruments play at their original pitch.</li>
+    <li><b>Init</b> is a pure sine on the note, and the <b>Solid Bass</b> and <b>Slap Bass</b> seeds sit at the same volume as the rest of the bank.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>Two ways to update</b>: <b>Flash firmware</b> in <b>System</b> first asks which module you have: <b>Module in use — update over MIDI</b> (the usual one) or <b>New module or recovery — program over ICSP</b>, now visible to everyone. Neither erases the calibration.</li>
+    <li>Over ICSP, <b>Memory</b> chooses between <b>Keep everything</b> and <b>Reset patches and settings to factory</b>. There is also <b>Read module</b>, a read-only report of the clock, firmware, bootloader and calibration, and loading the programmer sketch onto the Uno without installing anything. If programming is cut, the editor says what state the module is in and what to do.</li>
+    <li><b>Reset to factory</b> and <b>Calibrate rests</b> in <b>System</b>, visible to everyone: the reset returns patches, settings and bindings to factory over MIDI, without changing the firmware, and keeps the calibration.</li>
+    <li><b>SAVE STATE</b> waits for queued MIDI messages to go out: before, a save with changes still on the way could end up half done on the module.</li>
+    <li><b>Bank files</b>: <b>Save bank…</b> and <b>Load bank…</b> in <b>Instrument bank</b>. Loading replaces the editor's bank (if it is not the factory one, it asks first); a broken file is rejected with the reason and the bank stays as it was. <b>Flash firmware</b> says which bank it will write.</li>
+    <li>Restoring a backup from before the editor saved the bank keeps the current bank; before, it silently went back to the factory one.</li>
+    <li><b>MIDI Out</b>: pressing SYNC twice or editing during a SYNC no longer leaves the module several seconds without receiving anything. Changing the MIDI output in the middle of a SYNC no longer sends the rest to the other device. Turning Live off with the device unplugged gives W back to the module when you plug it in again.</li>
+    <li>Old Furnace .fui files with two AMS values sound as in Furnace. In the library .zip, two names that differ only in case no longer overwrite each other. A shared link's card opens on top of the library, within reach of the mouse.</li>
+    <li>The instrument, patch and scene cards end in a single row of same-size buttons, and Escape acts as «Not now» in all three. The bank's <b>+</b> has a close button, and secondary text has more contrast.</li>
+    <li><b>Tutorial</b> reviewed against the firmware: LFO, settings ranges, calibration, SHIFT, V/OCT, Live, links and bank. It reads on a phone and prints clearly.</li>
+  </ul>
+  <h3>When updating</h3>
+  <ul class="prose">
+    <li><b>Everything you had on the module plays an octave higher.</b></li>
+    <li>Notes above G#8 (MIDI 117 to 127) all play the chip's highest note.</li>
+    <li>v2.6 is a beta, like v2.4 and v2.5: it only shows up in the firmware picker of <b>System</b> in admin mode, until it is tested on the module. The stable version is still v2.3.</li>
+  </ul>
+</section>
+
+<section id="v2.5">
+  <h2>v2.5 <span class="silk">739e40b · 2026-12-16 · beta</span></h2>
+  <h3>Module</h3>
+  <ul class="prose">
+    <li><b>Scenes by quarters</b>: with SHIFT, the PATCH knob picks the scene by exact quarters of its travel, one per scene. Before, A had a little less travel and D a little more.</li>
+    <li><b>The knob takes over on its own</b>: when you turn Live off in the editor, W goes back to the knob without having to move it, gliding to where it points, with no jumps.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>Live</b> on the Patch bar: when you select a cell, the module switches to that cell's scene (it sends CC1, the W axis), so you hear the scene you are editing; a click on a scene's letter plays it. Moving the W knob gives it back control, and so does turning Live off: the module goes back to where its knob points. It starts off and needs a MIDI output.</li>
+    <li><b>Live takes the scene back on every click</b>: any cell you select, even in the same scene or the same cell, sends its scene again, so after moving the PATCH knob one click recovers it. The ▶ marks the last scene the editor sent; turning Live on shows a notice explaining it, and a <b>LIVE</b> badge at the top stays visible on every tab.</li>
+    <li><b>🔗 on the bars</b>: the Instrument bar copies the link of the sound you are editing, with the unsaved changes; the Patch bar copies the whole patch (4 scenes × 6 instruments). Opening a patch link adds it as a new patch, overwriting nothing.</li>
+    <li><b>Scene link</b>: with a whole scene selected (double click on its letter), the Patch bar's 🔗 copies only that scene: its 6 instruments and its LFO, without the routing. Opening the link shows the scene and pastes it into A, B, C or D of the open patch; <b>Undo</b> or Ctrl+Z put it back as it was until you edit it.</li>
+    <li><b>Pasting a link</b>: the <b>Paste a link</b> field of the instrument browser (or Ctrl+V outside a text field) opens the same card as the link in the address bar, whether instrument, patch or scene. Ctrl+C on a cell copies its instrument's link (the same as 🔗, with the unsaved changes; with several selected, the last one you touched), ready to paste into a message; Ctrl+V of that same link in the editor pastes it into the selected cells, and any other link opens its card. <b>Two tabs</b>: the editor is edited in one tab only; another tab shows it without saving or sending anything to the module, and <b>Use this tab instead</b> moves it to that tab with the latest save, losing nothing.</li>
+    <li><b>Escape closes any dialog</b> without applying anything, like cancel: the instrument browser, <b>Copy from Patch</b> (back to the library), a shared link's card and the bank's <b>+</b>. With one open, Escape closes it before cutting the note or dropping cells.</li>
+    <li>When adding an instrument from a link, a file or the bank's «+», one from your library is reused only if name and sound match: an instrument with another name no longer comes back under the name of an identical one you have.</li>
+    <li><b>Warning on close</b>: if you close or reload the tab while MIDI messages are still waiting to go out (a SYNC half sent), the browser asks first; with the queue empty, or in a read-only tab, it asks nothing.</li>
+  </ul>
+  <h3>When updating</h3>
+  <ul class="prose">
+    <li>v2.5 is a beta, like v2.4: it only shows up in the firmware picker of <b>System</b> in admin mode, until it is tested on the module. The stable version is still v2.3.</li>
+    <li>With a firmware older than v2.5, turning Live off leaves W on the last scene until you move the knob.</li>
+  </ul>
+</section>
+
+<section id="v2.4">
+  <h2>v2.4 <span class="silk">f11517d · 2026-12-16 · beta</span></h2>
+  <h3>Module</h3>
+  <ul class="prose">
+    <li><b>Changes at once</b>: binding or releasing an axis parameter, changing the play mode, the axis modes or the velocity sensitivity is heard right away. Before, the chip waited for W or the axis to move, and a held note did not take the new sensitivity.</li>
+    <li><b>LFO from any channel</b>: there is a single LFO for the whole chip. An LFO change sent on any channel reaches the chip right away; before, depending on the channel, it waited for W to move.</li>
+    <li><b>CC5 edits the LFO like CC9</b>: it changes all four scenes and stays in the patch, so it no longer turns off when loading an instrument in config mode or when restarting after a save. If the LFO is bound to an axis, CC5 does nothing: the axis rules.</li>
+    <li><b>Last note after the pedal</b>: in MONO, DUO, TRIO and CHORD, a key released and played again with the pedal down becomes the newest; when the pedal lifts, that one plays and not an earlier one.</li>
+    <li><b>Quantize below the root</b>: with positive transpose, notes below the transposed root all played on the root, an octave up; with negative transpose and a high pitch CV, the note left the scale. Now they land on the scale across the whole range.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>Edited cell in view</b>: in the patch grid, the scene row of the cell you are editing is tinted and its scene letter and voice number light up.</li>
+    <li>Labels, sliders and pickers share the row's center, and values sit centered over their slider. Buttons and pickers have the same size in every view.</li>
+    <li>The instrument browser no longer scrolls sideways: the 🔗 button ended up off screen.</li>
+    <li><b>Settings with the module's ranges</b>: each setting in <b>System</b> stops where the module stops; the ranges come from the firmware.</li>
+    <li>Restoring a backup brings settings that are out of range back into the module's range (an invalid option returns to its default, a number is clamped) and lists every setting that changed.</li>
+    <li>Instrument links: the name is limited by characters, so a cut never splits an emoji.</li>
+    <li>Detune 7 and 3 count as the same sound: reimporting your own .dmp uses its existing entry and the cell is not marked as edited because of it.</li>
+  </ul>
+  <h3>When updating</h3>
+  <ul class="prose">
+    <li>v2.4 is a beta: for now it only shows up in the firmware picker of <b>System</b> in admin mode, until it is tested on the module. The stable version is still v2.3.</li>
+    <li>If you use CC5 with the LFO bound to an axis, CC5 stops having an effect: the axis drives the LFO.</li>
+  </ul>
+</section>
+
+<section id="v2.3">
+  <h2>v2.3 <span class="silk">2f31a60 · 2026-12-16</span></h2>
+  <h3>Module</h3>
+  <ul class="prose">
+    <li><b>Each operator in its place</b>: on the module, OP2 and OP3 played with each other's settings compared with what the editor, its preview and the instrument files show. Now the module sounds like the editor.</li>
+    <li><b>Full AMS</b>: AMS 1 gave no tremolo and AMS 2 and 3 sounded like 1. Now all four values reach the chip.</li>
+    <li><b>LFO at once</b>: an LFO sent from the editor or reached by the morph did not reach the chip until the module restarted or went through config mode. Now it plays right away.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>New Patch and Instrument bars</b>: a single icon set, the same actions in the same order and in the same columns.</li>
+    <li><b>Copy and paste between cells</b>: Ctrl+C copies a cell's sound and Ctrl+V pastes it into the selected cells. You can also drag a cell's ⠿, or the Instrument bar's, onto another cell.</li>
+    <li><b>One sound across the scene</b>: a click on a scene's letter (A–D) selects its six cells (Ctrl+click adds another row); then the chosen instrument or Ctrl+V goes to all six. Dropping a cell's ⠿ on the letter fills the scene in one go.</li>
+    <li><b>Patch and instrument files</b>: export and import a whole patch, one .dmp file per cell. The editor's full backup is in <b>System</b>.</li>
+    <li>The diagrams of the eight algorithms are drawn as crisp graphics at any size.</li>
+    <li>Names are saved without leading or trailing spaces; an empty name is not accepted.</li>
+    <li>Restoring a backup rejects a sound with out-of-range values instead of loading it.</li>
+    <li><b>MIDI In</b>: with all six voices busy, the new note takes the voice of the oldest note, as the module does.</li>
+    <li>The sync check and the preview use the same operator order and the same AMS position as the chip.</li>
+    <li><b>Try while you edit</b>: the Instrument bar's ▶ leaves a note playing and ⟳ a looping arpeggio; every change is heard at once. They stop with the same button, with Escape or when you change cell.</li>
+    <li>Escape with several cells selected leaves only the last one you touched.</li>
+    <li>The <b>System</b> sections start closed; the ones you open stay open.</li>
+    <li>This page, linked from the firmware picker in <b>System</b>.</li>
+  </ul>
+  <h3>When updating</h3>
+  <ul class="prose">
+    <li>Update the module to v2.3 from <b>System</b>. Until you update it, a module with v2.2 reports a sync error on patches that use AMS.</li>
+    <li>A patch saved earlier keeps the AMS that already played.</li>
+    <li>A sound saved on the module before v2.3 now plays OP2 and OP3 as the editor shows them. If you tuned it by ear on the module, check it.</li>
+  </ul>
+</section>
+
+<section id="v2.2">
+  <h2>v2.2 <span class="silk">03b529c · 2026-12-15</span></h2>
+  <h3>Module</h3>
+  <ul class="prose">
+    <li><b>Update over MIDI</b>: the firmware updates through the MIDI IN jack, from the editor in Chrome. No programmer needed and no opening the rack. The LED marks each stage; at the end it blinks green three times.</li>
+    <li><b>Editable instrument bank</b>: the config-mode dial holds 0 to 42 instruments, chosen in the editor. The bank travels inside the same update.</li>
+    <li><b>Calibration is kept</b> across updates and the factory reset.</li>
+    <li><b>Out-of-range values</b>: the module clamps them on every input path (MIDI and memory), so an invalid value does not leave the keyboard stuck on a single note.</li>
+    <li><b>Detune 7</b> reaches the chip as instrument files and Furnace write it.</li>
+    <li>The activity LED also blinks on SysEx messages.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>System tab</b>: update the firmware over MIDI, choose the dial bank and test the MIDI interface.</li>
+    <li><b>Tutorial</b> inside the editor, with labs that sound like the module.</li>
+    <li><b>MIDI In</b>: a keyboard connected to the computer plays the instrument you are editing, without a module.</li>
+    <li><b>Instrument links</b>: share an instrument with a link.</li>
+    <li><b>Editing several cells at once</b>: shift+click selects a rectangle, ctrl+click adds or removes; a grayed control (different values) is unified when you touch it.</li>
+    <li>Screen rearranged: Module, Patch and Instrument with title bars; the 8 algorithms as diagrams to pick with one click.</li>
+    <li>The axis modes are called OVERRIDE, MORPH and PATCH+CV.</li>
+  </ul>
+</section>
+
+<section id="v2.1">
+  <h2>v2.1 <span class="silk">a85ddd6 · 2026-08-26</span></h2>
+  <h3>Module</h3>
+  <ul class="prose">
+    <li><b>Factory bank detune as it was written</b>: detune goes from 0 to 6 (3 = no detune) and the module translates it to the chip's format when writing it. The factory instruments play with the detune they were designed with.</li>
+    <li><b>Slap Bass and Solid Bass</b> normalized to the same detune scale as the rest.</li>
+  </ul>
+</section>
+
+<section id="v2.0">
+  <h2>v2.0 <span class="silk">ad9cb64 · 2026-08-24</span></h2>
+  <h3>Module</h3>
+  <ul class="prose">
+    <li><b>Instrument tuning</b>: new pitch engine, true 1V/oct, A4 = 440 Hz verified, ±1.3 cents over ~8.7 octaves. MIDI and CV converge on the same model.</li>
+    <li><b>Quantizer with scales</b>: off, chromatic, major, natural minor, harmonic minor, dorian, pentatonic major and pentatonic minor. Dial on the Z trimmer (config mode); transpose picks the root.</li>
+    <li><b>43 factory instruments</b>: dial on the knob (config mode) with a preview on scene A; position 0 undoes.</li>
+    <li><b>True bipolar CV</b>: the attenuverters cross zero, so a patched LFO sweeps the full morph from A to D.</li>
+    <li><b>Per-axis modulation</b>: each axis has its own mode; independent CC holds per axis.</li>
+    <li>Sustain pedal that respects the keys you keep playing; CC120/123 (panic and DAW stop); CC120 resyncs the sequencer to the downbeat.</li>
+    <li>Pitch bend works together with the quantizer (it bends from the quantized note).</li>
+    <li>Saving without audio dropouts; non-blocking sync confirmation (green/red).</li>
+    <li>Changing mode repaints the timbre at once.</li>
+    <li><b>Jack notice on the LED</b>: triple green blink when plugging and red when unplugging X/Y/Z. A CV held near 0 V for more than half a second reads as unplugged.</li>
+    <li>Per-unit calibration (rests and attenuverter centers) with instant capture.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li>Imports .tfi, .dmp, .vgi and .fui instruments (DefleMask, TFM, Furnace) with a preview in the browser; exports to .dmp.</li>
+    <li>Restoring a backup checks the file's version and shape and asks for confirmation; a damaged backup no longer leaves the app blank.</li>
+    <li>Rest calibration in <b>System</b>.</li>
+  </ul>
+  <h3>When updating</h3>
+  <ul class="prose">
+    <li>v2 resets the module's memory (new format, once only): make a backup from the editor first, calibrate again afterwards and update editor and firmware together.</li>
+  </ul>
+</section>
+
+</main>
+</div>
+<script type="module" src="manual-doc/lang.js"></script>
+</html>

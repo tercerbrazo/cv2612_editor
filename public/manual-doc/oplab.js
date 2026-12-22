@@ -1,3 +1,4 @@
+import { tr } from './lang.js'
 import { mulRatio } from './num.js'
 import { register, toggleSound, update } from './audio.js'
 import { css, cssColor, fitCanvas, MIN_TEXT_PX, REDRAW, reserveText } from './draw.js'
@@ -9,8 +10,8 @@ import { ENV_VIEW, envelopeCurve, kcodeOf } from './ym2612.js'
   const root = document.getElementById('oplab'); if (!root) return
   const { gateS: GATE, totalS: SECONDS, dbRange } = ENV_VIEW, KCODE = kcodeOf(DRAW_PITCH.fnum, DRAW_PITCH.block)
   const PARAMS = [
-    ['ar', 'Ataque', 31], ['d1', 'Primera caída', 31], ['sl', 'Nivel de sustain', 15], ['d2', 'Segunda caída', 31],
-    ['rr', 'Release', 15], ['tl', 'Nivel (al revés)', 127], ['mul', 'Multiplier', 15], ['rs', 'Rate scaling', 3],
+    ['ar', tr('Ataque', 'Attack'), 31], ['d1', tr('Primera caída', 'First decay'), 31], ['sl', tr('Nivel de sustain', 'Sustain level'), 15], ['d2', tr('Segunda caída', 'Second decay'), 31],
+    ['rr', 'Release', 15], ['tl', tr('Nivel (al revés)', 'Level (reversed)'), 127], ['mul', 'Multiplier', 15], ['rs', 'Rate scaling', 3],
   ]
   const PRESETS = {
     pluck: { car: op({ d1: 10, sl: 6, d2: 4, rr: 7 }), mod: op({ d1: 12, sl: 15, tl: 24 }) },
@@ -22,7 +23,7 @@ import { ENV_VIEW, envelopeCurve, kcodeOf } from './ym2612.js'
   let which = 'car'
   // editor operator order is S1, S3, S2, S4: S1 modulates S2 in algorithm 4; S3 -> S4 stays silent
   const chipInst = () => inst(4, 0, [state.mod, MUTED, state.car, MUTED])
-  const lab = register('oplab', { idle: '▶ Escuchar', scene: () => noteScene(chipInst(), { gate: GATE, loop: SECONDS }) })
+  const lab = register('oplab', { idle: tr('▶ Escuchar', '▶ Listen'), scene: () => noteScene(chipInst(), { gate: GATE, loop: SECONDS }) })
   const sliders = root.querySelector('#op-sliders'), say = root.querySelector('#op-say'), cv = root.querySelector('#op-env')
   const inputs = {}
   for (const [k, name, max] of PARAMS) {
@@ -33,21 +34,21 @@ import { ENV_VIEW, envelopeCurve, kcodeOf } from './ym2612.js'
     inputs[k] = i; sliders.append(l)
   }
   const TXT = {
-    car: 'La portadora es lo que escuchás: su envolvente es el volumen de la nota.',
-    mod: 'La moduladora no se escucha: su envolvente es el brillo. Si cae rápido, la nota arranca brillante y se apaga hacia un seno.',
+    car: tr('La portadora es lo que escuchás: su envolvente es el volumen de la nota.', 'The carrier is what you hear: its envelope is the note\'s volume.'),
+    mod: tr('La moduladora no se escucha: su envolvente es el brillo. Si cae rápido, la nota arranca brillante y se apaga hacia un seno.', 'You do not hear the modulator: its envelope is the brightness. If it falls fast, the note starts bright and fades toward a sine.'),
   }
   function draw() {
     const dpr = fitCanvas(cv), ctx = cv.getContext('2d'), W = cv.width / dpr, H = cv.height / dpr
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
     const y = (db) => 8 + (Math.min(db, dbRange) / dbRange) * (H - 22), xg = (GATE / SECONDS) * W, mono = css('--f-mono')
     ctx.strokeStyle = cssColor('--line'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xg, 0); ctx.lineTo(xg, H); ctx.stroke()
-    ctx.font = `700 ${MIN_TEXT_PX}px ${mono}`; ctx.fillStyle = cssColor('--muted'); ctx.fillText('soltás', xg + 4, H - 4)
+    ctx.font = `700 ${MIN_TEXT_PX}px ${mono}`; ctx.fillStyle = cssColor('--muted'); ctx.fillText(tr('soltás', 'release'), xg + 4, H - 4)
     for (const k of ['mod', 'car']) {
       const { db } = envelopeCurve(state[k], { kcode: KCODE }), sel = k === which
       ctx.strokeStyle = k === 'car' ? cssColor('--accent') : cssColor('--fg'); ctx.globalAlpha = sel ? 1 : 0.35; ctx.lineWidth = sel ? 2.5 : 1.5
       ctx.beginPath(); db.forEach((a, i) => { const x = (i / (db.length - 1)) * W; i ? ctx.lineTo(x, y(a)) : ctx.moveTo(x, y(a)) }); ctx.stroke()
     }
-    ctx.globalAlpha = 1; ctx.fillStyle = cssColor('--accent'); ctx.fillText('portadora', W - 170, 14); ctx.fillStyle = cssColor('--fg'); ctx.fillText('moduladora', W - 88, 14)
+    ctx.globalAlpha = 1; ctx.fillStyle = cssColor('--accent'); ctx.fillText(tr('portadora', 'carrier'), W - 170, 14); ctx.fillStyle = cssColor('--fg'); ctx.fillText(tr('moduladora', 'modulator'), W - 88, 14)
   }
   function show() {
     for (const [k] of PARAMS) { inputs[k].value = state[which][k]; inputs[k].previousElementSibling.textContent = k === 'mul' ? mulRatio(state[which].mul) : state[which][k] }

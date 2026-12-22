@@ -1,11 +1,12 @@
+import { tr } from './lang.js'
 import { evenZone, fwData, zoneCentre } from './fw.js'
 import { bipolarKnob } from './knob.js'
 
 // Config-mode dial and scale list, from the firmware facts in #fw-data.
 ;(() => {
   const fw = fwData()
-  const ES = { 'chromatic': 'Cromática', 'major (ionian)': 'Mayor', 'natural minor': 'Menor natural', 'harmonic minor': 'Menor armónica',
-    'dorian': 'Dórica', 'pentatonic major': 'Pentatónica mayor', 'pentatonic minor': 'Pentatónica menor' }
+  const ES = { 'chromatic': tr('Cromática', 'Chromatic'), 'major (ionian)': tr('Mayor', 'Major'), 'natural minor': tr('Menor natural', 'Natural minor'), 'harmonic minor': tr('Menor armónica', 'Harmonic minor'),
+    'dorian': tr('Dórica', 'Dorian'), 'pentatonic major': tr('Pentatónica mayor', 'Pentatonic major'), 'pentatonic minor': tr('Pentatónica menor', 'Pentatonic minor') }
   const list = document.getElementById('scale-list')
   fw.scales.forEach((sc) => {
     const li = document.createElement('li')
@@ -30,14 +31,14 @@ import { bipolarKnob } from './knob.js'
     const z = +inp.value
     clearInterval(blink)
     if (z === 0) {
-      name.textContent = 'Volver a lo guardado'
-      pos.textContent = `posición 0 (de 0 a ${n}) · el LED parpadea en rojo, verde, azul o gris según la escena (A, B, C, D)`
+      name.textContent = tr('Volver a lo guardado', 'Back to what is stored')
+      pos.textContent = tr(`posición 0 (de 0 a ${n}) · el LED parpadea en rojo, verde, azul o gris según la escena (A, B, C, D)`, `position 0 (of 0 to ${n}) · the LED blinks red, green, blue or gray depending on the scene (A, B, C, D)`)
       let on = true; led.style.setProperty('--c', 'var(--scene-a)')
       blink = setInterval(() => { on = !on; led.style.setProperty('--c', on ? 'var(--scene-a)' : 'var(--led-off)') }, 256)
     } else {
       const it = fw.instruments[z - 1]
       name.textContent = it.name
-      pos.textContent = `posición ${z} (de 0 a ${n})`
+      pos.textContent = tr(`posición ${z} (de 0 a ${n})`, `position ${z} (of 0 to ${n})`)
       led.style.setProperty('--c', it.led)
     }
   }

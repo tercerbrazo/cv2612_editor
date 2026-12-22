@@ -931,6 +931,19 @@ svg.icon
 #app
   nav.view-tabs
     margin: 12px auto
+    // the language pair closes the bar: as tall as the tabs, only as wide as its names
+    .lang-switch
+      display: flex
+      flex: none
+      margin: 0
+      padding: 0
+      min-width: 0
+      border: 0
+      border-left: 1px solid $white
+      button
+        flex: none
+        height: auto
+        padding: 0 0.8em
   // a tab that does not own the editor: shown, dimmed, not operable
   > [inert]
     opacity: 0.6

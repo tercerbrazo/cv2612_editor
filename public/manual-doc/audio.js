@@ -1,3 +1,4 @@
+import { tr } from './lang.js'
 import { levelGain, makeChip, momentaryMax, renderSound, YM_SAMPLE_RATE } from './ym2612.js'
 
 // Every lab sounds through here: one AudioContext, one chip worklet per sounding lab, levelled to TARGET_LUFS.
@@ -68,7 +69,7 @@ function stop(lab) {
   clearTimeout(pendingMeasure.get(lab)?.timer)
   pendingMeasure.delete(lab)
   lab.onSilence?.()
-  if (lab.btn) { lab.btn.setAttribute('aria-pressed', 'false'); lab.btn.textContent = lab.idle || '▶ Escuchar' }
+  if (lab.btn) { lab.btn.setAttribute('aria-pressed', 'false'); lab.btn.textContent = lab.idle || tr('▶ Escuchar', '▶ Listen') }
 }
 const silenceOthers = (except) => { for (const l of [...NODES.keys()]) if (l !== except) stop(l) }
 
@@ -87,12 +88,12 @@ async function toggleSound(btn, lab) {
   try {
     if (isSounding(lab)) return stop(lab)
     await start(lab)
-    btn.setAttribute('aria-pressed', 'true'); btn.textContent = '■ Parar'
-  } catch (e) { btn.textContent = 'Este navegador no deja reproducir audio acá'; throw e }
+    btn.setAttribute('aria-pressed', 'true'); btn.textContent = tr('■ Parar', '■ Stop')
+  } catch (e) { btn.textContent = tr('Este navegador no deja reproducir audio acá', 'This browser does not allow audio playback here'); throw e }
 }
 // one more note, from the start
 async function play(lab) {
-  try { await start(lab) } catch (e) { if (lab.btn) lab.btn.textContent = 'Este navegador no deja reproducir audio acá'; throw e }
+  try { await start(lab) } catch (e) { if (lab.btn) lab.btn.textContent = tr('Este navegador no deja reproducir audio acá', 'This browser does not allow audio playback here'); throw e }
 }
 
 // the chip worklet loads on the shared context whichever lab opens it, so a lab that sounds first cannot leave it out
