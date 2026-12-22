@@ -22,6 +22,7 @@ import { encodeChannel } from '../src/utils/channelBytes.ts'
 import * as EL from '../src/utils/eepromLayout.gen.ts'
 import { parseIntelHex } from '../src/utils/ispFlasher.ts'
 import { defaultBankIds, factoryLibrary } from '../src/utils/persist.ts'
+import { STORAGE_KEY } from '../src/utils/storage.ts'
 import { FW_MAIN_TARGET, startBrowser, until } from './browser-harness.mjs'
 import { FACTORY_JSON } from './factory-bank.mjs'
 import { makeFakeUno, powerUp } from './fake-isp-chip.mjs'
@@ -499,6 +500,10 @@ try {
     'needs the box ticked',
   )
   await click(`document.querySelector('.flasher.factory-reset label.choice')`)
+  // the module flashed above runs a release; the fixture is firmware main's stream
+  await js(
+    `(() => { const k = ${JSON.stringify(STORAGE_KEY.fwTarget)}, v = '{"v":1,"version":"main","from":"pick"}'; localStorage.setItem(k, v); dispatchEvent(new StorageEvent('storage', { key: k, newValue: v })) })()`,
+  )
   await click(button('Reset to factory'))
   // the editor_reset.hex fixture IS this capture: cv2612_fw test/test_editor_reset.cpp replays it
   const fixture = new URL('./fixtures/editor_reset.hex', import.meta.url)
