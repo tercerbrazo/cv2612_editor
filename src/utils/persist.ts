@@ -59,7 +59,28 @@ export const MIGRATIONS: readonly Migration[] = [
     bank: s.bank && { ...s.bank, name: '', file: '' },
     version: 18,
   }),
+  // 19: SSG-EG per operator, off in every sound saved before it
+  (s) => ({ ...withSsgOff(s), version: 19 }),
 ]
+
+// the last version whose sounds carry no SSG-EG
+export const PRE_SSG_VERSION = 18
+
+// every operator list under v, its operators without an ssg given one at 0
+export function withSsgOff<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(withSsgOff) as T
+  if (!v || typeof v !== 'object') return v
+  const out = Object.fromEntries(
+    Object.entries(v).map(([k, x]) => [k, withSsgOff(x)]),
+  ) as Raw
+  if (Array.isArray(out.operators))
+    out.operators = out.operators.map((op: unknown) =>
+      op && typeof op === 'object' && !Array.isArray(op) && !('ssg' in op)
+        ? { ...op, ssg: 0 }
+        : op,
+    )
+  return out as T
+}
 
 // saves (and backups) older than this carry no bank
 export const BANK_SINCE_VERSION = 17
@@ -98,7 +119,8 @@ export function factoryLibrary(bank: readonly FactoryEntry[]): Library {
         {
           id,
           name,
-          instrument,
+          // src/instruments.json is the firmware's bank source: no SSG-EG there
+          instrument: withSsgOff(instrument),
           system: true,
         } as LibraryEntry,
       ]

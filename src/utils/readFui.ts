@@ -53,7 +53,6 @@ const readFuiLegacy = (
   const operators: Operator[] = OP_NAMES.map((name, i) => {
     const o = pos + i * 32
     r.unsupported(name, 'DT2', data[o + 7])
-    r.unsupported(name, 'SSG-EG', data[o + 11])
     const enabled = version < 114 || data[o + 20] !== 0
     if (!enabled)
       r.note(`${name} is disabled in the file; it is muted (level ${MUTED_TL})`)
@@ -68,6 +67,7 @@ const readFuiLegacy = (
       rs: r.field(`${name} rate scaling`, data[o + 8], 2),
       det: r.detune(name, data[o + 9]),
       d2: r.field(`${name} decay 2`, data[o + 10], 5),
+      ssg: r.field(`${name} SSG-EG`, data[o + 11], 4),
     }
   })
   return { al, fb, fms, ams, operators } as Instrument
@@ -99,7 +99,6 @@ const parseFMBlock = (
     const enabled = ((flags >> (4 + i)) & 1) === 1
     if (!enabled)
       r.note(`${name} is disabled in the file; it is muted (level ${MUTED_TL})`)
-    r.unsupported(name, 'SSG-EG', d[o + 6] & 0x0f)
     r.unsupported(name, 'DT2', (d[o + 7] >> 3) & 0x03)
     return {
       det: r.detune(name, (d[o] >> 4) & 0x07),
@@ -110,6 +109,7 @@ const parseFMBlock = (
       am: (d[o + 3] >> 7) & 0x01,
       d1: d[o + 3] & 0x1f,
       d2: d[o + 4] & 0x1f,
+      ssg: d[o + 6] & 0x0f,
       sl: (d[o + 5] >> 4) & 0x0f,
       rr: d[o + 5] & 0x0f,
     }

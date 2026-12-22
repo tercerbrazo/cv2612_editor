@@ -16,6 +16,8 @@ import {
   PARAM_CC_OFFSET,
   PARAM_INDEX_HI,
   PARAM_NAMES,
+  SSG_BITS,
+  SSG_INDEX,
 } from './fwProtocol.gen.ts'
 import { MOD_MODE_MENU, MOD_MODE_NAMES } from './modModes.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
@@ -91,9 +93,10 @@ const paramTitle: Record<Param, string> = {
   det: 'Detune',
   rs: 'Rate Scaling',
   am: 'Amplitude Modulation',
+  ssg: 'SSG-EG',
 }
 
-const paramBitness = PARAM_BITS
+const paramBitness = { ...PARAM_BITS, ssg: SSG_BITS }
 
 type ParamOption = { label: string; value: number }
 
@@ -189,6 +192,12 @@ const getParamMidiCc = (
   const scene_offset = sid === 0 || sid === 2 ? 0 : PARAM_INDEX_HI
   const offset = PARAM_CC_OFFSET + scene_offset
 
+  // SSG-EG: CCs past the last operator, scenes A/C then B/D
+  if (id === 'ssg')
+    return {
+      ch,
+      cc: PARAM_CC_OFFSET + SSG_INDEX + (sid & 1) * OPERATORS_COUNT + op,
+    }
   const index = PARAM_INDEXES.indexOf(id)
   if (index < 0) throw new Error(`no CC for parameter ${id}`)
 
@@ -214,7 +223,13 @@ const getParamBindingIndex = (
   id: Param,
   op: OperatorId,
 ): number | undefined => {
-  if (isSettingParam(id) || id === 'lr' || id === 'am' || id === 'rs') {
+  if (
+    isSettingParam(id) ||
+    id === 'lr' ||
+    id === 'am' ||
+    id === 'rs' ||
+    id === 'ssg'
+  ) {
     return undefined
   }
   const index = PARAM_INDEXES.indexOf(id)

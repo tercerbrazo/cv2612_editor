@@ -166,6 +166,41 @@ ok(
   `a loaded bank file reaches the module: ${loadedImages.length} banks decoded from the MIDI update, 2 from the simulated ICSP chip`,
 )
 
+// SSG-EG: a bank that uses it is a version 2 file; one without stays version 1, read with it off
+{
+  const full = BANK_CASES.find(([n]) => n === 'full')[1]
+  const good = JSON.parse(save('Good', full, userLibrary))
+  const uses = good.positions.some((p) => p.operators.some((o) => o.ssg))
+  assert.ok(uses, 'the full bank case carries SSG-EG somewhere')
+  assert.equal(good.version, 2, 'a bank using SSG-EG saves as version 2')
+  const plain = structuredClone(good)
+  for (const p of plain.positions) for (const o of p.operators) o.ssg = 0
+  const resaved = encodeBankFile(
+    'Plain',
+    plain.positions.map(({ name, ...instrument }) => ({ name, instrument })),
+  )
+  assert.equal(resaved.version, 1, 'a bank without SSG-EG saves as version 1')
+  const v1 = structuredClone(plain)
+  v1.version = 1
+  for (const p of v1.positions) for (const o of p.operators) delete o.ssg
+  const read = readBankFile(JSON.stringify(v1))
+  assert.ok(read.ok, read.reason)
+  assert.ok(
+    read.file.positions.every((p) =>
+      p.instrument.operators.every((o) => o.ssg === 0),
+    ),
+    'a version 1 file loads with SSG-EG off',
+  )
+  const v2 = readBankFile(JSON.stringify(good))
+  assert.ok(v2.ok, v2.reason)
+  assert.deepEqual(
+    v2.file.positions.map((p) => p.instrument.operators.map((o) => o.ssg)),
+    good.positions.map((p) => p.operators.map((o) => o.ssg)),
+    'a version 2 file keeps every SSG-EG',
+  )
+  ok('bank files: SSG-EG makes a version 2 file; version 1 loads with it off')
+}
+
 // refusals: each with its reason, from one valid file
 {
   const full = BANK_CASES.find(([n]) => n === 'full')[1]
@@ -206,16 +241,16 @@ ok(
     [
       'unknown version',
       edit((f) => {
-        f.version = 2
+        f.version = 3
       }),
-      'Bank file version 2; this editor reads 1.',
+      'Bank file version 3; this editor reads 1 and 2.',
     ],
     [
       'no version',
       edit((f) => {
         delete f.version
       }),
-      'Bank file version undefined; this editor reads 1.',
+      'Bank file version undefined; this editor reads 1 and 2.',
     ],
     [
       'unknown field',
@@ -318,7 +353,7 @@ ok(
 
 // the backup carries the bank; one from before the bank keeps the bank in use
 {
-  assert.equal(CURRENT_VERSION, 18)
+  assert.equal(CURRENT_VERSION, 19)
   assert.equal(BANK_SINCE_VERSION, 17)
   const v15 = JSON.parse(
     readFileSync(new URL('./fixtures/state-v15.json', import.meta.url), 'utf8'),

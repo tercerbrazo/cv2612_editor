@@ -1,5 +1,5 @@
 import React from 'react'
-import { resetOperator } from './context'
+import { resetOperator, useParam } from './context'
 import Envelope from './envelope'
 import Slider from './slider'
 import { OP_TO_DIGIT } from './utils/carriers'
@@ -24,6 +24,13 @@ const Operator = ({
   fbZero = false,
 }: OperatorProps) => {
   const digit = OP_TO_DIGIT[op]
+  const ssg = useParam('ssg', op)
+  const ar = useParam('ar', op)
+  const ssgTitle = `SSG-EG — repeats the envelope; set per scene, it follows D2's axis. The preview plays it, the drawing above does not show it${
+    ssg.value >= 8 && ar.value < 31
+      ? '. AR below 31: the real chip may not follow the shape'
+      : ''
+  } - ${ssg.ccHint}`
   const tl = (
     <Slider
       id="tl"
@@ -80,7 +87,7 @@ const Operator = ({
           onClick={() => resetOperator(op)}
         />
       </div>
-      {/* grouped by spacing: pitch and level, the envelope, then rate scaling and AM */}
+      {/* grouped by spacing: pitch and level, the envelope, then rate scaling, AM and SSG-EG */}
       <Slider id="mul" op={op} />
       <Slider id="det" op={op} />
       {tl}
@@ -89,6 +96,7 @@ const Operator = ({
       <div className="op-minor">
         <Slider id="rs" op={op} />
         <Slider id="am" op={op} inert={amInert} />
+        <Slider id="ssg" op={op} dataTitle={ssgTitle} />
       </div>
     </div>
   )

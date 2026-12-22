@@ -324,7 +324,9 @@ const randomState = (user = 'u') => {
 
 // --- sync stream, decoded as the firmware's PROTOCOL.md describes it, gives the state back ---
 const PROTOCOL = {
-  paramCc: (cc) => (cc >= 9 && cc <= 54) || (cc >= 73 && cc <= 118),
+  paramCc: (cc) => (cc >= 9 && cc <= 62) || (cc >= 73 && cc <= 118),
+  // CC 55-58 SSG-EG op 1-4 of scene A/C, 59-62 of scene B/D; value >> 3
+  ssgCc: (cc) => cc >= 55 && cc <= 62,
   channelIndex: ['lfo', 'lr', 'al', 'fb', 'ams', 'fms'],
   opIndex: ['ar', 'd1', 'sl', 'd2', 'rr', 'tl', 'mul', 'det', 'rs', 'am'],
   shift: {
@@ -407,8 +409,14 @@ function decodeSync(msgs) {
         `channel ${ch}: CC ${cc} is not a parameter CC`,
       )
       let index = cc - 9
-      const scene = (ch >= 6 ? 2 : 0) + (index >= 64 ? 1 : 0)
       const voice = ch % 6
+      if (PROTOCOL.ssgCc(cc)) {
+        const k = cc - 55
+        const scene = (ch >= 6 ? 2 : 0) + (k >= 4 ? 1 : 0)
+        m.scenes[scene].channels[voice].operators[k % 4].ssg = v >> 3
+        continue
+      }
+      const scene = (ch >= 6 ? 2 : 0) + (index >= 64 ? 1 : 0)
       index &= 63
       if (index < 6) {
         const k = PROTOCOL.channelIndex[index]

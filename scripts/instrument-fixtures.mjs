@@ -179,7 +179,7 @@ export const ENCODE = {
         (o.am << 7) | o.d1,
         o.d2,
         (o.sl << 4) | o.rr,
-        0,
+        o.ssg,
         0,
       ]),
     }),
@@ -198,6 +198,7 @@ export const ENCODE = {
           8: o.rs,
           9: o.det,
           10: o.d2,
+          11: o.ssg,
           20: 1,
         })
         return b
@@ -206,5 +207,5 @@ export const ENCODE = {
     ),
 }
 function tfiOpOf(o) {
-  return [o.mul, o.det, o.tl, o.rs, o.ar, o.d1, o.d2, o.rr, o.sl, 0]
+  return [o.mul, o.det, o.tl, o.rs, o.ar, o.d1, o.d2, o.rr, o.sl, o.ssg]
 }

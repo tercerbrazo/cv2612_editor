@@ -6,7 +6,17 @@ export const CHANNEL_T_LEN = CHANNEL_T_BYTES
 
 type ChannelFields = Record<'al' | 'fb' | 'fms' | 'ams', number> & {
   operators: readonly Record<
-    'mul' | 'det' | 'tl' | 'ar' | 'rs' | 'd1' | 'am' | 'd2' | 'rr' | 'sl',
+    | 'mul'
+    | 'det'
+    | 'tl'
+    | 'ar'
+    | 'rs'
+    | 'd1'
+    | 'am'
+    | 'd2'
+    | 'rr'
+    | 'sl'
+    | 'ssg',
     number
   >[]
 }
@@ -21,8 +31,8 @@ export function encodeChannel(ch: ChannelFields, lr: number): number[] {
       (op.mul & 15) | ((op.det & 7) << 4),
       op.tl & 0x7f,
       (op.ar & 31) | ((op.rs & 3) << 6),
-      (op.d1 & 31) | ((op.am & 1) << 7),
-      op.d2 & 31,
+      (op.d1 & 31) | (((op.ssg >> 3) & 1) << 6) | ((op.am & 1) << 7),
+      (op.d2 & 31) | ((op.ssg & 7) << 5),
       (op.rr & 15) | ((op.sl & 15) << 4),
     )
   if (out.length !== CHANNEL_T_LEN)

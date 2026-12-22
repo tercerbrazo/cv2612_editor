@@ -112,6 +112,7 @@ export const TEST_INSTRUMENT: Instrument = {
     det: 3,
     rs: 0,
     am: 0,
+    ssg: 0,
   })) as Instrument['operators'],
 }
 

@@ -33,7 +33,6 @@ const readVGI = (
       r.note(
         `${name} decay byte ${data[p + 5]} has bits 5-6 set; they were ignored`,
       )
-    r.unsupported(name, 'SSG-EG', data[p + 9])
     return {
       mul: r.field(`${name} multiplier`, data[p + 0], 4),
       det: r.detune(name, data[p + 1]),
@@ -43,6 +42,7 @@ const readVGI = (
       am: data[p + 5] >> 7,
       d1: data[p + 5] & 0x1f,
       d2: r.field(`${name} decay 2`, data[p + 6], 5),
+      ssg: r.field(`${name} SSG-EG`, data[p + 9], 4),
       rr: r.field(`${name} release`, data[p + 7], 4),
       sl: r.field(`${name} sustain level`, data[p + 8], 4),
     }

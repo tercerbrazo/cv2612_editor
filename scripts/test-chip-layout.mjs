@@ -49,18 +49,25 @@ for (let n = 0; n < 2000; n++) {
       op.det,
       `op ${i} DET stays in the file domain`,
     )
-    for (const [k, reg] of [
-      [1, 0x40],
-      [2, 0x50],
-      [3, 0x60],
-      [4, 0x70],
-      [5, 0x80],
+    // channel_t keeps SSG-EG in the spare bits of the D1 (bit 6) and D2 (bits 5-7) bytes
+    for (const [k, reg, chipBits] of [
+      [1, 0x40, 0xff],
+      [2, 0x50, 0xff],
+      [3, 0x60, 0xbf],
+      [4, 0x70, 0x1f],
+      [5, 0x80, 0xff],
     ])
       assert.equal(
-        s[k],
+        s[k] & chipBits,
         chip.get(base + reg - 0x30),
         `op ${i} register 0x${(base + reg - 0x30).toString(16)}`,
       )
+    assert.equal(
+      (((s[3] >> 6) & 1) << 3) | (s[4] >> 5),
+      chip.get(base + 0x60),
+      `op ${i} SSG-EG: stored bits vs register 0x${(base + 0x60).toString(16)}`,
+    )
+    assert.equal(chip.get(base + 0x60), op.ssg, `op ${i} SSG-EG value`)
   })
   checked++
 }

@@ -16,6 +16,7 @@ import {
   MIGRATIONS,
   OLDEST_READABLE,
   restoreState,
+  withSsgOff,
 } from '../src/utils/persist.ts'
 import { sameInstrument } from '../src/utils/sameInstrument.ts'
 import {
@@ -105,8 +106,8 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
   assert.equal(mineBefore.length, 1, 'the fixture has one user instrument')
   assert.deepEqual(
     mineAfter,
-    mineBefore,
-    'user instruments come through untouched, same ids',
+    withSsgOff(mineBefore),
+    'user instruments come through untouched, same ids, SSG-EG off',
   )
   assert.equal(
     Object.values(s.library).filter((e) => e.system).length,
@@ -130,7 +131,11 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
   before.forEach((ch, i) => {
     const { origin: _o, ...sound } = ch
     const { origin: _n, ...soundAfter } = after[i]
-    assert.deepEqual(soundAfter, sound, `channel ${i} sounds the same`)
+    assert.deepEqual(
+      soundAfter,
+      withSsgOff(sound),
+      `channel ${i} sounds the same`,
+    )
     assert.equal(
       s.library[after[i].origin].name,
       v15.library[ch.origin].name,
@@ -153,6 +158,44 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
   ok(
     'the real v15 save loads: user instrument, both patches, every channel and its instrument name',
   )
+}
+
+// 19: every operator saved before SSG-EG gets it off, and one saved with it keeps it
+{
+  const r = restoreState(clone(v15), factory, defaults)
+  const ops = [
+    ...Object.values(r.state.library).flatMap((e) => e.instrument.operators),
+    ...channels(r.state).flatMap((ch) => ch.operators),
+  ]
+  assert.ok(ops.length > 4 * 24, `only ${ops.length} operators looked at`)
+  assert.ok(
+    ops.every((o) => o.ssg === 0),
+    'an operator saved before SSG-EG must load with it off',
+  )
+  const saved = clone(r.state)
+  const ch = Object.values(saved.patches)[1].scenes[2].channels[4]
+  ch.operators[3].ssg = 13
+  const again = restoreState(saved, factory, defaults)
+  assert.ok(again.ok, again.reason)
+  assert.equal(
+    Object.values(again.state.patches)[1].scenes[2].channels[4].operators[3]
+      .ssg,
+    13,
+    'SSG-EG saved by this version comes back',
+  )
+  const bad = clone(r.state)
+  Object.values(bad.patches)[1].scenes[0].channels[0].operators[0].ssg = 16
+  assert.equal(
+    restoreState(bad, factory, defaults).ok,
+    false,
+    'SSG-EG 16 is no value the field can hold: the save is refused',
+  )
+  assert.deepEqual(
+    withSsgOff({ operators: [{ ssg: 9 }, {}] }),
+    { operators: [{ ssg: 9 }, { ssg: 0 }] },
+    'withSsgOff fills only the operators without one',
+  )
+  ok('version 19: SSG-EG off in older saves, kept in new ones, range-checked')
 }
 
 // factory changes reach existing users; a removed one does not break their channels

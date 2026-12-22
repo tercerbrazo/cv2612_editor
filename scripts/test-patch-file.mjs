@@ -12,6 +12,7 @@ import {
   CURRENT_VERSION,
   factoryLibrary,
   INIT_INSTRUMENT_ID,
+  PRE_SSG_VERSION,
 } from '../src/utils/persist.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import { FACTORY_SOUNDS } from './factory-bank.mjs'
@@ -113,6 +114,29 @@ assert.match(
   refused({ ...file, version: CURRENT_VERSION + 1 }),
   /editor version/,
 )
+// the version before SSG-EG still opens, every operator with it off
+{
+  const old = structuredClone(file)
+  old.version = PRE_SSG_VERSION
+  const strip = (inst) => {
+    for (const o of inst.operators) delete o.ssg
+  }
+  for (const s of old.patch.scenes) for (const c of s.channels) strip(c)
+  for (const s of Object.values(old.sources)) strip(s.instrument)
+  const r = readPatchFile(JSON.stringify(old), init)
+  assert.ok(r.ok, r.reason)
+  assert.equal(r.file.version, CURRENT_VERSION)
+  assert.ok(
+    r.file.patch.scenes.every((s) =>
+      s.channels.every((c) => c.operators.every((o) => o.ssg === 0)),
+    ),
+    'a pre-SSG patch file opens with SSG-EG off',
+  )
+  assert.match(
+    refused({ ...old, version: PRE_SSG_VERSION - 1 }),
+    /editor version/,
+  )
+}
 const broken = [
   (f) => (f.patch.scenes[0].channels[0].operators[0].tl = '99'),
   (f) => f.patch.scenes.pop(),

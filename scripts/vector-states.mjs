@@ -17,6 +17,7 @@ const op = (sid, cid, o) => ({
   d2: (sid * 3 + cid) % 32,
   rr: (o + cid * 2) % 16,
   sl: (sid + o * 3) % 16,
+  ssg: (sid * 5 + cid * 3 + o) % 16,
 })
 
 const zeroOp = () => ({
@@ -30,6 +31,7 @@ const zeroOp = () => ({
   d2: 0,
   rr: 0,
   sl: 0,
+  ssg: 0,
 })
 
 const scene = (sid, rich) => ({

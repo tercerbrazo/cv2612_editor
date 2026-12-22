@@ -168,6 +168,7 @@ type PatchOp = {
   d2: number // decay-2 rate 0..31
   rr: number // release rate 0..15
   sl: number // sustain level (D1L) 0..15
+  ssg: number // SSG-EG 0..15: bit 3 on, bits 2-0 shape
 }
 
 // one decoded channel_t: what the chip is actually playing on this channel
@@ -259,6 +260,7 @@ export const decodePatchChannel = (b: Uint8Array): PatchChannelState => ({
       d2: b[o + 4] & 31,
       rr: b[o + 5] & 15,
       sl: (b[o + 5] >> 4) & 15,
+      ssg: (((b[o + 3] >> 6) & 1) << 3) | ((b[o + 4] >> 5) & 7),
     }
   }),
 })

@@ -33,9 +33,7 @@ const writeDmp = (inst: Instrument): number[] => {
     bytes.push(op.rs)
     bytes.push(op.det)
     bytes.push(op.d2)
-
-    // SSG-EG (not modeled)
-    bytes.push(0)
+    bytes.push(op.ssg)
   }
 
   return bytes
