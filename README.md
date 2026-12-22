@@ -94,6 +94,15 @@ the output of any that fails and a summary. Each also runs alone, for example
 | `test-app-update`, `test-error-handling`, `test-licenses`, `test-internal-refs` | deferred reload on deploy; ignored errors say why; licences; no internal codes |
 | `test-browser` (`yarn test:browser`) | the production build in headless Chrome |
 
+## Versions and changelog
+
+The editor, the firmware and the manual share one version, `vX.Y`, from the firmware's
+`src/version.h` (`src/utils/version.gen.ts`, shown in the header; `package.json` must read `X.Y.0`).
+A pull request that changes `src/` or `public/manual-doc.html` adds its line under «Sin publicar»
+in `public/changelog-doc.html` (Módulo, Editor or Manual), or carries the `no-changelog` label;
+CI checks it with `scripts/changelog.mjs`, which the firmware's `tools/release.py` also uses to
+turn «Sin publicar» into the release's section.
+
 ## Files generated from the firmware
 
 The bootloader protocol, the EEPROM layout, the play modes, the default bank, the firmware

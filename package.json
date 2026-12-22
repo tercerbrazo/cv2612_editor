@@ -1,6 +1,6 @@
 {
   "name": "cv2612_editor",
-  "version": "1.0.0",
+  "version": "2.8.0",
   "type": "module",
   "description": "CV2612 web editor",
   "browserslist": "> 0.5%, last 2 versions, not dead",

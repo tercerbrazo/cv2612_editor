@@ -3,12 +3,14 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  CHANGELOG_FILE,
   changelogUrl,
   parseCatalog,
   versionKey,
 } from '../src/flasher/firmwareCatalog.ts'
 import { FW_VERSION_LATEST } from '../src/utils/firmwareVersion.gen.ts'
+import { CHANGELOG_FILE } from '../src/utils/pages.ts'
+import { VERSION } from '../src/utils/version.gen.ts'
+import { packageVersion, parseChangelog } from './changelog.mjs'
 
 const pub = (f) => new URL(`../public/${f}`, import.meta.url)
 const page = pub(CHANGELOG_FILE.slice(1))
@@ -18,17 +20,14 @@ const catalog = parseCatalog(
   JSON.parse(readFileSync(pub('firmware/manifest.json'), 'utf8')),
 )
 
-const sections = [
-  ...html.matchAll(/<section id="(v[^"]*)">([\s\S]*?)<\/section>/g),
-].map(([, id, body]) => ({
-  id,
-  heading: body.match(/<h2>([\s\S]*?)<\/h2>/)?.[1] ?? '',
-}))
-const opened = (html.match(/<section id="v/g) ?? []).length
+const sections = parseChangelog(html).releases
+const pkg = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+)
 assert.equal(
-  sections.length,
-  opened,
-  `${opened} version sections open but ${sections.length} parse`,
+  pkg.version,
+  packageVersion(VERSION),
+  `package.json version must be ${packageVersion(VERSION)}, from the firmware's ${VERSION} (src/utils/version.gen.ts)`,
 )
 const ids = sections.map((s) => s.id)
 for (const id of ids) versionKey(id)
@@ -92,5 +91,5 @@ assert.equal(
 )
 
 console.log(
-  `ok - changelog: ${ids.length} version sections, newest ${ids[0]}; all ${catalog.firmwares.length} catalog firmwares covered, ${shas} release commits match, ${betas} beta`,
+  `ok - changelog: package.json ${pkg.version}, ${ids.length} version sections, newest ${ids[0]}; all ${catalog.firmwares.length} catalog firmwares covered, ${shas} release commits match, ${betas} beta`,
 )
