@@ -1,7 +1,8 @@
 // The language pair reloads the tutorial at its section; English pages show no Spanish, labs played;
+
 // no bar overflows. SHOTS_DIR=dir keeps screenshots of the editor and the tutorial per language.
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CHANGELOG_FILE } from '../src/flasher/firmwareCatalog.ts'
 import { MANUAL_FILE, MANUAL_PATH } from '../src/use-hash-view.ts'
@@ -79,14 +80,21 @@ const spanishIn = (doc) =>
 const playLabs = (doc) =>
   js(`(async () => {
     const d = ${doc}.document
-    const sel = '#mode-tabs button, #mod-steps button, #mod-tabs button, #mod-bind button, #led-presets button, button.algo, #fm-presets button, .presets button'
-    let n = 0
-    for (const btn of d.querySelectorAll(sel)) { btn.click(); n++; await new Promise((r) => setTimeout(r, 30)) }
-    return n
+    const played = []
+    for (const lab of d.querySelectorAll('.lab')) {
+      let n = 0
+      for (const btn of lab.querySelectorAll('button:not([disabled])')) { btn.click(); n++; await new Promise((r) => setTimeout(r, 30)) }
+      for (const r of lab.querySelectorAll('input[type=range]')) {
+        for (let v = +r.min; v <= +r.max; v += +r.step || 1) { r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })) }
+        n++
+      }
+      played.push(n)
+    }
+    return played
   })()`)
 
 const problems = []
-let labClicks = 0
+let labClicks = []
 for (const lang of LANGS) {
   // the tab bar's pair, from wherever the tutorial is: it reloads at the same section
   await cdp('Page.navigate', { url: `${b.origin}${MANUAL_PATH}${SECTION}` })
@@ -171,11 +179,26 @@ for (const lang of LANGS) {
       ...(await spanishIn('window')).map((t) => `release notes: ${t}`),
     )
 }
-assert.ok(labClicks > 20, `played only ${labClicks} lab controls`)
+// counted from the source, not the page: a lab the page did not render shows up as missing
+const LABS = (
+  readFileSync(
+    new URL('../public/manual-doc.html', import.meta.url),
+    'utf8',
+  ).match(/class="lab"/g) ?? []
+).length
+assert.equal(
+  labClicks.length,
+  LABS,
+  `played ${labClicks.length} of ${LABS} labs`,
+)
+assert.ok(
+  labClicks.every((n) => n > 0),
+  `a lab with no control played: ${labClicks}`,
+)
 assert.deepEqual(problems, [], problems.join('\n'))
 assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
-  `ok - ${LANGS.join(', ')}: the language pair reloads the tutorial at its section and is saved; the English tutorial (after ${labClicks} lab controls) and release notes show no Spanish; no bar overflows at 1400 and 1000 px`,
+  `ok - ${LANGS.join(', ')}: the language pair reloads the tutorial at its section and is saved; the English tutorial (after ${labClicks.reduce((a, n) => a + n, 0)} controls in ${LABS} labs) and release notes show no Spanish; no bar overflows at 1400 and 1000 px`,
 )
 await b.close()
 process.exit(0)

@@ -96,15 +96,15 @@ const MUTATIONS = [
   [
     'language switch leaves the tutorial in the old language',
     'src/App.tsx',
-    '    setManualSrc(`${docFile(MANUAL_FILE, lang)}${manualAt()}`)',
+    '    setManualSrc(`$' + '{docFile(MANUAL_FILE, lang)}$' + '{manualAt()}`)',
     '',
     ['browser-i18n'],
   ],
   [
     'release notes link ignores the language',
     'src/flasher/firmwareCatalog.ts',
-    '`${docFile(CHANGELOG_FILE, lang)}#${version}`',
-    '`${CHANGELOG_FILE}#${version}`',
+    '`$' + '{docFile(CHANGELOG_FILE, lang)}#$' + '{version}`',
+    '`$' + '{CHANGELOG_FILE}#$' + '{version}`',
     ['changelog'],
   ],
   [
