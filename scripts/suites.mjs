@@ -70,6 +70,7 @@ export const SUITES = [
   ['name-rule', 'node', TS, 'scripts/test-name-rule.mjs'],
   ['user-name', 'node', 'scripts/test-user-name.mjs'],
   ['scene-presets', 'node', TS, 'scripts/test-scene-presets.mjs'],
+  ['binding-presets', 'node', TS, 'scripts/test-binding-presets.mjs'],
   ['error-handling', 'node', 'scripts/test-error-handling.mjs'],
   ['manual-svg', 'node', 'scripts/test-manual-svg.mjs'],
   ['manual-assets', 'node', 'scripts/test-manual-assets.mjs'],
@@ -107,6 +108,12 @@ export const BROWSER_SUITES = [
   ['browser-module-wire', 'node', TS, 'scripts/test-browser-module-wire.mjs'],
   ['browser-axis-mark', 'node', TS, 'scripts/test-browser-axis-mark.mjs'],
   ['browser-fw-gate', 'node', TS, 'scripts/test-browser-fw-gate.mjs'],
+  [
+    'browser-binding-presets',
+    'node',
+    TS,
+    'scripts/test-browser-binding-presets.mjs',
+  ],
 ]
 
 // a browser suite outside BROWSER_SUITES runs, if at all, outside the coverage run

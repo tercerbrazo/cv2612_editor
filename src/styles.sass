@@ -524,7 +524,9 @@ p
           text-align: center
           color: $grey-73
           text-decoration: none
-        button.all, .x-button
+        button.apply
+          flex: 1
+        button.all, .x-button, button.apply
           border: 0
           border-left: 1px solid $grey-40
           background: none
@@ -534,6 +536,11 @@ p
           cursor: pointer
           &:hover
             color: $white
+        button.apply
+          border-left: 0
+          &:disabled
+            opacity: 0.4
+            cursor: not-allowed
     .learn-hint
       margin: 6px 0 0
       font-size: 0.75em
