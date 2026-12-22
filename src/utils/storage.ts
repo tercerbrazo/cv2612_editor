@@ -16,6 +16,8 @@ const KEYS = {
   speedPreset: ['speedPreset', 'shared'],
   // what a tab taken over mid-send could not send; the new owner reads it as it lands
   sendCut: ['cv2612.sendCut', 'shared'],
+  // also written by the tutorial's own language links (public/manual-doc/lang.js)
+  lang: ['cv2612.lang', 'shared'],
 } as const satisfies Record<string, readonly [string, 'owner' | 'shared']>
 
 type Keys = typeof KEYS

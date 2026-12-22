@@ -491,7 +491,10 @@ a.btn { text-decoration: none; display: inline-block; }
 /* a label of the editor's own UI, drawn the way the editor draws it */
 .ui { white-space: nowrap; font: 700 var(--step--1) var(--f-mono); border: 1px solid var(--fg); color: var(--fg); padding: 0 0.35em; box-decoration-break: clone; -webkit-box-decoration-break: clone; line-height: 1.7; }
 /* inside the editor's Manual tab the editor already shows the TBRZ header */
-html.embedded .toc .brand, html.embedded .cover .logo { display: none; }
+html.embedded .toc .brand, html.embedded .cover .logo, html.embedded .toc .langs { display: none; }
+nav.toc .langs { margin: 0 0 var(--s4) var(--s2); font: 400 var(--step-0)/1.4 var(--f-mono); }
+nav.toc .langs a { color: var(--muted); }
+nav.toc .langs a[aria-current] { color: var(--fg); font-weight: 700; text-decoration: none; }
 footer { color: var(--muted); font-size: var(--step--1); padding-block: var(--s7); border-top: 1px solid var(--line); }
 
 @media print {

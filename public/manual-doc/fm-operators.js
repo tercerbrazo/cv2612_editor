@@ -1,3 +1,4 @@
+import { tr } from './lang.js'
 import { num, ratio } from './num.js'
 import { isSounding, register, snapshot, toggleSound, update } from './audio.js'
 import { fitDiagram } from './diagram-fit.js'
@@ -15,11 +16,11 @@ const FB = [0, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4].map((k) => k * Math.PI) // 
   const chipInst = () => inst(4, +fbk.value, [op({ tl: tlForIndex(+idx.value), mul: +rat.value }), MUTED, op({}), MUTED])
   const lab = register('fmlab', { params: () => ({ alg: 4, mul: [0, mulOf(+rat.value), 1, 0, 0], lvl: [0, +idx.value, 0, 0, 0], fb: +fbk.value }), scene: () => noteScene(chipInst()) })
   const MSG = {
-    none: 'Sin modulación: casi un seno puro; las barritas chicas son del propio chip.',
-    half: `Multiplier ${ratio(0.5)}: aparecen armónicos entre medio de los de la nota (barras rojas). Suena una octava más grave y más hueco.`,
-    high: 'Relación alta: los armónicos siguen en múltiplos de la nota, pero lejos y con huecos. Metálico, campana afinada.',
-    int: 'Relación entera: los armónicos caen en múltiplos de la nota (barras blancas). Suena afinado.',
-    noisy: ' Feedback alto: el espectro se llena, tiende a ruido.',
+    none: tr('Sin modulación: casi un seno puro; las barritas chicas son del propio chip.', 'No modulation: almost a pure sine; the small bars come from the chip itself.'),
+    half: tr(`Multiplier ${ratio(0.5)}: aparecen armónicos entre medio de los de la nota (barras rojas). Suena una octava más grave y más hueco.`, `Multiplier ${ratio(0.5)}: harmonics appear in between the note's (red bars). It sounds an octave lower and hollower.`),
+    high: tr('Relación alta: los armónicos siguen en múltiplos de la nota, pero lejos y con huecos. Metálico, campana afinada.', 'High ratio: the harmonics are still multiples of the note, but far apart and with gaps. Metallic, a tuned bell.'),
+    int: tr('Relación entera: los armónicos caen en múltiplos de la nota (barras blancas). Suena afinado.', 'Integer ratio: the harmonics land on multiples of the note (white bars). It sounds in tune.'),
+    noisy: tr(' Feedback alto: el espectro se llena, tiende a ruido.', ' High feedback: the spectrum fills up, it tends to noise.'),
   }
   const message = (P) => (P.lvl[1] === 0 ? MSG.none : P.mul[1] === 0.5 ? MSG.half : P.mul[1] >= 5 ? MSG.high : MSG.int) + (P.fb >= 6 ? MSG.noisy : '')
   const allMessages = () => [MSG.none, MSG.half, MSG.high, MSG.int].flatMap((m) => [m, m + MSG.noisy])
@@ -60,18 +61,18 @@ const FB = [0, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4].map((k) => k * Math.PI) // 
       <path d="M14 -9 q8 9 0 18" fill="none" stroke="${ink}" stroke-width="2.5" stroke-linecap="round" opacity="${on ? 1 : 0.35}"/>
       <path d="M20 -16 q14 16 0 32" fill="none" stroke="${ink}" stroke-width="2.5" stroke-linecap="round" opacity="${on ? 1 : 0.2}"/></g>`
     svgEl.innerHTML = `
-      <g class="fb-hit" role="button" tabindex="0" aria-label="Subir el feedback">
-        <title>Feedback: la salida de la moduladora vuelve a entrar en ella misma (hoja de datos del YM2608, p. 21). Tocá para subirlo.</title>
+      <g class="fb-hit" role="button" tabindex="0" aria-label="${tr('Subir el feedback', 'Raise the feedback')}">
+        <title>${tr('Feedback: la salida de la moduladora vuelve a entrar en ella misma (hoja de datos del YM2608, p. 21). Tocá para subirlo.', 'Feedback: the modulator\'s output feeds back into itself (YM2608 datasheet, p. 21). Tap to raise it.')}</title>
         <path d="M${loopD()}" fill="none" stroke="transparent" stroke-width="22"/>
         <path id="fb-loop" d="M${loopD()}" fill="none" stroke="var(--hot)" stroke-width="1.5" ${fb ? 'opacity="0.35"' : 'stroke-dasharray="3 5" opacity="0.45"'} marker-end="url(#arrow-brand)"/>
         <polyline id="trace-fb" fill="none" stroke="var(--hot)" stroke-width="${1.5 + fb * 0.3}" stroke-linejoin="round"/>
         <text x="${G.m}" y="2" text-anchor="middle" font-size="${G.font}" fill="var(--hot)" font-family="${font}">${fb ? `feedback ${fb} · ${FB_TXT[fb]}` : 'feedback 0'}</text>
       </g>
-      <text x="${(G.m + G.p) / 2}" y="40" text-anchor="middle" font-size="${G.font}" fill="${ink}" font-family="${font}" opacity="0.8">${P.lvl[1] === 0 ? 'sin modulación' : 'nivel ' + num(P.lvl[1], 1)}</text>
+      <text x="${(G.m + G.p) / 2}" y="40" text-anchor="middle" font-size="${G.font}" fill="${ink}" font-family="${font}" opacity="0.8">${P.lvl[1] === 0 ? tr('sin modulación', 'no modulation') : tr('nivel ', 'level ') + num(P.lvl[1], 1)}</text>
       <polyline id="trace-mod" fill="none" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>
       <polyline id="trace-out" fill="none" stroke="${green}" stroke-width="2.5" stroke-linejoin="round"/>
-      ${op(G.m, ink, 'M', 'moduladora ' + ratio(mul))}
-      ${op(G.p, green, 'P', 'portadora ×1')}
+      ${op(G.m, ink, 'M', tr('moduladora ', 'modulator ') + ratio(mul))}
+      ${op(G.p, green, 'P', tr('portadora ×1', 'carrier ×1'))}
       ${speaker}`
     fitDiagram(svgEl)
     traces()

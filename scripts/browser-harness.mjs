@@ -130,6 +130,9 @@ export async function startBrowser({ port }) {
     `--user-data-dir=${profile}`,
     '--no-first-run',
     '--mute-audio',
+    // the suites read the Spanish pages, the tutorial's source; test-browser-i18n.mjs switches to English
+    '--lang=es-AR',
+    '--accept-lang=es-AR,es',
     '--window-size=1400,900',
     'about:blank',
   ])

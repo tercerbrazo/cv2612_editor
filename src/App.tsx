@@ -6,6 +6,7 @@ import Dropdown from './dropdown'
 import { PlayModeEnum } from './enums'
 import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
+import { LangSwitch, langUi } from './lang-switch'
 import Midi from './midi'
 import Modulation from './modulation'
 import Patch, { LiveBadge } from './patch'
@@ -30,6 +31,7 @@ import {
   takeLegacyAdminTab,
   useAdmin,
 } from './use-hash-view'
+import { docFile } from './utils/lang'
 import { keyScope, viewUi } from './view-keys'
 import './styles.sass'
 
@@ -121,6 +123,10 @@ const TAB_PATH: Partial<Record<Tab, string>> = {
   manual: MANUAL_PATH,
 }
 
+// the tutorial section the URL names, if the URL is the tutorial's
+const manualAt = () =>
+  isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''
+
 const App = () => {
   const snap = useSnapshot(state)
   const [tab, setTab] = useState<Tab>(
@@ -132,10 +138,14 @@ const App = () => {
   useEffect(openSharedLinkOnce, [])
   // fixed at load: a src that followed the URL would reload the manual on every section change
   const manualFrame = useRef<HTMLIFrameElement>(null)
+  const { lang } = useSnapshot(langUi)
   const [manualSrc, setManualSrc] = useState(
-    () =>
-      `${MANUAL_FILE}${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`,
+    () => `${docFile(MANUAL_FILE, lang)}${manualAt()}`,
   )
+  // another language reloads the tutorial at the section it shows
+  useEffect(() => {
+    setManualSrc(`${docFile(MANUAL_FILE, lang)}${manualAt()}`)
+  }, [lang])
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== location.origin) return
@@ -186,7 +196,7 @@ const App = () => {
   }
   // in-app link to a tutorial section: the frame mounts with the tab, so it starts there, no reload
   const openManualAt = (section: string) => {
-    setManualSrc(MANUAL_FILE + section)
+    setManualSrc(docFile(MANUAL_FILE, lang) + section)
     open('manual')
     history.replaceState(null, '', MANUAL_PATH + section)
   }
@@ -218,6 +228,7 @@ const App = () => {
             {TAB_LABEL[v]}
           </a>
         ))}
+        <LangSwitch />
       </nav>
       <div
         style={{ display: activeView === 'editor' ? undefined : 'none' }}

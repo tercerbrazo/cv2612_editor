@@ -1,16 +1,17 @@
+import { tr } from './lang.js'
 import { ALGO_EDGES, carrierSlots, channelWrites, keyWrite, pitchWrites, SLOT_OF_OP } from './ym2612.js'
 
 // The labs' chip vocabulary: algorithms, operator slots and the scenes the labs play (audio.js sounds and levels them).
 // The 8 algorithms as drawn: `pos` places each slot, `e` are the chip's edges (ALGO_EDGES, YM2608 manual p.22-23).
 const ALGOS = [
-  { pos: { 1: [0, 0], 2: [0, 1], 3: [0, 2], 4: [0, 3] }, d: 'Una sola fila: cada operador modula al siguiente. El sonido más complejo.', use: 'Yamaha sugiere los algoritmos 0 a 3 para timbres de instrumento solista: bajos, leads.' },
-  { pos: { 1: [0, 0], 2: [1, 0], 3: [0.5, 1], 4: [0.5, 2] }, d: 'El 1 y el 2 juntos modulan al 3, que modula al 4.', use: 'Timbres de instrumento solista.' },
-  { pos: { 2: [1, 0], 3: [1, 1], 1: [0, 1], 4: [0.5, 2] }, d: 'El 1 y la pareja 2→3 modulan al 4.', use: 'Timbres de instrumento solista.' },
-  { pos: { 1: [0, 0], 2: [0, 1], 3: [1, 1], 4: [0.5, 2] }, d: 'La pareja 1→2 y el 3 modulan al 4.', use: 'Timbres de instrumento solista.' },
-  { pos: { 1: [0, 0], 2: [0, 1], 3: [1, 0], 4: [1, 1] }, d: 'Dos parejas independientes: dos sonidos FM simples que suenan juntos.', use: 'Dos capas, por ejemplo un ataque y un cuerpo.' },
-  { pos: { 1: [1, 0], 2: [0, 1], 3: [1, 1], 4: [2, 1] }, d: 'El 1 modula a tres portadoras a la vez.', use: 'El mismo color en tres alturas, con multiplier distinto en cada portadora.' },
-  { pos: { 1: [0, 0], 2: [0, 1], 3: [1, 1], 4: [2, 1] }, d: 'Una pareja FM más dos senos puros.', use: 'Un timbre FM con armónicos agregados.' },
-  { pos: { 1: [0, 0], 2: [1, 0], 3: [2, 0], 4: [3, 0] }, d: 'Cuatro senos sin modulación: síntesis aditiva.', use: 'Yamaha lo sugiere para órganos: multiplier distinto en cada operador y detune para el chorus.' },
+  { pos: { 1: [0, 0], 2: [0, 1], 3: [0, 2], 4: [0, 3] }, d: tr('Una sola fila: cada operador modula al siguiente. El sonido más complejo.', 'A single row: each operator modulates the next. The most complex sound.'), use: tr('Yamaha sugiere los algoritmos 0 a 3 para timbres de instrumento solista: bajos, leads.', 'Yamaha suggests algorithms 0 to 3 for solo instrument timbres: basses, leads.') },
+  { pos: { 1: [0, 0], 2: [1, 0], 3: [0.5, 1], 4: [0.5, 2] }, d: tr('El 1 y el 2 juntos modulan al 3, que modula al 4.', '1 and 2 together modulate 3, which modulates 4.'), use: tr('Timbres de instrumento solista.', 'Solo instrument timbres.') },
+  { pos: { 2: [1, 0], 3: [1, 1], 1: [0, 1], 4: [0.5, 2] }, d: tr('El 1 y la pareja 2→3 modulan al 4.', '1 and the pair 2→3 modulate 4.'), use: tr('Timbres de instrumento solista.', 'Solo instrument timbres.') },
+  { pos: { 1: [0, 0], 2: [0, 1], 3: [1, 1], 4: [0.5, 2] }, d: tr('La pareja 1→2 y el 3 modulan al 4.', 'The pair 1→2 and 3 modulate 4.'), use: tr('Timbres de instrumento solista.', 'Solo instrument timbres.') },
+  { pos: { 1: [0, 0], 2: [0, 1], 3: [1, 0], 4: [1, 1] }, d: tr('Dos parejas independientes: dos sonidos FM simples que suenan juntos.', 'Two independent pairs: two simple FM sounds playing together.'), use: tr('Dos capas, por ejemplo un ataque y un cuerpo.', 'Two layers, for example an attack and a body.') },
+  { pos: { 1: [1, 0], 2: [0, 1], 3: [1, 1], 4: [2, 1] }, d: tr('El 1 modula a tres portadoras a la vez.', '1 modulates three carriers at once.'), use: tr('El mismo color en tres alturas, con multiplier distinto en cada portadora.', 'The same color at three pitches, with a different multiplier on each carrier.') },
+  { pos: { 1: [0, 0], 2: [0, 1], 3: [1, 1], 4: [2, 1] }, d: tr('Una pareja FM más dos senos puros.', 'One FM pair plus two pure sines.'), use: tr('Un timbre FM con armónicos agregados.', 'An FM timbre with added harmonics.') },
+  { pos: { 1: [0, 0], 2: [1, 0], 3: [2, 0], 4: [3, 0] }, d: tr('Cuatro senos sin modulación: síntesis aditiva.', 'Four sines without modulation: additive synthesis.'), use: tr('Yamaha lo sugiere para órganos: multiplier distinto en cada operador y detune para el chorus.', 'Yamaha suggests it for organs: a different multiplier on each operator and detune for the chorus.') },
 ].map((a, n) => ({ ...a, e: ALGO_EDGES[n] }))
 const carriersOf = carrierSlots
 // fnum 1024, block 3: 217.0 Hz, exactly 256 chip samples a period, so drawn windows hold whole periods

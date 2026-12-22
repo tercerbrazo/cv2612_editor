@@ -1,4 +1,5 @@
 // Shareable sections: a 🔗 on every heading copies the link; the editor around the iframe mirrors the hash.
+import { tr } from './lang.js'
 (() => {
   const MANUAL_ROUTE = '/manual'
   const inEditor = window.parent !== window
@@ -13,14 +14,14 @@
   for (const h of heads) {
     const id = h.id || h.closest('section').id
     const a = Object.assign(document.createElement('a'), { className: 'anchor', href: `#${id}`, textContent: '🔗' })
-    a.setAttribute('aria-label', `Copiar el link a «${h.textContent.trim()}»`)
+    a.setAttribute('aria-label', tr(`Copiar el link a «${h.textContent.trim()}»`, `Copy the link to «${h.textContent.trim()}»`))
     a.addEventListener('click', async (e) => {
       e.preventDefault()
       history.replaceState(null, '', `#${id}`)
       window.dispatchEvent(new HashChangeEvent('hashchange'))
       try {
         await navigator.clipboard.writeText(linkTo(id))
-        toast('Link copiado')
+        toast(tr('Link copiado', 'Link copied'))
       } catch {
         toast(linkTo(id))
       }

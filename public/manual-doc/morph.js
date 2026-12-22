@@ -1,3 +1,4 @@
+import { tr } from './lang.js'
 import { register, snapshot, toggleSound, update } from './audio.js'
 import { drawSpectrum, drawWave, REDRAW } from './draw.js'
 import { fwData, nearestScene, scenePositions } from './fw.js'
@@ -40,7 +41,7 @@ const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
   }
   const params = () => paramsAt(pos)
   morphParams = paramsAt
-  const SHOW = [['al', 'algoritmo'], ['fb', 'feedback'], ...[0, 2, 1, 3].flatMap((op) => [['tl.' + op, `op ${SLOT_OF_OP[op]}<br>tl`], ['mul.' + op, `op ${SLOT_OF_OP[op]}<br>mul`]])]
+  const SHOW = [['al', tr('algoritmo', 'algorithm')], ['fb', 'feedback'], ...[0, 2, 1, 3].flatMap((op) => [['tl.' + op, `op ${SLOT_OF_OP[op]}<br>tl`], ['mul.' + op, `op ${SLOT_OF_OP[op]}<br>mul`]])]
   const JUMPS = new Set(['al'])
   const cell = (k, v) => (k.startsWith('mul.') ? mulRatio(v) : v)
   const COL = fw.colors // A-D as the LED shows them (config-mode slot colours)
@@ -67,7 +68,7 @@ const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
     g += `<g transform="rotate(${a})"><circle r="${R}" fill="var(--hw-ink)" stroke="var(--line)"/><circle r="${R * 0.82}" fill="var(--knob-hw)"/><line x1="0" y1="0" x2="0" y2="${-R * 0.83}" stroke="var(--hw-ink)" stroke-width="9" stroke-linecap="round"/></g>`
     knob.innerHTML = g
     knob.setAttribute('aria-valuenow', pos)
-    knob.setAttribute('aria-valuetext', 'más cerca de ' + 'ABCD'[nearestScene(pos, SCENE_POS)] + ' · ' + pos)
+    knob.setAttribute('aria-valuetext', tr('más cerca de ', 'closest to ') + 'ABCD'[nearestScene(pos, SCENE_POS)] + ' · ' + pos)
   }
   function setPos(v) { pos = Math.max(0, Math.min(255, Math.round(v))); drawKnob(); draw() }
   knob.addEventListener('pointerdown', (e) => {
@@ -100,13 +101,15 @@ const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
     $('morph-mix').innerHTML = `<div class="bar"><span style="--c:${COL[seg]};flex:0 0 ${pctA}%"></span><span style="--c:${COL[seg + 1]};flex:0 0 ${pctB}%"></span></div>` +
       `<div class="legend2"><span>${'ABCD'[seg]} ${pctA}%</span><span>${pctB}% ${'ABCD'[seg + 1]}</span></div>`
     document.querySelectorAll('#morph-ticks li').forEach((li) => li.classList.toggle('on', +li.dataset.i === seg || +li.dataset.i === seg + 1))
-    $('morph-where').textContent = pctA === 100 || pctB === 100 ? `Estás justo en la escena ${'ABCD'[pctB === 100 ? seg + 1 : seg]}: suena tal cual.` : `Estás entre ${'ABCD'[seg]} y ${'ABCD'[seg + 1]}: cada parámetro toma ${pctA}% de ${'ABCD'[seg]} y ${pctB}% de ${'ABCD'[seg + 1]}. El algoritmo no se mezcla: salta.`
+    $('morph-where').textContent = pctA === 100 || pctB === 100
+      ? tr(`Estás justo en la escena ${'ABCD'[pctB === 100 ? seg + 1 : seg]}: suena tal cual.`, `You are right on scene ${'ABCD'[pctB === 100 ? seg + 1 : seg]}: it sounds as it is.`)
+      : tr(`Estás entre ${'ABCD'[seg]} y ${'ABCD'[seg + 1]}: cada parámetro toma ${pctA}% de ${'ABCD'[seg]} y ${pctB}% de ${'ABCD'[seg + 1]}. El algoritmo no se mezcla: salta.`, `You are between ${'ABCD'[seg]} and ${'ABCD'[seg + 1]}: each parameter takes ${pctA}% of ${'ABCD'[seg]} and ${pctB}% of ${'ABCD'[seg + 1]}. The algorithm does not blend: it jumps.`)
     const scene = (i, k) => fw.table[SCENE_POS[i]][key(k)]
     const on = (i, k) => (JUMPS.has(k) ? i === zone : i === seg || i === seg + 1)
-    let h = '<thead><tr><th></th>' + SHOW.map(([k, label]) => `<th>${label}${JUMPS.has(k) ? '<br><span class="jump">salta</span>' : ''}</th>`).join('') + '</tr></thead><tbody>'
+    let h = '<thead><tr><th></th>' + SHOW.map(([k, label]) => `<th>${label}${JUMPS.has(k) ? `<br><span class="jump">${tr('salta', 'jumps')}</span>` : ''}</th>`).join('') + '</tr></thead><tbody>'
     for (let i = 0; i < 4; i++)
       h += `<tr><td><i class="dot" style="--c:${COL[i]}"></i> ${'ABCD'[i]}</td>` + SHOW.map(([k]) => `<td class="${on(i, k) ? 'on' : ''}" style="--c:${COL[i]}">${cell(k, scene(i, k))}</td>`).join('') + '</tr>'
-    h += '<tr class="now"><td>ahora</td>' + SHOW.map(([k]) => `<td>${cell(k, r[key(k)])}</td>`).join('') + '</tr>'
+    h += `<tr class="now"><td>${tr('ahora', 'now')}</td>` + SHOW.map(([k]) => `<td>${cell(k, r[key(k)])}</td>`).join('') + '</tr>'
     $('morph-tbl').innerHTML = h + '</tbody>'
     const wv = snapshot(lab.scene(), 0.3, 4 * PERIOD); drawWave($('morph-wave'), wv); drawSpectrum($('morph-spec'), wv, 4)
     update(lab)

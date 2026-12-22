@@ -2,12 +2,13 @@
 // cv2612_fw bootloader/export_editor.py: never hand-edit the catalog.
 import { BOOT_START } from '../utils/bootProtocol.gen.ts'
 import { parseIntelHex } from '../utils/ispFlasher.ts'
+import { docFile, type Lang } from '../utils/lang.ts'
 
 const FIRMWARE_BASE = '/firmware/'
 // public page with one section per release, id = its version
 export const CHANGELOG_FILE = '/changelog-doc.html'
-export const changelogUrl = (version: string): string =>
-  `${CHANGELOG_FILE}#${version}`
+export const changelogUrl = (version: string, lang: Lang): string =>
+  `${docFile(CHANGELOG_FILE, lang)}#${version}`
 
 export interface FirmwareEntry {
   id: string

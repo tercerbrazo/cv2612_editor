@@ -1,3 +1,4 @@
+import { tr } from './lang.js'
 import { list, num } from './num.js'
 import { isSounding, register, toggleSound, update } from './audio.js'
 import { css, cssColor, fillLines, fitCanvas, MIN_TEXT_PX, REDRAW, reserveText, wrapLines } from './draw.js'
@@ -23,7 +24,7 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
   const sg = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v)
   const sw4 = (v) => pad(sg(v), 4)
   // at the rail the gain is 127/128: shown as ×1
-  const gain = (a) => (a === 0 ? 'anula el CV' : (a > 0 ? 'ganancia ×' : 'invierte ×') + (a === 127 || a === -128 ? '1 (máx.)' : num(Math.abs(a) / 128, 2)))
+  const gain = (a) => (a === 0 ? tr('anula el CV', 'cancels the CV') : (a > 0 ? tr('ganancia ×', 'gain ×') : tr('invierte ×', 'inverts ×')) + (a === 127 || a === -128 ? tr('1 (máx.)', '1 (max.)') : num(Math.abs(a) / 128, 2)))
   const sceneLine = (i, pct) => `<span class="l"><i class="sw" style="--c:${COL[i]}"></i>${'ABCD'[i]} ${pad(pct + '%', 4)}</span>`
   const cell = (cls, label, value, note) => `<div class="c${cls}"><small>${label}</small><b>${value}</b><i>${note}</i></div>`
   let patched = true, mode = 'PATCH_CV', hz = 0.5, att = 48, w = -43, phase = 0, bind = 'bright', step = 1, zOn = false, zPhase = 0
@@ -31,23 +32,26 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
   // the firmware's enum names stay as keys; the reader sees the ladder of how much the CV rules
   const LABEL = { PATCH_CV: 'PATCH+CV', MORPH: 'MORPH', OVERRIDE: 'OVERRIDE' }
   const SAY = {
-    PATCH_CV: 'PATCH+CV (de fábrica): el CV mueve la perilla un poco alrededor de donde la dejaste; cuánto, lo dice el trimmer X (al doble, recortado en A y D). Sólo lo asignado a X: lo demás sigue a la perilla.',
-    MORPH: 'MORPH: el CV lleva la perilla de A a D; dónde la dejaste no importa. Sólo lo asignado a X: lo demás sigue a la perilla. Con todo asignado, el CV recorre las cuatro escenas.',
-    OVERRIDE: `OVERRIDE: perilla y escenas anuladas; el CV fija el valor directo, de 0 al máximo (el algoritmo, RS y AM no: siguen saltando de escena por cuartos). Acá lo asignado es el feedback (0 a ${FB_MAX}); lo demás sigue a la perilla.`,
+    PATCH_CV: tr('PATCH+CV (de fábrica): el CV mueve la perilla un poco alrededor de donde la dejaste; cuánto, lo dice el trimmer X (al doble, recortado en A y D). Sólo lo asignado a X: lo demás sigue a la perilla.', 'PATCH+CV (factory default): the CV moves the knob a little around where you left it; how much is set by the X trimmer (doubled, clipped at A and D). Only what is bound to X: the rest follows the knob.'),
+    MORPH: tr('MORPH: el CV lleva la perilla de A a D; dónde la dejaste no importa. Sólo lo asignado a X: lo demás sigue a la perilla. Con todo asignado, el CV recorre las cuatro escenas.', 'MORPH: the CV takes the knob from A to D; where you left it does not matter. Only what is bound to X: the rest follows the knob. With everything bound, the CV sweeps the four scenes.'),
+    OVERRIDE: tr(`OVERRIDE: perilla y escenas anuladas; el CV fija el valor directo, de 0 al máximo (el algoritmo, RS y AM no: siguen saltando de escena por cuartos). Acá lo asignado es el feedback (0 a ${FB_MAX}); lo demás sigue a la perilla.`, `OVERRIDE: knob and scenes cancelled; the CV sets the value directly, from 0 to maximum (not the algorithm, RS and AM: they still jump from scene to scene by quarters). Here what is bound is the feedback (0 to ${FB_MAX}); the rest follows the knob.`),
   }
-  const BIND = { none: 'nada', bright: 'el brillo', all: 'todo' } // in OVERRIDE, anything bound is the feedback
+  const BIND = { none: tr('nada', 'nothing'), bright: tr('el brillo', 'the brightness'), all: tr('todo', 'everything') } // in OVERRIDE, anything bound is the feedback
   const STEPS = [
-    { label: 'Nada asignado', say: 'Nada asignado, como en un módulo recién flasheado: la perilla PATCH (la verde) mueve todo y el LFO en X no hace nada. Girá la perilla PATCH.',
+    { label: tr('Nada asignado', 'Nothing bound'), say: tr('Nada asignado, como en un módulo recién flasheado: la perilla PATCH (la verde) mueve todo y el LFO en X no hace nada. Girá la perilla PATCH.', 'Nothing bound, as on a freshly flashed module: the PATCH knob (the green one) moves everything and the LFO on X does nothing. Turn the PATCH knob.'),
       set: { bind: 'none', mode: 'PATCH_CV', patched: true, att: 48, w: -43, zOn: false } },
-    { label: 'Un parámetro', say: 'El brillo, asignado a X: el LFO mueve sólo el brillo, alrededor de la perilla PATCH; lo demás sigue en B. El trimmer X da más o menos movimiento.',
+    { label: tr('Un parámetro', 'One parameter'), say: tr('El brillo, asignado a X: el LFO mueve sólo el brillo, alrededor de la perilla PATCH; lo demás sigue en B. El trimmer X da más o menos movimiento.', 'The brightness, bound to X: the LFO moves only the brightness, around the PATCH knob; the rest stays on B. The X trimmer gives more or less movement.'),
       set: { bind: 'bright', mode: 'PATCH_CV', patched: true, att: 30, w: -43, zOn: false } },
-    { label: 'El modo', say: 'Todo asignado, en MORPH: el CV lleva el sonido de A a D sin mirar la perilla. OVERRIDE (avanzado) anula perilla y escenas.',
+    { label: tr('El modo', 'The mode'), say: tr('Todo asignado, en MORPH: el CV lleva el sonido de A a D sin mirar la perilla. OVERRIDE (avanzado) anula perilla y escenas.', 'Everything bound, in MORPH: the CV takes the sound from A to D regardless of the knob. OVERRIDE (advanced) cancels knob and scenes.'),
       set: { bind: 'all', mode: 'MORPH', patched: true, att: 127, w: -43, zOn: false } },
-    { label: 'Un segundo eje', say: 'Cada eje tiene su trimmer, su modo y sus asignaciones. Acá X mueve el brillo (PATCH+CV) y un LFO lento en Z lleva lo demás de A a D (MORPH).',
+    { label: tr('Un segundo eje', 'A second axis'), say: tr('Cada eje tiene su trimmer, su modo y sus asignaciones. Acá X mueve el brillo (PATCH+CV) y un LFO lento en Z lleva lo demás de A a D (MORPH).', 'Each axis has its own trimmer, mode and bindings. Here X moves the brightness (PATCH+CV) and a slow LFO on Z takes the rest from A to D (MORPH).'),
       set: { bind: 'bright', mode: 'PATCH_CV', patched: true, att: 30, w: -43, zOn: true } },
   ]
   const Z_STEP = STEPS.findIndex((st) => st.set.zOn) + 1
-  const Z_SAY = [`De fondo, Z: quieto; entra en el paso ${Z_STEP}`, `De fondo, Z (paso ${Z_STEP}): un LFO lento (${num(Z_HZ, 2)} Hz) · trimmer Z al máximo · MORPH · todo lo demás asignado`]
+  const Z_SAY = [
+    tr(`De fondo, Z: quieto; entra en el paso ${Z_STEP}`, `In the background, Z: still; it comes in at step ${Z_STEP}`),
+    tr(`De fondo, Z (paso ${Z_STEP}): un LFO lento (${num(Z_HZ, 2)} Hz) · trimmer Z al máximo · MORPH · todo lo demás asignado`, `In the background, Z (step ${Z_STEP}): a slow LFO (${num(Z_HZ, 2)} Hz) · Z trimmer at maximum · MORPH · everything else bound`),
+  ]
   let applying = false
   function goStep(n) {
     applying = true
@@ -61,10 +65,10 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
   // a control touched by hand leaves the step: its text no longer describes the lab
   const touched = () => { if (!applying) step = 0 }
   // controls
-  $('mod-tabs').innerHTML = Object.keys(SAY).map((m) => `<button type="button" role="radio" data-m="${m}">${LABEL[m]}${m === 'OVERRIDE' ? '<small>avanzado</small>' : ''}</button>`).join('')
+  $('mod-tabs').innerHTML = Object.keys(SAY).map((m) => `<button type="button" role="radio" data-m="${m}">${LABEL[m]}${m === 'OVERRIDE' ? `<small>${tr('avanzado', 'advanced')}</small>` : ''}</button>`).join('')
   $('mod-tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { mode = b.dataset.m; if (mode === 'OVERRIDE' && bind === 'all') bind = 'bright'; touched(); show() } })
   // both labels share one grid cell, so OVERRIDE's longer one can't change the row's height
-  const BIND_OVR = { bright: 'el feedback' }
+  const BIND_OVR = { bright: tr('el feedback', 'the feedback') }
   $('mod-bind').innerHTML = Object.entries(BIND).map(([k, v]) => `<button type="button" role="radio" data-b="${k}"><span>${v}</span>${BIND_OVR[k] ? `<span>${BIND_OVR[k]}</span>` : ''}</button>`).join('')
   $('mod-bind').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) { bind = b.dataset.b; touched(); show() } })
   $('mod-cable').addEventListener('click', () => { patched = !patched; touched(); show() })
@@ -126,9 +130,9 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
     }
     return { lo, hi, range: r, clipLo: mode !== 'OVERRIDE' && rawLo < 0, clipHi: mode !== 'OVERRIDE' && rawHi > 255 }
   }
-  const text1 = (zOn, bind) => zOn ? 'Asignado a Z, todo lo demás: un LFO lento lo lleva de A a D (MORPH)' : bind === 'all' ? 'Lo que no está asignado: nada, todo está en X' : bind === 'none' ? 'Todos los parámetros: siguen a la perilla' : 'Todo lo demás (algoritmo, envolventes, afinación): sigue a la perilla'
+  const text1 = (zOn, bind) => zOn ? tr('Asignado a Z, todo lo demás: un LFO lento lo lleva de A a D (MORPH)', 'Bound to Z, everything else: a slow LFO takes it from A to D (MORPH)') : bind === 'all' ? tr('Lo que no está asignado: nada, todo está en X', 'What is not bound: nothing, everything is on X') : bind === 'none' ? tr('Todos los parámetros: siguen a la perilla', 'All parameters: they follow the knob') : tr('Todo lo demás (algoritmo, envolventes, afinación): sigue a la perilla', 'Everything else (algorithm, envelopes, tuning): follows the knob')
   const BRIGHT_NAMES = list(BRIGHT_OPS.map((i) => SLOT_OF_OP[i]).sort())
-  const text2 = (bind, mode) => bind === 'none' ? 'Asignado a X: nada. El CV no mueve ningún parámetro' : mode === 'OVERRIDE' ? 'Asignado a X, el feedback: el CV fija su valor' : 'Asignado a X, ' + (bind === 'bright' ? `el brillo (tl de los operadores ${BRIGHT_NAMES}, las moduladoras de B)` : BIND[bind]) + (mode === 'MORPH' ? ': el CV lleva la perilla de punta a punta' : ': la perilla, movida un poquito por el CV')
+  const text2 = (bind, mode) => bind === 'none' ? tr('Asignado a X: nada. El CV no mueve ningún parámetro', 'Bound to X: nothing. The CV moves no parameter') : mode === 'OVERRIDE' ? tr('Asignado a X, el feedback: el CV fija su valor', 'Bound to X, the feedback: the CV sets its value') : tr('Asignado a X, ', 'Bound to X, ') + (bind === 'bright' ? tr(`el brillo (tl de los operadores ${BRIGHT_NAMES}, las moduladoras de B)`, `the brightness (tl of operators ${BRIGHT_NAMES}, the modulators of B)`) : BIND[bind]) + (mode === 'MORPH' ? tr(': el CV lleva la perilla de punta a punta', ': the CV takes the knob from end to end') : tr(': la perilla, movida un poquito por el CV', ': the knob, nudged a little by the CV'))
   // each label wraps to the plot's width; the lanes leave room for its longest version, so the frame never jumps
   const LH = MIN_TEXT_PX + 4
   function lanes(ctx, Wd) {
@@ -174,7 +178,7 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
     // the knob, on the lane that follows it (in step 4 Z owns that lane: its dot, the knob faded)
     ctx.globalAlpha = zOn ? 0.35 : 1
     ctx.strokeStyle = FG; ctx.lineWidth = 3; ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(kx, lane1, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1
-    ctx.font = F(700, MIN_TEXT_PX); ctx.textAlign = 'center'; ctx.fillStyle = FG; ctx.fillText(zOn ? 'perilla (acá no cuenta)' : 'perilla', kx, lane1 + 24)
+    ctx.font = F(700, MIN_TEXT_PX); ctx.textAlign = 'center'; ctx.fillStyle = FG; ctx.fillText(zOn ? tr('perilla (acá no cuenta)', 'knob (does not count here)') : tr('perilla', 'knob'), kx, lane1 + 24)
     ctx.globalAlpha = 1
     if (zOn) {
       trail(recent(histZ, trailSecs(Z_HZ)), (z) => xOf(z.pos, L, Wd), lane1, cssColor('--ax-z'))
@@ -193,7 +197,7 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
     const rangeX = mode === 'OVERRIDE' ? [L + (sw.lo / FB_MAX) * Wd, L + (sw.hi / FB_MAX) * Wd] : [xOf(sw.lo, L, Wd), xOf(sw.hi, L, Wd)]
     // what the CV sweeps: a band; the part lost to the clip, hatched at the end it hits
     ctx.globalAlpha = hz > FAST_HZ && patched ? 0.45 : 0.25; ctx.fillStyle = FG; ctx.fillRect(rangeX[0], lane2 - BH / 2 - 5, Math.max(2, rangeX[1] - rangeX[0]), BH + 10); ctx.globalAlpha = 1
-    const hatch = (x0, dir) => { ctx.strokeStyle = cssColor('--err'); ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { const x = x0 + dir * k * 5; ctx.beginPath(); ctx.moveTo(x, lane2 - 12); ctx.lineTo(x + dir * 6, lane2 + 12); ctx.stroke() } ctx.lineWidth = 1; ctx.fillStyle = cssColor('--err'); ctx.font = F(700, MIN_TEXT_PX); ctx.textAlign = dir > 0 ? 'right' : 'left'; ctx.fillText('recorta', x0 + (dir > 0 ? -6 : 6), lane2 + 26) }
+    const hatch = (x0, dir) => { ctx.strokeStyle = cssColor('--err'); ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { const x = x0 + dir * k * 5; ctx.beginPath(); ctx.moveTo(x, lane2 - 12); ctx.lineTo(x + dir * 6, lane2 + 12); ctx.stroke() } ctx.lineWidth = 1; ctx.fillStyle = cssColor('--err'); ctx.font = F(700, MIN_TEXT_PX); ctx.textAlign = dir > 0 ? 'right' : 'left'; ctx.fillText(tr('recorta', 'clips'), x0 + (dir > 0 ? -6 : 6), lane2 + 26) }
     if (sw.clipLo) hatch(L - 2, -1)
     if (sw.clipHi) hatch(L + Wd + 2, 1)
     // in PATCH+CV the knob is the centre: a dashed drop to the lower lane, an arrow to the dot
@@ -217,18 +221,18 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
     const a = MOD.trimmer(att), base = near(w + 128), fast = patched && hz > FAST_HZ
     // fast: the ends of one whole cycle, computed, so the figures don't step with the frame they land on
     const S = sweep(), lo = (k) => S.range[k][0], hi = (k) => S.range[k][1]
-    const clipAt = S.clipLo && S.clipHi ? 'A y D' : S.clipLo ? 'A' : 'D'
-    const cvBox = cell(patched ? '' : ' off', 'CV en X', patched ? (fast ? '±5,0 V' : pad((c.volts >= 0 ? '+' : '−') + num(Math.abs(c.volts), 1), 4) + ' V') : 'sin cable', patched ? 'LFO ' + num(hz, 2) + ' Hz' : ' ')
-    const xBox = cell('', 'CV tras el trimmer X', fast ? `${sw4(lo('x'))}…${sw4(hi('x'))}` : sw4(c.x), patched ? gain(a) : 'sin cable: valor fijo')
+    const clipAt = S.clipLo && S.clipHi ? tr('A y D', 'A and D') : S.clipLo ? 'A' : 'D'
+    const cvBox = cell(patched ? '' : ' off', tr('CV en X', 'CV on X'), patched ? (fast ? tr('±5,0 V', '±5.0 V') : pad((c.volts >= 0 ? '+' : '−') + num(Math.abs(c.volts), 1), 4) + ' V') : tr('sin cable', 'no cable'), patched ? 'LFO ' + num(hz, 2) + ' Hz' : ' ')
+    const xBox = cell('', tr('CV tras el trimmer X', 'CV after the X trimmer'), fast ? `${sw4(lo('x'))}…${sw4(hi('x'))}` : sw4(c.x), patched ? gain(a) : tr('sin cable: valor fijo', 'no cable: fixed value'))
     let mix, where
     if (mode === 'OVERRIDE') {
       mix = cell('', 'OVERRIDE', fast ? `${sw4(lo('x'))}…${sw4(hi('x'))}` : sw4(c.x), `→ 0…${FB_MAX}`)
-      where = cell('', 'asignados', `<span class="l">fb ${fast ? lo('fb') + '…' + hi('fb') : c.fb}</span><span class="l">de ${FB_MAX}</span>`, 'el CV fija el valor')
+      where = cell('', tr('asignados', 'bound'), `<span class="l">fb ${fast ? lo('fb') + '…' + hi('fb') : c.fb}</span><span class="l">${tr('de', 'of')} ${FB_MAX}</span>`, tr('el CV fija el valor', 'the CV sets the value'))
     } else {
       const raw = 2 * c.x + w
       mix = mode === 'PATCH_CV'
-        ? cell('', 'PATCH+CV', `cerca de ${base} ${fast ? '±' + Math.max(Math.abs(2 * lo('x')), Math.abs(2 * hi('x'))) : sg(2 * c.x)}`, fast ? (S.clipLo || S.clipHi ? 'recorta en ' + clipAt : 'perilla + 2 × CV') : raw > 127 || raw < -128 ? 'recortado en ' + (raw > 0 ? 'D' : 'A') : 'perilla + 2 × CV')
-        : cell('', 'MORPH', `pos ${fast ? pad(String(lo('pos')), 3) + '…' + pad(String(hi('pos')), 3) : pad(String(c.pos), 3) + ' / 255'}`, 'la perilla no cuenta')
+        ? cell('', 'PATCH+CV', `${tr('cerca de', 'near')} ${base} ${fast ? '±' + Math.max(Math.abs(2 * lo('x')), Math.abs(2 * hi('x'))) : sg(2 * c.x)}`, fast ? (S.clipLo || S.clipHi ? tr('recorta en ', 'clips at ') + clipAt : tr('perilla + 2 × CV', 'knob + 2 × CV')) : raw > 127 || raw < -128 ? tr('recortado en ', 'clipped at ') + (raw > 0 ? 'D' : 'A') : tr('perilla + 2 × CV', 'knob + 2 × CV'))
+        : cell('', 'MORPH', `pos ${fast ? pad(String(lo('pos')), 3) + '…' + pad(String(hi('pos')), 3) : pad(String(c.pos), 3) + ' / 255'}`, tr('la perilla no cuenta', 'the knob does not count'))
       let lines
       if (fast) lines = `<span class="l">${near(lo('pos'))} ↔ ${near(hi('pos'))}</span><span class="l"> </span>`
       else {
@@ -236,27 +240,27 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
         lines = sceneLine(seg, Math.round((1 - share) * 100)) + sceneLine(seg + 1, Math.round(share * 100))
       }
       const algs = fast ? [ALG_AT(lo('pos')), ALG_AT(hi('pos'))] : [ALG_AT(c.pos)]
-      const note = bind === 'all' ? (algs.length > 1 && algs[0] !== algs[1] ? `algoritmo salta ${'ABCD'[algs[0]]}↔${'ABCD'[algs[1]]}` : `algoritmo: ${'ABCD'[algs[0]]}, salta por cuartos`) : 'cuánto de cada escena'
-      where = cell('', 'asignados', lines, note)
+      const note = bind === 'all' ? (algs.length > 1 && algs[0] !== algs[1] ? tr(`algoritmo salta ${'ABCD'[algs[0]]}↔${'ABCD'[algs[1]]}`, `algorithm jumps ${'ABCD'[algs[0]]}↔${'ABCD'[algs[1]]}`) : tr(`algoritmo: ${'ABCD'[algs[0]]}, salta por cuartos`, `algorithm: ${'ABCD'[algs[0]]}, jumps by quarters`)) : tr('cuánto de cada escena', 'how much of each scene')
+      where = cell('', tr('asignados', 'bound'), lines, note)
     }
-    $('mod-read').innerHTML = cvBox + xBox + (bind === 'none' ? mix.replace('class="c"', 'class="c off"') + cell('', 'asignados', '<span class="l">ninguno</span><span class="l"> </span>', 'el CV no llega a nada') : mix + where)
+    $('mod-read').innerHTML = cvBox + xBox + (bind === 'none' ? mix.replace('class="c"', 'class="c off"') + cell('', tr('asignados', 'bound'), tr('<span class="l">ninguno</span>', '<span class="l">none</span>') + '<span class="l"> </span>', tr('el CV no llega a nada', 'the CV reaches nothing')) : mix + where)
   }
   function show() {
     $('mod-tabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.m === mode))
     $('mod-cable').setAttribute('aria-pressed', patched)
-    $('mod-cable').textContent = patched ? 'Cable en X: LFO ±5 V' : 'Sin cable en X'
+    $('mod-cable').textContent = patched ? tr('Cable en X: LFO ±5 V', 'Cable in X: LFO ±5 V') : tr('Sin cable en X', 'No cable in X')
     $('mod-rate').disabled = !patched
     $('mod-rate-out').textContent = num(hz, 2) + ' Hz'
     const a = MOD.trimmer(att)
-    $('mod-att').querySelector('output').textContent = patched ? gain(a) : a === 0 ? 'al centro: 0' : 'fijo en ' + (a > 0 ? '+' : '') + a
-    const bi = nearestScene(w + 128, SCENE_POS), base = 'cerca de ' + 'ABCD'[bi]
+    $('mod-att').querySelector('output').textContent = patched ? gain(a) : a === 0 ? tr('al centro: 0', 'centered: 0') : tr('fijo en ', 'fixed at ') + (a > 0 ? '+' : '') + a
+    const bi = nearestScene(w + 128, SCENE_POS), base = tr('cerca de ', 'near ') + 'ABCD'[bi]
     const knobIdle = bind === 'all' && mode !== 'PATCH_CV'
-    $('mod-w').querySelector('output').textContent = knobIdle ? 'no cuenta' : bind === 'none' ? 'todo ' + base : mode !== 'PATCH_CV' ? 'lo demás ' + base : base + ' + el CV'
+    $('mod-w').querySelector('output').textContent = knobIdle ? tr('no cuenta', 'does not count') : bind === 'none' ? tr('todo ', 'everything ') + base : mode !== 'PATCH_CV' ? tr('lo demás ', 'the rest ') + base : base + tr(' + el CV', ' + the CV')
     $('mod-w').classList.toggle('idle', knobIdle)
     $('mod-bind').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.b === bind))
-    $('mod-state').innerHTML = `Perilla PATCH más <b>${base}</b> <i class="sw" style="--c:${COL[bi]}"></i>(${fw.scenes[bi]}) · X: <b>${bind === 'bright' && mode === 'OVERRIDE' ? 'el feedback' : BIND[bind]}</b> en ${LABEL[mode]}` + (zOn ? ' · Z: <b>lo demás</b>, MORPH' : '')
+    $('mod-state').innerHTML = tr('Perilla PATCH más ', 'PATCH knob nearest ') + `<b>${base}</b> <i class="sw" style="--c:${COL[bi]}"></i>(${fw.scenes[bi]}) · X: <b>${bind === 'bright' && mode === 'OVERRIDE' ? tr('el feedback', 'the feedback') : BIND[bind]}</b> ${tr('en', 'in')} ${LABEL[mode]}` + (zOn ? tr(' · Z: <b>lo demás</b>, MORPH', ' · Z: <b>the rest</b>, MORPH') : '')
     $('mod-steps').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', +b.dataset.s === step))
-    $('mod-step-say').textContent = step ? STEPS[step - 1].say : 'Cambiado a mano. Tocá un paso para volver al ejemplo.'
+    $('mod-step-say').textContent = step ? STEPS[step - 1].say : tr('Cambiado a mano. Tocá un paso para volver al ejemplo.', 'Changed by hand. Tap a step to go back to the example.')
     $('mod-bind').querySelectorAll('button').forEach((b) => {
       const [plain, ovr] = b.children
       if (ovr) { plain.hidden = mode === 'OVERRIDE'; ovr.hidden = mode !== 'OVERRIDE' }
@@ -280,7 +284,7 @@ import { noteScene, SLOT_OF_OP } from './opn2.js'
     update(lab)
     if (visible || isSounding(lab)) requestAnimationFrame(tick); else last = 0
   }
-  const reserve = () => { reserveText($('mod-z'), Z_SAY); reserveText($('mod-say'), Object.values(SAY)); reserveText($('mod-step-say'), [...STEPS.map((st) => st.say), 'Cambiado a mano. Tocá un paso para volver al ejemplo.']) }
+  const reserve = () => { reserveText($('mod-z'), Z_SAY); reserveText($('mod-say'), Object.values(SAY)); reserveText($('mod-step-say'), [...STEPS.map((st) => st.say), tr('Cambiado a mano. Tocá un paso para volver al ejemplo.', 'Changed by hand. Tap a step to go back to the example.')]) }
   REDRAW.push(() => { reserve(); plot() })
   reserve(); goStep(1)
   refill()
