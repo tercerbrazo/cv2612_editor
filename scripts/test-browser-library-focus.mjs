@@ -88,5 +88,5 @@ assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
   `ok - Tab and Shift+Tab stay inside both library popups (${STEPS} presses each)`,
 )
-b.close()
+await b.close()
 process.exit(0)

@@ -86,5 +86,5 @@ assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
   `ok - the Undid/Redid notice leaves after ${BRIEF_NOTICE_MS} ms and stays out of popups opened later`,
 )
-b.close()
+await b.close()
 process.exit(0)
