@@ -20,6 +20,7 @@ import { NOT_OWNER, onTakeOver, ownsEditor } from './tab-owner'
 import { EDITED_MARK, UserName } from './user-name'
 import { askName } from './utils/askName'
 import { type BankFile, placeBank } from './utils/bankFile'
+import { type BindingPreset, bindingPresetPlan } from './utils/bindingPresets'
 import {
   ALL_CATEGORIES,
   type Category,
@@ -29,7 +30,7 @@ import { initialSettings, ONE_VOICE_PER_STEP } from './utils/defaultSettings'
 import { drivingAxis } from './utils/drivingAxis'
 import { factoryState } from './utils/factoryReset'
 import { followMessage } from './utils/follow'
-import { PARAM_INDEX_HI, SEQ_STEP_SLOTS } from './utils/fwProtocol.gen'
+import { SEQ_STEP_SLOTS } from './utils/fwProtocol.gen'
 import { History } from './utils/history'
 import {
   followUi,
@@ -77,11 +78,14 @@ import {
 import { placeInLibrary, type SharedScene } from './utils/shareLink'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 import {
+  bindingMessages,
+  bindMessage,
   buildStateMessages,
   crcMessages,
   paramMessage,
   seqStepMessage,
   settingsMessages,
+  unbindMessage,
 } from './utils/syncMessages'
 
 // valtio v2: subscribe ops are opt-in
@@ -104,13 +108,6 @@ export const categoryOf = (entry: Snapshot<LibraryEntry>): Category | null =>
 const DEFAULT_BANK_IDS: readonly string[] = defaultBankIds(initialLibrary)
 const shippedAt = (slot: number) =>
   defaultAt(DEFAULT_BANK_IDS, slot, INIT_INSTRUMENT_ID)
-
-// TODO: simplify binding commands in the firm and update this logic
-const BINDING_CMDS = [
-  MidiCommands.BIND_X,
-  MidiCommands.BIND_Y,
-  MidiCommands.BIND_Z,
-] as const
 
 const sendMidiCmd = (cmd: MidiCommands, val = 127) => {
   MidiIO.sendCC(COMMANDS_CHANNEL, cmd, val)
@@ -467,25 +464,18 @@ const toggleParamBinding = (id: Param, op: OperatorId) => {
   }
   // update bindings state
 
-  state.bindings.forEach((bindings, index) => {
-    bindings.forEach((bi) => {
-      // send binding via midi
-      sendMidiCmd(BINDING_CMDS[index], PARAM_INDEX_HI + bi)
-    })
-  })
+  for (const m of bindingMessages(state.bindings)) MidiIO.sendCC(...m)
   BINDING_IDS.forEach((mod) => {
     const binding = state.bindings[mod]
     const index = binding.indexOf(bi)
     if (index !== -1) {
       // remove the binding
       binding.splice(index, 1)
-      // unbind cmd
-      sendMidiCmd(BINDING_CMDS[mod], bi)
+      MidiIO.sendCC(...unbindMessage(mod, bi))
     } else if (mod === state.bindingId) {
       // add the binding
       binding.push(bi)
-      // bind cmd
-      sendMidiCmd(BINDING_CMDS[mod], PARAM_INDEX_HI + bi)
+      MidiIO.sendCC(...bindMessage(mod, bi))
     }
   })
 }
@@ -553,19 +543,24 @@ const bindAll = (modulator?: number) => {
     }
   })
 
-  state.bindings.forEach((bindings, index) => {
-    bindings.forEach((bi) => {
-      // send binding via midi
-      sendMidiCmd(BINDING_CMDS[index], PARAM_INDEX_HI + bi)
-    })
-  })
+  for (const m of bindingMessages(state.bindings)) MidiIO.sendCC(...m)
 }
 
 // one axis lets go of everything it drives; the other axes keep theirs
 const unbindAxis = (modulator: BindingId) => {
   for (const bi of state.bindings[modulator])
-    sendMidiCmd(BINDING_CMDS[modulator], bi)
+    MidiIO.sendCC(...unbindMessage(modulator, bi))
   state.bindings[modulator] = []
+}
+
+// a preset changes bindings and modes as hand edits would: the modes go out through state.settings
+const applyBindingPreset = (preset: BindingPreset) => {
+  const { mmx, mmy, mmz } = state.settings
+  const plan = bindingPresetPlan(state.bindings, { mmx, mmy, mmz }, preset)
+  state.bindingId = undefined
+  for (const m of plan.bindingCcs) MidiIO.sendCC(...m)
+  state.bindings = plan.bindings
+  Object.assign(state.settings, plan.modes)
 }
 
 const syncMidi = () => {
@@ -1038,6 +1033,7 @@ export {
   addPatchPreset,
   addSharedInstrument,
   addToLibrary,
+  applyBindingPreset,
   applyScenePreset,
   assignFromChannel,
   assignFromLibrary,
