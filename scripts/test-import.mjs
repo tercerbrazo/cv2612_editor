@@ -333,7 +333,7 @@ const ok = (name) => {
   const legend = readFileSync(
     new URL('../public/manual-doc.html', import.meta.url),
     'utf8',
-  ).match(/import trae ([^<]*?) a tu biblioteca/)
+  ).match(/data-ctl="instrument-library:import"[^>]*><\/span> trae ([^<]*?) a tu biblioteca/)
   assert.ok(
     legend,
     'the manual legend says which files instrument import takes',

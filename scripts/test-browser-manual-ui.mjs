@@ -116,5 +116,5 @@ assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
   `ok - ${checked} tutorial control references (${inText} counted in the HTML) found in ${Object.keys(byArea).length} bars and panels, with the same icon or label`,
 )
-b.close()
+await b.close()
 process.exit(0)
