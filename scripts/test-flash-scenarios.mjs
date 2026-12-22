@@ -347,6 +347,36 @@ ok(
   )
 }
 
+// "Patches and settings: stored" for every layout the firmware loads in place, and only those
+{
+  for (const magic of [
+    ...K.MAGICS_LOADED_IN_PLACE,
+    K.MAGICS_LOADED_IN_PLACE[0] - 1,
+    0x1234,
+  ]) {
+    const e = userEeprom()
+    e.set(le16(magic), K.MAGIC_ADDRESS)
+    const r = rig({
+      lfuse: 0xff,
+      hfuse: 0xdc,
+      lock: 0xef,
+      flash: IMG_OLD,
+      eeprom: e,
+    })
+    await r.port.open({ baudRate: 38400 })
+    const m = await readModule(r.port, noop)
+    assert.equal(
+      m.patchesValid,
+      K.MAGICS_LOADED_IN_PLACE.includes(magic),
+      `magic 0x${magic.toString(16)}`,
+    )
+  }
+  assert.ok(K.MAGICS_LOADED_IN_PLACE.includes(K.EEPROM_MAGIC))
+  ok(
+    `Read module: patches reported stored for magics ${K.MAGICS_LOADED_IN_PLACE.map((v) => `0x${v.toString(16)}`).join(', ')}, not for others`,
+  )
+}
+
 // the Uno: a blank one does not answer as a programmer; loading the sketch fixes that
 {
   const r = makeFakeUno(K, { ...OPTI, unoSketch: UNO })
