@@ -33,7 +33,7 @@
     <li><a href="#mod">Modulación X · Y · Z</a></li>
     <li><a href="#led">El LED</a></li>
     <li><a href="#config">Modo configuración</a></li>
-    <li><a href="#editor">El editor</a><ol class="sub"><li><a href="#live">Live</a></li><li><a href="#compartir">Compartir</a></li><li><a href="#banco">Tus instrumentos en el módulo</a></li></ol></li>
+    <li><a href="#editor">El editor</a><ol class="sub"><li><a href="#live">Live</a></li><li><a href="#compartir">Compartir</a></li><li><a href="#daw">Desde el DAW</a></li><li><a href="#banco">Tus instrumentos en el módulo</a></li></ol></li>
   </ol>
   <div class="part">III · Hacer sonidos</div>
   <ol>
@@ -628,6 +628,15 @@
   </ul>
   <p class="prose">Un link de instrumento abre una tarjeta para escucharlo (<span class="ui">Play</span>, en el chip emulado) y sumarlo a tu biblioteca (<span class="ui">Add to my library</span>). Uno de patch muestra su grilla, y <span class="ui">Add patch</span> lo agrega como patch nuevo; si el nombre ya existe, queda «Nombre (2)». Un instrumento que ya tenés, con el mismo nombre y el mismo sonido, se reusa en vez de duplicarse.</p>
   <p class="prose" id="link-escena" data-ui="shareScene"><b>Link de escena.</b> Si elegís una escena entera (doble click en su letra), el 🔗 del patch abierto, en la biblioteca de patches, copia sólo esa escena: sus seis instrumentos, con los cambios sin guardar, y su LFO; las salidas no viajan, porque son del patch. Con cualquier otra selección copia el patch entero; el globito del botón dice cuál va a copiar. Quien abre el link ve las seis voces y elige en qué escena (A, B, C o D) del patch que tiene abierto la pega: esa escena se reemplaza, cambios sin guardar incluidos, y los instrumentos entran a su biblioteca, reusando los que ya tenga con el mismo nombre y sonido. <span class="ui">Undo</span> en el aviso o Ctrl+Z la devuelven a como estaba.</p>
+<h3 id="daw">Desde el DAW</h3>
+  <p class="prose">El botón <span class="ui">daw clip</span> de una fila de biblioteca baja un archivo .mid con los mismos mensajes que manda el editor para cargar ese sonido. Puesto al principio de una canción, el DAW se los manda al módulo cada vez que la toca, y el módulo queda con el sonido aunque el editor esté cerrado.</p>
+  <ul class="prose" id="daw-clip" data-ui="recallPatch recallInstrument">
+    <li>En la biblioteca de patches: el patch entero (las 4 escenas, el LFO de cada una y la salida de cada voz).</li>
+    <li>En la biblioteca de instrumentos: el instrumento en las 6 voces de las 4 escenas, saliendo por los dos lados, como el dial del módulo pero en las cuatro escenas. En la fila resaltada va el sonido de la casilla, con los cambios sin guardar.</li>
+    <li>Poné el clip en una pista MIDI que salga por la interfaz conectada al módulo, sin cambiarle el canal: usa los canales 1 a 12, uno por voz y por par de escenas. Ableton Live no guarda el canal de cada evento de un .mid, así que ahí el clip no sirve.</li>
+    <li>Dejá que termine antes de la primera nota: las voces cambian mientras llega.</li>
+    <li>No guarda nada en el módulo: al apagarlo vuelve a lo guardado. Tampoco lleva los ajustes, las asignaciones ni la secuencia.</li>
+  </ul>
 <h3 id="banco">Tus instrumentos en el módulo</h3>
   <p class="prose">Un instrumento tuyo (editado, importado de un archivo o abierto de un <a href="#compartir">link</a>) queda en la biblioteca del editor. Llega al módulo de dos formas:</p>
   <ul class="prose">

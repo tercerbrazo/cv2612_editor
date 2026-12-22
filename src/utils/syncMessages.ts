@@ -102,26 +102,50 @@ const buildStateMessages = (state: State): CcMessage[] => {
 
 type SoundPatch = Pick<Patch, 'routing' | 'scenes'>
 
-// routing, then each scene's lfo and cells: what the module plays
-const patchMessages = (patch: SoundPatch): CcMessage[] => {
+// one cell's sound; with prev, only the params that differ from it
+const instrumentMessages = (
+  sid: SceneId,
+  cid: ChannelId,
+  inst: Instrument,
+  prev?: Instrument,
+): CcMessage[] => {
+  const out: CcMessage[] = []
+  for (const id of CHANNEL_PARAMS) {
+    if (inst[id] === prev?.[id]) continue
+    out.push(paramMessage(id, sid, cid, 0, inst[id]))
+  }
+  for (const o of OPERATOR_IDS) {
+    const op = inst.operators[o]
+    const prevOp = prev?.operators[o]
+    for (const id of OPERATOR_PARAMS) {
+      if (op[id] === prevOp?.[id]) continue
+      out.push(paramMessage(id, sid, cid, o, op[id]))
+    }
+  }
+  return out
+}
+
+// routing, then each scene's lfo and cells: what the module plays; with prev, only what differs
+const patchMessages = (patch: SoundPatch, prev?: SoundPatch): CcMessage[] => {
   const out: CcMessage[] = []
   for (const cid of CHANNEL_IDS) {
+    if (patch.routing[cid] === prev?.routing[cid]) continue
     out.push(paramMessage('lr', 0, cid, 0, patch.routing[cid]))
   }
   for (const sid of SCENE_IDS) {
     const scene = patch.scenes[sid]
-    out.push(paramMessage('lfo', sid, 0, 0, scene.lfo))
-    for (const cid of CHANNEL_IDS) {
-      const ch = scene.channels[cid]
-      for (const id of CHANNEL_PARAMS) {
-        out.push(paramMessage(id, sid, cid, 0, ch[id]))
-      }
-      for (const o of OPERATOR_IDS) {
-        for (const id of OPERATOR_PARAMS) {
-          out.push(paramMessage(id, sid, cid, o, ch.operators[o][id]))
-        }
-      }
-    }
+    const prevScene = prev?.scenes[sid]
+    if (scene.lfo !== prevScene?.lfo)
+      out.push(paramMessage('lfo', sid, 0, 0, scene.lfo))
+    for (const cid of CHANNEL_IDS)
+      out.push(
+        ...instrumentMessages(
+          sid,
+          cid,
+          scene.channels[cid],
+          prevScene?.channels[cid],
+        ),
+      )
   }
   return out
 }
@@ -171,6 +195,7 @@ export {
   buildSyncMessages,
   clearBindingsMessage,
   crcMessages,
+  instrumentMessages,
   paramMessage,
   patchMessages,
   seqStepMessage,

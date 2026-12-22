@@ -22,6 +22,7 @@ import { usePopupEscape } from './escape'
 import { Action } from './icons'
 import {
   exportInstrument,
+  exportInstrumentRecall,
   exportLibrary,
   importInstruments,
 } from './instrument-files'
@@ -242,6 +243,22 @@ const LibraryBrowser = ({ category }: { category: string }) => {
                       channelName(editedCell(), state.library),
                     )
                   : exportInstrument(
+                      state.library[inst.id].instrument,
+                      inst.name,
+                    )
+              }
+            />
+            <Action
+              icon="clip"
+              label="daw clip"
+              title={TITLE.recallInstrument}
+              onClick={() =>
+                edited
+                  ? exportInstrumentRecall(
+                      editedCell(),
+                      channelName(editedCell(), state.library),
+                    )
+                  : exportInstrumentRecall(
                       state.library[inst.id].instrument,
                       inst.name,
                     )

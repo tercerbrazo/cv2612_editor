@@ -20,6 +20,7 @@ export const SUITES = [
   ['downgrade', 'node', TS, 'scripts/test-downgrade.mjs'],
   ['changelog', 'node', 'scripts/test-changelog.mjs'],
   ['share-link', 'node', TS, 'scripts/test-share-link.mjs'],
+  ['recall-clip', 'node', TS, 'scripts/test-recall-clip.mjs'],
   ['module-pitch', 'node', TS, 'scripts/test-module-pitch.mjs'],
   ['algorithm-drawing', 'node', TS, 'scripts/test-algorithm-drawing.mjs'],
   ['voice-alloc', 'node', TS, 'scripts/test-voice-alloc.mjs'],
