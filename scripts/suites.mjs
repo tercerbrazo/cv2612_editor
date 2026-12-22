@@ -102,6 +102,7 @@ export const BROWSER_SUITES = [
   ['browser-taken-names', 'node', TS, 'scripts/test-browser-taken-names.mjs'],
   ['browser-brief-notice', 'node', TS, 'scripts/test-browser-brief-notice.mjs'],
   ['browser-library-rows', 'node', TS, 'scripts/test-browser-library-rows.mjs'],
+  ['browser-row-actions', 'node', TS, 'scripts/test-browser-row-actions.mjs'],
   ['browser-module-wire', 'node', TS, 'scripts/test-browser-module-wire.mjs'],
   ['browser-axis-mark', 'node', TS, 'scripts/test-browser-axis-mark.mjs'],
   ['browser-fw-gate', 'node', TS, 'scripts/test-browser-fw-gate.mjs'],
