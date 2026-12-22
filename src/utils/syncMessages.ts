@@ -12,6 +12,7 @@ import {
   SettingParamEnum,
 } from '../enums.ts'
 import { calculate_crc32 } from './checksum.ts'
+import { settingsAsKnownBy, type TargetVersion } from './fwFeatures.ts'
 import {
   CRC32_CHUNK_BITS,
   CRC32_CHUNKS,
@@ -58,8 +59,12 @@ const cmd = (c: MidiCommands, val = 127): CcMessage => [
 ]
 
 // the CRC chunks VERIFY and SYNC end with, low nibble first
-const crcMessages = (state: State): CcMessage[] => {
-  const crc32 = calculate_crc32(state)
+// the CRC of the state as `target` holds it: settings it lacks hash at their firmware default
+const crcMessages = (state: State, target: TargetVersion): CcMessage[] => {
+  const crc32 = calculate_crc32({
+    ...state,
+    settings: settingsAsKnownBy(target, state.settings),
+  })
   const nibble = (1 << CRC32_CHUNK_BITS) - 1
   return Array.from({ length: CRC32_CHUNKS }, (_, index) =>
     cmd(
@@ -153,9 +158,10 @@ const settingsMessages = (prev: Settings, next: Settings): CcMessage[] => [
 const clearBindingsMessage = (): CcMessage => cmd(MidiCommands.CLEAR_BINDINGS)
 
 // the whole SYNC on the wire, as the firmware's native suite replays it
+// against firmware main, as the native suite replays it
 const buildSyncMessages = (state: State): CcMessage[] => [
   ...buildStateMessages(state),
-  ...crcMessages(state),
+  ...crcMessages(state, 'main'),
 ]
 
 export type { CcMessage, SoundPatch }
