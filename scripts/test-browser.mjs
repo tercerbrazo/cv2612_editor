@@ -3455,22 +3455,35 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   })
   await cdp('Runtime.enable')
   // render what audio.js would send a lab now, offline through the page's own worklet at 48 kHz, and meter it
-  await js(`window.labLevel = async (id) => {
-    const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
-    const lab = a.LABS.get(id), { gain } = a.messageFor(lab)
-    let worst = -Infinity
-    for (const scene of lab.measure?.() ?? [lab.scene()]) {
-      const secs = (scene.seconds ?? scene.loop ?? 0.8) + 0.05
-      const ctx = new OfflineAudioContext(1, Math.round(48000 * secs), 48000)
-      await ctx.audioWorklet.addModule(a.WORKLET)
-      const node = new AudioWorkletNode(ctx, 'chip', { outputChannelCount: [1], processorOptions: { module: await a.wasmModule } })
-      node.connect(ctx.destination)
-      // posted after rendering starts, or the message lands once it is over and the meter reads silence
-      ctx.suspend(0.01).then(() => { node.port.postMessage({ scene, gain, retrigger: true }); ctx.resume() })
-      worst = Math.max(worst, Y.momentaryMax((await ctx.startRendering()).getChannelData(0), 48000))
-    }
-    return worst
+  // one scene per evaluate: a lab with 18 scenes takes ~11 s to render, past one call's 15 s under load
+  await js(`window.labScenes = async (id) => {
+    const lab = (await import('/manual-doc/audio.js')).LABS.get(id)
+    window.__scenes = lab.measure?.() ?? [lab.scene()]
+    return window.__scenes.length
   }`)
+  await js(`window.labSceneLevel = async (id, k) => {
+    const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
+    const { gain } = a.messageFor(a.LABS.get(id)), scene = window.__scenes[k]
+    const secs = (scene.seconds ?? scene.loop ?? 0.8) + 0.05
+    const ctx = new OfflineAudioContext(1, Math.round(48000 * secs), 48000)
+    await ctx.audioWorklet.addModule(a.WORKLET)
+    const node = new AudioWorkletNode(ctx, 'chip', { outputChannelCount: [1], processorOptions: { module: await a.wasmModule } })
+    node.connect(ctx.destination)
+    // posted after rendering starts, or the message lands once it is over and the meter reads silence
+    ctx.suspend(0.01).then(() => { node.port.postMessage({ scene, gain, retrigger: true }); ctx.resume() })
+    return Y.momentaryMax((await ctx.startRendering()).getChannelData(0), 48000)
+  }`)
+  const labLevel = async (id) => {
+    const n = await js(`labScenes(${JSON.stringify(id)})`)
+    assert.ok(n > 0, `${id}: no scene to meter`)
+    let worst = -Infinity
+    for (let k = 0; k < n; k++)
+      worst = Math.max(
+        worst,
+        await js(`labSceneLevel(${JSON.stringify(id)}, ${k})`),
+      )
+    return worst
+  }
   // the voices lab plays by writes sent after its scene (keys, pitches): silent before them, sounding after
   const [beforeKeys, afterKeys] = await js(`(async () => {
     const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
@@ -3529,7 +3542,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   ]
   const levels = []
   const meter = async (lab, state) => {
-    const l = await js(`labLevel(${JSON.stringify(lab)})`)
+    const l = await labLevel(lab)
     levels.push([`${lab} ${state}`, l])
     // LAB_LEVELS=1: each state's level before the gain, and after
     if (process.env.LAB_LEVELS) {
@@ -3588,7 +3601,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await js(
     `(() => { const i = [...document.querySelectorAll('#op-sliders label')].find((l) => / · tl /.test(l.textContent)).querySelector('input'); i.value = 127; i.dispatchEvent(new Event('input')) })()`,
   )
-  const silent = await js(`labLevel('oplab')`)
+  const silent = await labLevel('oplab')
   const silentGain = await js(
     `import('/manual-doc/audio.js').then((a) => a.messageFor(a.LABS.get('oplab')).gain)`,
   )
