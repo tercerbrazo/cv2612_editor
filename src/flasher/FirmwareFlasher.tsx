@@ -227,7 +227,8 @@ export default function FirmwareFlasher({
   // the record and the firmware the editor then speaks to, saved together
   const flashed = ({ image, names }: Flashable): (() => void) => {
     const record = recordOf({ image, names })
-    const version = entry?.version ?? imageVersion(image)
+    // the stamp in the bytes sent, over what the catalog says of them
+    const version = imageVersion(image) ?? entry?.version ?? null
     return () => {
       saveOnModule(record)
       saveTarget(isTargetVersion(version) ? version : null, 'flash')
