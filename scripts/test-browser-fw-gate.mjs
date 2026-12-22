@@ -116,10 +116,15 @@ if (!back.disabled || back.value !== '11')
 await js(
   `localStorage.setItem(${JSON.stringify(STORAGE_KEY.fwTarget)}, JSON.stringify({ v: 1, version: 'v1.9', from: 'pick' }))`,
 )
+// window.__old marks the page before the reload
+await js('window.__old = true')
 await cdp('Page.reload')
 await until(
   'the editor again',
-  () => js(`!!document.querySelector('[data-param="pm"] select') || null`),
+  () =>
+    js(
+      `(!window.__old && !!document.querySelector('[data-param="pm"] select')) || null`,
+    ),
   30000,
 )
 const pmLocked = await js(
