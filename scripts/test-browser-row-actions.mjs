@@ -135,5 +135,5 @@ assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
   `ok - row actions: ${LISTS.length} lists, ${VIEWPORTS.length} viewports, ${checked} hovered actions whole`,
 )
-b.close()
+await b.close()
 process.exit(0)
