@@ -75,6 +75,8 @@ const paramTitle: Record<Param, string> = {
   mmz: 'Z Axis Mode',
   qz: 'Quantize',
   sp: 'Spread (cents)',
+  lfs: 'LFO Sync',
+  rstk: 'Re-strike Modulators',
   lfo: 'Low Frequency Oscillator',
   lr: 'Stereo Mode',
   ams: 'Tremolo (ams)',
@@ -96,6 +98,9 @@ const paramTitle: Record<Param, string> = {
 const paramBitness = PARAM_BITS
 
 type ParamOption = { label: string; value: number }
+
+// an on/off setting: the module stores any value above 0 as on
+const SWITCH_LABELS = ['Off', 'On'] as const
 
 // the module reads CCs on these as settings and commands, not as performance
 const RESERVED_RECEIVE_CHANNELS: readonly number[] = [
@@ -151,6 +156,9 @@ const getParamOptions = (id: Param, current = -1): ParamOption[] => {
       return receiveChannelOptions(current)
     case 'qz':
       return quantizeOptions.map((label, value) => ({ label, value }))
+    case 'lfs':
+    case 'rstk':
+      return SWITCH_LABELS.map((label, value) => ({ label, value }))
     case 'mmx':
     case 'mmy':
     case 'mmz':
@@ -240,6 +248,8 @@ const settingMax: Partial<Record<SettingParam, number>> = {
   mmz: AXIS_MODE_MAX,
   qz: QUANTIZE_MAX,
   sp: SPREAD_MAX,
+  lfs: SWITCH_LABELS.length - 1,
+  rstk: SWITCH_LABELS.length - 1,
 }
 const settingMin: Partial<Record<SettingParam, number>> = {
   tr: TRANSPOSE_MIN,

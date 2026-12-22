@@ -5,6 +5,8 @@ import {
   LFO_ENABLE,
   PARAM_BYTES,
   PATCHES_COUNT,
+  SETTINGS_TAIL_LFO_SYNC,
+  SETTINGS_TAIL_RESTRIKE,
 } from './fwProtocol.gen.ts'
 import { MAX_VOICES } from './playModes.gen.ts'
 
@@ -38,7 +40,10 @@ typedef struct {
   modulation_mode_t modulation_mode_y;
   modulation_mode_t modulation_mode_z;
   uint8_t quantize_cv;
-  uint8_t spread; // hashed only when non-zero
+  uint8_t spread : 5;   // the last byte: hashed only when non-zero
+  uint8_t lfo_sync : 1;
+  uint8_t restrike : 1;
+  uint8_t : 1;
 } settings_t; // 27 bytes (avr packs everything byte-aligned)
 
 
@@ -260,8 +265,12 @@ const moduleStateBytes = (state: State): number[] => {
   // both sides dropped that exclusion in the scales release, so a module on
   // older firmware hashes 25 bytes and will mismatch until reflashed.
   data.push(settings.qz) // quantize_cv
-  // the firmware's settings_crc_bytes(): spread 0 hashes as a module without spread
-  if (settings.sp) data.push(settings.sp)
+  // the firmware's settings_crc_bytes(): a zero last byte hashes as a module without it
+  const tail =
+    settings.sp |
+    (settings.lfs ? SETTINGS_TAIL_LFO_SYNC : 0) |
+    (settings.rstk ? SETTINGS_TAIL_RESTRIKE : 0)
+  if (tail) data.push(tail)
   return data
 }
 

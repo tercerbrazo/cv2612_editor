@@ -20,6 +20,8 @@ export const CRC32_CHUNKS = 8
 export const CAL_STEP_CAPTURE_RESTS = 9
 export const CHANNEL_T_BYTES = 26
 export const LFO_ENABLE = 8
+export const SETTINGS_TAIL_LFO_SYNC = 32
+export const SETTINGS_TAIL_RESTRIKE = 64
 export const CV_PITCH_REST = 50
 export const QUANTIZE_OFF = 0
 export const CRC32_POLY = 0x04C11DB7
@@ -45,6 +47,8 @@ export const DEFAULT_SETTINGS = {
   MODULATION_MODE_Z: 2,
   QUANTIZE: 0,
   SPREAD: 0,
+  LFO_SYNC: 0,
+  RESTRIKE: 0,
 } as const
 // DBG_STATE telemetry
 export const TELEMETRY_SYNC = 170

@@ -132,6 +132,8 @@ const NAMES = {
   mmz: `Modulation mode Z (${listed(MOD_MODE_NAMES, ' / ')})`,
   qz: `Quantize (0 off / 1 chromatic / 2-${QUANTIZE_MAX} scales)`,
   sp: `Spread: voices on the same note detune up to ±N cents (0 off, max ${SPREAD_MAX})`,
+  lfs: 'LFO sync: every new note restarts the LFO (0 off / 1 on)',
+  rstk: 'Re-strike: the gate re-attacks only the modulators of a sounding voice (0 off / 1 on)',
   lfo: 'LFO (scene)',
   lr: 'Stereo routing L/R (⚠ writes ALL FOUR scenes at once)',
   al: 'Algorithm',
@@ -166,6 +168,8 @@ const NAMES_ES = {
   mmz: `Modo del eje Z (${listed(MOD_MODE_NAMES, ' · ')})`,
   qz: `Cuantizador (0 apagado · 1 cromático · 2-${QUANTIZE_MAX} escalas)`,
   sp: `Spread: las voces en la misma nota se abren hasta ±N cents (0 apagado, máximo ${SPREAD_MAX})`,
+  lfs: 'LFO sync: cada nota nueva reinicia el LFO (0 apagado · 1 prendido)',
+  rstk: 'Re-strike: el gate re-ataca sólo los moduladores de una voz que suena (0 apagado · 1 prendido)',
   lfo: 'LFO de la escena',
   lr: 'Salidas OUT 1 / OUT 2 (escribe las cuatro escenas a la vez)',
   al: 'Algoritmo',
@@ -269,6 +273,8 @@ const MODULE_RANGE = {
   stp: [0, SEQ_STEPS_MAX],
   qz: [0, QUANTIZE_MAX],
   sp: [0, SPREAD_MAX],
+  lfs: [0, 1],
+  rstk: [0, 1],
 }
 const settingRange = (id) => {
   const [min, max] = MODULE_RANGE[id] ?? [0, MIDI_DATA_MAX]

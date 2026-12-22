@@ -25,6 +25,8 @@ enum SettingParamEnum {
   MODULATION_MODE_Z = 'mmz',
   QUANTIZE = 'qz',
   SPREAD = 'sp',
+  LFO_SYNC = 'lfs',
+  RESTRIKE = 'rstk',
 }
 
 enum SceneParamEnum {

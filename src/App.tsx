@@ -82,6 +82,14 @@ const Settings = () => {
           dataTitle="Spread: voices on the same note detune up to ± this many cents (0 = off)"
         />
         <Dropdown id="rc" />
+        <Dropdown
+          id="lfs"
+          hint="Every new note restarts the LFO, so vibrato and tremolo start the same way each time. The LFO is shared: in POLY a note restarts it for every voice."
+        />
+        <Dropdown
+          id="rstk"
+          hint="While a voice still sounds (a held MIDI key or chord), the gate re-attacks only its modulators: the timbre plucks again and the carriers keep ringing. Algorithm 7 has no modulators and re-attacks whole."
+        />
       </div>
       <div className="col">
         <Slider id="tr" />
