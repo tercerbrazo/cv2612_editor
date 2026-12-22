@@ -51,13 +51,13 @@ export async function selectOption(js, select, value, what = select) {
       `[...((${select})?.options ?? [])].some((o) => o.value === ${v}) || null`,
     ),
   )
-  const now = await js(
-    `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${v}); s.dispatchEvent(new Event('change', { bubbles: true })); return s.value })()`,
+  await js(
+    `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${v}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
   )
-  if (now !== String(value))
-    throw new Error(
-      `${what}: picked ${v}, the select reads ${JSON.stringify(now)}`,
-    )
+  // a controlled select shows the pick once the store re-renders it
+  await until(`${what}: the select to read ${v}`, () =>
+    js(`(${select}).value === ${v} || null`),
+  )
 }
 
 // the MIDI Out light: lit from the editor's first send until 80 ms after its CC queue empties
