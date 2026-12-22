@@ -858,6 +858,8 @@ svg.icon
     border: 0
     font-size: 0.8em
     align-items: center
+    // as tall as its actions: the overlay spans the row's box, so no list edge or next row cuts it
+    min-height: $control-h
     // from the left, as wide as its text: the actions overlay the row's end, not a short name
     a
       flex: 0 1 auto
@@ -877,6 +879,9 @@ svg.icon
     // one group of actions: the group spacing, not the gap between groups
     .toolbar
       flex: none
+      // the row's height, for the actions' backdrop: no auto margins from the shared toolbar
+      align-self: stretch
+      margin-block: 0
       position: relative
       display: flex
       flex-wrap: nowrap
@@ -885,9 +890,10 @@ svg.icon
     .row-actions
       position: absolute
       right: 100%
-      top: 50%
-      transform: translateY(-50%)
+      top: 0
+      bottom: 0
       display: flex
+      align-items: center
       gap: 6px
       padding: 0 6px
       background: $black
@@ -899,7 +905,6 @@ svg.icon
     @media (hover: none) and (pointer: coarse)
       .row-actions
         position: static
-        transform: none
         padding: 0
         background: none
         visibility: visible
