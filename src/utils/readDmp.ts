@@ -52,7 +52,6 @@ const readDmp = (
     const o = header + 4 + op * 11
     // low nibble DT1; the high nibble is DT2, which only the YM2151 has
     r.unsupported(name, 'DT2', data[o + 8] >> 4)
-    r.unsupported(name, 'SSG-EG', data[o + 10])
     return {
       mul: r.field(`${name} multiplier`, data[o + 0], 4),
       tl: r.field(`${name} level`, data[o + 1], 7),
@@ -64,6 +63,7 @@ const readDmp = (
       rs: r.field(`${name} rate scaling`, data[o + 7], 2),
       det: r.detune(name, data[o + 8] & 0x0f),
       d2: r.field(`${name} decay 2`, data[o + 9], 5),
+      ssg: r.field(`${name} SSG-EG`, data[o + 10], 4),
     }
   })
 

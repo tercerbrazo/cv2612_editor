@@ -1,7 +1,7 @@
 // The YM2612 as the editor and the tutorial drive it: registers, envelope generator, opn2.wasm stream, resampler, loudness.
 // The tutorial loads a generated copy: edit this file, then run scripts/gen-manual-engine.mjs.
 
-/** @typedef {{ ar: number, d1: number, sl: number, d2: number, rr: number, tl: number, rs: number, mul?: number, det?: number, am?: number }} EgOperator */
+/** @typedef {{ ar: number, d1: number, sl: number, d2: number, rr: number, tl: number, rs: number, mul?: number, det?: number, am?: number, ssg?: number }} EgOperator */
 /** @typedef {{ al: number, fb: number, ams: number, fms: number, operators: readonly Required<EgOperator>[] }} ChipInstrument */
 /** @typedef {[port: number, reg: number, val: number]} Write */
 
@@ -114,6 +114,8 @@ export function channelWrites(inst, ch = 0) {
       [p, base + 0x30, (op.am << 7) | op.d1],
       [p, base + 0x40, op.d2],
       [p, base + 0x50, (op.sl << 4) | op.rr],
+      // the tutorial's sounds carry no SSG-EG
+      [p, base + 0x60, op.ssg ?? 0],
     )
   })
   w.push(

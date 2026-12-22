@@ -24,7 +24,6 @@ const readTfi = (
 
   const operators: Operator[] = OP_NAMES.map((name, i) => {
     const p = 2 + i * 10
-    r.unsupported(name, 'SSG-EG', data[p + 9])
     return {
       mul: r.field(`${name} multiplier`, data[p + 0], 4),
       det: r.detune(name, data[p + 1]),
@@ -33,6 +32,7 @@ const readTfi = (
       ar: r.field(`${name} attack`, data[p + 4], 5),
       d1: r.field(`${name} decay`, data[p + 5], 5),
       d2: r.field(`${name} decay 2`, data[p + 6], 5),
+      ssg: r.field(`${name} SSG-EG`, data[p + 9], 4),
       rr: r.field(`${name} release`, data[p + 7], 4),
       sl: r.field(`${name} sustain level`, data[p + 8], 4),
       am: 0,

@@ -32,7 +32,30 @@ const MUTATIONS = [
     "return fail('Not a valid JSON file.')",
     "return fail('Not a CV2612 bank file.')",
   ],
-  ['any version read', F, 'if (v.version !== BANK_FILE_VERSION)', 'if (false)'],
+  [
+    'any version read',
+    F,
+    '    v.version !== BANK_FILE_VERSION &&\n    v.version !== PRE_SSG_BANK_FILE_VERSION\n',
+    '    false\n',
+  ],
+  [
+    'a version 1 file loads without SSG-EG',
+    F,
+    '      ? withSsgOff(v.positions)\n',
+    '      ? v.positions\n',
+  ],
+  [
+    'a bank using SSG-EG saved as version 1',
+    F,
+    '    ? BANK_FILE_VERSION\n    : PRE_SSG_BANK_FILE_VERSION,',
+    '    ? PRE_SSG_BANK_FILE_VERSION\n    : PRE_SSG_BANK_FILE_VERSION,',
+  ],
+  [
+    'a bank without SSG-EG saved as version 2',
+    F,
+    '    ? BANK_FILE_VERSION\n    : PRE_SSG_BANK_FILE_VERSION,',
+    '    ? BANK_FILE_VERSION\n    : BANK_FILE_VERSION,',
+  ],
   ['unknown fields pass', F, 'if (extra.length) return', 'if (false) return'],
   [
     'count not checked against the positions',

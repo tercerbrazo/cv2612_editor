@@ -21,6 +21,7 @@ import {
   instrumentLinkFromUrl,
   instrumentLinkUrl,
   LAYOUT_V2,
+  LAYOUT_V3,
   PATCH_LAYOUT_V1,
   PATCH_MAX_SOUNDS,
   PATCH_PARAM,
@@ -223,24 +224,35 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
 
 {
   const flat = (list) => list.map(([k, w]) => [k, w])
-  for (const [part, keys] of [
-    ['channel', Object.values(ChannelParamEnum)],
-    ['operator', Object.values(OperatorParamEnum)],
-  ]) {
-    const layout = flat(LAYOUT_V2[part])
-    assert.deepEqual(
-      layout.map(([k]) => k).sort(),
-      [...keys].sort(),
-      `LAYOUT_V2.${part} must list every ${part} parameter once`,
-    )
-    for (const [k, w] of layout)
-      assert.equal(
-        w,
-        getParamMeta(k).bits,
-        `LAYOUT_V2 ${k} is ${w} bits, the editor uses ${getParamMeta(k).bits}`,
+  for (const [name, L, missing] of [
+    ['LAYOUT_V2', LAYOUT_V2, ['ssg']],
+    ['LAYOUT_V3', LAYOUT_V3, []],
+  ])
+    for (const [part, keys] of [
+      ['channel', Object.values(ChannelParamEnum)],
+      ['operator', Object.values(OperatorParamEnum)],
+    ]) {
+      const layout = flat(L[part])
+      assert.deepEqual(
+        layout.map(([k]) => k).sort(),
+        keys.filter((k) => !missing.includes(k)).sort(),
+        `${name}.${part} must list every ${part} parameter once, but ${missing}`,
       )
-  }
-  ok('the frozen v2 layout covers every parameter at its editor bit width')
+      for (const [k, w] of layout)
+        assert.equal(
+          w,
+          getParamMeta(k).bits,
+          `${name} ${k} is ${w} bits, the editor uses ${getParamMeta(k).bits}`,
+        )
+    }
+  assert.deepEqual(
+    LAYOUT_V3.operator.slice(0, LAYOUT_V2.operator.length),
+    LAYOUT_V2.operator,
+    'v3 is v2 with SSG-EG appended',
+  )
+  ok(
+    'the frozen v2 layout covers every parameter but SSG-EG, v3 every one, at its editor bit width',
+  )
 }
 
 {
@@ -433,6 +445,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
         rs: 2,
         det: 6,
         d2: 0,
+        ssg: 0,
       },
       {
         mul: 0,
@@ -445,6 +458,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
         rs: 2,
         det: 3,
         d2: 0,
+        ssg: 0,
       },
       {
         mul: 9,
@@ -457,6 +471,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
         rs: 2,
         det: 0,
         d2: 0,
+        ssg: 0,
       },
       {
         mul: 0,
@@ -469,6 +484,7 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
         rs: 2,
         det: 3,
         d2: 0,
+        ssg: 0,
       },
     ],
   }
@@ -483,6 +499,35 @@ const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url')
     'DX Piano 01 no longer encodes to the golden v2 link',
   )
   ok('the golden v2 link decodes and encodes byte for byte')
+
+  // frozen: v3 is written only when an operator uses SSG-EG
+  const GOLDEN_V3 = '3.IB9PgV5Ok_P4FOA4H0-BXkid8fgUUDgARFggUGlhbm8gU1NHcA'
+  const ssg = structuredClone(instrument)
+  ssg.operators[0].ssg = 9
+  ssg.operators[2].ssg = 14
+  assert.deepEqual(
+    decodeInstrumentLink(GOLDEN_V3),
+    { name: 'DX Piano SSG', instrument: ssg },
+    'the golden v3 link no longer decodes to DX Piano with SSG-EG on operators 1 and 3',
+  )
+  assert.equal(
+    encodeInstrumentLink('DX Piano SSG', ssg),
+    GOLDEN_V3,
+    'DX Piano with SSG-EG no longer encodes to the golden v3 link',
+  )
+  assert.ok(
+    encodeInstrumentLink(name, instrument).startsWith('2.'),
+    'an instrument without SSG-EG must stay a v2 link, which older editors open',
+  )
+  const v3Body = Buffer.from(GOLDEN_V3.slice(2), 'base64url')
+  v3Body[23] |= 0x01
+  v3Body[v3Body.length - 1] = crc8(v3Body.subarray(0, v3Body.length - 1))
+  assert.throws(
+    () => decodeInstrumentLink(`3.${v3Body.toString('base64url')}`),
+    Error,
+    'a v3 padding bit set was accepted',
+  )
+  ok('the golden v3 link decodes and encodes byte for byte; no SSG-EG stays v2')
 
   // structurally wrong payloads that still carry a correct CRC
   const body = Buffer.from(GOLDEN.slice(2), 'base64url')
@@ -788,8 +833,13 @@ const gotBack = (file) =>
     /damaged/,
   )
   assert.throws(
+    () => decodePatchLink(`3.${body.toString('base64url')}`),
+    /version 3; this editor reads 1, 2/,
+  )
+  assert.throws(
     () => decodePatchLink(`2.${body.toString('base64url')}`),
-    /version 2; this editor reads 1/,
+    /damaged/,
+    'a v1 body read with the v2 layout must not decode',
   )
   assert.throws(() => decodePatchLink(body.toString('base64url')), /no version/)
   // valid CRC, broken structure: trailing bytes, an origin index past the table
@@ -1146,8 +1196,13 @@ const gotScene = (shared) => ({
       `a link cut to ${n} bytes was accepted`,
     )
   assert.throws(
+    () => decodeSceneLink(`3.${body.toString('base64url')}`),
+    /version 3; this editor reads 1, 2/,
+  )
+  assert.throws(
     () => decodeSceneLink(`2.${body.toString('base64url')}`),
-    /version 2; this editor reads 1/,
+    /damaged/,
+    'a v1 scene body read with the v2 layout must not decode',
   )
   assert.throws(() => decodeSceneLink(body.toString('base64url')), /no version/)
   // the other kinds of link, CRC intact: never read as a scene, and a scene never as a patch
@@ -1439,6 +1494,36 @@ const gotScene = (shared) => ({
   ok(
     `${n} link imports keep every cell's origin name, edited flag and sound bits; distinct origins stay distinct, an own link maps back to the same entries`,
   )
+}
+
+{
+  // SSG-EG in one cell: patch and scene links move to v2 (sounds in LAYOUT_V3); without it they stay v1
+  const withSsg = (i) => {
+    const c = cellOf(`f${i % 5}`)
+    if (i === 9) c.operators = c.operators.map((o, k) => ({ ...o, ssg: 8 + k }))
+    return c
+  }
+  const p = makePatch('SSG', withSsg, [0, 1, 2, 3])
+  const token = encodePatchLink(p, lib)
+  assert.match(token, /^2\./, 'a patch using SSG-EG is a v2 patch link')
+  assert.deepEqual(
+    gotBack(decodePatchLink(token)),
+    expectBack(p),
+    'a v2 patch link gives back every cell, SSG-EG included',
+  )
+  const scene = encodeSceneLink(p, 1, lib)
+  assert.match(scene, /^2\./, 'a scene using SSG-EG is a v2 scene link')
+  assert.deepEqual(
+    gotScene(decodeSceneLink(scene)),
+    expectScene(p, 1),
+    'a v2 scene link gives back every voice, SSG-EG included',
+  )
+  assert.match(
+    encodeSceneLink(p, 0, lib),
+    /^1\./,
+    'a scene without SSG-EG stays a v1 link, which older editors open',
+  )
+  ok('SSG-EG: patch and scene links carry it as v2, and stay v1 without it')
 }
 
 console.log(`${passed} passed`)

@@ -2,6 +2,7 @@
 // library it was saved from. One reader for every place that opens one.
 import { BANK_CAPACITY } from './defaultBank.gen.ts'
 import { checkName, cutName } from './names.ts'
+import { withSsgOff } from './persist.ts'
 import {
   checkInstrument,
   type SharedInstrument,
@@ -9,7 +10,9 @@ import {
 } from './shareLink.ts'
 
 export const BANK_FILE_KIND = 'cv2612-bank'
-export const BANK_FILE_VERSION = 1
+export const BANK_FILE_VERSION = 2
+// written while no position uses SSG-EG, so older editors still load the file
+export const PRE_SSG_BANK_FILE_VERSION = 1
 // a full bank is about 30 KB
 export const BANK_FILE_MAX_BYTES = 256 * 1024
 
@@ -22,7 +25,9 @@ export const encodeBankFile = (
   positions: readonly { name: string; instrument: Instrument }[],
 ) => ({
   kind: BANK_FILE_KIND,
-  version: BANK_FILE_VERSION,
+  version: positions.some((p) => p.instrument.operators.some((o) => o.ssg))
+    ? BANK_FILE_VERSION
+    : PRE_SSG_BANK_FILE_VERSION,
   name: cutName(name),
   count: positions.length,
   positions: positions.map((p) => {
@@ -52,9 +57,12 @@ export function readBankFile(
   }
   if (!isRecord(v) || v.kind !== BANK_FILE_KIND)
     return fail('Not a CV2612 bank file.')
-  if (v.version !== BANK_FILE_VERSION)
+  if (
+    v.version !== BANK_FILE_VERSION &&
+    v.version !== PRE_SSG_BANK_FILE_VERSION
+  )
     return fail(
-      `Bank file version ${JSON.stringify(v.version)}; this editor reads ${BANK_FILE_VERSION}.`,
+      `Bank file version ${JSON.stringify(v.version)}; this editor reads ${PRE_SSG_BANK_FILE_VERSION} and ${BANK_FILE_VERSION}.`,
     )
   const extra = Object.keys(v).filter((k) => !FIELDS.includes(k))
   if (extra.length) return fail(`Unknown field ${extra.join(', ')}.`)
@@ -64,7 +72,11 @@ export function readBankFile(
   } catch (e) {
     return fail(`Bank name: ${(e as Error).message}.`)
   }
-  const { count, positions } = v
+  const { count } = v
+  const positions =
+    v.version === PRE_SSG_BANK_FILE_VERSION
+      ? withSsgOff(v.positions)
+      : v.positions
   if (
     !Number.isInteger(count) ||
     (count as number) < 0 ||

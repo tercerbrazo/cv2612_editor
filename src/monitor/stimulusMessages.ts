@@ -28,6 +28,7 @@ const SINE_CELL: [Param, OperatorId, number][] = [
   ['det', 0, 0],
   ['rs', 0, 0],
   ['am', 0, 0],
+  ['ssg', 0, 0],
   ['tl', 1, 127],
   ['tl', 2, 127],
   ['tl', 3, 127],

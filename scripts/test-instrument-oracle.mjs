@@ -90,7 +90,7 @@ const N = 600
   )
 }
 
-// SSG-EG, DT2 and disabled operators: the same sound, a note each
+// SSG-EG kept; DT2 and disabled operators: the same sound, a note each
 {
   const rnd = rng(2)
   const tally = { clean: 0, notes: 0, refused: 0 }

@@ -1,7 +1,8 @@
 // Instrument share link: ?i=<version>.<base64url>. Pure and strict: a link either
 // decodes to a complete, in-range instrument or throws; nothing half-loads.
 // v1 = JSON (read only). v2 = the parameters bit-packed in LAYOUT_V2 order, the
-// UTF-8 name, then a CRC-8 of everything before it.
+// UTF-8 name, then a CRC-8 of everything before it. v3 = v2 plus SSG-EG per operator,
+// written only when an operator uses it, so a link without it still opens in an older editor.
 import { ChannelParamEnum, OperatorParamEnum } from '../enums.ts'
 import { crc32_push } from './checksum.ts'
 import {
@@ -14,11 +15,10 @@ import {
 } from './names.ts'
 import { getParamMeta, isParamValue } from './paramsHelpers.ts'
 import { PATCH_FILE_KIND, type PatchFile } from './patchFile.ts'
-import { CURRENT_VERSION } from './persist.ts'
+import { CURRENT_VERSION, withSsgOff } from './persist.ts'
 import { sameInstrument } from './sameInstrument.ts'
 
 export const SHARE_PARAM = 'i'
-const VERSION = '2'
 
 const CHANNEL_KEYS = Object.values(ChannelParamEnum) as ChannelParam[]
 const OPERATOR_KEYS = Object.values(OperatorParamEnum) as OperatorParam[]
@@ -47,10 +47,16 @@ export const LAYOUT_V2 = {
     ['am', 1],
   ],
 } as const
-const V2_BITS =
-  LAYOUT_V2.channel.reduce((n, [, b]) => n + b, 0) +
-  4 * LAYOUT_V2.operator.reduce((n, [, b]) => n + b, 0)
-const V2_PARAM_BYTES = Math.ceil(V2_BITS / 8)
+// Frozen wire layout of v3
+export const LAYOUT_V3 = {
+  channel: LAYOUT_V2.channel,
+  operator: [...LAYOUT_V2.operator, ['ssg', 4]],
+} as const
+type Layout = typeof LAYOUT_V2 | typeof LAYOUT_V3
+
+const layoutBits = (l: Layout) =>
+  l.channel.reduce((n, [, b]) => n + b, 0) +
+  4 * l.operator.reduce((n, [, b]) => n + b, 0)
 
 // CRC-8, polynomial 0x07: catches every single-bit error and every burst up to 8 bits
 export function crc8(bytes: Uint8Array): number {
@@ -90,28 +96,30 @@ function bitReader(bytes: Uint8Array, start = 0) {
 }
 
 const putInstrument = (
+  l: Layout,
   put: (v: number, w: number) => void,
   inst: Instrument,
 ) => {
-  for (const [k, w] of LAYOUT_V2.channel) put(inst[k], w)
+  for (const [k, w] of l.channel) put(inst[k], w)
   for (const op of inst.operators)
-    for (const [k, w] of LAYOUT_V2.operator) put(op[k], w)
+    for (const [k, w] of l.operator) put(op[k], w)
 }
 
-const getInstrument = (get: (w: number) => number) => {
+const getInstrument = (l: Layout, get: (w: number) => number) => {
   const obj: Record<string, unknown> = {}
-  for (const [k, w] of LAYOUT_V2.channel) obj[k] = get(w)
+  for (const [k, w] of l.channel) obj[k] = get(w)
   obj.operators = [0, 1, 2, 3].map(() =>
-    Object.fromEntries(LAYOUT_V2.operator.map(([k, w]) => [k, get(w)])),
+    Object.fromEntries(l.operator.map(([k, w]) => [k, get(w)])),
   )
   return obj
 }
 
-function packV2(name: string, inst: Instrument): Uint8Array {
+function pack(l: Layout, name: string, inst: Instrument): Uint8Array {
+  const paramBytes = Math.ceil(layoutBits(l) / 8)
   const nameBytes = new TextEncoder().encode(name)
-  const out = new Uint8Array(V2_PARAM_BYTES + nameBytes.length + 1)
-  putInstrument(bitWriter(out).put, inst)
-  out.set(nameBytes, V2_PARAM_BYTES)
+  const out = new Uint8Array(paramBytes + nameBytes.length + 1)
+  putInstrument(l, bitWriter(out).put, inst)
+  out.set(nameBytes, paramBytes)
   out[out.length - 1] = crc8(out.subarray(0, out.length - 1))
   return out
 }
@@ -119,15 +127,16 @@ function packV2(name: string, inst: Instrument): Uint8Array {
 const utf8 = (bytes: Uint8Array) =>
   new TextDecoder('utf-8', { fatal: true }).decode(bytes)
 
-function unpackV2(bytes: Uint8Array): unknown {
-  if (bytes.length < V2_PARAM_BYTES + 2) throw new Error('too short')
+function unpack(l: Layout, bytes: Uint8Array): Record<string, unknown> {
+  const bits = layoutBits(l)
+  const paramBytes = Math.ceil(bits / 8)
+  if (bytes.length < paramBytes + 2) throw new Error('too short')
   if (crc8(bytes.subarray(0, bytes.length - 1)) !== bytes[bytes.length - 1])
     throw new Error('checksum mismatch')
   const { get } = bitReader(bytes)
-  const obj = getInstrument(get)
-  if (get(V2_PARAM_BYTES * 8 - V2_BITS) !== 0)
-    throw new Error('padding bits set')
-  obj.name = utf8(bytes.subarray(V2_PARAM_BYTES, bytes.length - 1))
+  const obj = getInstrument(l, get)
+  if (get(paramBytes * 8 - bits) !== 0) throw new Error('padding bits set')
+  obj.name = utf8(bytes.subarray(paramBytes, bytes.length - 1))
   return obj
 }
 
@@ -192,24 +201,29 @@ const fromB64url = (s: string): Uint8Array => {
 }
 
 const READERS: Record<string, (bytes: Uint8Array) => unknown> = {
-  '1': (bytes) => JSON.parse(utf8(bytes)),
-  '2': unpackV2,
+  '1': (bytes) => withSsgOff(JSON.parse(utf8(bytes))),
+  '2': (bytes) => withSsgOff(unpack(LAYOUT_V2, bytes)),
+  '3': (bytes) => unpack(LAYOUT_V3, bytes),
 }
 
 const pick = (o: object, keys: readonly string[]) =>
   Object.fromEntries(keys.map((k) => [k, (o as Record<string, unknown>)[k]]))
 
 // a library entry carries more than the link (its origin, a cell's routing), and its name may be longer
+// a sound from before SSG-EG (presets/instruments.json, an old save) is shared with it off
 export const toShared = (name: string, inst: Instrument): SharedInstrument =>
   checkInstrument({
     name: cutName(name),
     ...pick(inst, CHANNEL_KEYS),
-    operators: inst.operators.map((op) => pick(op, OPERATOR_KEYS)),
+    operators: withSsgOff({ operators: inst.operators }).operators.map((op) =>
+      pick(op, OPERATOR_KEYS),
+    ),
   })
 
 export function encodeInstrumentLink(name: string, inst: Instrument): string {
   const shared = toShared(name, inst)
-  return `${VERSION}.${toB64url(packV2(shared.name, shared.instrument))}`
+  const v3 = shared.instrument.operators.some((op) => op.ssg !== 0)
+  return `${v3 ? '3' : '2'}.${toB64url(pack(v3 ? LAYOUT_V3 : LAYOUT_V2, shared.name, shared.instrument))}`
 }
 
 // a token is <version>.<base64url>; the reader for its version, or why there is none
@@ -306,10 +320,9 @@ export function instrumentLinkUrl(
 // 4 LFOs, 6 routings, each origin's sound, each cell's origin + edited flag (+ its own sound),
 // zero padding; then length-prefixed UTF-8 names (patch, then origins); then a CRC-32.
 // Scene link: ?s=<version>.<base64url>, the same v1 packing for one scene: no routing, no name.
+// v2 of both = v1 with the sounds in LAYOUT_V3, written only when a sound uses SSG-EG.
 export const PATCH_PARAM = 'p'
 export const SCENE_PARAM = 's'
-const PATCH_VERSION = '1'
-const SCENE_VERSION = '1'
 export const PATCH_LAYOUT_V1 = { lfo: 3, routing: 2 } as const
 const SCENES = 4
 const VOICES = 6
@@ -337,18 +350,23 @@ type Cells = {
 const indexBits = (n: number) => (n > 1 ? Math.ceil(Math.log2(n)) : 0)
 
 const soundBytes = (inst: Instrument) => {
-  const out = new Uint8Array(V2_PARAM_BYTES)
-  putInstrument(bitWriter(out).put, inst)
+  const out = new Uint8Array(Math.ceil(layoutBits(LAYOUT_V3) / 8))
+  putInstrument(LAYOUT_V3, bitWriter(out).put, inst)
   return out
 }
 
+const cellsLayout = (c: Pick<Cells, 'sounds'>): [string, Layout] =>
+  c.sounds.some((s) => s.operators.some((op) => op.ssg !== 0))
+    ? ['2', LAYOUT_V3]
+    : ['1', LAYOUT_V2]
+
 const crc32 = (bytes: Uint8Array) => crc32_push(0xffffffff, bytes)
 
-function packCells(c: Cells): Uint8Array {
+function packCells(c: Cells, l: Layout): Uint8Array {
   const ws = indexBits(c.sounds.length)
   const wo = indexBits(c.origins.length)
   const bits =
-    c.sounds.length * V2_BITS +
+    c.sounds.length * layoutBits(l) +
     c.lfo.length * PATCH_LAYOUT_V1.lfo +
     c.routing.length * PATCH_LAYOUT_V1.routing +
     c.origins.length * ws +
@@ -365,7 +383,7 @@ function packCells(c: Cells): Uint8Array {
   out[0] = c.sounds.length
   out[1] = c.origins.length
   const { put } = bitWriter(out, 2)
-  for (const s of c.sounds) putInstrument(put, s)
+  for (const s of c.sounds) putInstrument(l, put, s)
   for (const v of c.lfo) put(v, PATCH_LAYOUT_V1.lfo)
   for (const v of c.routing) put(v, PATCH_LAYOUT_V1.routing)
   for (const o of c.origins) put(o.sound, ws)
@@ -398,7 +416,7 @@ type Unpacked = {
   sources: Record<string, { name: string; instrument: Instrument }>
 }
 
-function unpackCells(bytes: Uint8Array, shape: Shape): Unpacked {
+function unpackCells(bytes: Uint8Array, shape: Shape, l: Layout): Unpacked {
   if (bytes.length < 2 + CRC_BYTES) throw new Error('too short')
   const end = bytes.length - CRC_BYTES
   const body = bytes.subarray(0, end)
@@ -422,7 +440,9 @@ function unpackCells(bytes: Uint8Array, shape: Shape): Unpacked {
   }
   const sounds = Array.from(
     { length: nSounds },
-    () => checkInstrument({ ...getInstrument(r.get), name: '-' }).instrument,
+    () =>
+      checkInstrument(withSsgOff({ ...getInstrument(l, r.get), name: '-' }))
+        .instrument,
   )
   const lfo = Array.from({ length: shape.scenes }, () =>
     r.get(PATCH_LAYOUT_V1.lfo),
@@ -476,8 +496,8 @@ function unpackCells(bytes: Uint8Array, shape: Shape): Unpacked {
   }
 }
 
-function unpackPatchV1(bytes: Uint8Array): PatchFile {
-  const u = unpackCells(bytes, PATCH_SHAPE)
+function unpackPatch(bytes: Uint8Array, l: Layout): PatchFile {
+  const u = unpackCells(bytes, PATCH_SHAPE, l)
   return {
     kind: PATCH_FILE_KIND,
     version: CURRENT_VERSION,
@@ -500,8 +520,8 @@ export type SharedScene = {
   sources: Record<string, { name: string; instrument: Instrument }>
 }
 
-function unpackSceneV1(bytes: Uint8Array): SharedScene {
-  const u = unpackCells(bytes, SCENE_SHAPE)
+function unpackScene(bytes: Uint8Array, l: Layout): SharedScene {
+  const u = unpackCells(bytes, SCENE_SHAPE, l)
   return {
     scene: { lfo: u.lfo[0], channels: u.scenes[0] as Scene['channels'] },
     sources: u.sources,
@@ -509,10 +529,12 @@ function unpackSceneV1(bytes: Uint8Array): SharedScene {
 }
 
 const PATCH_READERS: Record<string, (bytes: Uint8Array) => PatchFile> = {
-  '1': unpackPatchV1,
+  '1': (b) => unpackPatch(b, LAYOUT_V2),
+  '2': (b) => unpackPatch(b, LAYOUT_V3),
 }
 const SCENE_READERS: Record<string, (bytes: Uint8Array) => SharedScene> = {
-  '1': unpackSceneV1,
+  '1': (b) => unpackScene(b, LAYOUT_V2),
+  '2': (b) => unpackScene(b, LAYOUT_V3),
 }
 
 // the sounds deduplicated by their exact bits (detune 7 and 3 sound alike but stay apart)
@@ -554,12 +576,13 @@ function collectCells(
 }
 
 export function encodePatchLink(patch: Patch, library: Library): string {
-  const bytes = packCells({
-    ...collectCells(patch.scenes, 0, library),
-    name: toName(patch.name),
-    routing: [...patch.routing],
-  })
-  return `${PATCH_VERSION}.${toB64url(bytes)}`
+  const cells = collectCells(patch.scenes, 0, library)
+  const [version, layout] = cellsLayout(cells)
+  const bytes = packCells(
+    { ...cells, name: toName(patch.name), routing: [...patch.routing] },
+    layout,
+  )
+  return `${version}.${toB64url(bytes)}`
 }
 
 export function encodeSceneLink(
@@ -567,12 +590,10 @@ export function encodeSceneLink(
   sid: SceneId,
   library: Library,
 ): string {
-  const bytes = packCells({
-    ...collectCells([patch.scenes[sid]], sid, library),
-    name: null,
-    routing: [],
-  })
-  return `${SCENE_VERSION}.${toB64url(bytes)}`
+  const cells = collectCells([patch.scenes[sid]], sid, library)
+  const [version, layout] = cellsLayout(cells)
+  const bytes = packCells({ ...cells, name: null, routing: [] }, layout)
+  return `${version}.${toB64url(bytes)}`
 }
 
 export const decodePatchLink = (token: string): PatchFile =>

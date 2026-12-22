@@ -4,6 +4,8 @@ import {
   INIT_INSTRUMENT_ID,
   isPatchShape,
   isSourceShape,
+  PRE_SSG_VERSION,
+  withSsgOff,
 } from './persist.ts'
 
 export const PATCH_FILE_KIND = 'cv2612-patch'
@@ -47,10 +49,12 @@ export function readPatchFile(
   }
   if (!isRecord(v) || v.kind !== PATCH_FILE_KIND)
     return { ok: false, reason: 'Not a CV2612 patch file.' }
-  if (v.version !== CURRENT_VERSION)
+  if (v.version === PRE_SSG_VERSION)
+    v = { ...withSsgOff(v), version: CURRENT_VERSION }
+  if (!isRecord(v) || v.version !== CURRENT_VERSION)
     return {
       ok: false,
-      reason: `Saved by editor version ${String(v.version)}; this one reads ${CURRENT_VERSION}.`,
+      reason: `Saved by editor version ${String((v as { version?: unknown }).version)}; this one reads ${CURRENT_VERSION}.`,
     }
   if (
     !isPatchShape(v.patch, init) ||

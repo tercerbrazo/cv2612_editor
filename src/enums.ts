@@ -49,6 +49,7 @@ enum OperatorParamEnum {
   DET = 'det',
   RS = 'rs',
   AM = 'am',
+  SSG = 'ssg',
 }
 
 // every channel / operator param, typed as the string ids the state paths carry

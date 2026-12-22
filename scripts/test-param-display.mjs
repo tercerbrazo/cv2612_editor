@@ -20,9 +20,16 @@ for (let v = 0; v <= 7; v++) {
   )
 }
 
+// SSG-EG: 0-7 have the enable bit clear; 8-15 draw the shape (bit 2 attack, 1 alternate, 0 hold)
+for (let v = 0; v < 8; v++) assert.equal(displayParam('ssg', v), 'off')
+assert.deepEqual(
+  [8, 9, 10, 11, 12, 13, 14, 15].map((v) => displayParam('ssg', v)),
+  ['\\\\', '\\_', '\\/', '\\‾', '//', '/‾', '/\\', '/_'],
+)
+
 for (const id of ['tl', 'ar', 'al', 'fb', 'tr', 'pbu'])
   assert.equal(displayParam(id, 12), '12', `${id} stays raw`)
 
 console.log(
-  'ok - param display: mul as ratio, det as signed steps, the rest raw',
+  'ok - param display: mul as ratio, det as signed steps, SSG-EG as its shape, the rest raw',
 )

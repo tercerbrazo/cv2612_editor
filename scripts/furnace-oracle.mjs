@@ -252,6 +252,7 @@ export function chipBytes(f) {
     (o.dr & 31) | ((o.am & 1) << 7),
     o.d2r & 31,
     (o.rr & 15) | ((o.sl & 15) << 4),
+    o.ssgEnv & 15, // genesis.cpp: rWrite(baseAddr+ADDR_SSG,op.ssgEnv&15)
   ])
   return { ch, ops }
 }

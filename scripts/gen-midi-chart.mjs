@@ -148,6 +148,7 @@ const NAMES = {
   det: 'Detune',
   rs: 'Rate scaling',
   am: 'Amplitude mod enable',
+  ssg: 'SSG-EG (0-7 off, 8-15 on: shape in bits 0-2)',
 }
 // the tutorial's Spanish, one per id above; a missing one stops the run
 const NAMES_ES = {
@@ -182,6 +183,7 @@ const NAMES_ES = {
   det: 'Detune',
   rs: 'Rate scaling',
   am: 'El LFO le mueve el volumen',
+  ssg: 'SSG-EG: repite la envolvente (0-7 apagado, 8-15 una forma cada uno)',
 }
 const es = (id) => {
   if (!NAMES_ES[id])

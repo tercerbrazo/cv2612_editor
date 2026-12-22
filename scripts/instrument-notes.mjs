@@ -15,13 +15,26 @@ const TOP = {
   sl: 15,
   rr: 15,
   am: 1,
+  ssgEnv: 15,
 }
 const over = (o, keys) => keys.filter((k) => o[k] > TOP[k]).length
 const OP_FIELDS = {
-  dmp: ['mult', 'tl', 'ar', 'dr', 'sl', 'rr', 'am', 'rs', 'dt', 'd2r'],
-  tfi: ['mult', 'dt', 'tl', 'rs', 'ar', 'dr', 'd2r', 'rr', 'sl'],
-  vgi: ['mult', 'dt', 'tl', 'rs', 'ar', 'd2r', 'rr', 'sl'],
-  fuiOld: ['am', 'ar', 'dr', 'mult', 'rr', 'sl', 'rs', 'dt', 'd2r'],
+  dmp: [
+    'mult',
+    'tl',
+    'ar',
+    'dr',
+    'sl',
+    'rr',
+    'am',
+    'rs',
+    'dt',
+    'd2r',
+    'ssgEnv',
+  ],
+  tfi: ['mult', 'dt', 'tl', 'rs', 'ar', 'dr', 'd2r', 'rr', 'sl', 'ssgEnv'],
+  vgi: ['mult', 'dt', 'tl', 'rs', 'ar', 'd2r', 'rr', 'sl', 'ssgEnv'],
+  fuiOld: ['am', 'ar', 'dr', 'mult', 'rr', 'sl', 'rs', 'dt', 'd2r', 'ssgEnv'],
 }
 
 export function expectedNotes(ext, data, f) {
@@ -39,7 +52,6 @@ export function expectedNotes(ext, data, f) {
     }
     if (legacyFui) n += over(o, OP_FIELDS.fuiOld)
     else if (ext !== 'fui') n += over(o, OP_FIELDS[ext])
-    if (o.ssgEnv) n++
     if ((ext === 'dmp' || ext === 'fui') && o.dt2) n++
   }
   if (ext !== 'fui' && data.length > f.used) n++

@@ -25,6 +25,7 @@ const COLS = [
   'det',
   'rs',
   'am',
+  'ssg',
 ] as const
 
 // A shared instrument before it joins the library: hear it, see it, then decide.

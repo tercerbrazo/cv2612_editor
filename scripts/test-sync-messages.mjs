@@ -1,7 +1,11 @@
 // The SYNC stream's framing, in literal values: what the firmware's parser is handed.
 import assert from 'node:assert/strict'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
-import { getParamMeta, getParamMidiCc } from '../src/utils/paramsHelpers.ts'
+import {
+  getParamBindingIndex,
+  getParamMeta,
+  getParamMidiCc,
+} from '../src/utils/paramsHelpers.ts'
 import {
   buildStateMessages,
   buildSyncMessages,
@@ -129,4 +133,29 @@ const commands = (msgs, c) =>
   console.log(
     `ok - settings written whole: ${msgs.length} messages for the changed settings and steps; paramMessage refuses 5 malformed calls`,
   )
+}
+
+{
+  // SSG-EG: CC 55-58 for operators 1-4 of scenes A/C, 59-62 of B/D; channels 1-6 A/B, 7-12 C/D
+  for (const sid of [0, 1, 2, 3])
+    for (const cid of [0, 5])
+      for (const op of [0, 1, 2, 3]) {
+        assert.deepEqual(
+          getParamMidiCc('ssg', sid, cid, op),
+          { ch: cid + (sid >= 2 ? 6 : 0), cc: 55 + (sid & 1) * 4 + op },
+          `SSG-EG scene ${'ABCD'[sid]} voice ${cid + 1} op ${op}`,
+        )
+        assert.equal(
+          getParamBindingIndex('ssg', op),
+          undefined,
+          'SSG-EG has no binding of its own',
+        )
+      }
+  assert.equal(getParamMeta('ssg').bits, 4)
+  assert.deepEqual(
+    paramMessage('ssg', 3, 2, 1, 13),
+    [8, 60, 13 << 3],
+    'SSG-EG 13 for scene D voice 3 op 1',
+  )
+  console.log('ok - SSG-EG: CC 55-62 per scene pair, value << 3, no binding')
 }

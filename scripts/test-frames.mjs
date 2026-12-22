@@ -506,8 +506,8 @@ const opBytes = (op) => [
   op.mul | (op.det << 4), // op_dt1_mul_t
   op.tl, // op_tl_t
   op.ar | (op.rs << 6), // op_rs_ar_t
-  op.d1 | (op.am << 7), // op_am_d1r_t
-  op.d2, // op_d2r_t
+  op.d1 | ((op.ssg >> 3) << 6) | (op.am << 7), // op_am_d1_t, SSG-EG on in bit 6
+  op.d2 | ((op.ssg & 7) << 5), // op_d2_t, SSG-EG shape in bits 5-7
   op.rr | (op.sl << 4), // op_d1l_rr_t
 ]
 const channelBytes = (ch) => [
@@ -527,6 +527,7 @@ const OP_A = {
   d2: 0,
   rr: 15,
   sl: 0,
+  ssg: 0,
 }
 const OP_B = {
   mul: 1,
@@ -539,6 +540,7 @@ const OP_B = {
   d2: 31,
   rr: 4,
   sl: 15,
+  ssg: 10,
 }
 const CH_A = {
   al: 4,
@@ -577,25 +579,29 @@ check('patch frame (len 27) decodes the 26-byte channel_t', () => {
   assert.deepEqual(decodePatchChannel(f.raw), CH_A)
 })
 
-check('patch frame decodes bit-packed extremes (TL=127, AM=1, DT1=7)', () => {
-  const op = {
-    mul: 15,
-    det: 7,
-    tl: 127,
-    ar: 31,
-    rs: 3,
-    d1: 31,
-    am: 1,
-    d2: 31,
-    rr: 15,
-    sl: 15,
-  }
-  const ch = { al: 7, fb: 7, fms: 7, ams: 3, lr: 3, ops: [op, op, op, op] }
-  const d = new FrameDemux()
-  const { frames } = d.feed(frame('P', patchPayload(5, ch)))
-  assert.equal(frames.length, 1)
-  assert.deepEqual(frames[0].ch, ch)
-})
+check(
+  'patch frame decodes bit-packed extremes (TL=127, AM=1, DT1=7, SSG-EG=15)',
+  () => {
+    const op = {
+      mul: 15,
+      det: 7,
+      tl: 127,
+      ar: 31,
+      rs: 3,
+      d1: 31,
+      am: 1,
+      d2: 31,
+      rr: 15,
+      sl: 15,
+      ssg: 15,
+    }
+    const ch = { al: 7, fb: 7, fms: 7, ams: 3, lr: 3, ops: [op, op, op, op] }
+    const d = new FrameDemux()
+    const { frames } = d.feed(frame('P', patchPayload(5, ch)))
+    assert.equal(frames.length, 1)
+    assert.deepEqual(frames[0].ch, ch)
+  },
+)
 
 check('patch frame with wrong len is rejected, stream resyncs', () => {
   const d = new FrameDemux()

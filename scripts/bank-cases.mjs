@@ -51,6 +51,7 @@ const op = (v) => ({
   d2: v,
   rr: v,
   sl: v,
+  ssg: v,
 })
 const top = {
   mul: 15,
@@ -63,6 +64,7 @@ const top = {
   d2: 31,
   rr: 15,
   sl: 15,
+  ssg: 15,
 }
 const rnd = rng(2612)
 const FILES = [

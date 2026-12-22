@@ -180,7 +180,7 @@ const ok = (name) => {
   ok('DMP: a truncated file is rejected, not read as garbage')
 
   // out-of-range bytes keep their low bits and each one is reported, never silently
-  const badOp0 = [0xff, 0xff, ...dmpOp(0).slice(2, 8), 0x23, dmpOp(0)[9], 5]
+  const badOp0 = [0xff, 0xff, ...dmpOp(0).slice(2, 8), 0x23, dmpOp(0)[9], 0x1d]
   const badBody = [
     0xff,
     6,
@@ -197,13 +197,14 @@ const ok = (name) => {
   assert.equal(bad.operators[0].mul, 0x0f, 'mul masked to 4 bits')
   assert.equal(bad.operators[0].tl, 0x7f, 'tl masked to 7 bits')
   assert.equal(bad.operators[0].det, 3, 'DT1 from the low nibble')
+  assert.equal(bad.operators[0].ssg, 13, 'SSG-EG keeps its low 4 bits')
   assert.deepEqual(r.notes, [
     '2 extra bytes after the instrument ignored',
     'FMS 255 is out of range (0..7), read as 7',
     'operator 1 DT2 2 is not supported by the YM2612 module and was dropped',
-    'operator 1 SSG-EG 5 is not supported by the YM2612 module and was dropped',
     'operator 1 multiplier 255 is out of range (0..15), read as 15',
     'operator 1 level 255 is out of range (0..127), read as 127',
+    'operator 1 SSG-EG 29 is out of range (0..15), read as 13',
   ])
   // DT1 is the whole low nibble: 11 is out of range, not a quiet 3
   const wideDt = [...dmpOp(0).slice(0, 8), 0x0b, ...dmpOp(0).slice(9)]
@@ -301,6 +302,7 @@ const ok = (name) => {
       rs: i % 4,
       det: [0, 3, 5, 6][i],
       d2: 6 + i,
+      ssg: [0, 8, 13, 15][i],
     })),
   }
   const back = readDmp(new Uint8Array(writeDmp(inst)))
@@ -404,10 +406,8 @@ const ok = (name) => {
   withSsg[2 + 10 + 1] = 7 // operator 3 detune 7
   const inst = readTfi(new Uint8Array([...withSsg, 0]), r)
   assert.equal(inst.operators[1].det, 3, 'TFI detune 7 reads as 3')
-  assert.deepEqual(r.notes, [
-    '1 extra byte after the instrument ignored',
-    'operator 1 SSG-EG 9 is not supported by the YM2612 module and was dropped',
-  ])
+  assert.equal(inst.operators[0].ssg, 9, 'TFI SSG-EG is kept')
+  assert.deepEqual(r.notes, ['1 extra byte after the instrument ignored'])
   const q = new ImportReport()
   assert.equal(readTfi(new Uint8Array(tfi.slice(0, 30)), q), null)
   assert.equal(q.reason, 'cut short: 30 of 42 bytes')
@@ -415,7 +415,9 @@ const ok = (name) => {
   const v = new ImportReport()
   const vgi = [4, 3, 0xff, ...tfiOp(0), ...tfiOp(1), ...tfiOp(2), ...tfiOp(3)]
   vgi[3 + 5] = 0xe6 // AM + bits 5-6 + decay 6
+  vgi[3 + 10 + 9] = 14 // operator 2 SSG-EG
   const vi = readVGI(new Uint8Array(vgi), v)
+  assert.equal(vi.operators[1].ssg, 14, 'VGI SSG-EG is kept')
   assert.equal(vi.fms, 7)
   assert.equal(vi.ams, 3)
   assert.equal(vi.operators[0].am, 1)
@@ -425,7 +427,7 @@ const ok = (name) => {
     'operator 1 decay byte 230 has bits 5-6 set; they were ignored',
   ])
   ok(
-    'TFI/VGI: detune 7, SSG-EG, stray bits and extra bytes noted; a short file refused with its size',
+    'TFI/VGI: detune 7, stray bits and extra bytes noted, SSG-EG kept; a short file refused with its size',
   )
 }
 
@@ -452,8 +454,8 @@ const ok = (name) => {
   assert.equal(inst.operators[2].det, 3, 'legacy detune 7 reads as 3')
   assert.equal(inst.operators[0].mul, 1)
   assert.equal(inst.operators[3].d2, 7)
+  assert.equal(inst.operators[0].ssg, 9, 'legacy FUI SSG-EG is kept')
   assert.deepEqual(r.notes, [
-    'operator 1 SSG-EG 9 is not supported by the YM2612 module and was dropped',
     'operator 3 is disabled in the file; it is muted (level 127)',
     'operator 2 DT2 2 is not supported by the YM2612 module and was dropped',
   ])
@@ -488,7 +490,7 @@ const ok = (name) => {
     'its instrument block is missing',
   )
   ok(
-    'FUI legacy: fields, a disabled operator muted, DT2/SSG-EG noted; truncation, type and 2-op refused',
+    'FUI legacy: fields and SSG-EG, a disabled operator muted, DT2 noted; truncation, type and 2-op refused',
   )
 }
 {
@@ -502,9 +504,9 @@ const ok = (name) => {
   assert.equal(inst.operators[2].tl, 127)
   assert.equal(inst.operators[1].det, 3, 'FINS detune 7 reads as 3')
   assert.equal(inst.operators[3].sl, 10)
+  assert.equal(inst.operators[3].ssg, 4, 'FINS SSG-EG is kept')
   assert.deepEqual(r.notes, [
     'operator 2 is disabled in the file; it is muted (level 127)',
-    'operator 4 SSG-EG 4 is not supported by the YM2612 module and was dropped',
   ])
   assert.equal(
     readFui(fins({ b2: (6 << 5) | 2, version: 200 })).fms,
@@ -551,7 +553,7 @@ const ok = (name) => {
     'not a Furnace instrument (no -Furnace instr.- or FINS header)',
   )
   ok(
-    'FUI FINS: 3-bit FMS, FMS2 by version, a disabled operator muted, SSG-EG noted; every refusal says why',
+    'FUI FINS: 3-bit FMS, FMS2 by version, a disabled operator muted, SSG-EG kept; every refusal says why',
   )
 }
 
