@@ -73,6 +73,11 @@ import {
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
 import {
+  encodeRecallClip,
+  instrumentRecallMessages,
+  patchRecallMessages,
+} from '../src/utils/recallClip.ts'
+import {
   encodeInstrumentLink,
   encodePatchLink,
   encodeSceneLink,
@@ -4993,6 +4998,21 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     sound(edited),
     'and reads back to the same sound',
   )
+  // its DAW clip: the same sound's live stream, named like the .dmp
+  const instClip = await download('the instrument DAW clip', () =>
+    act('instrument', 'daw clip'),
+  )
+  assert.equal(instClip.split('/').pop(), 'Sample tfi (-) (DAW recall).mid')
+  assert.deepEqual(
+    [...readFileSync(instClip)],
+    [
+      ...encodeRecallClip(
+        instrumentRecallMessages(sound(edited)),
+        'Sample tfi (*)',
+      ),
+    ],
+    'the instrument row downloads the recall clip of the edited cell',
+  )
 
   // the patch, out to a file and back in as a new patch with the same cells
   const before = await saved()
@@ -5000,6 +5020,20 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     act('patch', 'export'),
   )
   assert.equal(patchPath.split('/').pop(), 'Init.json')
+  const patchClip = await download('the patch DAW clip', () =>
+    act('patch', 'daw clip'),
+  )
+  assert.equal(patchClip.split('/').pop(), 'Init (DAW recall).mid')
+  assert.deepEqual(
+    [...readFileSync(patchClip)],
+    [
+      ...encodeRecallClip(
+        patchRecallMessages(before.patches[before.pid]),
+        'Init',
+      ),
+    ],
+    'the patch row downloads the recall clip of the patch as saved',
+  )
   const patchFile = JSON.parse(readFileSync(patchPath, 'utf8'))
   assert.equal(patchFile.kind, PATCH_FILE_KIND)
   assert.equal(patchFile.version, CURRENT)

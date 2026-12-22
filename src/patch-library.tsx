@@ -20,7 +20,7 @@ import {
   type PatchLibraryTab,
 } from './library-ui'
 import { Dialog } from './modal'
-import { exportPatch, importPatch } from './patch-files'
+import { exportPatch, exportPatchRecall, importPatch } from './patch-files'
 import { TITLE } from './section-actions'
 import { copyPatchOrSceneLink, ShareNotice, say } from './share-notice'
 import { UserName } from './user-name'
@@ -105,6 +105,12 @@ const PatchList = () => {
                     icon="export"
                     title={TITLE.exportPatch}
                     onClick={() => exportPatch(p.id)}
+                  />
+                  <Action
+                    icon="clip"
+                    label="daw clip"
+                    title={TITLE.recallPatch}
+                    onClick={() => exportPatchRecall(p.id)}
                   />
                   <Action
                     icon="link"

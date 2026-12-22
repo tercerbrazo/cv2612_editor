@@ -36,12 +36,7 @@ import {
   lastSelected,
   restoreLastCell,
 } from './utils/lastCell'
-import {
-  BINDING_IDS,
-  CHANNEL_IDS,
-  OPERATOR_IDS,
-  SCENE_IDS,
-} from './utils/moduleIds'
+import { BINDING_IDS, CHANNEL_IDS, OPERATOR_IDS } from './utils/moduleIds'
 import { copyName, freeName, type Name, nameAmong } from './utils/names'
 import {
   getParamBindingIndex,
@@ -78,7 +73,9 @@ import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 import {
   buildStateMessages,
   crcMessages,
+  instrumentMessages,
   paramMessage,
+  patchMessages,
   seqStepMessage,
   settingsMessages,
 } from './utils/syncMessages'
@@ -207,26 +204,6 @@ onTakeOver(() => {
   )
 })
 
-const syncInstrument = (
-  sid: SceneId,
-  cid: ChannelId,
-  inst: Instrument,
-  prevInst: Instrument | undefined,
-) => {
-  for (const id of CHANNEL_PARAMS) {
-    if (inst[id] === prevInst?.[id]) continue
-    sendMidiParam(id, sid, cid, 0, inst[id])
-  }
-  for (const oid of OPERATOR_IDS) {
-    const operator = inst.operators[oid]
-    const prevOperator = prevInst?.operators[oid]
-    for (const id of OPERATOR_PARAMS) {
-      if (operator[id] === prevOperator?.[id]) continue
-      sendMidiParam(id, sid, cid, oid, operator[id])
-    }
-  }
-}
-
 vanillaSubscribe(state, (ops) => {
   if (adopting) return
   ops.forEach((op) => {
@@ -280,7 +257,8 @@ vanillaSubscribe(state, (ops) => {
             const cid = Number(path[5]) as ChannelId
             const channel = value as Instrument
             const prevChannel = prev as Instrument
-            syncInstrument(sid, cid, channel, prevChannel)
+            for (const m of instrumentMessages(sid, cid, channel, prevChannel))
+              MidiIO.sendCC(...m)
           }
           break
         case 7:
@@ -315,22 +293,7 @@ vanillaSubscribe(state, (ops) => {
       // the ops are batched: a patch deleted right after leaving it is gone, so send it all
       const patch = state.patches[value as string]
       const prevPatch = state.patches[prev as string] as Patch | undefined
-      for (const cid of CHANNEL_IDS) {
-        if (patch.routing[cid] === prevPatch?.routing[cid]) continue
-        sendMidiParam('lr', 0, cid, 0, patch.routing[cid])
-      }
-      for (const sid of SCENE_IDS) {
-        const scene = patch.scenes[sid]
-        const prevScene = prevPatch?.scenes[sid]
-        if (scene.lfo !== prevScene?.lfo) {
-          sendMidiParam('lfo', sid, 0, 0, scene.lfo)
-        }
-        for (const cid of CHANNEL_IDS) {
-          const channel = scene.channels[cid]
-          const prevChannel = prevScene?.channels[cid]
-          syncInstrument(sid, cid, channel, prevChannel)
-        }
-      }
+      for (const m of patchMessages(patch, prevPatch)) MidiIO.sendCC(...m)
     }
   })
 })

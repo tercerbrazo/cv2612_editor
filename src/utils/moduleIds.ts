@@ -29,3 +29,6 @@ export const BINDING_IDS_MATCH_FIRMWARE: Same<
   Below<typeof MOD_AXES>
 > = true
 export const BINDING_IDS = ids<BindingId>(MOD_AXES)
+
+// a voice on both outputs: every new patch, and the factory bank's instruments
+export const ROUTING_BOTH: Routing = 0b11

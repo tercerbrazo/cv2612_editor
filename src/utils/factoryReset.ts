@@ -2,6 +2,7 @@
 // No calibration command; cv2612_fw test/test_editor_reset.cpp replays the page's stream.
 import { initialSettings } from './defaultSettings.ts'
 import { FACTORY_SEEDS } from './factorySeeds.gen.ts'
+import { ROUTING_BOTH } from './moduleIds.ts'
 import { factoryId, SCENE_COUNT } from './persist.ts'
 import { MAX_VOICES } from './playModes.gen.ts'
 
@@ -31,7 +32,7 @@ export function factoryPatch(
   return {
     id,
     name,
-    routing: Array(MAX_VOICES).fill(0b11),
+    routing: Array(MAX_VOICES).fill(ROUTING_BOTH),
     scenes,
   } as Patch
 }
