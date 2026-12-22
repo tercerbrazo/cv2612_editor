@@ -6,6 +6,7 @@ import {
   ALL_SOUND_OFF_CC,
   CHANNELS_COUNT,
   DEFAULT_SETTINGS,
+  GLOBAL_LFO_CC,
   MOD_X_CC,
   MOD_Y_CC,
   MOD_Z_CC,
@@ -90,9 +91,13 @@ export const PERFORMANCE_SINCE = {
   MOD_X_CC: [MOD_X_CC, 'v2.0'],
   MOD_Y_CC: [MOD_Y_CC, 'v2.0'],
   MOD_Z_CC: [MOD_Z_CC, 'v2.0'],
+  GLOBAL_LFO_CC: [GLOBAL_LFO_CC, 'v2.0'],
   PEDAL_CC: [PEDAL_CC, 'v2.0'],
   ALL_SOUND_OFF_CC: [ALL_SOUND_OFF_CC, 'v2.0'],
   ALL_NOTES_OFF_CC: [ALL_NOTES_OFF_CC, 'v2.0'],
+  // no generated constant yet: test-fw-gate pins both numbers to the firmware source
+  RESET_ALL_CONTROLLERS_CC: [121, 'next'],
+  LOCAL_CONTROL_CC: [122, 'next'],
 } as const satisfies Record<string, readonly [number, Since]>
 
 const VERSION_RE = /^v(\d+)\.(\d+)$/

@@ -26,6 +26,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -86,6 +87,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -146,6 +148,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -206,6 +209,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -266,6 +270,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -326,6 +331,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -387,6 +393,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -448,6 +455,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -510,6 +518,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -604,9 +613,12 @@
    "MOD_X_CC": 2,
    "MOD_Y_CC": 3,
    "MOD_Z_CC": 4,
+   "GLOBAL_LFO_CC": 5,
    "PEDAL_CC": 64,
    "ALL_SOUND_OFF_CC": 120,
-   "ALL_NOTES_OFF_CC": 123
+   "ALL_NOTES_OFF_CC": 123,
+   "RESET_ALL_CONTROLLERS_CC": 121,
+   "LOCAL_CONTROL_CC": 122
   }
  }
 }
