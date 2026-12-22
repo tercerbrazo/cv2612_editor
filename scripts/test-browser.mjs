@@ -1633,9 +1633,9 @@ ok(
     'Pick a MIDI Out first',
     'with no MIDI Out the greyed actions say why',
   )
-  // the ? beside Modulation opens the tutorial tab at its section, without reloading the editor
+  // the help icon beside Modulation opens the tutorial tab at its section, without reloading the editor
   await js(`window.__stayed = true`)
-  await click(`document.querySelector('a.help')`)
+  await click(`document.querySelector('a.help[data-help="modulation"]')`)
   await until('tutorial frame at #mod', () =>
     js(
       // input sent while the frame is still loading never reaches the page
@@ -1644,7 +1644,7 @@ ok(
   )
   assert.ok(
     await js(`window.__stayed === true`),
-    'the ? does not reload the page',
+    'the help icon does not reload the page',
   )
   assert.equal(await js(`location.pathname + location.hash`), '/manual#mod')
   const frameHash = `document.querySelector('iframe.manual-frame').contentWindow.location.hash`

@@ -7,8 +7,8 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.24,
-      "lines": 8534,
+      "line": 98.25,
+      "lines": 8568,
       "missed": 150
     },
     "files": {
@@ -71,6 +71,11 @@
         "line": 71.15,
         "lines": 52,
         "missed": 15
+      },
+      "src/manual-help.ts": {
+        "line": 100,
+        "lines": 34,
+        "missed": 0
       },
       "src/midi-io.ts": {
         "line": 96.28,
@@ -538,8 +543,8 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 89.5,
-      "lines": 14443,
+      "line": 89.54,
+      "lines": 14500,
       "missed": 1517
     },
     "files": {
@@ -788,6 +793,11 @@
         "lines": 27,
         "missed": 0
       },
+      "src/help-link.tsx": {
+        "line": 100,
+        "lines": 23,
+        "missed": 0
+      },
       "src/icons.tsx": {
         "line": 100,
         "lines": 42,
@@ -831,6 +841,11 @@
       "src/library-ui.ts": {
         "line": 100,
         "lines": 8,
+        "missed": 0
+      },
+      "src/manual-help.ts": {
+        "line": 100,
+        "lines": 34,
         "missed": 0
       },
       "src/midi-field.tsx": {

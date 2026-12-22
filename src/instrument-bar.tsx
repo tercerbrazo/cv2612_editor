@@ -12,6 +12,7 @@ import {
   state,
 } from './context'
 import { carriesCell, dragFrom, Grip } from './grip'
+import { HelpLink } from './help-link'
 import { Action } from './icons'
 import { duplicateEntry } from './instrument-browser'
 import { InstrumentOptions } from './instrument-options'
@@ -94,6 +95,7 @@ const InstrumentBar = () => {
       <span>
         Instrument
         {!multiEdit && <Grip sid={sid} cid={cid} />}
+        <HelpLink topic="instrument" />
       </span>
       <select
         title="Load a library instrument into the selected cells"

@@ -302,21 +302,6 @@ p
       letter-spacing: 1px
       .x-button
         margin-left: 8px
-      a.help
-        display: inline-block
-        width: 14px
-        height: 14px
-        margin-left: 6px
-        line-height: 14px
-        text-align: center
-        border: 1px solid $grey-40
-        border-radius: 50%
-        color: $grey-60
-        text-decoration: none
-        letter-spacing: 0
-        &:hover
-          color: $white
-          border-color: $white
   nav.section-bar
     margin-bottom: 10px
     align-items: center
@@ -329,9 +314,9 @@ p
     > span
       padding-top: 4px
       padding-bottom: 4px
-    // one title column, so the Patch and Instrument pickers line up
+    // one title column, so the Patch and Instrument pickers line up; fits Instrument, grip and help
     > span:first-child
-      width: 120px
+      width: 130px
       flex: none
       text-align: left
       white-space: nowrap
@@ -754,6 +739,24 @@ p
         opacity: 0.55
       .grip:hover
         opacity: 1
+
+// help icon after a section title, any container; resets what `nav a` and `nav span` set
+#app a.help
+  display: inline-block
+  height: 14px
+  margin: 0 0 0 6px
+  padding: 0
+  line-height: 0
+  vertical-align: middle
+  color: $grey-60
+  background: none
+  text-decoration: none
+  pointer-events: auto
+  &:hover, &:focus-visible
+    color: $white
+    background: none
+  svg
+    display: block
 
 svg.icon
   display: inline-block

@@ -1,4 +1,6 @@
 import React, { useState } from 'react'
+import { HelpLink } from '../help-link'
+import type { HelpTopic } from '../manual-help'
 import { panelOpenKey, readItem, writeItem } from '../utils/storage'
 
 // A System section, folded until the user opens it; the choice survives reloads, per section.
@@ -7,7 +9,7 @@ export default function Panel({
   title,
   children,
 }: {
-  id: string
+  id: HelpTopic
   title: string
   children: React.ReactNode
 }) {
@@ -22,7 +24,10 @@ export default function Panel({
         writeItem(panelOpenKey(id), now ? '1' : '0')
       }}
     >
-      <summary>{title}</summary>
+      <summary>
+        {title}
+        <HelpLink topic={id} />
+      </summary>
       {children}
     </details>
   )

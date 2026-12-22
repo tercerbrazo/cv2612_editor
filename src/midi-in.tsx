@@ -45,7 +45,7 @@ export const MidiIn = () => {
   }, [])
 
   return (
-    <MidiField caption="MIDI In" led={activity}>
+    <MidiField caption="MIDI In" help="midi-in" led={activity}>
       <select
         className="in"
         title="MIDI In: play the edited instrument from a keyboard"
