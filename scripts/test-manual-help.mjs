@@ -3,7 +3,14 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { helpAnchor, MANUAL_HELP } from '../src/manual-help.ts'
 import { MANUAL_FILE } from '../src/use-hash-view.ts'
-import { EXCERPT_MAX, manualExcerpt } from '../src/utils/manualExcerpt.ts'
+import {
+  CARD_FALLBACK,
+  CARD_TEXT,
+  EXCERPT_MAX,
+  manualExcerpt,
+  manualHeading,
+  manualLang,
+} from '../src/utils/manualExcerpt.ts'
 
 // shorter is a label or a stub, not an explanation
 const MIN_EXCERPT = 40
@@ -55,12 +62,106 @@ for (const page of pages) {
       bad.push(`${where}: markup left in «${e}»`)
     else if (e.length < MIN_EXCERPT) bad.push(`${where}: only «${e}»`)
     else if (!/[.!?:…)]$/.test(e)) bad.push(`${where}: cut mid-sentence «${e}»`)
-    else if (e.startsWith(`${MANUAL_HELP[topic].name}:`))
+    else if (
+      e
+        .toLowerCase()
+        .startsWith(`${manualHeading(html, anchor.slice(1))?.toLowerCase()}:`)
+    )
       bad.push(`${where}: repeats the card title «${e}»`)
     else excerpts.push(e)
   }
 }
 assert.deepEqual(bad, [], `help card texts:\n${bad.join('\n')}`)
+
+// each card's title: a heading or a bold label the page itself has, in the page's language
+const HEADING_MAX = 40
+const titles = []
+for (const page of pages) {
+  const html = readFileSync(new URL(page, PUBLIC), 'utf8')
+  const plain = (t) =>
+    t
+      .replace(/<[^>]+>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+  const named = new Set(
+    [...html.matchAll(/<(h[2-4]|b)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) =>
+      plain(m[2]).replace(/:$/, ''),
+    ),
+  )
+  const lang = /<html\b[^>]*\slang="([a-z]+)/.exec(html)?.[1]
+  assert.ok(
+    lang in CARD_TEXT,
+    `${page}: lang ${lang}, the card has no words for it`,
+  )
+  assert.equal(manualLang(html), lang, `${page}: the card reads its language`)
+  for (const [topic, { anchor }] of anchored) {
+    const h = manualHeading(html, anchor.slice(1))
+    const where = `${page}: ${topic} → ${anchor}`
+    if (!h) bad.push(`${where}: no title`)
+    else if (h.length > HEADING_MAX)
+      bad.push(`${where}: title of ${h.length} chars`)
+    else if (!named.has(h))
+      bad.push(`${where}: title «${h}» is no heading or label of the page`)
+    else titles.push(h)
+    const sect = new RegExp(
+      `<section\\b[^>]*\\sid="${anchor.slice(1)}"[^>]*>\\s*<h2\\b[^>]*>([\\s\\S]*?)</h2>`,
+    ).exec(html)
+    if (h && sect && h !== plain(sect[1]))
+      bad.push(`${where}: «${h}», its section's h2 is «${plain(sect[1])}»`)
+  }
+  // two parts, two titles: a legend item is not named by the heading above it
+  const byAnchor = new Map(
+    anchored.map(([, { anchor }]) => [
+      anchor,
+      manualHeading(html, anchor.slice(1)),
+    ]),
+  )
+  const twice = [...byAnchor].filter(
+    ([, h], i, all) => all.findIndex(([, g]) => g === h) !== i,
+  )
+  if (twice.length)
+    bad.push(
+      `${page}: parts sharing a title: ${twice.map(([a, h]) => `${a} «${h}»`)}`,
+    )
+}
+assert.deepEqual(bad, [], `help card titles:\n${bad.join('\n')}`)
+assert.equal(titles.length, declared * pages.length, 'one title per card')
+
+// the card's words: the same keys in every language, none empty or left untranslated
+const langs = Object.keys(CARD_TEXT)
+const keys = Object.keys(CARD_TEXT[CARD_FALLBACK]).sort()
+for (const l of langs) {
+  assert.deepEqual(
+    Object.keys(CARD_TEXT[l]).sort(),
+    keys,
+    `${l}: the card's words`,
+  )
+  for (const k of keys) assert.ok(CARD_TEXT[l][k].trim(), `${l}.${k} is empty`)
+}
+for (const k of keys)
+  assert.equal(
+    new Set(langs.map((l) => CARD_TEXT[l][k])).size,
+    langs.length,
+    `${k}: the same words in two languages`,
+  )
+const spanish = readFileSync(new URL(`${base}.html`, PUBLIC), 'utf8')
+const as = (l) => spanish.replace(/(<html\b[^>]*\slang=")[a-z]+/, `$1${l}`)
+assert.equal(
+  manualLang(as('en')),
+  'en',
+  'a page in English gives English words',
+)
+assert.equal(
+  manualLang(as('es')),
+  'es',
+  'a page in Spanish gives Spanish words',
+)
+assert.equal(
+  manualLang(as('fr')),
+  CARD_FALLBACK,
+  'a language without words: the fallback',
+)
+assert.equal(manualLang('<html>'), CARD_FALLBACK, 'no lang: the fallback')
 assert.equal(
   excerpts.length,
   declared * pages.length,
@@ -115,6 +216,6 @@ assert.deepEqual(
 )
 const gaps = topics.filter(([, t]) => 'none' in t)
 console.log(
-  `ok - ${topics.length} editor sections, ${anchored.length} linked to ${pages.length} tutorial page(s): ${pages.join(', ')}; ${excerpts.length} card texts of ${MIN_EXCERPT}-${EXCERPT_MAX} chars`,
+  `ok - ${topics.length} editor sections, ${anchored.length} linked to ${pages.length} tutorial page(s): ${pages.join(', ')}; ${excerpts.length} card texts of ${MIN_EXCERPT}-${EXCERPT_MAX} chars, ${titles.length} titles from the page's own headings, words in ${langs.join(' and ')}`,
 )
 for (const [topic, t] of gaps) console.log(`  no link: ${topic} (${t.none})`)

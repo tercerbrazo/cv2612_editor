@@ -34,7 +34,9 @@ function inertAround(root: HTMLElement | undefined) {
   }
 }
 
-const enter = (box: HTMLElement) => (stopsIn(box)[0] ?? box).focus()
+// a popover's box sits at the end of <body>: focusing it must not scroll the page there
+const enter = (box: HTMLElement) =>
+  (stopsIn(box)[0] ?? box).focus({ preventScroll: true })
 
 if (typeof document !== 'undefined')
   document.addEventListener('focusin', (e) => {

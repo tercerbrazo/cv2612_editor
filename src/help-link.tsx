@@ -12,7 +12,14 @@ import { Icon } from './icons'
 import { type HelpTopic, helpAnchor, MANUAL_HELP } from './manual-help'
 import { Dialog } from './modal'
 import { MANUAL_FILE, MANUAL_PATH } from './use-hash-view'
-import { manualExcerpt } from './utils/manualExcerpt'
+import {
+  CARD_FALLBACK,
+  CARD_TEXT,
+  type CardLang,
+  manualExcerpt,
+  manualHeading,
+  manualLang,
+} from './utils/manualExcerpt'
 import { XButton } from './x-button'
 
 // App's tab switch to the in-app tutorial; without it the link loads /manual itself
@@ -33,6 +40,13 @@ const readManual = () => {
 }
 
 const EDGE = 8
+type Card = { lang: CardLang; title: string; excerpt: string }
+// what the tutorial page says of the part, in its language; null when it cannot be read
+const readCard = (html: string, id: string): Card | null => {
+  const title = manualHeading(html, id)
+  const excerpt = manualExcerpt(html, id)
+  return title && excerpt ? { lang: manualLang(html), title, excerpt } : null
+}
 const GAP = 6
 
 const HelpPopover = ({
@@ -47,16 +61,15 @@ const HelpPopover = ({
   onClose: () => void
 }) => {
   const openManualAt = useContext(OpenManual)
-  const { name } = MANUAL_HELP[topic]
-  const [excerpt, setExcerpt] = useState<string | null | undefined>()
+  const [read, setRead] = useState<Card | null | undefined>()
   const card = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
   usePopupEscape(onClose)
   useEffect(() => {
     let live = true
     readManual().then(
-      (html) => live && setExcerpt(manualExcerpt(html, anchor.slice(1))),
-      () => live && setExcerpt(null),
+      (html) => live && setRead(readCard(html, anchor.slice(1))),
+      () => live && setRead(null),
     )
     return () => {
       live = false
@@ -98,41 +111,48 @@ const HelpPopover = ({
       document.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
-  }, [opener, excerpt])
+  }, [opener, read])
+  const lang = read?.lang ?? CARD_FALLBACK
+  const words = CARD_TEXT[lang]
+  const title = read?.title ?? MANUAL_HELP[topic].name
   return createPortal(
     <Dialog
       backdrop={null}
       modal={false}
       className="help-pop"
-      label={`Help: ${name}`}
+      label={`${words.help}: ${title}`}
     >
       <div
         id={`help-${topic}`}
         ref={card}
         className="help-card"
+        lang={lang}
         style={at ?? { opacity: 0, left: 0, top: 0 }}
       >
-        <div className="title">
-          {name}
-          <XButton title="Close" onClick={onClose} />
-        </div>
-        <p className="excerpt">
-          {excerpt === undefined
-            ? '…'
-            : (excerpt ?? 'The tutorial could not be read.')}
-        </p>
-        <a
-          className="open-manual"
-          href={MANUAL_PATH + anchor}
-          onClick={(ev) => {
-            onClose()
-            if (!openManualAt || ev.ctrlKey || ev.metaKey || ev.shiftKey) return
-            ev.preventDefault()
-            openManualAt(anchor)
-          }}
-        >
-          Open in manual
-        </a>
+        {read === undefined ? (
+          <p className="excerpt">…</p>
+        ) : (
+          <>
+            <div className="title">
+              {title}
+              <XButton title={words.close} onClick={onClose} />
+            </div>
+            <p className="excerpt">{read?.excerpt ?? words.unreadable}</p>
+            <a
+              className="open-manual"
+              href={MANUAL_PATH + anchor}
+              onClick={(ev) => {
+                onClose()
+                if (!openManualAt || ev.ctrlKey || ev.metaKey || ev.shiftKey)
+                  return
+                ev.preventDefault()
+                openManualAt(anchor)
+              }}
+            >
+              {words.open}
+            </a>
+          </>
+        )}
       </div>
     </Dialog>,
     document.body,

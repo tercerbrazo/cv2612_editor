@@ -3,7 +3,13 @@
 import assert from 'node:assert/strict'
 import { MANUAL_HELP } from '../src/manual-help.ts'
 import { ADMIN_HASH, MANUAL_FILE, MANUAL_PATH } from '../src/use-hash-view.ts'
-import { manualExcerpt } from '../src/utils/manualExcerpt.ts'
+import {
+  CARD_FALLBACK,
+  CARD_TEXT,
+  manualExcerpt,
+  manualHeading,
+  manualLang,
+} from '../src/utils/manualExcerpt.ts'
 import { sleep, startBrowser, until } from './browser-harness.mjs'
 
 const b = await startBrowser({
@@ -189,6 +195,10 @@ const card = () =>
       modal: c.closest('[role=dialog]')?.getAttribute('aria-modal'),
       focusInside: c.closest('[role=dialog]').contains(document.activeElement),
       excerpt: p.textContent,
+      lang: c.getAttribute('lang'),
+      title: [...(c.querySelector('.title')?.childNodes ?? [])].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(),
+      close: c.querySelector('.title .x-button')?.getAttribute('aria-label'),
+      open: c.querySelector('.open-manual')?.textContent,
       onScreen: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
       clipped: p.scrollWidth > p.clientWidth || p.scrollHeight > p.clientHeight,
       button: { x: ox, y: oy, hit: c.querySelector('.open-manual').contains(document.elementFromPoint(ox, oy)) },
@@ -205,6 +215,15 @@ const closed = (what) =>
     return (!c.open && c) || null
   })
 
+// the card speaks the tutorial page's language: its words from the table, its title from the page
+const lang = manualLang(served)
+const words = CARD_TEXT[lang]
+assert.equal(
+  lang,
+  /<html\b[^>]*\slang="([a-z]+)/.exec(served)?.[1],
+  'the tutorial page names its language, and the card has words for it',
+)
+
 // a tutorial that cannot be read says so, and the next open reads it again
 await openTab('Editor')
 await js(`(() => {
@@ -217,7 +236,12 @@ await js(`(() => {
   const at = await iconAt('patch')
   await press(at.x, at.y)
   const c = await opened('the Patch card, tutorial unreadable')
-  assert.equal(c.excerpt, 'The tutorial could not be read.')
+  const en = CARD_TEXT[CARD_FALLBACK]
+  assert.deepEqual(
+    [c.excerpt, c.title, c.lang, c.open, c.close],
+    [en.unreadable, MANUAL_HELP.patch.name, CARD_FALLBACK, en.open, en.close],
+    "an unreadable tutorial: the editor's own words and section name",
+  )
   await pressEsc()
   await closed('the unreadable card')
   await js(`window.fetch = window.__fetch`)
@@ -238,9 +262,10 @@ const missed = []
 let shown = 0
 for (const [topic, { tab, link }] of seen) {
   if (!link) continue
-  const { anchor, name } = MANUAL_HELP[topic]
+  const { anchor } = MANUAL_HELP[topic]
   const where = `${topic} (${tab})`
   const expected = manualExcerpt(served, anchor.slice(1))
+  const heading = manualHeading(served, anchor.slice(1))
   await openTab(tab)
   const fold = () => js(`${icon(topic)}.closest('details')?.open ?? null`)
   const before = await fold()
@@ -250,13 +275,30 @@ for (const [topic, { tab, link }] of seen) {
     missed.push(`${where}: a press on the icon does not reach it`)
     continue
   }
+  const scrolled = await js('scrollY')
   await press(at.x, at.y)
   let c = await opened(`${where}: its card`)
+  if ((await js('scrollY')) !== scrolled)
+    missed.push(`${where}: opening the card scrolled the page`)
   if (c.excerpt !== expected)
     missed.push(
       `${where}: card says «${c.excerpt}», the tutorial «${expected}»`,
     )
-  if (!c.expanded || c.label !== `Help: ${name}` || !c.focusInside || c.modal)
+  if (
+    c.title !== heading ||
+    c.lang !== lang ||
+    c.open !== words.open ||
+    c.close !== words.close
+  )
+    missed.push(
+      `${where}: title «${c.title}», lang ${c.lang}, «${c.open}», «${c.close}»; the tutorial: «${heading}» in ${lang}`,
+    )
+  if (
+    !c.expanded ||
+    c.label !== `${words.help}: ${heading}` ||
+    !c.focusInside ||
+    c.modal
+  )
     missed.push(
       `${where}: expanded ${c.expanded}, labelled ${c.label}, focus inside ${c.focusInside}, aria-modal ${c.modal}`,
     )
@@ -319,7 +361,7 @@ at = await iconAt('instrument')
 await press(at.x, at.y)
 await until('one press from the Patch card to the Instrument card', () =>
   js(
-    `(document.querySelectorAll('.help-card').length === 1 && document.querySelector('[role=dialog][aria-label="Help: Instrument"] .help-card') !== null) || null`,
+    `(document.querySelectorAll('.help-card').length === 1 && [...document.querySelectorAll('[role=dialog]')].some((d) => d.getAttribute('aria-label') === ${JSON.stringify(`${words.help}: ${manualHeading(served, MANUAL_HELP.instrument.anchor.slice(1))}`)})) || null`,
   ),
 )
 await pressEsc()
@@ -381,6 +423,37 @@ await closed('the Instrument card')
 }
 assert.deepEqual(missed, [], `help cards that miss:\n${missed.join('\n')}`)
 
+// an English tutorial page gives an English card: a fresh page, so nothing of the Spanish one is kept
+{
+  const english = served.replace(/(<html\b[^>]*\slang=")[a-z]+/, '$1en')
+  assert.notEqual(english, served, 'the served page has no <html lang> to swap')
+  await js('window.__old = true')
+  await cdp('Page.reload')
+  await until('the editor again', () =>
+    js(
+      `(!window.__old && document.querySelector('button.help[data-help="patch"]') !== null) || null`,
+    ),
+  )
+  await js(`(() => {
+    const page = ${JSON.stringify(english)}
+    const real = window.fetch
+    window.fetch = (u, o) => String(u).includes(${JSON.stringify(MANUAL_FILE)})
+      ? Promise.resolve(new Response(page, { status: 200 }))
+      : real(u, o)
+  })()`)
+  const at = await iconAt('patch')
+  await press(at.x, at.y)
+  const c = await opened('the Patch card from an English page')
+  const en = CARD_TEXT.en
+  assert.deepEqual(
+    [c.lang, c.open, c.close, c.label?.split(':')[0]],
+    ['en', en.open, en.close, en.help],
+    'an English tutorial page: the card in English',
+  )
+  await pressEsc()
+  await closed('the English card')
+}
+
 // a phone: a tap opens and closes the card, which fits the screen with its button in reach, and
 // the icon takes a finger's 44 px (WCAG 2.5.5) around its 14 px drawing
 const PHONES = [390, 360]
@@ -429,7 +502,7 @@ for (const width of PHONES) {
 assert.deepEqual(phone, [], `help cards on a phone:\n${phone.join('\n')}`)
 assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
-  `ok - ${seen.size} section titles on ${PAGES.length} pages carry their help marker; ${shown} cards show the tutorial's own lines, close on Esc, a second press and outside, and open it on their part; ${tapped} taps at ${PHONES.join(' and ')} px fit the screen`,
+  `ok - ${seen.size} section titles on ${PAGES.length} pages carry their help marker; ${shown} cards show the tutorial's own lines, titled and worded in the page's language (${lang}; an English page in en), close on Esc, a second press and outside, and open it on their part; ${tapped} taps at ${PHONES.join(' and ')} px fit the screen`,
 )
 await b.close()
 process.exit(0)

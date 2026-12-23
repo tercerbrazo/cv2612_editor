@@ -53,16 +53,21 @@ export function clip(s: string): string {
 
 // a legend item opens with its number and a bold label, which the help card's title already says
 const LABEL =
-  /^\s*(?:<span class="pin">[^<]*<\/span>)?\s*(?:<span>)?\s*<b>[^<]*<\/b>\s*:/
+  /^\s*(?:<span class="pin">[^<]*<\/span>)?\s*(?:<span>)?\s*<b>([^<]*?):?<\/b>\s*:?/
 const BLOCK = /<(p|figcaption|li)\b[^>]*>/g
 const PART_END = /<h[1-3]\b|<\/section>/g
 
 // a heading or a section gives the text blocks after it, up to the next heading; any other element, its own text
 // a block that ends in a colon announces the next one, so both are read
-export function manualExcerpt(html: string, anchor: string): string | null {
+const find = (html: string, anchor: string) => {
   const at = html.search(new RegExp(`<[a-z0-9]+\\b[^>]*\\sid="${anchor}"`))
-  if (at < 0) return null
   const tag = /^<([a-z0-9]+)/i.exec(html.slice(at))?.[1].toLowerCase() ?? ''
+  return { at, tag }
+}
+
+export function manualExcerpt(html: string, anchor: string): string | null {
+  const { at, tag } = find(html, anchor)
+  if (at < 0) return null
   if (!HEADING.test(tag) && tag !== 'section') {
     const rest = inner(html, at, tag).replace(LABEL, '')
     const own = text(rest)
@@ -87,4 +92,43 @@ export function manualExcerpt(html: string, anchor: string): string | null {
     BLOCK.lastIndex = m.index + m[0].length + inner(html, m.index, m[1]).length
   }
   return read ? clip(read) : null
+}
+
+// the part's own name: its heading, a section's h2, a legend item's bold label, else the heading above it
+export function manualHeading(html: string, anchor: string): string | null {
+  const { at, tag } = find(html, anchor)
+  if (at < 0) return null
+  if (HEADING.test(tag)) return text(inner(html, at, tag)) || null
+  if (tag === 'section') {
+    const h = html.indexOf('<h2', at)
+    return h < 0 ? null : text(inner(html, h, 'h2')) || null
+  }
+  const label = LABEL.exec(inner(html, at, tag))?.[1]
+  if (label) return text(label) || null
+  const above = [...html.slice(0, at).matchAll(/<(h[2-4])\b/g)].at(-1)
+  return above ? text(inner(html, above.index, above[1])) || null : null
+}
+
+// the card's own words, in the language of the tutorial page it reads
+export const CARD_TEXT = {
+  es: {
+    help: 'Ayuda',
+    open: 'Abrir en el manual',
+    close: 'Cerrar',
+    unreadable: 'No se pudo leer el tutorial.',
+  },
+  en: {
+    help: 'Help',
+    open: 'Open in manual',
+    close: 'Close',
+    unreadable: 'The tutorial could not be read.',
+  },
+} as const
+export type CardLang = keyof typeof CARD_TEXT
+// the editor's own language: a page that cannot be read, or one in a language the table lacks
+export const CARD_FALLBACK: CardLang = 'en'
+
+export function manualLang(html: string): CardLang {
+  const lang = /<html\b[^>]*\slang="([a-z]+)/i.exec(html)?.[1].toLowerCase()
+  return lang && lang in CARD_TEXT ? (lang as CardLang) : CARD_FALLBACK
 }
