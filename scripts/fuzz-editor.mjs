@@ -33,7 +33,13 @@ import { moduleStateBytes } from '../src/utils/checksum.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { SETTING_PARAM_MIDI_CC } from '../src/utils/settingsCC.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
-import { drainWire, FW_MAIN_TARGET, servesBuild } from './browser-harness.mjs'
+import {
+  CLICK_HIT,
+  drainWire,
+  FW_MAIN_TARGET,
+  servesBuild,
+  watchClick,
+} from './browser-harness.mjs'
 
 const arg = (name, dflt) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -981,10 +987,10 @@ async function session(seed) {
       'tab',
       async () => {
         const t = pick(['System', 'Tutorial', 'Editor', 'Editor'])
-        const ok = await click(
-          `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(t)})`,
-        )
-        return ok && `tab ${t}`
+        const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(t)})`
+        await js(watchClick(tab))
+        const ok = await click(tab)
+        return ok && `tab ${t}${(await js(CLICK_HIT)) ? '' : ' (click missed)'}`
       },
     ],
     [

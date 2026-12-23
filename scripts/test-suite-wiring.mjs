@@ -119,6 +119,37 @@ assert.deepEqual(
   'timed waits on the wire: use drainWire from browser-harness.mjs',
 )
 
+// a mouse click on a view tab can miss it; toView (clickThrough) resends one that does
+const VIEW_TAB_CLICK =
+  /(?<![.\w])click\(\s*`\[\.\.\.document\.querySelectorAll\('nav\.view-tabs a'\)\]/g
+const viewTabClicks = (file, src) =>
+  [...src.matchAll(VIEW_TAB_CLICK)].map(
+    (m) => `${file}:${src.slice(0, m.index).split('\n').length}`,
+  )
+assert.equal(
+  viewTabClicks(
+    'old',
+    "await click(\n  `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,\n)",
+  ).length,
+  1,
+  'the guard misses a mouse click on a view tab',
+)
+assert.equal(
+  viewTabClicks(
+    'js',
+    "js(`[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor').click()`)",
+  ).length,
+  0,
+  'an element.click() cannot miss and is not a mouse click',
+)
+assert.deepEqual(
+  scanned.flatMap((f) =>
+    viewTabClicks(f, readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')),
+  ),
+  [],
+  'mouse clicks on a view tab: use toView, which resends a click that missed',
+)
+
 const ci = readFileSync(
   new URL('../.github/workflows/ci.yml', import.meta.url),
   'utf8',
@@ -133,5 +164,5 @@ assert.ok(
   `ci.yml does not hold ${run[1]} to the browser baseline`,
 )
 console.log(
-  `ok - suite wiring: ${browserFiles.length} test-browser*.mjs, all in BROWSER_SUITES, each writes its coverage; ci.yml measures them all; ${wireReaders.length} scripts read a fake MIDI Out, none on a timer`,
+  `ok - suite wiring: ${browserFiles.length} test-browser*.mjs, all in BROWSER_SUITES, each writes its coverage; ci.yml measures them all; ${wireReaders.length} scripts read a fake MIDI Out, none on a timer; no view tab clicked past toView`,
 )

@@ -87,6 +87,7 @@ import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { buildStateMessages, paramMessage } from '../src/utils/syncMessages.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
 import {
+  clickThrough,
   drainWire,
   FW_MAIN_TARGET,
   selectOption,
@@ -577,27 +578,17 @@ const tutorialLoaded = (hash = '') =>
   `(() => { const w = document.querySelector('iframe.manual-frame')?.contentWindow; return (w?.location.pathname === ${JSON.stringify(MANUAL_FILE)} && w.location.hash === ${JSON.stringify(hash)} && w.document.readyState === 'complete') || null })()`
 const toView = async (name) => {
   const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
-  for (let attempt = 1; ; attempt++) {
-    await js(
-      `window.__tabDown = false; document.addEventListener('pointerdown', () => { window.__tabDown = true }, { capture: true, once: true })`,
-    )
-    await click(tab)
-    const switched = await until(
-      `the ${name} view`,
-      () => js(`${tab}.classList.contains('active') || null`),
-      2000,
-    ).catch(() => false)
-    if (switched) break
-    assert.equal(
-      await js('window.__tabDown'),
-      false,
-      `the ${name} tab got the click and did not switch`,
-    )
-    assert.ok(attempt < 5, `the browser dropped ${attempt} clicks on ${name}`)
+  const dropped = await clickThrough(
+    js,
+    click,
+    tab,
+    `${tab}.classList.contains('active') || null`,
+    `the ${name} tab`,
+  )
+  if (dropped)
     console.log(
-      `browser: dropped click on the ${name} tab, sent again (${attempt})`,
+      `browser: the ${name} tab dropped ${dropped} clicks, sent again`,
     )
-  }
   await js('new Promise(requestAnimationFrame)')
 }
 // owned, not just shown: a tab closed just before may hold the lock a moment, the page reclaims it later
@@ -5149,9 +5140,7 @@ ok(
 
   // the backup on System holds the saved state; restore brings it back after a change
   const toSystem = async () => {
-    await click(
-      `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'System')`,
-    )
+    await toView('System')
     await unfold()
     await until('the Editor backup panel', () =>
       js(`!!document.querySelector('.editor-data button') || null`),
@@ -5174,9 +5163,7 @@ ok(
   )
   assert.deepEqual(backup.library, state.library, 'and the library')
   assert.deepEqual(backup.bank, state.bank, 'and the instrument bank')
-  await click(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
-  )
+  await toView('Editor')
   await js(`window.prompt = (_, d) => d`)
   await act('patch', 'duplicate')
   await until('a third patch', async () =>
@@ -5240,9 +5227,7 @@ ok(
       `${name}: ${reason}`,
     ])
   }
-  await click(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
-  )
+  await toView('Editor')
   await until('the editor', () =>
     js(`!!document.querySelector('section.patch nav.section-bar') || null`),
   )

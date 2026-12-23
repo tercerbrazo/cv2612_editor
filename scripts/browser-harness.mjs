@@ -60,6 +60,25 @@ export async function selectOption(js, select, value, what = select) {
   )
 }
 
+// page expressions: arm a one-shot flag on `target`'s own click, then read it
+export const watchClick = (target) =>
+  `(() => { window.__clickHit = false; (${target}).addEventListener('click', () => { window.__clickHit = true }, { capture: true, once: true }) })()`
+export const CLICK_HIT = 'window.__clickHit'
+// clicks `target` until its own listener sees the click, then waits for `done`; returns the drops
+// The input ack follows dispatch: a click missing there was dropped, not slow
+export async function clickThrough(js, click, target, done, what = target) {
+  let dropped = 0
+  for (;;) {
+    await js(watchClick(target))
+    await click(target)
+    if (await js(CLICK_HIT)) break
+    if (++dropped >= 5)
+      throw new Error(`${what}: the browser dropped ${dropped} clicks`)
+  }
+  await until(`${what}: its effect after the click reached it`, () => js(done))
+  return dropped
+}
+
 // the MIDI Out light: lit from the editor's first send until 80 ms after its CC queue empties
 const OUT_LIGHT = `document.querySelector('.midi-panel i')`
 // until the light is off and `count` (a page expression) still for quietMs; returns the count.
