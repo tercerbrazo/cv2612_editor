@@ -106,6 +106,18 @@ const MUTATIONS = [
     'brownOutOk: true,',
   ],
   [
+    'the fake Uno times its optiboot window on the wall clock',
+    'scripts/fake-isp-chip.mjs',
+    'const now = opts.now ?? Date.now',
+    'const now = Date.now',
+  ],
+  [
+    'the reply deadline on the wall clock',
+    F,
+    'const dl = paceNow() + timeoutMs\n    while (this.buf.length < n && paceNow() < dl)',
+    'const dl = Date.now() + timeoutMs\n    while (this.buf.length < n && Date.now() < dl)',
+  ],
+  [
     'an app overlapping the bootloader accepted',
     C,
     'if (touches && !sameBoot(img, boot))',

@@ -8,7 +8,12 @@ import {
   SETTINGS_CHANNEL,
 } from '../src/utils/settingsCC.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
-import { sleep, startBrowser, until } from './browser-harness.mjs'
+import {
+  drainWire,
+  selectOption,
+  startBrowser,
+  until,
+} from './browser-harness.mjs'
 
 const b = await startBrowser({
   port: Number(process.env.BROWSER_TEST_PORT) || 4622,
@@ -28,8 +33,11 @@ await until(
   () => js(`!!document.querySelector('nav.midi select.out') || null`),
   30000,
 )
-await js(
-  `(() => { const s = document.querySelector('nav.midi select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'fout'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+await selectOption(
+  js,
+  `document.querySelector('nav.midi select.out')`,
+  'fout',
+  'MIDI Out',
 )
 
 const failures = []
@@ -39,23 +47,13 @@ const tab = (name) =>
   js(
     `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
   )
-const drained = async () => {
-  let last = -1
-  await until('the wire drained', async () => {
-    await sleep(500)
-    const n = await js('window.__all.length')
-    const still = n === last
-    last = n
-    return still || null
-  })
-}
 // sets the spread slider as a user drag would, then everything sent for it
-const dragSpread = async (v) => {
+const dragSpread = async (v, sends) => {
   await js('window.__all = []')
   await js(
     `(() => { const i = ${spread}.querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '${v}'); i.dispatchEvent(new Event('input', { bubbles: true })) })()`,
   )
-  await drained()
+  await drainWire(js, 'window.__all.length', { what: `spread ${v}`, sends })
   return (await js('window.__all')).filter((m) => `${m[0]}:${m[1]}` === SPREAD)
 }
 const pickTarget = async (v) => {
@@ -88,7 +86,7 @@ const pm = await js(
   `document.querySelector('[data-param="pm"] select').disabled`,
 )
 if (pm) failures.push('stable target: play mode disabled, every release has it')
-const lockedSent = await dragSpread(9)
+const lockedSent = await dragSpread(9, false)
 if (lockedSent.length)
   failures.push(`stable target: spread sent ${JSON.stringify(lockedSent)}`)
 
@@ -96,7 +94,7 @@ if (lockedSent.length)
 await pickTarget(PARAM_SINCE.sp)
 const open = await js(`${spread}.querySelector('input').disabled`)
 if (open) failures.push(`target ${PARAM_SINCE.sp}: spread still disabled`)
-const sent = await dragSpread(11)
+const sent = await dragSpread(11, true)
 if (!sent.some((m) => m[2] > 0))
   failures.push(
     `target ${PARAM_SINCE.sp}: spread not sent ${JSON.stringify(sent)}`,
