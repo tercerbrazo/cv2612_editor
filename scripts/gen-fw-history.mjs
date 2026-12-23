@@ -47,7 +47,9 @@ const performance = (text) => {
   )
   const named = new Set(
     [
-      ...text.matchAll(/\b([A-Z][A-Z0-9_]*_CC)\s*=(?!=)|#define\s+([A-Z][A-Z0-9_]*_CC)\b/g),
+      ...text.matchAll(
+        /\b([A-Z][A-Z0-9_]*_CC)\s*=(?!=)|#define\s+([A-Z][A-Z0-9_]*_CC)\b/g,
+      ),
     ].map((m) => m[1] ?? m[2]),
   )
   if (named.size !== Object.keys(found).length)
