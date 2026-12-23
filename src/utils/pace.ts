@@ -49,6 +49,13 @@ const workerTimers = (worker: Worker): Timers => {
 }
 
 let timers: Timers | null = null
+let clock: () => number = Date.now
+// node tests: a virtual clock, so a fake device's windows follow the protocol, not the CPU
+export function setPaceClock(t: Timers & { now: () => number }) {
+  timers = t
+  clock = t.now
+}
+export const paceNow = (): number => clock()
 const get = (): Timers => {
   if (timers) return timers
   try {
