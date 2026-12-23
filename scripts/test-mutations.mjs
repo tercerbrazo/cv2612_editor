@@ -927,6 +927,13 @@ const MUTATIONS = [
     ['fw-gate'],
   ],
   [
+    'fw gate: a CC the firmware handles is missing from the registry',
+    'src/utils/fwFeatures.ts',
+    "  GLOBAL_LFO_CC: [GLOBAL_LFO_CC, 'v2.0'],\n",
+    '',
+    ['fw-gate'],
+  ],
+  [
     'fw gate: a setting tagged a release early',
     'src/utils/fwFeatures.ts',
     "  sp: 'v2.7',",
