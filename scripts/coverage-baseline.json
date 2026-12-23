@@ -7,9 +7,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.24,
-      "lines": 8534,
-      "missed": 150
+      "line": 98.26,
+      "lines": 8557,
+      "missed": 149
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -71,6 +71,11 @@
         "line": 71.15,
         "lines": 52,
         "missed": 15
+      },
+      "src/icon-paths.js": {
+        "line": 100,
+        "lines": 17,
+        "missed": 0
       },
       "src/midi-io.ts": {
         "line": 96.28,
@@ -313,9 +318,9 @@
         "missed": 0
       },
       "src/utils/pace.ts": {
-        "line": 62.12,
-        "lines": 66,
-        "missed": 25
+        "line": 66.67,
+        "lines": 72,
+        "missed": 24
       },
       "src/utils/paramDisplay.ts": {
         "line": 100,
@@ -539,7 +544,7 @@
     },
     "total": {
       "line": 89.5,
-      "lines": 14443,
+      "lines": 14445,
       "missed": 1517
     },
     "files": {
@@ -788,9 +793,14 @@
         "lines": 27,
         "missed": 0
       },
+      "src/icon-paths.js": {
+        "line": 100,
+        "lines": 17,
+        "missed": 0
+      },
       "src/icons.tsx": {
         "line": 100,
-        "lines": 42,
+        "lines": 25,
         "missed": 0
       },
       "src/import-instruments.ts": {
@@ -1264,8 +1274,8 @@
         "missed": 0
       },
       "src/utils/pace.ts": {
-        "line": 87.72,
-        "lines": 57,
+        "line": 88.14,
+        "lines": 59,
         "missed": 7
       },
       "src/utils/paramDisplay.ts": {

@@ -119,6 +119,14 @@ for (const id of Object.keys(F.PARAM_SINCE).filter(
     `${id} is newer than ${F.FW_FIRST}: give the CRC projection its neutral value first`,
   )
 }
+// both ways: a CC the firmware names and the registry lacks would go out untagged
+for (const [tag, r] of [...releases, ['main', history.main]])
+  for (const name of Object.keys(r.performance))
+    eq(
+      name in F.PERFORMANCE_SINCE,
+      true,
+      `${tag} handles ${name} (CC ${r.performance[name]}): tag it in PERFORMANCE_SINCE (fwFeatures.ts)`,
+    )
 for (const [name, [cc, since]] of Object.entries(F.PERFORMANCE_SINCE)) {
   eq(history.main.performance[name], cc, `performance ${name} on main`)
   eq(
