@@ -129,8 +129,10 @@ const ORIGIN = `http://127.0.0.1:${PORT}`
 const SK = {
   lastState: JSON.stringify(STORAGE_KEY.lastState),
   unreadable: JSON.stringify(STORAGE_KEY.lastStateUnreadable),
+  unreadableMore: JSON.stringify(STORAGE_KEY.lastStateUnreadableMore),
   bankPanel: JSON.stringify(panelOpenKey('bank')),
 }
+const TWO_SAVES_KEPT = /^2 saved editor states could not be loaded here/
 const fixtureV15 = readFileSync(
   new URL('./fixtures/state-v15.json', import.meta.url),
   'utf8',
@@ -2175,16 +2177,43 @@ assert.equal(
   true,
   'still kept after the fresh state was saved',
 )
+// a second unreadable save at boot joins the first under unreadable.more
+const newer = JSON.stringify({
+  ...JSON.parse(fixtureV15),
+  version: CURRENT + 1,
+})
+await js(`localStorage.setItem(${SK.lastState}, ${JSON.stringify(newer)})`)
+await reloaded(
+  () => cdp('Page.reload'),
+  'the editor after a reload onto a newer save',
+  `!!document.querySelector('.rescue-notice')`,
+)
+assert.match(
+  await js(`document.querySelector('.rescue-notice').textContent`),
+  TWO_SAVES_KEPT,
+  'a second unreadable save is said beside the first',
+)
+assert.deepEqual(
+  await js(
+    `[localStorage.getItem(${SK.unreadable}), JSON.parse(localStorage.getItem(${SK.unreadableMore}))]`,
+  ),
+  [v14, [newer]],
+  'the first stays where it was, the second is kept byte for byte beside it',
+)
 await click(
   `[...document.querySelectorAll('.rescue-notice button')].find((b) => b.textContent === 'Dismiss')`,
 )
-assert.equal(
-  await js(`localStorage.getItem(${SK.unreadable})`),
-  null,
-  'dismiss clears it',
+assert.deepEqual(
+  await js(
+    `[localStorage.getItem(${SK.unreadable}), localStorage.getItem(${SK.unreadableMore})]`,
+  ),
+  [null, null],
+  'dismiss clears both',
 )
 assert.ok(await js(`!document.querySelector('.rescue-notice')`))
-ok('an unreadable save is kept across reloads and cleared only by Dismiss')
+ok(
+  'an unreadable save is kept across reloads, a second one beside it, both cleared only by Dismiss',
+)
 
 // editable bank: pick, hear, count, persist, restore; and the flasher refuses a firmware without the header
 {
@@ -8510,18 +8539,17 @@ const openPage = async () => {
   )
   const kept = () =>
     other.js(
-      `[localStorage.getItem(${SK.unreadable}), localStorage.getItem(${JSON.stringify(STORAGE_KEY.lastStateUnreadableMore)})].join('\\n')`,
+      `[localStorage.getItem(${SK.unreadable}), localStorage.getItem(${SK.unreadableMore})].join('\\n')`,
     )
   // the boot notice for the one earlier save shows first; the take-over turns it into two
-  const TWO = /^2 saved editor states could not be loaded here/
   const notice = await untilText(
     'the rescue notice after the take-over',
     () => other.js(RESCUE),
-    TWO,
+    TWO_SAVES_KEPT,
   )
   assert.match(
     notice,
-    TWO,
+    TWO_SAVES_KEPT,
     'the take-over set the newer save aside without a word',
   )
   // an edit saves the fresh state over lastState: the newer save must still be kept
