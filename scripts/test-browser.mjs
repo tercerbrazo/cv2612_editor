@@ -1635,9 +1635,13 @@ ok(
     'Pick a MIDI Out first',
     'with no MIDI Out the greyed actions say why',
   )
-  // the help icon beside Modulation opens the tutorial tab at its section, without reloading the editor
+  // the help card beside Modulation opens the tutorial tab at its section, without reloading the editor
   await js(`window.__stayed = true`)
-  await click(`document.querySelector('a.help[data-help="modulation"]')`)
+  await click(`document.querySelector('button.help[data-help="modulation"]')`)
+  await until('the Modulation help card', () =>
+    js(`document.querySelector('.help-card a.open-manual') !== null || null`),
+  )
+  await click(`document.querySelector('.help-card a.open-manual')`)
   await until('tutorial frame at #mod', () =>
     js(
       // input sent while the frame is still loading never reaches the page
@@ -1646,7 +1650,7 @@ ok(
   )
   assert.ok(
     await js(`window.__stayed === true`),
-    'the help icon does not reload the page',
+    'Open in manual does not reload the page',
   )
   assert.equal(await js(`location.pathname + location.hash`), '/manual#mod')
   const frameHash = `document.querySelector('iframe.manual-frame').contentWindow.location.hash`
@@ -2924,7 +2928,7 @@ ok(
     // System
     for (const s of q('.bank-slot')) row('bank position', q(':scope > .pos, :scope > select, :scope > button', s))
     box('bank action', q('.bank-slot > button'), H, H)
-    box('System control', q('.system-page select, .system-page button:not(.bank-slot > button), .system-page label.file'), undefined, H)
+    box('System control', q('.system-page select, .system-page button:not(.bank-slot > button):not(.help), .system-page label.file'), undefined, H)
     for (const i of q('.led-item')) row('LED legend', [...q('.led-dot', i), i])
     column('System labels', [...q('.system-midi > .label'), ...q('details.flasher[open] .grid > .label'), ...q('details.flasher[open] .bank-size > .label')], (e) => R(e).left)
     column('System values', [...q('.system-midi > .label + *'), ...q('details.flasher[open] .grid > .label + *'), ...q('details.flasher[open] .bank-size > .label + *'), ...q('details.flasher[open] .actions > :first-child:not(.bank .actions > *)')], (e) => R(e).left)
@@ -4467,7 +4471,7 @@ ok(
   const NEW = `document.querySelector('#patch-library > nav .toolbar button[aria-label="new"]')`
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('section.patch nav.section-bar button')].map((b) => b.getAttribute('aria-label'))`,
+      `[...document.querySelectorAll('section.patch nav.section-bar button:not(.help)')].map((b) => b.getAttribute('aria-label'))`,
     ),
     ['live', 'patch library'],
     'the Patch bar keeps only the everyday actions',

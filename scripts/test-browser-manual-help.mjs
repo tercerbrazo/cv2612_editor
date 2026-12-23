@@ -1,7 +1,9 @@
-// Every section title on every page carries its help link, and each one opens the Tutorial tab on its part.
+// Every section title on every page carries its help icon; a press shows the tutorial's opening lines, whose
+// button opens the Tutorial tab on that part. At desktop widths with a mouse, at phone widths with a finger.
 import assert from 'node:assert/strict'
 import { MANUAL_HELP } from '../src/manual-help.ts'
-import { ADMIN_HASH, MANUAL_PATH } from '../src/use-hash-view.ts'
+import { ADMIN_HASH, MANUAL_FILE, MANUAL_PATH } from '../src/use-hash-view.ts'
+import { manualExcerpt } from '../src/utils/manualExcerpt.ts'
 import { sleep, startBrowser, until } from './browser-harness.mjs'
 
 const b = await startBrowser({
@@ -71,7 +73,7 @@ for (const { tab, titles } of PAGES) {
         // the title's own text, the drawn icon and the link box a press lands on
         boxes: (() => {
           const t = [...el.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())
-          const a = el.querySelector('a.help')
+          const a = el.querySelector('button.help')
           if (!t || !a) return null
           const r = document.createRange()
           r.selectNodeContents(t)
@@ -80,9 +82,10 @@ for (const { tab, titles } of PAGES) {
         })(),
         marks: [...el.querySelectorAll('[data-help]')].map((h) => ({
           topic: h.dataset.help,
-          link: h.tagName === 'A',
+          link: h.tagName === 'BUTTON',
           label: h.getAttribute('aria-label'),
-          href: h.getAttribute('href'),
+          popup: h.getAttribute('aria-haspopup'),
+          expanded: h.getAttribute('aria-expanded'),
         })),
       })),
     )
@@ -117,8 +120,10 @@ for (const { tab, titles } of PAGES) {
       problems.push(
         `${where}: link box ${boxes.link.map(Math.round)} is not its icon ${boxes.icon.map(Math.round)}`,
       )
-    if (m.href !== MANUAL_PATH + entry.anchor)
-      problems.push(`${where}: href ${m.href}, expected ${entry.anchor}`)
+    if (m.popup !== 'dialog' || m.expanded !== 'false')
+      problems.push(
+        `${where}: aria-haspopup ${m.popup}, aria-expanded ${m.expanded} while closed`,
+      )
   }
 }
 const unseen = Object.keys(MANUAL_HELP).filter((t) => !seen.has(t))
@@ -129,37 +134,159 @@ assert.deepEqual(
 )
 assert.deepEqual(unseen, [], `topics no page rendered: ${unseen}`)
 
-// each link opens the Tutorial tab, its frame landed on the part; a title it sits in stays as it was
-const landed = []
-let opened = 0
-for (const [topic, { tab, link }] of seen) {
-  if (!link) continue
-  const anchor = MANUAL_HELP[topic].anchor
-  await openTab(tab)
-  const before = await js(
-    `document.querySelector('a.help[data-help="${topic}"]').closest('details')?.open ?? null`,
-  )
-  // a real press at the icon: a synthetic click() would pass through pointer-events: none
-  const at = await js(`(() => {
-    const a = document.querySelector('a.help[data-help="${topic}"]')
-    a.scrollIntoView({ block: 'center' })
-    const r = a.getBoundingClientRect()
-    const x = r.left + r.width / 2, y = r.top + r.height / 2
-    return { x, y, hit: a.contains(document.elementFromPoint(x, y)) }
-  })()`)
-  if (!at.hit) {
-    landed.push(`${topic}: a press on the icon does not reach the link`)
-    continue
-  }
+const served = await (await fetch(b.origin + MANUAL_FILE)).text()
+const press = async (x, y) => {
   for (const type of ['mousePressed', 'mouseReleased'])
     await cdp('Input.dispatchMouseEvent', {
       type,
-      x: at.x,
-      y: at.y,
+      x,
+      y,
       button: 'left',
       clickCount: 1,
     })
-  await until(`the tutorial at ${anchor}`, () =>
+}
+const tap = async (x, y) => {
+  await cdp('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x, y }],
+  })
+  await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+const pressEsc = async () => {
+  for (const type of ['keyDown', 'keyUp'])
+    await cdp('Input.dispatchKeyEvent', {
+      type,
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+}
+const icon = (topic) =>
+  `document.querySelector('button.help[data-help="${topic}"]')`
+// where a press lands on the icon; `off` moves it toward the edge of a finger's target, inward
+const iconAt = (topic, off = 0) =>
+  js(`(() => {
+    const a = ${icon(topic)}
+    a.scrollIntoView({ block: 'center' })
+    const r = a.getBoundingClientRect()
+    const cx = r.left + r.width / 2
+    const x = cx + (cx > innerWidth / 2 ? -1 : 1) * ${off}, y = r.top + r.height / 2
+    return { x, y, hit: a.contains(document.elementFromPoint(x, y)) }
+  })()`)
+const card = () =>
+  js(`(() => {
+    const c = document.querySelector('.help-card')
+    const a = document.querySelector('button.help[aria-expanded="true"]')
+    if (!c) return { open: false, expanded: !!a, focus: document.activeElement?.dataset?.help ?? null }
+    const r = c.getBoundingClientRect()
+    const p = c.querySelector('.excerpt')
+    const o = c.querySelector('.open-manual').getBoundingClientRect()
+    const ox = o.left + o.width / 2, oy = o.top + o.height / 2
+    return {
+      open: true,
+      expanded: !!a,
+      label: c.closest('[role=dialog]')?.getAttribute('aria-label'),
+      modal: c.closest('[role=dialog]')?.getAttribute('aria-modal'),
+      focusInside: c.closest('[role=dialog]').contains(document.activeElement),
+      excerpt: p.textContent,
+      onScreen: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+      clipped: p.scrollWidth > p.clientWidth || p.scrollHeight > p.clientHeight,
+      button: { x: ox, y: oy, hit: c.querySelector('.open-manual').contains(document.elementFromPoint(ox, oy)) },
+    }
+  })()`)
+const opened = (what) =>
+  until(what, async () => {
+    const c = await card()
+    return (c.open && c.excerpt !== '…' && c) || null
+  })
+const closed = (what) =>
+  until(what, async () => {
+    const c = await card()
+    return (!c.open && c) || null
+  })
+
+// a tutorial that cannot be read says so, and the next open reads it again
+await openTab('Editor')
+await js(`(() => {
+  window.__fetch = window.fetch
+  window.fetch = (u, o) => String(u).includes(${JSON.stringify(MANUAL_FILE)})
+    ? Promise.resolve(new Response('', { status: 404 }))
+    : window.__fetch(u, o)
+})()`)
+{
+  const at = await iconAt('patch')
+  await press(at.x, at.y)
+  const c = await opened('the Patch card, tutorial unreadable')
+  assert.equal(c.excerpt, 'The tutorial could not be read.')
+  await pressEsc()
+  await closed('the unreadable card')
+  await js(`window.fetch = window.__fetch`)
+  await press(at.x, at.y)
+  const again = await opened('the Patch card, tutorial back')
+  assert.equal(
+    again.excerpt,
+    manualExcerpt(served, MANUAL_HELP.patch.anchor.slice(1)),
+    'a failed read is not kept: the next open reads the tutorial',
+  )
+  await pressEsc()
+  await closed('the Patch card')
+}
+
+// the card: the tutorial's own lines, Esc, a second press and a press outside close it, and its
+// button lands on the part; a title it sits in stays as it was
+const missed = []
+let shown = 0
+for (const [topic, { tab, link }] of seen) {
+  if (!link) continue
+  const { anchor, name } = MANUAL_HELP[topic]
+  const where = `${topic} (${tab})`
+  const expected = manualExcerpt(served, anchor.slice(1))
+  await openTab(tab)
+  const fold = () => js(`${icon(topic)}.closest('details')?.open ?? null`)
+  const before = await fold()
+  let at = await iconAt(topic)
+  // a real press: a synthetic click() would pass through pointer-events: none
+  if (!at.hit) {
+    missed.push(`${where}: a press on the icon does not reach it`)
+    continue
+  }
+  await press(at.x, at.y)
+  let c = await opened(`${where}: its card`)
+  if (c.excerpt !== expected)
+    missed.push(
+      `${where}: card says «${c.excerpt}», the tutorial «${expected}»`,
+    )
+  if (!c.expanded || c.label !== `Help: ${name}` || !c.focusInside || c.modal)
+    missed.push(
+      `${where}: expanded ${c.expanded}, labelled ${c.label}, focus inside ${c.focusInside}, aria-modal ${c.modal}`,
+    )
+  if (!c.onScreen || c.clipped)
+    missed.push(
+      `${where}: card on screen ${c.onScreen}, text clipped ${c.clipped}`,
+    )
+  shown++
+  await pressEsc()
+  c = await closed(`${where}: Esc`)
+  if (c.expanded || c.focus !== topic)
+    missed.push(
+      `${where}: after Esc expanded ${c.expanded}, focus on ${c.focus}`,
+    )
+  at = await iconAt(topic)
+  await press(at.x, at.y)
+  await opened(`${where}: open again`)
+  await press(at.x, at.y)
+  await closed(`${where}: a second press`)
+  await press(at.x, at.y)
+  await opened(`${where}: open a third time`)
+  await press(4, 4)
+  await closed(`${where}: a press outside`)
+  if ((await fold()) !== before)
+    missed.push(`${where}: a press on its icon folded or unfolded the panel`)
+  at = await iconAt(topic)
+  await press(at.x, at.y)
+  c = await opened(`${where}: open for the manual`)
+  await press(c.button.x, c.button.y)
+  await until(`${where}: the tutorial at ${anchor}`, () =>
     js(`(() => {
       const f = document.querySelector('iframe.manual-frame')
       return (location.pathname + location.hash === ${JSON.stringify(MANUAL_PATH + anchor)} &&
@@ -175,23 +302,134 @@ for (const [topic, { tab, link }] of seen) {
     return { top: el.getBoundingClientRect().top, margin: parseFloat(w.getComputedStyle(el).scrollMarginTop) || 0,
       room: w.document.documentElement.scrollHeight - (el.getBoundingClientRect().top + w.scrollY), viewport: w.innerHeight }
   })()`)
-  opened++
-  if (!r) landed.push(`${topic}: ${anchor} is not in the served tutorial`)
+  if (!r) missed.push(`${where}: ${anchor} is not in the served tutorial`)
   else if (r.room >= r.viewport && Math.abs(r.top - r.margin) > TOLERANCE_PX)
-    landed.push(
-      `${topic}: ${anchor} at ${Math.round(r.top)} px, expected ${r.margin}`,
+    missed.push(
+      `${where}: ${anchor} at ${Math.round(r.top)} px, expected ${r.margin}`,
     )
-  await openTab(tab)
-  const after = await js(
-    `document.querySelector('a.help[data-help="${topic}"]').closest('details')?.open ?? null`,
-  )
-  if (after !== before)
-    landed.push(`${topic}: its click folded or unfolded the panel`)
+  if ((await card()).open)
+    missed.push(`${where}: the card stays over the tutorial`)
 }
-assert.deepEqual(landed, [], `help links that miss:\n${landed.join('\n')}`)
+// the page stays live under a card: another section's icon opens its own with one press
+await openTab('Editor')
+let at = await iconAt('patch')
+await press(at.x, at.y)
+await opened('the Patch card')
+at = await iconAt('instrument')
+await press(at.x, at.y)
+await until('one press from the Patch card to the Instrument card', () =>
+  js(
+    `(document.querySelectorAll('.help-card').length === 1 && document.querySelector('[role=dialog][aria-label="Help: Instrument"] .help-card') !== null) || null`,
+  ),
+)
+await pressEsc()
+await closed('the Instrument card')
+// an icon near the bottom of the window opens its card above it
+{
+  const at = await js(`(() => {
+    const a = ${icon('patch')}
+    window.scrollBy(0, a.getBoundingClientRect().bottom - (innerHeight - 30))
+    const r = a.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top }
+  })()`)
+  await press(at.x, at.y)
+  await opened('the Patch card at the bottom of the window')
+  const r = await js(
+    `(() => { const r = document.querySelector('.help-card').getBoundingClientRect(); return { top: r.top, bottom: r.bottom } })()`,
+  )
+  assert.ok(
+    r.top >= 0 && r.bottom <= at.top,
+    `card at ${r.top}..${r.bottom}, icon top ${at.top}: not above it`,
+  )
+  await pressEsc()
+  await closed('the card above its icon')
+}
+// Ctrl-click on Open in manual: a new tab at the part, this one stays where it was
+{
+  const at = await iconAt('patch')
+  await press(at.x, at.y)
+  const open = await opened('the Patch card, for a new tab')
+  const pages = async () =>
+    (await cdp('Target.getTargets')).targetInfos.filter(
+      (t) => t.type === 'page',
+    )
+  const before = (await pages()).length
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await cdp('Input.dispatchMouseEvent', {
+      type,
+      x: open.button.x,
+      y: open.button.y,
+      button: 'left',
+      clickCount: 1,
+      modifiers: 2,
+    })
+  const tab = await until(
+    'a new tab at the Patch part',
+    async () =>
+      (await pages()).find((t) =>
+        t.url.endsWith(MANUAL_PATH + MANUAL_HELP.patch.anchor),
+      ) ?? null,
+  )
+  assert.equal((await pages()).length, before + 1, 'one new tab')
+  assert.notEqual(
+    await js('location.pathname'),
+    MANUAL_PATH,
+    'Ctrl-click leaves this tab on the editor',
+  )
+  await closed('the card after a Ctrl-click')
+  await cdp('Target.closeTarget', { targetId: tab.targetId })
+}
+assert.deepEqual(missed, [], `help cards that miss:\n${missed.join('\n')}`)
+
+// a phone: a tap opens and closes the card, which fits the screen with its button in reach, and
+// the icon takes a finger's 44 px (WCAG 2.5.5) around its 14 px drawing
+const PHONES = [390, 360]
+const FINGER_PX = 20
+await cdp('Emulation.setTouchEmulationEnabled', {
+  enabled: true,
+  maxTouchPoints: 5,
+})
+await cdp('Emulation.setEmulatedMedia', {
+  features: [
+    { name: 'pointer', value: 'coarse' },
+    { name: 'hover', value: 'none' },
+  ],
+})
+const phone = []
+let tapped = 0
+for (const width of PHONES) {
+  await cdp('Emulation.setDeviceMetricsOverride', {
+    width,
+    height: 780,
+    deviceScaleFactor: 2,
+    // a phone would lay the editor out 980 px wide (no viewport meta) and zoom out; this is 390 px of layout
+    mobile: false,
+  })
+  for (const [topic, { tab, link }] of seen) {
+    if (!link || tab === 'Monitor') continue
+    const where = `${topic} at ${width} px`
+    await openTab(tab)
+    const edge = await iconAt(topic, FINGER_PX)
+    if (!edge.hit)
+      phone.push(`${where}: a finger ${FINGER_PX} px off the icon misses it`)
+    const at = await iconAt(topic)
+    await tap(at.x, at.y)
+    const c = await opened(`${where}: a tap`)
+    if (!c.onScreen || c.clipped)
+      phone.push(
+        `${where}: card on screen ${c.onScreen}, text clipped ${c.clipped}`,
+      )
+    if (!c.button.hit)
+      phone.push(`${where}: its Open in manual button is covered`)
+    await tap(at.x, at.y)
+    await closed(`${where}: a second tap`)
+    tapped++
+  }
+}
+assert.deepEqual(phone, [], `help cards on a phone:\n${phone.join('\n')}`)
 assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
-  `ok - ${seen.size} section titles on ${PAGES.length} pages carry their help marker; ${opened} links open the tutorial on their part`,
+  `ok - ${seen.size} section titles on ${PAGES.length} pages carry their help marker; ${shown} cards show the tutorial's own lines, close on Esc, a second press and outside, and open it on their part; ${tapped} taps at ${PHONES.join(' and ')} px fit the screen`,
 )
 await b.close()
 process.exit(0)

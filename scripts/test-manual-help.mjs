@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { helpAnchor, MANUAL_HELP } from '../src/manual-help.ts'
 import { MANUAL_FILE } from '../src/use-hash-view.ts'
+import { EXCERPT_MAX, manualExcerpt } from '../src/utils/manualExcerpt.ts'
 
+// shorter is a label or a stub, not an explanation
+const MIN_EXCERPT = 40
 const PUBLIC = new URL('../public/', import.meta.url)
 const base = MANUAL_FILE.replace(/^\/|\.html$/g, '')
 // the Spanish page and any translation of it (manual-doc.en.html): a translation must keep the ids
@@ -31,6 +34,37 @@ assert.deepEqual(
   broken,
   [],
   `help links whose anchor is not exactly one element:\n${broken.join('\n')}`,
+)
+
+// each card's text: whole, plain sentences from the part, in every page; anchors counted from the table's source text
+const tableText = readFileSync(
+  new URL('../src/manual-help.ts', import.meta.url),
+  'utf8',
+)
+const declared = (tableText.match(/\banchor: '#[^']+'/g) ?? []).length
+const excerpts = []
+const bad = []
+for (const page of pages) {
+  const html = readFileSync(new URL(page, PUBLIC), 'utf8')
+  for (const [topic, { anchor }] of anchored) {
+    const e = manualExcerpt(html, anchor.slice(1))
+    const where = `${page}: ${topic} → ${anchor}`
+    if (!e) bad.push(`${where}: no text`)
+    else if (e.length > EXCERPT_MAX) bad.push(`${where}: ${e.length} chars`)
+    else if (/[<>]|&[#a-z0-9]+;|\s{2}/i.test(e))
+      bad.push(`${where}: markup left in «${e}»`)
+    else if (e.length < MIN_EXCERPT) bad.push(`${where}: only «${e}»`)
+    else if (!/[.!?:…)]$/.test(e)) bad.push(`${where}: cut mid-sentence «${e}»`)
+    else if (e.startsWith(`${MANUAL_HELP[topic].name}:`))
+      bad.push(`${where}: repeats the card title «${e}»`)
+    else excerpts.push(e)
+  }
+}
+assert.deepEqual(bad, [], `help card texts:\n${bad.join('\n')}`)
+assert.equal(
+  excerpts.length,
+  declared * pages.length,
+  `${excerpts.length} card texts for ${declared} anchors in src/manual-help.ts × ${pages.length} pages`,
 )
 for (const [topic, t] of topics) {
   if ('none' in t)
@@ -81,6 +115,6 @@ assert.deepEqual(
 )
 const gaps = topics.filter(([, t]) => 'none' in t)
 console.log(
-  `ok - ${topics.length} editor sections, ${anchored.length} linked to ${pages.length} tutorial page(s): ${pages.join(', ')}`,
+  `ok - ${topics.length} editor sections, ${anchored.length} linked to ${pages.length} tutorial page(s): ${pages.join(', ')}; ${excerpts.length} card texts of ${MIN_EXCERPT}-${EXCERPT_MAX} chars`,
 )
 for (const [topic, t] of gaps) console.log(`  no link: ${topic} (${t.none})`)

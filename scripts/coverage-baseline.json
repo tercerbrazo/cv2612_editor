@@ -7,9 +7,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.25,
-      "lines": 8568,
-      "missed": 150
+      "line": 98.22,
+      "lines": 8642,
+      "missed": 154
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -282,6 +282,11 @@
         "lines": 5,
         "missed": 0
       },
+      "src/utils/manualExcerpt.ts": {
+        "line": 94.59,
+        "lines": 74,
+        "missed": 4
+      },
       "src/utils/midiCommands.gen.ts": {
         "line": 100,
         "lines": 2,
@@ -482,6 +487,7 @@
       "src/flasher/SystemPage.tsx",
       "src/flasher/onModuleStore.ts",
       "src/grip.tsx",
+      "src/help-link.tsx",
       "src/icons.tsx",
       "src/import-instruments.ts",
       "src/index.tsx",
@@ -543,14 +549,14 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 89.54,
-      "lines": 14500,
-      "missed": 1517
+      "line": 89.66,
+      "lines": 14715,
+      "missed": 1521
     },
     "files": {
       "src/App.tsx": {
-        "line": 98.58,
-        "lines": 211,
+        "line": 98.54,
+        "lines": 206,
         "missed": 3
       },
       "src/algorithm.tsx": {
@@ -719,8 +725,8 @@
         "missed": 7
       },
       "src/flasher/FwTargetSelect.tsx": {
-        "line": 97.96,
-        "lines": 49,
+        "line": 98.04,
+        "lines": 51,
         "missed": 1
       },
       "src/flasher/InterfaceTest.tsx": {
@@ -745,12 +751,12 @@
       },
       "src/flasher/Panel.tsx": {
         "line": 100,
-        "lines": 19,
+        "lines": 22,
         "missed": 0
       },
       "src/flasher/SystemPage.tsx": {
         "line": 100,
-        "lines": 18,
+        "lines": 20,
         "missed": 0
       },
       "src/flasher/bank.ts": {
@@ -795,12 +801,12 @@
       },
       "src/help-link.tsx": {
         "line": 100,
-        "lines": 23,
+        "lines": 137,
         "missed": 0
       },
       "src/icons.tsx": {
         "line": 100,
-        "lines": 42,
+        "lines": 43,
         "missed": 0
       },
       "src/import-instruments.ts": {
@@ -815,7 +821,7 @@
       },
       "src/instrument-bar.tsx": {
         "line": 100,
-        "lines": 117,
+        "lines": 118,
         "missed": 0
       },
       "src/instrument-browser.tsx": {
@@ -850,7 +856,7 @@
       },
       "src/midi-field.tsx": {
         "line": 100,
-        "lines": 12,
+        "lines": 14,
         "missed": 0
       },
       "src/midi-in.tsx": {
@@ -864,13 +870,13 @@
         "missed": 12
       },
       "src/midi.tsx": {
-        "line": 93.86,
-        "lines": 114,
+        "line": 94.07,
+        "lines": 118,
         "missed": 7
       },
       "src/modal.tsx": {
         "line": 100,
-        "lines": 87,
+        "lines": 98,
         "missed": 0
       },
       "src/modulation.tsx": {
@@ -904,8 +910,8 @@
         "missed": 58
       },
       "src/monitor/Monitor.tsx": {
-        "line": 96.43,
-        "lines": 168,
+        "line": 96.45,
+        "lines": 169,
         "missed": 6
       },
       "src/monitor/StimuliPanel.tsx": {
@@ -1000,7 +1006,7 @@
       },
       "src/patch.tsx": {
         "line": 98.88,
-        "lines": 356,
+        "lines": 358,
         "missed": 4
       },
       "src/rescue-notice.tsx": {
@@ -1029,8 +1035,8 @@
         "missed": 1
       },
       "src/sequencer.tsx": {
-        "line": 95.45,
-        "lines": 44,
+        "line": 95.56,
+        "lines": 45,
         "missed": 2
       },
       "src/share-notice.tsx": {
@@ -1243,6 +1249,11 @@
         "lines": 5,
         "missed": 1
       },
+      "src/utils/manualExcerpt.ts": {
+        "line": 94.59,
+        "lines": 74,
+        "missed": 4
+      },
       "src/utils/midiCommands.gen.ts": {
         "line": 100,
         "lines": 14,
@@ -1279,8 +1290,8 @@
         "missed": 0
       },
       "src/utils/pace.ts": {
-        "line": 87.72,
-        "lines": 57,
+        "line": 88.14,
+        "lines": 59,
         "missed": 7
       },
       "src/utils/paramDisplay.ts": {
