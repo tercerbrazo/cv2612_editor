@@ -95,9 +95,13 @@ export const PERFORMANCE_SINCE = {
   PEDAL_CC: [PEDAL_CC, 'v2.0'],
   ALL_SOUND_OFF_CC: [ALL_SOUND_OFF_CC, 'v2.0'],
   ALL_NOTES_OFF_CC: [ALL_NOTES_OFF_CC, 'v2.0'],
-  // no generated constant yet: test-fw-gate pins both numbers to the firmware source
+  // no generated constant yet: test-fw-gate pins each number to the firmware source
   RESET_ALL_CONTROLLERS_CC: [121, 'next'],
   LOCAL_CONTROL_CC: [122, 'next'],
+  OMNI_OFF_CC: [124, 'next'],
+  OMNI_ON_CC: [125, 'next'],
+  MONO_ON_CC: [126, 'next'],
+  POLY_ON_CC: [127, 'next'],
 } as const satisfies Record<string, readonly [number, Since]>
 
 const VERSION_RE = /^v(\d+)\.(\d+)$/
