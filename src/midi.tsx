@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { saveState, sendCrc32, syncMidi } from './context'
+import { useMidiOutId } from './flasher/MidiOutputSelect'
 import { MidiField } from './midi-field'
 import { MidiIn } from './midi-in'
 import MidiIO, { type SpeedPreset } from './midi-io'
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
-
-const activityDuration = 80
 
 const speedPresetOptions: { value: SpeedPreset; label: string }[] = [
   { value: 'turbo', label: '🚀 Turbo' },
@@ -15,14 +14,12 @@ const speedPresetOptions: { value: SpeedPreset; label: string }[] = [
   { value: 'shitty', label: '💩 Shitty' },
 ]
 
-const NO_OUT_HINT = 'Pick a MIDI Out first'
+const NO_OUT_HINT = 'Pick a MIDI output first, at the top right'
 
 const Midi = () => {
   const [speed, setSpeed] = useState('normal')
-  // MidiIO picks: this only shows its selection and passes the user's pick on
-  const [midiOutId, setMidiOutId] = useState(MidiIO.getMidiOutId)
-  const [midiOuts, setMidiOuts] = useState<MIDIOutput[]>([])
-  const [midiOutActivity, setMidiOutActivity] = useState(false)
+  // the output itself is picked in the header
+  const noOut = useMidiOutId() === null
 
   useEffect(() => {
     const speed = (readItem(STORAGE_KEY.speedPreset) || 'normal') as SpeedPreset
@@ -36,46 +33,8 @@ const Midi = () => {
     writeItem(STORAGE_KEY.speedPreset, speed)
   }, [])
 
-  useEffect(() => {
-    const unsubMidiStateChanged = MidiIO.sub(
-      'midiStateChanged',
-      ({ outputs }) => setMidiOuts(outputs),
-    )
-    const unsubMidiOutSelected = MidiIO.sub('midiOutSelected', ({ id }) =>
-      setMidiOutId(id),
-    )
-    const unsubMidiOutProgress = MidiIO.sub('midiOutProgress', ({ done }) => {
-      setMidiOutActivity(true)
-      if (done) setTimeout(() => setMidiOutActivity(false), activityDuration)
-    })
-
-    return () => {
-      unsubMidiStateChanged()
-      unsubMidiOutSelected()
-      unsubMidiOutProgress()
-    }
-  }, [])
-
-  const noOut = !midiOuts.some((o) => o.id === midiOutId)
-
   return (
     <nav className="midi">
-      <MidiField caption="MIDI Out" led={midiOutActivity} warn={noOut}>
-        <select
-          className={noOut ? 'out no-out' : 'out'}
-          value={midiOutId}
-          onChange={(ev) => MidiIO.chooseMidiOut(ev.target.value)}
-        >
-          <option key="" value="">
-            Not Connected
-          </option>
-          {midiOuts.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </select>
-      </MidiField>
       <MidiIn />
       <MidiField caption="Speed">
         <select

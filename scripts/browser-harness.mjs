@@ -80,7 +80,7 @@ export async function clickThrough(js, click, target, done, what = target) {
 }
 
 // the MIDI Out light: lit from the editor's first send until 80 ms after its CC queue empties
-const OUT_LIGHT = `document.querySelector('.midi-panel i')`
+const OUT_LIGHT = `document.querySelector('.app-header .out-light')`
 // until the light is off and `count` (a page expression) still for quietMs; returns the count.
 // sends: true also needs a message past `from`, so a queue that has not started yet is not drained
 export async function drainWire(

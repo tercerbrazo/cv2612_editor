@@ -179,9 +179,7 @@ export const StimuliPanel = ({ visible }: { visible: boolean }) => {
           {bending ? '… bend' : '▶ Bend ramp'}
         </button>
         <span className="out-hint">
-          {noOut
-            ? 'no MIDI output; pick one in the Editor tab'
-            : `→ ${outName}`}
+          {noOut ? 'no MIDI output; pick one at the top right' : `→ ${outName}`}
         </span>
       </div>
     </div>

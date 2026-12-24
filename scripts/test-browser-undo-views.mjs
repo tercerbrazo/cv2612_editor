@@ -58,11 +58,11 @@ const UNDO_KEYS = [
 ]
 const toView = async (name) => {
   await js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
   )
   await until(`the ${name} view`, () =>
     js(
-      `[...document.querySelectorAll('nav.view-tabs a.active')].some((a) => a.textContent.trim() === ${JSON.stringify(name)}) || null`,
+      `[...document.querySelectorAll('.app-header a[data-view].active')].some((a) => a.textContent.trim() === ${JSON.stringify(name)}) || null`,
     ),
   )
   await js('document.activeElement?.blur()')
@@ -89,7 +89,7 @@ await until('the editor undoes on its own view', async () =>
 )
 
 const failures = []
-for (const view of ['System', 'Tutorial']) {
+for (const view of ['Setup', 'Manual']) {
   await toView(view)
   for (const [label, k, mods] of UNDO_KEYS) {
     const before = await doc()

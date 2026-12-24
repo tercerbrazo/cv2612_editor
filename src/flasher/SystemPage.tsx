@@ -6,22 +6,14 @@ import EditorDataPanel from './EditorDataPanel'
 import FactoryResetPanel from './FactoryResetPanel'
 import FirmwareFlasher from './FirmwareFlasher'
 import FwTargetSelect from './FwTargetSelect'
-import MidiOutputSelect from './MidiOutputSelect'
 
-// /system: the module itself, and the editor's data as a whole
+// Setup (/setup): the module itself, and the editor's data as a whole; MIDI output is in the header
 export default function SystemPage({ admin }: { admin: boolean }) {
   return (
     <div className="system-page">
-      <div className="system-midi">
-        <span className="label">MIDI output</span>
-        <MidiOutputSelect />
-        <span className="info">
-          into the module's MIDI IN; used by everything on this page
-        </span>
-      </div>
       <FwTargetSelect admin={admin} />
       <BankPanel />
-      <FirmwareFlasher admin={admin} ownMidiOutput={false} />
+      <FirmwareFlasher admin={admin} />
       <CalibrationPanel />
       <FactoryResetPanel />
       {admin && <Diagnostics />}

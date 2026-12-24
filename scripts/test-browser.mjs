@@ -33,7 +33,12 @@ import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { SEND_SYNC } from '../src/send-cut.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
-import { MANUAL_FILE } from '../src/use-hash-view.ts'
+import {
+  LEGACY_SETUP_PATH,
+  MANUAL_FILE,
+  MANUAL_PATH,
+  SETUP_PATH,
+} from '../src/use-hash-view.ts'
 import { readBankFile } from '../src/utils/bankFile.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
 import {
@@ -112,6 +117,7 @@ import {
   keyPayload,
   frame as telemetryFrame,
 } from './telemetry-frames.mjs'
+import { readTheme } from './theme.mjs'
 import {
   ALLOW,
   auditPage,
@@ -577,7 +583,7 @@ const unfold = async () => {
 const tutorialLoaded = (hash = '') =>
   `(() => { const w = document.querySelector('iframe.manual-frame')?.contentWindow; return (w?.location.pathname === ${JSON.stringify(MANUAL_FILE)} && w.location.hash === ${JSON.stringify(hash)} && w.document.readyState === 'complete') || null })()`
 const toView = async (name) => {
-  const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
+  const tab = `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
   const dropped = await clickThrough(
     js,
     click,
@@ -660,7 +666,7 @@ const sweepBrowser = await contrastSweep(
   '#browser a, #browser button, #browser select',
 )
 await click(`document.querySelector('#browser button[title="Close"]')`)
-await toView('System')
+await toView('Setup')
 await until('the System sections', () =>
   js(`document.querySelectorAll('details.flasher').length || null`),
 )
@@ -692,6 +698,84 @@ assert.ok(
 ok(
   `${sweepEditor.n} editor, ${sweepBrowser.n} instrument-browser and ${sweepSystem.n} System controls readable under the pointer (>= ${MIN_CONTRAST}:1)`,
 )
+
+// the header: work areas left; the one MIDI output, Manual and the source repo right
+{
+  const SOURCE_URL = 'https://github.com/tercerbrazo/cv2612_editor'
+  const hex = readTheme().primary.match(/[\da-f]{2}/gi)
+  const PRIMARY = `rgb(${hex.map((h) => Number.parseInt(h, 16)).join(', ')})`
+  await open(null)
+  const header = () =>
+    js(`(() => {
+      const h = document.querySelector('.app-header')
+      const mark = (a) => { const m = getComputedStyle(a, '::after'); return m.content === 'none' ? null : { h: m.height, bottom: m.bottom, bg: m.backgroundColor } }
+      return {
+        areas: [...h.querySelectorAll('nav.view-tabs a[data-view]')].map((a) => a.textContent.trim()),
+        links: [...h.querySelectorAll('.header-global a')].map((a) => ({ text: a.textContent.trim(), href: a.getAttribute('href'), target: a.target, rel: a.rel })),
+        current: [...h.querySelectorAll('[aria-current="page"]')].map((a) => a.textContent.trim()),
+        marks: [...h.querySelectorAll('a[data-view]')].filter(mark).map((a) => ({ text: a.textContent.trim(), ...mark(a) })),
+      }
+    })()`)
+  // a picker of the MIDI output: the header's, or a labelled field that came back somewhere
+  const outputs = `({ selects: document.querySelectorAll('select.out').length, labelled: [...document.querySelectorAll('.caption, .label')].filter((e) => /^MIDI (out|output)$/i.test(e.textContent.trim())).length })`
+  const first = await header()
+  assert.deepEqual(first.areas, ['Editor', 'Setup'], 'public areas')
+  assert.deepEqual(
+    first.links,
+    [
+      { text: 'Manual', href: MANUAL_PATH, target: '', rel: '' },
+      {
+        text: 'GitHub ↗',
+        href: SOURCE_URL,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      },
+    ],
+    'right side: Manual, then the repo in a new tab',
+  )
+  for (const view of ['Setup', 'Manual', 'Editor']) {
+    await toView(view)
+    const h = await header()
+    assert.deepEqual(h.current, [view], `${view}: aria-current on it alone`)
+    assert.deepEqual(
+      h.marks.map((m) => [m.text, m.h, m.bottom, m.bg]),
+      [[view, '2px', '-1px', PRIMARY]],
+      `${view}: the 2px mark under it alone, on the bottom rule`,
+    )
+    assert.deepEqual(
+      await js(outputs),
+      { selects: 1, labelled: 0 },
+      `${view}: one MIDI output picker, in the header`,
+    )
+  }
+  // the old path still opens the page, and the address moves to the new one
+  await cdp('Page.navigate', { url: `${ORIGIN}${LEGACY_SETUP_PATH}#admin` })
+  await until('Setup from the legacy path', () =>
+    js(
+      `document.querySelector('.app-header a[aria-current="page"]')?.textContent === 'Setup' || null`,
+    ),
+  )
+  assert.equal(
+    await js('location.pathname + location.hash'),
+    `${SETUP_PATH}#admin`,
+    'the legacy path is rewritten, #admin kept',
+  )
+  assert.deepEqual(
+    (await header()).areas,
+    ['Editor', 'Setup', 'Monitor'],
+    'admin adds the Monitor area',
+  )
+  assert.deepEqual(
+    await js(outputs),
+    { selects: 1, labelled: 0 },
+    'admin Setup: still one MIDI output picker',
+  )
+  await toView('Editor')
+  await js(`location.hash = ''`)
+  ok(
+    `header: areas Editor | Setup (+ Monitor in admin), Manual and ${SOURCE_URL} on the right, the mark and aria-current follow the view, one MIDI output picker on every view, ${LEGACY_SETUP_PATH} lands on ${SETUP_PATH}`,
+  )
+}
 
 // Escape cancels the innermost popup only, before the patch grid's own Escape (hold, selection)
 {
@@ -877,7 +961,7 @@ ok(
     ),
   ).firmwares.filter((f) => !f.dev && f.autoEnter)
   const select = `document.querySelector('.flasher.firmware select')`
-  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await cdp('Page.navigate', { url: `${ORIGIN}${SETUP_PATH}` })
   await until('the release select', () =>
     js(`(${select}?.options.length ?? 0) > 0 || null`),
   )
@@ -933,7 +1017,7 @@ ok(
   await js(
     `(() => { window.__played = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { const u = new Uint8Array(this.buffer.getChannelData(0).slice().buffer); let b = ''; for (let i = 0; i < u.length; i += 8192) b += String.fromCharCode(...u.subarray(i, i + 8192)); window.__played.push({ rate: this.buffer.sampleRate, b64: btoa(b) }); return start.apply(this, a) } })()`,
   )
-  await toView('System')
+  await toView('Setup')
   await unfold()
   await until('the bank positions', () =>
     js(`document.querySelectorAll('.bank-slot').length > 0`),
@@ -1632,7 +1716,7 @@ ok(
     await js(
       `document.querySelector('nav.midi a[title="Sync MIDI"]').dataset.title`,
     ),
-    'Pick a MIDI Out first',
+    'Pick a MIDI output first, at the top right',
     'with no MIDI Out the greyed actions say why',
   )
   // the ? beside Modulation opens the tutorial tab at its section, without reloading the editor
@@ -1662,12 +1746,12 @@ ok(
     throw new Error(`${e.message}; editor at ${at[0]}, tutorial at ${at[1]}`)
   })
   assert.ok(await js(`window.__stayed === true`), 'a section change reloaded')
-  const activeView = `document.querySelector('nav.view-tabs a.active')?.textContent.trim()`
+  const activeView = `document.querySelector('.app-header a[data-view].active')?.textContent.trim()`
   await js(`location.hash = '#programmer'`)
   await until('a legacy #programmer link turned into #admin', () =>
     js(`location.hash === '#admin' || null`),
   )
-  assert.equal(await js(activeView), 'System', '#programmer opens System')
+  assert.equal(await js(activeView), 'Setup', '#programmer opens System')
   ok(
     'on /manual a pasted section scrolls the tutorial and its section lands in the URL; #programmer becomes #admin on System',
   )
@@ -2209,7 +2293,7 @@ ok(
 // editable bank: pick, hear, count, persist, restore; and the flasher refuses a firmware without the header
 {
   await open(null)
-  await cdp('Page.navigate', { url: `${ORIGIN}/system#admin` })
+  await cdp('Page.navigate', { url: `${ORIGIN}${SETUP_PATH}#admin` })
   await until('the bank panel', () =>
     js(`document.querySelectorAll('.bank-slot').length || null`),
   )
@@ -2916,7 +3000,20 @@ ok(
     column('Patch and Instrument pickers', q('nav.section-bar > select'))
     for (const a of q('.modulation .axis')) column('bind row under its picker', [a.querySelector('.dropdown select'), a.querySelector('.bind-row')], (e) => R(e).left)
     box('toolbar action', q('.toolbar button:not(.text):not(.x-button)'), H, H)
-    box('picker', q('.slider input, .dropdown select, nav.section-bar > select, nav.midi .field select'), undefined, H)
+    box('picker', q('.slider input, .dropdown select, nav.section-bar > select, nav.midi .field select, .app-header select'), undefined, H)
+    // header: one row on one centre line, 48px, nothing wraps or spills, the active mark on its rule
+    for (const h of q('.app-header')) {
+      count('headers')
+      const hr = R(h), text = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getClientRects() }
+      if (Math.abs(hr.height - 48) > 0.5) bad.push('header is ' + hr.height.toFixed(1) + 'px tall, not 48')
+      const items = q('.logo, .admin-badge, a, select, .out-light', h).filter(shown)
+      count('rows')
+      const c = items.map((e) => mid(e.tagName === 'A' ? text(e)[0] : R(e))), spread = Math.max(...c) - Math.min(...c)
+      if (spread > TOL) bad.push('header: centres ' + spread.toFixed(1) + 'px apart: ' + items.map((e, i) => name(e) + '@' + c[i].toFixed(1)).join(' '))
+      for (const a of q('a', h).filter(shown)) if (text(a).length !== 1) bad.push('header link wraps: ' + name(a))
+      for (const e of items) { const r = R(e); if (r.left < hr.left - TOL || r.right > hr.right + TOL) bad.push('spills out of the header: ' + name(e)) }
+      for (const a of q('a.active', h)) { const m = getComputedStyle(a, '::after'), b = R(a).bottom - parseFloat(m.bottom); if (Math.abs(b - hr.bottom) > TOL || parseFloat(m.height) !== 2) bad.push('active mark ' + m.height + ' ending ' + (hr.bottom - b).toFixed(1) + 'px off the bottom rule') }
+    }
     // instrument browser
     for (const n of q('#browser > nav, #patch-library > nav')) row('browser header', q(':scope > span, :scope > select, :scope > button, .browser-tabs a, .toolbar button', n))
     for (const n of q('#browser nav.instrument-entry, #patch-library nav.instrument-entry')) row('browser entry', [n.querySelector('a'), ...q('.toolbar button', n)])
@@ -2976,7 +3073,7 @@ ok(
     await openLibrary(PATCH_LIB)
     seen.push(await measure(`patch library at ${width}`))
     await closeLibrary(PATCH_LIB)
-    await toView('System')
+    await toView('Setup')
     await until('the System sections', () =>
       js(`document.querySelectorAll('details.flasher').length || null`),
     )
@@ -2990,6 +3087,7 @@ ok(
   // a sweep that reads nothing passes: each kind of check ran as often as it did when written
   for (const [k, min] of Object.entries({
     rows: 614,
+    headers: 12,
     columns: 34,
     boxes: 1080,
     values: 490,
@@ -3026,7 +3124,7 @@ ok(
       click(`${entry}.querySelector('button.preview')`),
     )
   await click(`document.querySelector('#browser button[title="Close"]')`)
-  await toView('System')
+  await toView('Setup')
   await unfold()
   const slot = `document.querySelector('.bank-slot')`
   for (const n of [1, 2])
@@ -3045,7 +3143,7 @@ ok(
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
   await until('the Monitor tab', () =>
     js(
-      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+      `[...document.querySelectorAll('.app-header a[data-view]')].some((a) => a.textContent === 'Monitor') || null`,
     ),
   )
   await toView('Monitor')
@@ -3121,7 +3219,7 @@ ok(
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
   await until('the Monitor tab', () =>
     js(
-      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+      `[...document.querySelectorAll('.app-header a[data-view]')].some((a) => a.textContent === 'Monitor') || null`,
     ),
   )
   await toView('Monitor')
@@ -3233,7 +3331,7 @@ ok(
     (await logText()).split('·').filter(Boolean),
     [
       '--- serial connected (38400 baud) ---',
-      '⚠ no MIDI output selected — telemetry stays OFF (the toggle needs it). Pick one in the Editor tab, then reconnect.',
+      '⚠ no MIDI output selected — telemetry stays OFF (the toggle needs it). Pick one at the top right, then reconnect.',
       'mode → [MONO]',
       'Y connected',
       'Z connected',
@@ -3284,7 +3382,7 @@ ok(
   })
   await toBlank(cdp)
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
-  const monitorTab = `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`
+  const monitorTab = `[...document.querySelectorAll('.app-header a[data-view]')].some((a) => a.textContent === 'Monitor') || null`
   await until('the Monitor tab', () => js(monitorTab))
   await js(
     `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'mout')`,
@@ -3413,7 +3511,7 @@ ok(
   const offStep = `document.querySelector('.seq .seq-cell:not(.seq-header):not(.step-on)')`
   await until('a step off in the sequencer', () => js(`!!${offStep} || null`))
   await js(`${offStep}.click()`)
-  await toView('System')
+  await toView('Setup')
   const reset = `document.querySelector('details.flasher.factory-reset')`
   await until('the reset panel', () => js(`!!${reset} || null`))
   await js(
@@ -3695,16 +3793,16 @@ ok(
     js(`document.querySelector('.flasher.firmware .status')?.textContent ?? ''`)
   const tab = (name) =>
     js(
-      `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+      `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
     )
-  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await cdp('Page.navigate', { url: `${ORIGIN}${SETUP_PATH}` })
   await until('the MIDI output', () =>
     js(
-      `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
+      `[...document.querySelectorAll('.app-header select.out option')].some((o) => o.value === 'out1') || null`,
     ),
   )
   await unfold()
-  await setSel('.system-midi select', 'out1')
+  await setSel('.app-header select.out', 'out1')
   await setSel('select[aria-label="Bank position 1"]', 'sys_slap_bass')
   await until('Flash enabled', () =>
     js(`${button(flashLabel('midi'))}?.disabled === false || null`),
@@ -3725,7 +3823,7 @@ ok(
     'the flash sending on the Editor tab',
     async () => (await js('window.__sent.length')) > before || null,
   )
-  await tab('System')
+  await tab('Setup')
   assert.match(
     await status(),
     /Flashing over MIDI/,
@@ -3764,14 +3862,14 @@ ok(
   )
 
   await js(`localStorage.setItem('__t404', '1'); window.__sent = []`)
-  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await cdp('Page.navigate', { url: `${ORIGIN}${SETUP_PATH}` })
   await until('the MIDI output', () =>
     js(
-      `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
+      `[...document.querySelectorAll('.app-header select.out option')].some((o) => o.value === 'out1') || null`,
     ),
   )
   await unfold()
-  await setSel('.system-midi select', 'out1')
+  await setSel('.app-header select.out', 'out1')
   await until('the load failure shown', () =>
     js(
       `[...document.querySelectorAll('.flasher.firmware .info')].some((e) => /can't be loaded/.test(e.textContent)) || null`,
@@ -3828,7 +3926,7 @@ ok(
     js(`${warning}?.querySelector('.warn').textContent ?? null`)
   const openAdmin = async (record) => {
     // a hash-only change keeps the document: the reload below is the real load
-    await cdp('Page.navigate', { url: `${ORIGIN}/system#admin` })
+    await cdp('Page.navigate', { url: `${ORIGIN}${SETUP_PATH}#admin` })
     await until('the System page', () =>
       js(`!!document.querySelector('details.flasher') || null`),
     )
@@ -3838,11 +3936,11 @@ ok(
     await reloaded(
       () => cdp('Page.reload'),
       'the MIDI output after reload',
-      `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1')`,
+      `[...document.querySelectorAll('.app-header select.out option')].some((o) => o.value === 'out1')`,
     )
     await unfold()
     await js(
-      `(() => { const s = document.querySelector('.system-midi select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'out1'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+      `(() => { const s = document.querySelector('.app-header select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'out1'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
     )
     await until('the release select', () =>
       js(`(${select}?.options.length ?? 0) > 1 || null`),
@@ -3962,7 +4060,7 @@ ok(
   assert.equal(await js(`${flashBtn}.disabled`), false)
   // public page: only stable releases are offered, so a beta layout is no reason to ask
   await reloaded(
-    () => cdp('Page.navigate', { url: `${ORIGIN}/system` }),
+    () => cdp('Page.navigate', { url: `${ORIGIN}${SETUP_PATH}` }),
     'the public System page',
     `!!document.querySelector('details.flasher')`,
   )
@@ -4890,7 +4988,7 @@ ok(
     ['instrument'],
     'the Patch page has one: the Instrument bar',
   )
-  await cdp('Page.navigate', { url: `${ORIGIN}/system#admin` })
+  await cdp('Page.navigate', { url: `${ORIGIN}${SETUP_PATH}#admin` })
   await until('the bank panel', () =>
     js(`document.querySelectorAll('.bank-slot').length || null`),
   )
@@ -5140,7 +5238,7 @@ ok(
 
   // the backup on System holds the saved state; restore brings it back after a change
   const toSystem = async () => {
-    await toView('System')
+    await toView('Setup')
     await unfold()
     await until('the Editor backup panel', () =>
       js(`!!document.querySelector('.editor-data button') || null`),
@@ -5182,7 +5280,7 @@ ok(
         [backupPath],
       ),
     'the editor after the restore',
-    `document.readyState === 'complete' && !!document.querySelector('nav.view-tabs')`,
+    `document.readyState === 'complete' && !!document.querySelector('.app-header')`,
   )
   const restored = await until('the restored state', async () => {
     const s = await saved()
@@ -5723,7 +5821,7 @@ ok(
   )
   await selectOption(
     js,
-    `document.querySelector('nav.midi select.out')`,
+    `document.querySelector('.app-header select.out')`,
     'fout',
     'MIDI Out',
   )
@@ -5763,7 +5861,7 @@ ok(
     )
   const toTab = async (name) => {
     await js(
-      `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+      `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
     )
     await settle(`the ${name} tab`)
   }
@@ -5773,7 +5871,7 @@ ok(
     [TITLE.liveOn],
     'Live switched on: the notice says what it does',
   )
-  for (const name of ['System', 'Tutorial', 'Editor']) {
+  for (const name of ['Setup', 'Manual', 'Editor']) {
     await toTab(name)
     await js('window.scrollTo(0, document.documentElement.scrollHeight)')
     await settle(`${name} scrolled`)
@@ -5783,7 +5881,7 @@ ok(
       `${name} tab, scrolled to the bottom: the LIVE badge is in view`,
     )
   }
-  await toTab('System')
+  await toTab('Setup')
   await click(`document.querySelector('.live-badge')`)
   await until('the Live button focused from the badge', () =>
     js(`document.activeElement === ${live} || null`),
@@ -6018,7 +6116,7 @@ ok(
   const pickOut = (id) =>
     selectOption(
       js,
-      `document.querySelector('nav.midi select.out')`,
+      `document.querySelector('.app-header select.out')`,
       id,
       'MIDI Out',
     )
@@ -6233,7 +6331,7 @@ ok(
   await pick(2, 1)
   await settle('a pick with Live off')
   assert.equal((await sent()).length, 1, 'Live switched off sends nothing')
-  for (const name of ['System', 'Tutorial', 'Editor']) {
+  for (const name of ['Setup', 'Manual', 'Editor']) {
     await toTab(name)
     assert.equal(await badge(), null, `Live off: no LIVE badge on ${name}`)
   }
@@ -6296,7 +6394,7 @@ ok(
     })()`,
   })
   await open(null)
-  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await cdp('Page.navigate', { url: `${ORIGIN}${SETUP_PATH}` })
   await until('the bank panel', () =>
     js(`document.querySelectorAll('.bank-slot').length || null`),
   )
@@ -6937,13 +7035,13 @@ ok(
   const fresh = async (path = '/') => {
     await cdp('Page.navigate', { url: `${ORIGIN}${path}` })
     await until('the editor', () =>
-      js(`!!document.querySelector('nav.view-tabs') || null`),
+      js(`!!document.querySelector('.app-header') || null`),
     )
     await js('localStorage.clear()')
     await reloaded(
       () => cdp('Page.reload'),
       'the editor on a fresh profile',
-      `!!document.querySelector('nav.view-tabs')`,
+      `!!document.querySelector('.app-header')`,
     )
   }
   const card = async (q, sel) => {
@@ -7039,7 +7137,7 @@ ok(
       'System, every section open',
       async () => {
         await fresh('/#admin')
-        await toView('System')
+        await toView('Setup')
         await unfoldAll()
       },
     ],
@@ -7047,7 +7145,7 @@ ok(
       'bank «+»',
       async () => {
         await fresh('/#admin')
-        await toView('System')
+        await toView('Setup')
         await unfoldAll()
         await until('a bank position «+»', () =>
           js(
@@ -7069,10 +7167,10 @@ ok(
       },
     ],
     [
-      'Tutorial',
+      'Manual',
       async () => {
         await fresh()
-        await toView('Tutorial')
+        await toView('Manual')
         // sections parse before the labs' modules run and fill their buttons: wait for load
         await until('the tutorial, its labs running', () =>
           js(tutorialLoaded()),
@@ -7160,15 +7258,26 @@ ok(
       await size(900)
       await reach()
       await sleep(300)
-      const tutorial = name === 'Tutorial'
+      const tutorial = name === 'Manual'
       if (tutorial)
         await js(
           `(() => { const f = document.querySelector('iframe'); f.style.height = f.contentDocument.documentElement.scrollHeight + 'px' })()`,
         )
       // every point on screen, so contrast reads what is really painted under each text
-      await size(
-        Math.min(await js('document.documentElement.scrollHeight'), 16000),
+      let height = Math.min(
+        await js('document.documentElement.scrollHeight'),
+        16000,
       )
+      await size(height)
+      // a list sized in vh shows its last rows only once the viewport is tall enough for them
+      for (let i = 0; i < 4 && !tutorial; i++) {
+        const hidden = await js(
+          `Math.max(0, ...[...document.querySelectorAll('#app *, .modal *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight - e.clientHeight))`,
+        )
+        if (!hidden || height >= 16000) break
+        height = Math.min(height + 2 * hidden, 16000)
+        await size(height)
+      }
       await js(
         'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))',
       )
@@ -7372,7 +7481,7 @@ const openPage = async () => {
   // what a close or reload dispatches; busy is the MIDI Out light, lit while the queue drains
   const leaving = (t) =>
     t.js(
-      `(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return { asks: e.defaultPrevented, busy: !!document.querySelector('.midi-panel i.active') } })()`,
+      `(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return { asks: e.defaultPrevented, busy: !!document.querySelector('.app-header .out-light.active') } })()`,
     )
   const drained = (t, what, sends = false, from = 0) =>
     drainWire(t.js, 'window.__sent.length', { what, sends, from })
@@ -7409,7 +7518,7 @@ const openPage = async () => {
   )
 
   // the MIDI Out light shows queue activity: it must not flash for messages that never leave
-  const WATCH_LED = `window.__ledLit = false; new MutationObserver(() => { if (document.querySelector('.midi-panel i.active')) window.__ledLit = true }).observe(document.querySelector('.midi-panel'), { subtree: true, attributes: true, childList: true })`
+  const WATCH_LED = `window.__ledLit = false; new MutationObserver(() => { if (document.querySelector('.app-header .out-light.active')) window.__ledLit = true }).observe(document.querySelector('.app-header'), { subtree: true, attributes: true, childList: true })`
   await js(WATCH_LED)
   const sent1 = await js('window.__sent.length')
   await setValue(tab1, 60)
@@ -7448,11 +7557,11 @@ const openPage = async () => {
   await tab2.js(`location.hash = '#admin'`)
   await until('the Monitor tab in tab 2', () =>
     tab2.js(
-      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+      `[...document.querySelectorAll('.app-header a[data-view]')].some((a) => a.textContent === 'Monitor') || null`,
     ),
   )
   await tab2.js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Monitor').click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent === 'Monitor').click()`,
   )
   const NOTE = `[...document.querySelectorAll('.stimuli button')].find((b) => /Test note|Note off/.test(b.textContent))`
   await until('the test note button', () =>
@@ -7472,7 +7581,7 @@ const openPage = async () => {
   )
   await tab2.js(`${NOTE}.click()`)
   await tab2.js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor').click(); location.hash = ''`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent === 'Editor').click(); location.hash = ''`,
   )
 
   await sleep(2000) // past tab 2's boot-time retries: the reload is what is tested
@@ -8040,7 +8149,7 @@ const openPage = async () => {
     )
     assert.ok(last.size > 200, `${what}: only ${last.size} CCs seen`)
   }
-  await cdp('Page.navigate', { url: `${ORIGIN}/system` })
+  await cdp('Page.navigate', { url: `${ORIGIN}${SETUP_PATH}` })
   await until('the public System page', () =>
     js(`!!document.querySelector('details.flasher.firmware') || null`),
   )
@@ -8049,17 +8158,17 @@ const openPage = async () => {
     0,
     'the tuning check is admin-only until measured on a module: absent without #admin',
   )
-  await cdp('Page.navigate', { url: `${ORIGIN}/system#admin` })
+  await cdp('Page.navigate', { url: `${ORIGIN}${SETUP_PATH}#admin` })
   await until('the tuning check under #admin', () =>
     js(`!!document.querySelector('details.flasher.tuning-check') || null`),
   )
   await until('the MIDI output', () =>
     js(
-      `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
+      `[...document.querySelectorAll('.app-header select.out option')].some((o) => o.value === 'out1') || null`,
     ),
   )
   await unfold()
-  await setSel('.system-midi select', 'out1')
+  await setSel('.app-header select.out', 'out1')
   await js(
     `window.__hz = ${JSON.stringify(Object.fromEntries(TEST_NOTES.map((n) => [n, modelHz(n)])))}`,
   )

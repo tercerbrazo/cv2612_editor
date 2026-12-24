@@ -1,5 +1,5 @@
 /*
- * The /system page's invariants that a refactor can break silently:
+ * The /setup page's invariants that a refactor can break silently:
  * the MIDI output selection reaches every view, a single sender owns the
  * rest-capture command, and the SPA redirect covers exactly the route.
  */
@@ -8,14 +8,15 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ADMIN_HASH,
+  LEGACY_SETUP_PATH,
   MANUAL_FILE,
   MANUAL_PATH,
   manualSectionUrl,
-  SYSTEM_PATH,
+  SETUP_PATH,
 } from '../src/use-hash-view.ts'
 import { manualSources } from './manual-sources.mjs'
 
-const PUBLIC_PATHS = [SYSTEM_PATH, MANUAL_PATH]
+const PUBLIC_PATHS = [SETUP_PATH, LEGACY_SETUP_PATH, MANUAL_PATH]
 
 import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
 
@@ -142,7 +143,7 @@ console.log(`\n${passed} passed`)
     'admin mode keeps #admin',
   )
   assert.equal(
-    manualSectionUrl('/system', '', '#mod'),
+    manualSectionUrl(SETUP_PATH, '', '#mod'),
     null,
     'only on the manual tab',
   )

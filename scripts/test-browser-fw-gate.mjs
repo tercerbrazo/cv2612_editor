@@ -30,12 +30,12 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', {
 await cdp('Page.navigate', { url: `${b.origin}/` })
 await until(
   'the editor',
-  () => js(`!!document.querySelector('nav.midi select.out') || null`),
+  () => js(`!!document.querySelector('.app-header select.out') || null`),
   30000,
 )
 await selectOption(
   js,
-  `document.querySelector('nav.midi select.out')`,
+  `document.querySelector('.app-header select.out')`,
   'fout',
   'MIDI Out',
 )
@@ -45,7 +45,7 @@ const SPREAD = `${0xb0 | SETTINGS_CHANNEL}:${SETTING_PARAM_MIDI_CC.SPREAD}`
 const spread = `document.querySelector('[data-param="sp"]')`
 const tab = (name) =>
   js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
   )
 // sets the spread slider as a user drag would, then everything sent for it
 const dragSpread = async (v, sends) => {
@@ -57,7 +57,7 @@ const dragSpread = async (v, sends) => {
   return (await js('window.__all')).filter((m) => `${m[0]}:${m[1]}` === SPREAD)
 }
 const pickTarget = async (v) => {
-  await tab('System')
+  await tab('Setup')
   const sel = `document.querySelector('[data-ui="fw-target"] select')`
   await until('the release list', () =>
     js(`[...${sel}.options].some((o) => o.value === '${v}') || null`),

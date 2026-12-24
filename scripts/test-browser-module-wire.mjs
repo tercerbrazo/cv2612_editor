@@ -43,7 +43,7 @@ await until(
   'the editor',
   () =>
     js(
-      `!!document.querySelector('nav.midi select.out') && !document.querySelector('.tab-notice')`,
+      `!!document.querySelector('.app-header select.out') && !document.querySelector('.tab-notice')`,
     ),
   30000,
 )
@@ -56,7 +56,7 @@ const drained = async (from, sends, what) => {
 }
 const tab = (name) =>
   js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
   )
 const editorState = async () =>
   JSON.parse(
@@ -73,7 +73,7 @@ const failures = []
 
 await selectOption(
   js,
-  `document.querySelector('nav.midi select.out')`,
+  `document.querySelector('.app-header select.out')`,
   'fout',
   'MIDI Out',
 )
@@ -112,7 +112,7 @@ for (const [rc, ch] of [
 
 // a factory reset sends only what a full sync of the state it leaves would send, and commands
 {
-  await tab('System')
+  await tab('Setup')
   const panel = `document.querySelector('details.flasher.factory-reset')`
   await until('the reset panel', () => js(`!!${panel} || null`))
   await js(`${panel}.open = true`)

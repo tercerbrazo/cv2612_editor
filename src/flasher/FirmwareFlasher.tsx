@@ -57,7 +57,6 @@ import {
 import InterfaceTest from './InterfaceTest'
 import LedDot, { LED_NAME, LedLegend } from './LedDot'
 import MidiFlashGuide, { type MidiStep } from './MidiFlashGuide'
-import MidiOutputSelect from './MidiOutputSelect'
 import { type OnModule, recordFlash } from './onModule'
 import { onModule, saveOnModule } from './onModuleStore'
 import Panel from './Panel'
@@ -107,15 +106,9 @@ const AFTER_FAILURE: Record<ChipState, string> = {
     'The module has no working firmware now: flash again here (MIDI cannot reach it).',
 }
 
-// admin (#admin): .hex files, dev builds, the no-bootloader option. Public (/system):
-// releases on both paths, with the MIDI output chosen once for the page (ownMidiOutput = false).
-export default function FirmwareFlasher({
-  admin,
-  ownMidiOutput = true,
-}: {
-  admin: boolean
-  ownMidiOutput?: boolean
-}) {
+// admin (#admin): .hex files, dev builds, the no-bootloader option. Public (/setup):
+// releases on both paths, over the header's MIDI output.
+export default function FirmwareFlasher({ admin }: { admin: boolean }) {
   const routes: Route[] = ['midi', 'icsp']
   const [route, setRoute] = useState<Route>('midi')
   // over MIDI users only get releases that reach the bootloader by themselves: an older
@@ -622,14 +615,6 @@ export default function FirmwareFlasher({
 
         {route === 'midi' && (
           <>
-            {ownMidiOutput && (
-              <>
-                <span className="label">MIDI output</span>
-                <div className="field">
-                  <MidiOutputSelect disabled={busy} />
-                </div>
-              </>
-            )}
             <InterfaceTest
               outputId={midiOutId}
               image={currentImage}

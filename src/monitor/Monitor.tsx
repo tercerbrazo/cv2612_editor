@@ -106,7 +106,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
           onClick={toggleTelemetry}
           title={
             MidiIO.getMidiOutName() === null
-              ? 'no MIDI output; pick one in the Editor tab'
+              ? 'no MIDI output; pick one at the top right'
               : `toggle the module telemetry stream (CC${MidiCommands.TOGGLE_DEBUG})`
           }
         >
@@ -162,7 +162,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
       {conn === 'connected' && MidiIO.getMidiOutName() === null && (
         <p className="hint warn">
           ⚠ No MIDI output selected — the module can't be switched into
-          telemetry mode. Pick a MIDI Out in the Editor tab, then reconnect.
+          telemetry mode. Pick a MIDI output at the top right, then reconnect.
         </p>
       )}
       {!serialSupported && (

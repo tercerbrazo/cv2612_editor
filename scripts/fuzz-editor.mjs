@@ -249,7 +249,7 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FW_MAIN_TARGET })
 const q = (s) => `document.querySelector(${JSON.stringify(s)})`
 const LIVE = q('nav.section-bar button[aria-label="live"]')
 const ready = () =>
-  until('the editor', () => js(`!!${LIVE} && !!${q('nav.midi select.out')}`))
+  until('the editor', () => js(`!!${LIVE} && !!${q('.app-header select.out')}`))
 const reload = async () => {
   await js('window.__beforeReload = true')
   await cdp('Page.reload')
@@ -321,7 +321,7 @@ const savedState = () =>
 const ui = () =>
   js(`(() => {
     const live = ${LIVE}
-    const out = ${q('nav.midi select.out')}
+    const out = ${q('.app-header select.out')}
     const lit = [...document.querySelectorAll('.instruments > table.instruments-matrix td.scene button')].map((b) => b.classList.contains('sounding'))
     return {
       live: live?.getAttribute('aria-pressed') === 'true',
@@ -337,7 +337,7 @@ const ui = () =>
       holding: !!document.querySelector('button.hold.playing'),
       learn: !!document.querySelector('.learn-hint'),
       selected: document.querySelectorAll('.instruments > table.instruments-matrix td.cell.active').length,
-      tab: document.querySelector('nav.view-tabs a.active')?.textContent.trim(),
+      tab: document.querySelector('.app-header a[data-view].active')?.textContent.trim(),
       lastCell: localStorage.getItem(${JSON.stringify(STORAGE_KEY.lastCell)}),
       modPlugged: JSON.parse(sessionStorage.getItem('plugged') || '{"mod":true}').mod,
     }
@@ -372,7 +372,7 @@ async function session(seed) {
   )
   // turbo: a step drains in a few hundred ms
   await selectValue(q('nav.midi select.speed'), 'turbo')
-  await selectValue(q('nav.midi select.out'), 'mod')
+  await selectValue(q('.app-header select.out'), 'mod')
   // a fresh editor saves its state on the first change: a click makes one; then a SYNC
   await click(cellSel(0, 1))
   await click(q('a[title="Sync MIDI"]'))
@@ -945,7 +945,7 @@ async function session(seed) {
       async () => {
         const v = pick(['mod', 'mod', 'other', ''])
         return (
-          (await selectValue(q('nav.midi select.out'), v)) &&
+          (await selectValue(q('.app-header select.out'), v)) &&
           `out ${v || 'none'}`
         )
       },
@@ -986,8 +986,8 @@ async function session(seed) {
       2,
       'tab',
       async () => {
-        const t = pick(['System', 'Tutorial', 'Editor', 'Editor'])
-        const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(t)})`
+        const t = pick(['Setup', 'Manual', 'Editor', 'Editor'])
+        const tab = `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(t)})`
         await js(watchClick(tab))
         const ok = await click(tab)
         return ok && `tab ${t}${(await js(CLICK_HIT)) ? '' : ' (click missed)'}`
@@ -1120,7 +1120,7 @@ async function session(seed) {
         if (!prevUi.modPlugged) await js(`window.__plug('mod', true)`)
         await sleep(50)
         if ((await ui()).out !== 'mod')
-          await selectValue(q('nav.midi select.out'), 'mod')
+          await selectValue(q('.app-header select.out'), 'mod')
         if (rnd() < 0.95) {
           await drain()
           if (await click(q('a[title="Sync MIDI"]')))

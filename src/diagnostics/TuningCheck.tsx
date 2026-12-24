@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { sceneLetter, state } from '../context'
-import MidiOutputSelect, { useMidiOutId } from '../flasher/MidiOutputSelect'
+import { useMidiOutId } from '../flasher/MidiOutputSelect'
 import Panel from '../flasher/Panel'
 import MidiIO from '../midi-io'
 import { sendCaptureRests } from '../monitor/stimuli'
@@ -176,8 +176,8 @@ export default function TuningCheck() {
             </span>
           </div>
           <span className="label">MIDI output</span>
-          <div className="field">
-            <MidiOutputSelect disabled={run.running} />
+          <div className="field info">
+            {MidiIO.getMidiOutName() ?? 'none'}: picked at the top right
           </div>
           <span className="label">Before</span>
           <div className="field warn">

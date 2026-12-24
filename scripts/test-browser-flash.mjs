@@ -16,6 +16,7 @@ import {
   withBootloader,
 } from '../src/flasher/firmwareCatalog.ts'
 import { flashLabel } from '../src/flasher/routes.ts'
+import { SETUP_PATH } from '../src/use-hash-view.ts'
 import { encodeBankFile } from '../src/utils/bankFile.ts'
 import * as BP from '../src/utils/bootProtocol.gen.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
@@ -136,7 +137,7 @@ const boots = (c) =>
 const u16 = (m, a) => m[a] | (m[a + 1] << 8)
 const setRig = (o) => js(`window.__setRig(${JSON.stringify(o)})`)
 const openSystem = async (hash = '') => {
-  await cdp('Page.navigate', { url: `${b.origin}/system${hash}` })
+  await cdp('Page.navigate', { url: `${b.origin}${SETUP_PATH}${hash}` })
   await until('the System sections', () =>
     js(`document.querySelectorAll('details.flasher').length || null`),
   )
@@ -145,11 +146,11 @@ const openSystem = async (hash = '') => {
   )
   await until('the MIDI output', () =>
     js(
-      `[...document.querySelectorAll('.system-midi select option')].some((o) => o.value === 'out1') || null`,
+      `[...document.querySelectorAll('.app-header select.out option')].some((o) => o.value === 'out1') || null`,
     ),
   )
   await js(
-    `(() => { const s = document.querySelector('.system-midi select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'out1'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    `(() => { const s = document.querySelector('.app-header select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'out1'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
   )
 }
 const writeFixture = (file, sent) =>
@@ -457,11 +458,11 @@ try {
     async () => /Flashing over ICSP/.test(await status()) || null,
   )
   await js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor').click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === 'Editor').click()`,
   )
   await js(`new Promise((r) => setTimeout(r, 1500))`)
   await js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'System').click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === 'Setup').click()`,
   )
   s = await done('the flash after the tab switch', 120000)
   assert.match(s, /✅ Firmware flashed/)

@@ -29,3 +29,20 @@ $control-w: 190px
     filter: none
     color: $primary
     border-color: $primary
+
+// a text button in a thin frame: the Setup page's, and Retry under the header
+%plain-button
+  height: $control-h
+  box-sizing: border-box
+  border: 1px solid $grey-27
+  background: transparent
+  color: inherit
+  font: inherit
+  padding: 2px 10px
+  cursor: pointer
+  &:hover
+    border-color: $primary
+  &.disabled, &[disabled], &[disabled]:hover
+    color: $grey-40
+    border-color: $grey-27
+    cursor: default

@@ -166,12 +166,14 @@ p
       option
         text-align: center
         overflow: hidden
-    // four boxes on the editor's four columns
+    // on the editor's four columns: MIDI In, Speed, and the module's actions across two
     &.midi
       display: grid
       grid-template-columns: repeat(4, minmax(0, 1fr))
       gap: 12px
       padding: 0
+      > .field:last-child
+        grid-column: span 2
       .actions
         display: flex
         height: $control-h
@@ -226,14 +228,6 @@ p
         padding: 0
         line-height: $control-h
         font-size: 0.85em
-      &.connected
-        select.out
-          background: $cyan
-      .no-out
-        color: $red
-      select.out.no-out
-        border: 1px solid $red
-        background: $black
       a
         font-weight: bold
         // action greyed out when there is no MIDI output to send to; it does not react
@@ -940,9 +934,98 @@ svg.icon
     text-transform: uppercase
     letter-spacing: 0.1em
 
+// the app header: one row, areas left, global right (Primer UnderlineNav, Carbon UI shell)
+$header-h: 48px
+$header-rule: 1px
+$header-mark: 2px
+$header-area-gap: 8px
+$header-global-gap: 16px
+
 #app
-  nav.view-tabs
-    margin: 12px auto
+  .app-header
+    display: flex
+    align-items: center
+    gap: $header-global-gap
+    height: $header-h
+    box-sizing: border-box
+    border-bottom: $header-rule solid $grey-27
+    margin-bottom: 16px
+    font-size: 16px
+    .logo
+      display: block
+      height: 28px
+      filter: invert(1)
+    .admin-badge
+      margin: 0
+      font-size: 11px
+    nav
+      display: flex
+      align-items: stretch
+      gap: $header-area-gap
+      height: 100%
+      margin: 0
+      border: 0
+      a
+        position: relative
+        display: flex
+        align-items: center
+        flex: none
+        height: auto
+        padding: 0 8px
+        line-height: 30px
+        white-space: nowrap
+        color: $grey-60
+        &:hover
+          background: none
+          color: $pure-white
+        &.active
+          background: none
+          color: $pure-white
+          font-weight: bold
+          // sits on the header's bottom rule, covering it
+          &::after
+            content: ""
+            position: absolute
+            left: 0
+            right: 0
+            bottom: -$header-rule
+            height: $header-mark
+            background: $primary
+    .header-global
+      display: flex
+      align-items: center
+      gap: $header-global-gap
+      height: 100%
+      margin-left: auto
+    .midi-out
+      display: flex
+      align-items: center
+      gap: 8px
+      .out-light
+        width: 10px
+        height: 10px
+        border-radius: 50%
+        background-color: $grey-40
+        &.connected
+          background-color: $primary
+        &.active
+          animation: blinkLed 0.1s infinite
+      select
+        width: $control-w
+        height: $control-h
+        margin: 0
+        border: 0
+        font-family: inherit
+        font-size: 16px
+        &.no-out
+          border: 1px solid $red
+          background: $black
+          color: $red
+  .midi-access-error
+    margin: -8px 0 16px
+    font-size: 14px
+    button.plain
+      @extend %plain-button
   // a tab that does not own the editor: shown, dimmed, not operable
   > [inert]
     opacity: 0.6
@@ -964,10 +1047,10 @@ svg.icon
   font-size: 0.6em
   vertical-align: middle
 
-// hangs from the top edge at the 1000px column's right, above the title
+// hangs from the header's bottom rule at the 1000px column's right
 .live-badge
   position: fixed
-  top: 0
+  top: $header-h
   right: max(8px, calc(50vw - 500px))
   z-index: 9000
   padding: 2px 8px
