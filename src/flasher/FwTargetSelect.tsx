@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { fwTargetUi, saveTarget, useFwTarget } from '../fwTargetStore'
+import { HelpLink } from '../help-link'
 import { errorText } from '../utils/errorText'
 import { isTargetVersion, TARGET_FROM_TEXT } from '../utils/fwTarget'
 import { type FirmwareEntry, loadCatalog } from './firmwareCatalog'
@@ -30,7 +31,10 @@ export default function FwTargetSelect({ admin }: { admin: boolean }) {
     versions.push({ value: target.version, label: target.version })
   return (
     <div className="system-midi" data-ui="fw-target">
-      <span className="label">Module firmware</span>
+      <span className="label">
+        Module firmware
+        <HelpLink topic="fw-target" />
+      </span>
       <select
         value={target.version}
         disabled={target.from === 'telemetry'}

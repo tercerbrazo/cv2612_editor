@@ -1,6 +1,7 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
 import { clearSequence, state, updateParam } from './context'
+import { HelpLink } from './help-link'
 import { XButton } from './x-button'
 
 const Sequencer = () => {
@@ -14,6 +15,7 @@ const Sequencer = () => {
     <>
       <h4 className="subhead">
         Sequencer
+        <HelpLink topic="sequencer" />
         <XButton title="Clear every step" onClick={() => clearSequence()} />
       </h4>
       <div className="seq">

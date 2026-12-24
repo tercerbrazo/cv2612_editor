@@ -302,21 +302,6 @@ p
       letter-spacing: 1px
       .x-button
         margin-left: 8px
-      a.help
-        display: inline-block
-        width: 14px
-        height: 14px
-        margin-left: 6px
-        line-height: 14px
-        text-align: center
-        border: 1px solid $grey-40
-        border-radius: 50%
-        color: $grey-60
-        text-decoration: none
-        letter-spacing: 0
-        &:hover
-          color: $white
-          border-color: $white
   nav.section-bar
     margin-bottom: 10px
     align-items: center
@@ -329,9 +314,9 @@ p
     > span
       padding-top: 4px
       padding-bottom: 4px
-    // one title column, so the Patch and Instrument pickers line up
+    // one title column, so the Patch and Instrument pickers line up; fits Instrument, grip and help
     > span:first-child
-      width: 120px
+      width: 130px
       flex: none
       text-align: left
       white-space: nowrap
@@ -754,6 +739,66 @@ p
         opacity: 0.55
       .grip:hover
         opacity: 1
+
+// help icon after a section title, any container; outranks the page-wide control boxes (`#app .x button`)
+#app button.help[data-help]
+  position: relative
+  display: inline-block
+  flex: none
+  width: 14px
+  height: 14px
+  margin: 0 0 0 6px
+  padding: 0
+  border: 0
+  line-height: 0
+  color: $grey-47
+  background: none
+  cursor: pointer
+  pointer-events: auto
+  &:hover, &:focus-visible, &[aria-expanded=true]
+    color: $white
+    background: none
+  // 44 px to a finger (WCAG 2.5.5), the drawn icon unchanged
+  @media (pointer: coarse)
+    &::before
+      content: ''
+      position: absolute
+      inset: -15px
+
+// the help card: the tutorial's opening lines for a section, under its icon
+.help-card
+  position: fixed
+  z-index: 9500
+  box-sizing: border-box
+  width: min(320px, calc(100vw - 16px))
+  padding: 10px
+  border: 1px solid $primary
+  border-radius: 4px
+  background: $black
+  box-shadow: 0 4px 16px rgba($pure-black, 0.6)
+  color: $white
+  font-size: 14px
+  text-align: left
+  .title
+    display: flex
+    justify-content: space-between
+    align-items: center
+    color: $primary
+    font-weight: bold
+  .excerpt
+    margin: 6px 0 10px
+    line-height: 1.4
+    overflow-wrap: anywhere
+  .open-manual
+    display: inline-block
+    padding: 2px 10px
+    border: 1px solid $primary
+    border-radius: 3px
+    color: $primary
+    text-decoration: none
+    &:hover, &:focus-visible
+      background: $primary
+      color: $black
 
 svg.icon
   display: inline-block
