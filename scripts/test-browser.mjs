@@ -3986,7 +3986,11 @@ ok(
   )
   assert.equal(await keepClaims(), 0, 'nothing says the patches are kept')
   await js(`window.__sent = []; ${flashBtn}.click()`)
-  await sleep(800)
+  await drainWire(js, 'window.__sent.length', {
+    what: 'Flash unticked with the file',
+    sends: false,
+    quietMs: 800,
+  })
   assert.equal(await flashStatus(), '', 'no flash started with the file')
   assert.equal(await js('window.__sent.length'), 0, 'nothing sent unticked')
   await js(`${warning}.querySelector('input[type=checkbox]').click()`)
@@ -4017,7 +4021,10 @@ ok(
     'the send refused',
     async () => /✕ tick the box above/.test(await flashStatus()) || null,
   )
-  await sleep(500)
+  await drainWire(js, 'window.__sent.length', {
+    what: 'the refused send',
+    sends: false,
+  })
   assert.equal(await sysex(), 1, 'no firmware page sent past the unticked box')
   assert.ok(await js(`!!${sendBtn}`), 'the send step stays, to retry')
   await js(`${warning}.querySelector('input[type=checkbox]').click()`)
