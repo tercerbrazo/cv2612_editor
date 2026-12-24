@@ -4,16 +4,17 @@
  * then SYNCs the final state again. The two byte streams become fixtures for
  * the firmware's test_editor_live.cpp: both must leave the module identical.
  *
- * Run: node scripts/gen-live-stream.mjs <chrome> <url of a vite preview> <outdir>
+ * Run: node --experimental-transform-types scripts/gen-live-stream.mjs <chrome> <url of a vite preview> <outdir>
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { drainWire } from './browser-harness.mjs'
 
 const [chrome, url, outdir] = process.argv.slice(2)
 if (!chrome || !url || !outdir) {
   console.error(
-    'usage: node scripts/gen-live-stream.mjs <chrome> <editor url> <outdir>',
+    'usage: node --experimental-transform-types scripts/gen-live-stream.mjs <chrome> <editor url> <outdir>',
   )
   process.exit(1)
 }
@@ -127,20 +128,11 @@ const setValue = async (sel, v, proto = 'HTMLInputElement', ev = 'input') => {
     throw new Error(`edit did not stick: ${sel} = ${v}, reads ${now}`)
 }
 const select = (sel, v) => setValue(sel, v, 'HTMLSelectElement', 'change')
-// waits until no byte has arrived for `quiet` ms
-const drain = async (quiet = 1500) => {
-  let n = -1
-  for (let i = 0; i < 600; i++) {
-    const m = await js('window.__out.length')
-    if (m === n) return m
-    n = m
-    await sleep(quiet)
-  }
-  throw new Error('never drained')
-}
+const drain = (what) =>
+  drainWire(js, 'window.__out.length', { what, sends: false, quietMs: 1500 })
 const marks = {}
 const mark = async (name) => {
-  marks[name] = await drain()
+  marks[name] = await drain(name)
 }
 const q = (s) => `document.querySelector(${JSON.stringify(s)})`
 const qa = (s, i) => `document.querySelectorAll(${JSON.stringify(s)})[${i}]`

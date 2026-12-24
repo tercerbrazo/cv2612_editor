@@ -118,6 +118,13 @@ export function trPairs(name, text) {
   return pairs
 }
 
+const STRUCTURE = {
+  ids: /\sid="[^"]*"/g,
+  paragraphs: /<p\b/g,
+  'internal links': /href="#[^"]*"/g,
+  sections: /<(?:section|h[1-4])\b/g,
+}
+const parity = []
 const problems = []
 let checked = 0
 for (const page of PAGES) {
@@ -143,6 +150,18 @@ for (const page of PAGES) {
       ),
     ].map((m) => m[2] ?? m[3])
   const enHtml = readFileSync(englishFile(page), 'utf8')
+  // same skeleton: ids (anchors the editor's help links open), paragraphs, links and UI refs
+  for (const [what, re] of Object.entries(STRUCTURE)) {
+    const es = html.match(re) ?? []
+    const en = enHtml.match(re) ?? []
+    assert.ok(es.length > 0, `${page}.html: no ${what} counted`)
+    assert.deepEqual(
+      en,
+      es,
+      `${page}.en.html: ${en.length} ${what}, the Spanish page ${es.length}`,
+    )
+    parity.push(`${page} ${what} ${es.length}=${en.length}`)
+  }
   assert.deepEqual(
     labelsOf(enHtml),
     labelsOf(html),
@@ -224,5 +243,5 @@ for (const file of [MANUAL_FILE, CHANGELOG_FILE]) {
   )
 }
 console.log(
-  `i18n: ${terms.length} glossary terms over ${checked} translations and ${pairs} tr() pairs; labels match; language pick ok`,
+  `i18n: ${parity.join(', ')}; ${terms.length} glossary terms over ${checked} translations and ${pairs} tr() pairs; labels match; language pick ok`,
 )

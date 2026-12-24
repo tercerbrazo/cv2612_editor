@@ -1,5 +1,5 @@
 // The changelog page has a section for every firmware the catalog ships, newest first, so a
-// release without notes fails here; the flasher links to it at changelogUrl(version).
+// release without notes fails here; the flasher links to it at changelogUrl(version, lang).
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {

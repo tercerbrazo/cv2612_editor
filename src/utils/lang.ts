@@ -35,5 +35,8 @@ export function pickLang(
 }
 
 // the Spanish page is the source; the English one sits beside it as <name>.en.html (scripts/gen-docs-en.mjs)
-export const docFile = (file: string, lang: Lang): string =>
-  lang === 'es' ? file : file.replace(/\.html$/, '.en.html')
+export function docFile(file: string, lang: Lang): string {
+  // scripts call this untyped: a missing language must not quietly pick the English page
+  if (!isLang(lang)) throw new Error(`docFile(${file}): no language`)
+  return lang === 'es' ? file : file.replace(/\.html$/, '.en.html')
+}

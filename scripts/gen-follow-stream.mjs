@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
+import { drainWire } from './browser-harness.mjs'
 
 const [chrome, url, outdir] = process.argv.slice(2)
 if (!chrome || !url || !outdir) {
@@ -183,17 +184,8 @@ const VERIFY = q('a[title="Verify State Checksum"]')
 const RC = `[...document.querySelectorAll('.dropdown')].find((d) => d.querySelector('label')?.textContent === 'rc').querySelector('select')`
 const patchSelect = q('nav.section-bar select')
 const closeLibrary = `document.querySelector('#browser .x-button')?.click()`
-// waits until no byte has arrived for `quiet` ms
-const drain = async (quiet = 300) => {
-  let n = -1
-  for (let i = 0; i < 600; i++) {
-    const m = await js('window.__out.length')
-    if (m === n) return m
-    n = m
-    await sleep(quiet)
-  }
-  throw new Error('never drained')
-}
+const drain = (what = 'a step') =>
+  drainWire(js, 'window.__out.length', { what, sends: false, quietMs: 300 })
 const sounding = () =>
   js(
     `(() => { const on = [...document.querySelectorAll('.instruments-matrix td.scene button')].map((b) => b.classList.contains('sounding')); if (on.filter(Boolean).length > 1) throw new Error('two letters filled'); return on.indexOf(true) })()`,

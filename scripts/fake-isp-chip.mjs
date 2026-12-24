@@ -18,6 +18,7 @@ export function makeFakeUno(K, opts = {}) {
     0xac80, 0x5000, 0x5808, 0x5800, 0x5008, 0xaca0, 0xaca8, 0xace0, 0xaca4,
   ])
   const OPTIBOOT_MS = opts.optibootMs ?? 1000
+  const now = opts.now ?? Date.now
   const clockHz = (l) => {
     const cksel = l & 0x0f
     const f =
@@ -215,12 +216,12 @@ export function makeFakeUno(K, opts = {}) {
         write(chunk) {
           const bytes = [...chunk]
           log.push(['tx', ...bytes])
-          if (mode === 'optiboot' && Date.now() > optibootUntil) mode = 'sketch'
+          if (mode === 'optiboot' && now() > optibootUntil) mode = 'sketch'
           pending.push(...bytes)
           while (pending.length && pending.length >= frameLen(pending)) {
             const f = pending.splice(0, frameLen(pending))
             if (mode === 'optiboot' && baud === 115200) {
-              optibootUntil = Date.now() + OPTIBOOT_MS
+              optibootUntil = now() + OPTIBOOT_MS
               optiboot(f)
             } else if (mode === 'sketch' && baud === 38400 && programmerRuns())
               isp(f)
@@ -239,7 +240,7 @@ export function makeFakeUno(K, opts = {}) {
     async setSignals({ dataTerminalReady }) {
       if (dataTerminalReady === false) return
       mode = 'optiboot' // the DTR edge resets the Uno into optiboot
-      optibootUntil = Date.now() + OPTIBOOT_MS
+      optibootUntil = now() + OPTIBOOT_MS
       pending = []
     },
   }
@@ -269,31 +270,23 @@ export function powerUp(chip, K, boot, clockHz) {
   return what
 }
 
-// Node side: K from the generated constants, the shipped programmer sketch on the Uno, short
-// timeouts; the port comes back open at the ISP baud. opts as makeFakeUno's.
+// Node side: K from the generated constants, the shipped programmer sketch on the Uno, the
+// shipped timeouts on a virtual clock; the port comes back open at the ISP baud. opts as makeFakeUno's.
 export async function programmerRig(opts = {}) {
   const { readFileSync } = await import('node:fs')
   const K = {
     ...(await import('../src/utils/bootProtocol.gen.ts')),
     ...(await import('../src/utils/eepromLayout.gen.ts')),
   }
-  const { ISP_TIMING, parseIntelHex } = await import(
-    '../src/utils/ispFlasher.ts'
-  )
-  Object.assign(ISP_TIMING, {
-    replyMs: 40,
-    eraseMs: 40,
-    unoBootMs: 12,
-    pollMs: 0,
-    settle: 0,
-  })
+  const { parseIntelHex } = await import('../src/utils/ispFlasher.ts')
+  const { installVirtualClock } = await import('./virtual-clock.mjs')
   const pub = (f) =>
     readFileSync(new URL(`../public/firmware/${f}`, import.meta.url), 'utf8')
   const uno = parseIntelHex(pub(JSON.parse(pub('manifest.json')).uno)).mem
   const rig = makeFakeUno(K, {
     unoFlash: uno,
     unoSketch: uno,
-    optibootMs: 6,
+    now: installVirtualClock().now,
     ...opts,
   })
   await rig.port.open({ baudRate: 38400 })
