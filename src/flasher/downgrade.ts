@@ -1,5 +1,6 @@
-// An image whose EEPROM magic is below the module's does not know its layout: at power-up it
-// loads the factory patches, settings and bindings. Calibration has its own magic and stays.
+// A firmware keeps the patches, settings and bindings stored under its own EEPROM magic or the one
+// it migrates; under any other it loads the factory ones. Calibration has its own magic and stays.
+import { EEPROM_MAGIC, PREV_EEPROM_MAGIC } from '../utils/eepromLayout.gen.ts'
 import { type FirmwareEntry, versionKey } from './firmwareCatalog.ts'
 
 // what the module's layout is known from, freshest first
@@ -11,10 +12,17 @@ export type ModuleSeen = {
 
 export type ModuleLayout = { magic: number; seenAs: string }
 
-export type Downgrade =
+export type Reset =
   | { kind: 'none' }
   | { kind: 'older'; seenAs: string }
+  | { kind: 'unmigrated'; seenAs: string }
   | { kind: 'unknown'; since: string }
+  | { kind: 'unknown-image' }
+
+// the one migration the editor has the firmware's word for: its source's
+const keeps = (imageMagic: number, moduleMagic: number): boolean =>
+  moduleMagic === imageMagic ||
+  (imageMagic === EEPROM_MAGIC && moduleMagic === PREV_EEPROM_MAGIC)
 
 export function moduleLayout(
   catalog: readonly FirmwareEntry[],
@@ -37,28 +45,36 @@ export function moduleLayout(
   return null
 }
 
-export function downgradeOf(
-  image: FirmwareEntry,
+// imageMagic null: nothing says which layout the image uses, whatever the module runs
+export function resetOf(
+  imageMagic: number | null,
   module: ModuleLayout | null,
   catalog: readonly FirmwareEntry[],
-): Downgrade {
-  if (module)
-    return module.magic > image.eepromMagic
+): Reset {
+  if (imageMagic === null) return { kind: 'unknown-image' }
+  if (module) {
+    if (keeps(imageMagic, module.magic)) return { kind: 'none' }
+    return module.magic > imageMagic
       ? { kind: 'older', seenAs: module.seenAs }
-      : { kind: 'none' }
+      : { kind: 'unmigrated', seenAs: module.seenAs }
+  }
   const newest = Math.max(...catalog.map((f) => f.eepromMagic))
-  if (image.eepromMagic >= newest) return { kind: 'none' }
+  if (imageMagic >= newest) return { kind: 'none' }
   const first = catalog
     .filter((f) => f.eepromMagic === newest)
     .sort((a, b) => versionKey(a.version) - versionKey(b.version))[0]
   return { kind: 'unknown', since: first.version }
 }
 
-export function downgradeText(d: Downgrade): string | null {
+export function resetText(d: Reset): string | null {
   const lost = 'its patches, settings and bindings go back to factory'
   if (d.kind === 'older')
     return `The module ${d.seenAs}, a newer memory layout than this firmware's: ${lost}. Calibration is kept.`
+  if (d.kind === 'unmigrated')
+    return `The module ${d.seenAs}, an older memory layout this firmware does not carry over: ${lost}. Calibration is kept.`
   if (d.kind === 'unknown')
     return `If the module runs ${d.since} or later, ${lost} with this firmware. Calibration is kept.`
+  if (d.kind === 'unknown-image')
+    return `This .hex does not say which memory layout its firmware uses: unless it is the module's, ${lost}. Calibration is kept.`
   return null
 }
