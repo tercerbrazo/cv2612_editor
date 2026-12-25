@@ -40,6 +40,25 @@ assert.deepEqual(
 )
 checks++
 
+// the spec sheet's firmware-derived rows stay spans the firmware's gen_manual_data.py fills
+const sheet = html.match(/<aside class="spec"[\s\S]*?<\/aside>/)?.[0]
+assert.ok(sheet, 'no <aside class="spec"> spec sheet')
+const specKeys = [
+  'ym-rate',
+  'voct-step',
+  'voct-rate',
+  'voct-latency',
+  'xyz-rate',
+  'xyz-latency',
+]
+for (const key of specKeys)
+  assert.match(
+    sheet,
+    new RegExp(`<span data-fw="${key}">[^<]+</span>`),
+    `the spec sheet lost its ${key} fact`,
+  )
+checks++
+
 // every in-page link lands on an id; the JS builds no #links of its own the page lacks
 const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))
 const hrefs = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1])
