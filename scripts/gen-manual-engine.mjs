@@ -1,4 +1,4 @@
-// The tutorial is served raw from public/, where Vite cannot reach src/: it gets copies of the chip engine and the POLY allocator.
+// The tutorial is served raw from public/, where Vite cannot reach src/: it gets copies of the chip engine, the POLY allocator and the action icons.
 // Run with: node scripts/gen-manual-engine.mjs [--check]   (--check exits 1 if a copy drifted)
 import { readFileSync, writeFileSync } from 'node:fs'
 
@@ -17,6 +17,11 @@ const COPIES = [
     header('src/audio/voiceAlloc.js'),
   ],
   ['src/audio/opn2.wasm', 'public/manual-doc/opn2.wasm', ''],
+  [
+    'src/icon-paths.js',
+    'public/manual-doc/icon-paths.js',
+    header('src/icon-paths.js'),
+  ],
 ]
 
 const want = ([from, , header]) =>

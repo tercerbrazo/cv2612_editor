@@ -1,8 +1,11 @@
 // The built editor in a headless Chrome with a fresh profile, driven over CDP.
 // CHROME=/path overrides the lookup; without a Chrome it fails, never skips.
+// BROWSER_COVERAGE=DIR: close() writes the page's V8 coverage there, for coverage.mjs browser DIR
+// BROWSER_CPU_THROTTLE=N: the page runs N times slower, to shake out waits that race the editor
 import { execFileSync, spawn } from 'node:child_process'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
@@ -11,6 +14,13 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { STORAGE_KEY } from '../src/utils/storage.ts'
+import { coverageFile } from './suites.mjs'
+
+// for page scripts: a module on firmware main unless the page saved another target
+// a document without storage (about:blank, a sandboxed frame, a test that blocks it) is left alone
+export const FW_MAIN_TARGET = `try { localStorage.getItem(${JSON.stringify(STORAGE_KEY.fwTarget)}) ?? localStorage.setItem(${JSON.stringify(STORAGE_KEY.fwTarget)}, '{"v":1,"version":"main","from":"pick"}') } catch {}`
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -29,6 +39,79 @@ export async function until(what, fn, ms = 10000) {
     const v = await fn().catch(() => undefined)
     if (v !== undefined && v !== null && v !== false) return v
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await sleep(50)
+  }
+}
+
+// picks `value` in a <select> once it lists it: a value it lacks would leave it on its first option
+export async function selectOption(js, select, value, what = select) {
+  const v = JSON.stringify(String(value))
+  await until(`${what}: option ${v}`, () =>
+    js(
+      `[...((${select})?.options ?? [])].some((o) => o.value === ${v}) || null`,
+    ),
+  )
+  await js(
+    `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${v}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  // a controlled select shows the pick once the store re-renders it
+  await until(`${what}: the select to read ${v}`, () =>
+    js(`(${select}).value === ${v} || null`),
+  )
+}
+
+// page expressions: arm a one-shot flag on `target`'s own click, then read it
+export const watchClick = (target) =>
+  `(() => { window.__clickHit = false; (${target}).addEventListener('click', () => { window.__clickHit = true }, { capture: true, once: true }) })()`
+export const CLICK_HIT = 'window.__clickHit'
+// clicks `target` until its own listener sees the click, then waits for `done`; returns the drops
+// The input ack follows dispatch: a click missing there was dropped, not slow
+export async function clickThrough(js, click, target, done, what = target) {
+  let dropped = 0
+  for (;;) {
+    await js(watchClick(target))
+    await click(target)
+    if (await js(CLICK_HIT)) break
+    if (++dropped >= 5)
+      throw new Error(`${what}: the browser dropped ${dropped} clicks`)
+  }
+  await until(`${what}: its effect after the click reached it`, () => js(done))
+  return dropped
+}
+
+// the MIDI Out light: lit from the editor's first send until 80 ms after its CC queue empties
+const OUT_LIGHT = `document.querySelector('.midi-panel i')`
+// until the light is off and `count` (a page expression) still for quietMs; returns the count.
+// sends: true also needs a message past `from`, so a queue that has not started yet is not drained
+export async function drainWire(
+  js,
+  count,
+  { what, sends, from = 0, quietMs = 500, ms = 60000 },
+) {
+  if (typeof sends !== 'boolean')
+    throw new Error(`drainWire(${what}): say whether a send is expected`)
+  const end = Date.now() + ms
+  let last
+  let moved = Date.now()
+  let dark = Date.now()
+  for (;;) {
+    const { n, lit } = await js(
+      `({ n: ${count}, lit: ${OUT_LIGHT}?.classList.contains('active') ?? null })`,
+    )
+    if (lit === null) throw new Error(`${what}: no MIDI Out light on the page`)
+    if (!Number.isInteger(n)) throw new Error(`${what}: ${count} is ${n}`)
+    const now = Date.now()
+    if (n !== last) [last, moved, dark] = [n, now, now]
+    if (lit) dark = now
+    else if (now - dark >= quietMs && (!sends || n > from)) return n
+    if (lit && now - moved > 3000)
+      throw new Error(
+        `${what}: the MIDI Out light on, nothing sent for 3 s (${n} out)`,
+      )
+    if (now > end)
+      throw new Error(
+        `${what}: ${sends && n <= from ? 'nothing sent' : 'still sending'} after ${ms / 1000} s (${n} out, from ${from})`,
+      )
     await sleep(50)
   }
 }
@@ -78,14 +161,15 @@ export async function startBrowser({ port }) {
         },
       )
   }
-  const close = () => {
+  const COVERAGE_DIR = process.env.BROWSER_COVERAGE
+  const kill = () => {
     for (const p of procs)
       try {
         process.kill(-p.pid, 'SIGKILL')
       } catch {}
     rmSync(work, { recursive: true, force: true })
   }
-  process.on('exit', close)
+  process.on('exit', kill)
   for (const sig of ['SIGINT', 'SIGTERM'])
     process.on(sig, () => process.exit(1))
 
@@ -94,7 +178,15 @@ export async function startBrowser({ port }) {
   const outDir = join(work, 'dist')
   execFileSync(
     process.execPath,
-    [VITE, 'build', '--outDir', outDir, '--logLevel', 'error'],
+    [
+      VITE,
+      'build',
+      '--outDir',
+      outDir,
+      '--logLevel',
+      'error',
+      ...(COVERAGE_DIR ? ['--sourcemap'] : []),
+    ],
     { stdio: 'inherit' },
   )
   const vite = start('vite preview', process.execPath, [
@@ -170,7 +262,7 @@ export async function startBrowser({ port }) {
         `${msg.params.response.status} ${msg.params.response.url.replace(origin, '')}`,
       )
   }
-  const cdp = (method, params = {}) =>
+  const send = (method, params = {}) =>
     new Promise((resolve, reject) => {
       const id = nextId++
       const timer = setTimeout(() => {
@@ -189,9 +281,62 @@ export async function startBrowser({ port }) {
       })
       ws.send(JSON.stringify({ id, method, params }))
     })
+  // precise coverage resets on each take: take it before every navigation, sum them at the end
+  const coverage = []
+  const takeCoverage = async () =>
+    coverage.push(...(await send('Profiler.takePreciseCoverage')).result)
+  const cdp = async (method, params = {}) => {
+    if (
+      COVERAGE_DIR &&
+      (method === 'Page.navigate' || method === 'Page.reload')
+    )
+      await takeCoverage()
+    return send(method, params)
+  }
+  if (COVERAGE_DIR) {
+    await send('Profiler.enable')
+    await send('Profiler.startPreciseCoverage', {
+      callCount: true,
+      detailed: true,
+    })
+  }
+  const writeCoverage = async () => {
+    await takeCoverage()
+    const bundles = {}
+    for (const r of coverage) {
+      if (bundles[r.url] || !r.url.startsWith(origin)) continue
+      const built = join(outDir, new URL(r.url).pathname)
+      if (!existsSync(`${built}.map`)) continue
+      bundles[r.url] = {
+        base: pathToFileURL(built).href,
+        lineLengths: readFileSync(built, 'utf8')
+          .split('\n')
+          .map((l) => l.length),
+        map: JSON.parse(readFileSync(`${built}.map`, 'utf8')),
+      }
+    }
+    // an empty file still says the suite ran measured: one on a static page runs no bundle
+    const kept = coverage.filter((r) => bundles[r.url])
+    mkdirSync(COVERAGE_DIR, { recursive: true })
+    writeFileSync(
+      join(COVERAGE_DIR, coverageFile(process.argv[1])),
+      JSON.stringify({ result: kept, bundles }),
+    )
+  }
+  const close = async () => {
+    try {
+      if (COVERAGE_DIR) await writeCoverage()
+    } finally {
+      kill()
+    }
+  }
   await cdp('Runtime.enable')
   await cdp('Network.enable')
   await cdp('Page.enable')
+  if (process.env.BROWSER_CPU_THROTTLE)
+    await cdp('Emulation.setCPUThrottlingRate', {
+      rate: Number(process.env.BROWSER_CPU_THROTTLE),
+    })
   const js = async (expression) => {
     const r = await cdp('Runtime.evaluate', {
       expression,

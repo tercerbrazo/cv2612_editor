@@ -54,4 +54,5 @@ assert.deepEqual(failures, [], failures.join('\n'))
 console.log(
   'ok - axis mark: X over Z, Z over a muted Y, a muted-only axis marked blocked, none unmarked; no page errors',
 )
+await b.close()
 process.exit(0)

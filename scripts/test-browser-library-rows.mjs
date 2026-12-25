@@ -147,5 +147,5 @@ assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
   'ok - library rows: whole names at rest, actions overlaid on hover and focus, the current tint on hover',
 )
-b.close()
+await b.close()
 process.exit(0)

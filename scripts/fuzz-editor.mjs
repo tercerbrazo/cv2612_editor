@@ -33,7 +33,13 @@ import { moduleStateBytes } from '../src/utils/checksum.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { SETTING_PARAM_MIDI_CC } from '../src/utils/settingsCC.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
-import { servesBuild } from './browser-harness.mjs'
+import {
+  CLICK_HIT,
+  drainWire,
+  FW_MAIN_TARGET,
+  servesBuild,
+  watchClick,
+} from './browser-harness.mjs'
 
 const arg = (name, dflt) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -237,6 +243,8 @@ const js = async (e) => {
 await cdp('Runtime.enable')
 await cdp('Page.enable')
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: STUB })
+// --fw replays the wire against firmware main
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FW_MAIN_TARGET })
 
 const q = (s) => `document.querySelector(${JSON.stringify(s)})`
 const LIVE = q('nav.section-bar button[aria-label="live"]')
@@ -247,19 +255,13 @@ const reload = async () => {
   await cdp('Page.reload')
   await until('the reload', () => js(`!window.__beforeReload && !!${LIVE}`))
 }
-const wireLen = () =>
-  js('window.__wire.mod.length + window.__wire.other.length')
-// no byte for `quiet` ms on either output
-const drain = async (quiet = 250) => {
-  let n = -1
-  for (let i = 0; i < 400; i++) {
-    const m = await wireLen()
-    if (m === n) return
-    n = m
-    await sleep(quiet)
-  }
-  throw new Error('the MIDI queue never drained')
-}
+// both outputs: the light covers whichever the editor sends to
+const drain = () =>
+  drainWire(js, 'window.__wire.mod.length + window.__wire.other.length', {
+    what: 'a fuzz step',
+    sends: false,
+    quietMs: 250,
+  })
 
 // ---- input ----
 const mouse = (type, [x, y], modifiers = 0, clickCount = 1) =>
@@ -985,10 +987,10 @@ async function session(seed) {
       'tab',
       async () => {
         const t = pick(['System', 'Tutorial', 'Editor', 'Editor'])
-        const ok = await click(
-          `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(t)})`,
-        )
-        return ok && `tab ${t}`
+        const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(t)})`
+        await js(watchClick(tab))
+        const ok = await click(tab)
+        return ok && `tab ${t}${(await js(CLICK_HIT)) ? '' : ' (click missed)'}`
       },
     ],
     [

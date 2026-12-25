@@ -1,6 +1,10 @@
 // src/midi-io.ts queue: paced at the speed preset whatever is queued again, and every CC to the device
 // it was queued for, even after the MIDI Out changes.
 import assert from 'node:assert/strict'
+import { paceSleep } from '../src/utils/pace.ts'
+import { installVirtualClock } from './virtual-clock.mjs'
+
+const clock = installVirtualClock()
 
 const saved = new Map()
 globalThis.localStorage = {
@@ -13,7 +17,7 @@ const port = (id) => ({
   id,
   name: id,
   state: 'connected',
-  send: (m) => sent[id].push({ at: performance.now(), m: [...m] }),
+  send: (m) => sent[id].push({ at: clock.now(), m: [...m] }),
 })
 const outputs = new Map([
   ['a', port('a')],
@@ -27,10 +31,19 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 // the storage events another tab's writes raise
 globalThis.window = new EventTarget()
-const { default: MidiIO, sendCut } = await import('../src/midi-io.ts')
 const { STORAGE_KEY } = await import('../src/utils/storage.ts')
+// a module on firmware main: every CC known, the queue alone under test (test-fw-gate holds the gate)
+saved.set(
+  STORAGE_KEY.fwTarget,
+  JSON.stringify({
+    v: 1,
+    version: 'main',
+    from: 'pick',
+  }),
+)
+const { default: MidiIO, sendCut } = await import('../src/midi-io.ts')
 const { tabOwner } = await import('../src/tab-owner.ts')
-await new Promise((r) => setTimeout(r, 20))
+await paceSleep(20)
 
 // a tab that does not own the editor queues and sends nothing: CC, CC to a named device, raw
 for (const owns of [null, false]) {
@@ -43,7 +56,7 @@ for (const owns of [null, false]) {
   )
   MidiIO.sendCC(0, 1, 2)
   MidiIO.sendRaw([0x90, 60, 100])
-  await new Promise((r) => setTimeout(r, 100))
+  await paceSleep(100)
   assert.deepEqual([sent.a, sent.b], [[], []], `owns=${owns}: nothing sent`)
 }
 tabOwner.owns = true
@@ -53,21 +66,23 @@ MidiIO.setSpeedPreset('normal')
 MidiIO.chooseMidiOut('a')
 
 // a CC that is not three bytes refuses: masked, undefined or 128 would go out as a valid 0
+// (CC1 is in the firmware's tables, so only the byte check can refuse it)
 for (const cc of [
-  [0, 8, undefined],
+  [0, 1, undefined],
   [0, undefined, 0],
-  [undefined, 8, 0],
-  [0, 8, 128],
+  [undefined, 1, 0],
+  [0, 1, 128],
   [0, 128, 1],
-  [16, 8, 0],
-  [0, 8, 1.5],
-  [0, 8, -1],
+  [16, 1, 0],
+  [0, 1, 1.5],
+  [0, 1, -1],
 ])
   assert.throws(
     () => MidiIO.sendCC(...cc),
+    /not a CC/,
     `sendCC(${cc.join(', ')}) must refuse, not send`,
   )
-await new Promise((r) => setTimeout(r, 50))
+await paceSleep(50)
 assert.deepEqual([sent.a, sent.b], [[], []], 'the refused CCs sent nothing')
 console.log('ok - a CC with a byte out of range or missing refuses: 8 cases')
 
@@ -83,7 +98,7 @@ const N = 40
 assert.equal(MidiIO.outBusy(), false, 'an empty queue is not busy')
 for (let i = 0; i < N; i++) MidiIO.sendCC(0, 10 + i, 1)
 assert.equal(MidiIO.outBusy(), true, 'a queued CC makes it busy')
-await new Promise((r) => setTimeout(r, 30))
+await paceSleep(30)
 for (let i = 0; i < N; i++) MidiIO.sendCC(0, 10 + i, 2)
 await MidiIO.whenIdle()
 assert.equal(MidiIO.outBusy(), false, 'busy no more once the last CC is out')
@@ -188,14 +203,14 @@ reset()
 sendCut.here = null
 MidiIO.chooseMidiOut('a')
 MidiIO.sendSync(Array.from({ length: 30 }, (_, i) => [0, 20 + i, 3]))
-await new Promise((r) => setTimeout(r, 40))
+await paceSleep(40)
 const before = sent.a.length
 assert.ok(
   before > 0 && before < 30,
   `fixture: the SYNC under way (${before} out)`,
 )
 tabOwner.owns = false
-await new Promise((r) => setTimeout(r, 0))
+await paceSleep(0)
 assert.equal(
   MidiIO.outBusy(),
   false,
@@ -211,7 +226,7 @@ assert.deepEqual(
   { messages: 30 - before, sync: true },
   'and the tab taking over is not told',
 )
-await new Promise((r) => setTimeout(r, 100))
+await paceSleep(100)
 assert.equal(sent.a.length, before, 'nothing more goes out')
 MidiIO.sendRaw([0x90, 60, 100])
 assert.equal(
