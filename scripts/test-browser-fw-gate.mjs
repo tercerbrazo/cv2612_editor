@@ -45,7 +45,7 @@ const SPREAD = `${0xb0 | SETTINGS_CHANNEL}:${SETTING_PARAM_MIDI_CC.SPREAD}`
 const spread = `document.querySelector('[data-param="sp"]')`
 const tab = (name) =>
   js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
   )
 // sets the spread slider as a user drag would, then everything sent for it
 const dragSpread = async (v, sends) => {

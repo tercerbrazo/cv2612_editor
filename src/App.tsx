@@ -8,6 +8,7 @@ import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
 import Midi from './midi'
 import Modulation from './modulation'
+import { MoreMenu } from './more-menu'
 import Patch, { LiveBadge } from './patch'
 import PatchCard from './patch-card'
 import { RescueNotice } from './rescue-notice'
@@ -42,34 +43,6 @@ const LEGACY_TAB = takeLegacyAdminTab()
 
 // the brand mark from the panel drawing; the tutorial uses the same file
 const LOGO_FILE = '/logo.svg'
-
-const Header = ({ admin }: { admin: boolean }) => {
-  return (
-    <div className="two-cols">
-      <div className="col">
-        <img
-          alt=""
-          style={{ filter: 'invert(1)', margin: '19px 0' }}
-          src={LOGO_FILE}
-          height="42px"
-        />
-      </div>
-      <div className="col">
-        <h3 style={{ textAlign: 'right' }}>
-          CV2612 Editor
-          {admin && (
-            <span
-              className="admin-badge"
-              title="workshop tools: remove #admin from the URL to leave"
-            >
-              ADMIN
-            </span>
-          )}
-        </h3>
-      </div>
-    </div>
-  )
-}
 
 // on the operators' four columns: notes in, pitch, pitch shaping, levels
 const Settings = () => {
@@ -110,7 +83,7 @@ const Settings = () => {
 const TAB_LABEL = {
   editor: 'Editor',
   system: 'System',
-  manual: 'Tutorial',
+  manual: 'Manual',
   monitor: 'Monitor',
 } as const
 type Tab = keyof typeof TAB_LABEL
@@ -120,6 +93,63 @@ const TAB_PATH: Partial<Record<Tab, string>> = {
   system: SYSTEM_PATH,
   manual: MANUAL_PATH,
 }
+
+// logo left, work areas centred, Manual and the ⋯ menu (Monitor, admin only) right
+const Header = ({
+  admin,
+  active,
+  open,
+}: {
+  admin: boolean
+  active: Tab
+  open: (v: Tab) => void
+}) => {
+  const link = (v: Tab, menuItem = false) => (
+    <a
+      href={TAB_PATH[v] ?? ADMIN_HASH}
+      key={v}
+      data-view={v}
+      role={menuItem ? 'menuitem' : undefined}
+      tabIndex={menuItem ? -1 : undefined}
+      className={active === v ? 'active' : undefined}
+      aria-current={active === v ? 'page' : undefined}
+      onClick={(ev) => {
+        ev.preventDefault()
+        open(v)
+      }}
+    >
+      {TAB_LABEL[v]}
+    </a>
+  )
+  return (
+    <header className="app-header">
+      <div className="header-start">
+        <img className="logo" alt="CV2612 Editor" src={LOGO_FILE} />
+        {admin && (
+          <span
+            className="admin-badge"
+            title="workshop tools: remove #admin from the URL to leave"
+          >
+            ADMIN
+          </span>
+        )}
+      </div>
+      <nav className="view-tabs" aria-label="Work areas">
+        {AREAS.map((v) => link(v))}
+      </nav>
+      <div className="header-end">
+        {link('manual')}
+        {admin && (
+          <MoreMenu label="More" active={active === 'monitor'}>
+            {link('monitor', true)}
+          </MoreMenu>
+        )}
+      </div>
+    </header>
+  )
+}
+// centred in the header; Manual and Monitor sit on its right
+const AREAS: Tab[] = ['editor', 'system']
 
 const App = () => {
   const snap = useSnapshot(state)
@@ -164,10 +194,9 @@ const App = () => {
     }
   }, [])
 
-  // one tab bar everywhere: Editor | System | Tutorial, plus the Monitor in admin mode
   const tabs: Tab[] = admin
-    ? ['editor', 'system', 'manual', 'monitor']
-    : ['editor', 'system', 'manual']
+    ? [...AREAS, 'manual', 'monitor']
+    : [...AREAS, 'manual']
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   viewUi.shown = activeView
   // System mounts on first visit and then stays: a flash runs on past a tab switch
@@ -193,7 +222,7 @@ const App = () => {
 
   return (
     <>
-      <Header admin={admin} />
+      <Header admin={admin} active={activeView} open={open} />
       <LiveBadge toEditor={() => open('editor')} />
       <RescueNotice />
       <StorageNotice />
@@ -204,21 +233,6 @@ const App = () => {
       <InstrumentCard />
       <PatchCard />
       <SceneCard />
-      <nav className="view-tabs">
-        {tabs.map((v) => (
-          <a
-            href={TAB_PATH[v] ?? ADMIN_HASH}
-            key={v}
-            className={activeView === v ? 'active' : ''}
-            onClick={(ev) => {
-              ev.preventDefault()
-              open(v)
-            }}
-          >
-            {TAB_LABEL[v]}
-          </a>
-        ))}
-      </nav>
       <div
         style={{ display: activeView === 'editor' ? undefined : 'none' }}
         {...keyScope('editor')}
@@ -262,7 +276,7 @@ const App = () => {
         <iframe
           ref={manualFrame}
           className="manual-frame"
-          title="Tutorial"
+          title="Manual"
           src={manualSrc}
         />
       )}

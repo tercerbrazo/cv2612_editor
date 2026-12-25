@@ -940,9 +940,88 @@ svg.icon
     text-transform: uppercase
     letter-spacing: 0.1em
 
+// the app header: work areas centred as text, active bright and bold (Novation Components)
+$header-h: 56px
+$header-gap: 24px
+
 #app
-  nav.view-tabs
-    margin: 12px auto
+  .app-header
+    display: grid
+    grid-template-columns: 1fr auto 1fr
+    align-items: center
+    height: $header-h
+    margin-bottom: 12px
+    // opaque: past the body's box (the 1000px column on a phone) nothing else paints under it
+    background: $black
+    .header-start, .header-end
+      display: flex
+      align-items: center
+      gap: 12px
+    .header-end
+      justify-content: flex-end
+      gap: $header-gap
+      font-size: 16px
+    .logo
+      display: block
+      height: 28px
+      filter: invert(1)
+    .admin-badge
+      margin: 0
+      font-size: 11px
+    nav.view-tabs
+      display: flex
+      gap: $header-gap
+      margin: 0
+      border: 0
+      font-size: 20px
+    a
+      flex: none
+      height: auto
+      padding: 4px 0
+      line-height: 1.2
+      white-space: nowrap
+      text-decoration: none
+      color: $grey-60
+      &:hover
+        background: none
+        color: $pure-white
+      &.active
+        background: none
+        color: $pure-white
+        font-weight: bold
+    a:focus-visible, button:focus-visible
+      outline: 2px solid $primary
+      outline-offset: 2px
+  .more-menu
+    position: relative
+    > button
+      width: $control-h
+      height: $control-h
+      padding: 0
+      border: 0
+      background: none
+      color: $grey-60
+      font: inherit
+      font-size: 20px
+      line-height: 1
+      cursor: pointer
+      &:hover, &[aria-expanded="true"], &.active
+        color: $pure-white
+    [role="menu"]
+      position: absolute
+      top: calc(100% + 6px)
+      right: 0
+      z-index: 9000
+      display: flex
+      flex-direction: column
+      min-width: 140px
+      padding: 4px 0
+      border: 1px solid $grey-27
+      background: $black
+      &[hidden]
+        display: none
+      a
+        padding: 6px 12px
   // a tab that does not own the editor: shown, dimmed, not operable
   > [inert]
     opacity: 0.6

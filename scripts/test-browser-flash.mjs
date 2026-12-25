@@ -457,11 +457,11 @@ try {
     async () => /Flashing over ICSP/.test(await status()) || null,
   )
   await js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor').click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === 'Editor').click()`,
   )
   await js(`new Promise((r) => setTimeout(r, 1500))`)
   await js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'System').click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === 'System').click()`,
   )
   s = await done('the flash after the tab switch', 120000)
   assert.match(s, /✅ Firmware flashed/)
