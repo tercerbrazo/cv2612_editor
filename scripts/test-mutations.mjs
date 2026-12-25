@@ -418,8 +418,8 @@ const MUTATIONS = [
   [
     'telemetry toggle CC typed into a tooltip',
     'src/monitor/Monitor.tsx',
-    "'no MIDI output; pick one at the top right'",
-    "'no MIDI output; pick one at the top right (CC114)'",
+    "'no MIDI output; pick one in the Editor tab'",
+    "'no MIDI output; pick one in the Editor tab (CC114)'",
     ['fw-literals'],
   ],
   [

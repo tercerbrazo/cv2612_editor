@@ -1,7 +1,5 @@
 # SPA routes only: a missing asset must stay a 404, not index.html.
 # Forced (!): Netlify prefers a same-named file in public/ over an unforced rule.
-/setup    /index.html  200!
-/setup/   /index.html  200!
 /system   /index.html  200!
 /system/  /index.html  200!
 /manual   /index.html  200!

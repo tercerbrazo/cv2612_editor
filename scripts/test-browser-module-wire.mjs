@@ -43,7 +43,7 @@ await until(
   'the editor',
   () =>
     js(
-      `!!document.querySelector('.app-header select.out') && !document.querySelector('.tab-notice')`,
+      `!!document.querySelector('nav.midi select.out') && !document.querySelector('.tab-notice')`,
     ),
   30000,
 )
@@ -73,7 +73,7 @@ const failures = []
 
 await selectOption(
   js,
-  `document.querySelector('.app-header select.out')`,
+  `document.querySelector('nav.midi select.out')`,
   'fout',
   'MIDI Out',
 )
@@ -112,7 +112,7 @@ for (const [rc, ch] of [
 
 // a factory reset sends only what a full sync of the state it leaves would send, and commands
 {
-  await tab('Setup')
+  await tab('System')
   const panel = `document.querySelector('details.flasher.factory-reset')`
   await until('the reset panel', () => js(`!!${panel} || null`))
   await js(`${panel}.open = true`)

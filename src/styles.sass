@@ -166,14 +166,12 @@ p
       option
         text-align: center
         overflow: hidden
-    // on the editor's four columns: MIDI In, Speed, and the module's actions across two
+    // four boxes on the editor's four columns
     &.midi
       display: grid
       grid-template-columns: repeat(4, minmax(0, 1fr))
       gap: 12px
       padding: 0
-      > .field:last-child
-        grid-column: span 2
       .actions
         display: flex
         height: $control-h
@@ -228,6 +226,14 @@ p
         padding: 0
         line-height: $control-h
         font-size: 0.85em
+      &.connected
+        select.out
+          background: $cyan
+      .no-out
+        color: $red
+      select.out.no-out
+        border: 1px solid $red
+        background: $black
       a
         font-weight: bold
         // action greyed out when there is no MIDI output to send to; it does not react
@@ -934,23 +940,27 @@ svg.icon
     text-transform: uppercase
     letter-spacing: 0.1em
 
-// the app header: one row, areas left, global right (Primer UnderlineNav, Carbon UI shell)
-$header-h: 48px
-$header-rule: 1px
-$header-mark: 2px
-$header-area-gap: 8px
-$header-global-gap: 16px
+// the app header: work areas centred as text, active bright and bold (Novation Components)
+$header-h: 56px
+$header-gap: 24px
 
 #app
   .app-header
-    display: flex
+    display: grid
+    grid-template-columns: 1fr auto 1fr
     align-items: center
-    gap: $header-global-gap
     height: $header-h
-    box-sizing: border-box
-    border-bottom: $header-rule solid $grey-27
-    margin-bottom: 16px
-    font-size: 16px
+    margin-bottom: 12px
+    // opaque: past the body's box (the 1000px column on a phone) nothing else paints under it
+    background: $black
+    .header-start, .header-end
+      display: flex
+      align-items: center
+      gap: 12px
+    .header-end
+      justify-content: flex-end
+      gap: $header-gap
+      font-size: 16px
     .logo
       display: block
       height: 28px
@@ -958,74 +968,60 @@ $header-global-gap: 16px
     .admin-badge
       margin: 0
       font-size: 11px
-    nav
+    nav.view-tabs
       display: flex
-      align-items: stretch
-      gap: $header-area-gap
-      height: 100%
+      gap: $header-gap
       margin: 0
       border: 0
+      font-size: 20px
+    a
+      flex: none
+      height: auto
+      padding: 4px 0
+      line-height: 1.2
+      white-space: nowrap
+      text-decoration: none
+      color: $grey-60
+      &:hover
+        background: none
+        color: $pure-white
+      &.active
+        background: none
+        color: $pure-white
+        font-weight: bold
+    a:focus-visible, button:focus-visible
+      outline: 2px solid $primary
+      outline-offset: 2px
+  .more-menu
+    position: relative
+    > button
+      width: $control-h
+      height: $control-h
+      padding: 0
+      border: 0
+      background: none
+      color: $grey-60
+      font: inherit
+      font-size: 20px
+      line-height: 1
+      cursor: pointer
+      &:hover, &[aria-expanded="true"], &.active
+        color: $pure-white
+    [role="menu"]
+      position: absolute
+      top: calc(100% + 6px)
+      right: 0
+      z-index: 9000
+      display: flex
+      flex-direction: column
+      min-width: 140px
+      padding: 4px 0
+      border: 1px solid $grey-27
+      background: $black
+      &[hidden]
+        display: none
       a
-        position: relative
-        display: flex
-        align-items: center
-        flex: none
-        height: auto
-        padding: 0 8px
-        line-height: 30px
-        white-space: nowrap
-        color: $grey-60
-        &:hover
-          background: none
-          color: $pure-white
-        &.active
-          background: none
-          color: $pure-white
-          font-weight: bold
-          // sits on the header's bottom rule, covering it
-          &::after
-            content: ""
-            position: absolute
-            left: 0
-            right: 0
-            bottom: -$header-rule
-            height: $header-mark
-            background: $primary
-    .header-global
-      display: flex
-      align-items: center
-      gap: $header-global-gap
-      height: 100%
-      margin-left: auto
-    .midi-out
-      display: flex
-      align-items: center
-      gap: 8px
-      .out-light
-        width: 10px
-        height: 10px
-        border-radius: 50%
-        background-color: $grey-40
-        &.connected
-          background-color: $primary
-        &.active
-          animation: blinkLed 0.1s infinite
-      select
-        width: $control-w
-        height: $control-h
-        margin: 0
-        border: 0
-        font-family: inherit
-        font-size: 16px
-        &.no-out
-          border: 1px solid $red
-          background: $black
-          color: $red
-  .midi-access-error
-    margin: -8px 0 16px
-    font-size: 14px
-    button.plain
-      @extend %plain-button
+        padding: 6px 12px
   // a tab that does not own the editor: shown, dimmed, not operable
   > [inert]
     opacity: 0.6
@@ -1047,10 +1043,10 @@ $header-global-gap: 16px
   font-size: 0.6em
   vertical-align: middle
 
-// hangs from the header's bottom rule at the 1000px column's right
+// hangs from the top edge at the 1000px column's right, above the title
 .live-badge
   position: fixed
-  top: $header-h
+  top: 0
   right: max(8px, calc(50vw - 500px))
   z-index: 9000
   padding: 2px 8px

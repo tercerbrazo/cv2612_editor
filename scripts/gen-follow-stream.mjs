@@ -223,7 +223,7 @@ const reload = async () => {
 
 const steps = async () => {
   await step('MIDI Out, turbo, SYNC with Live off', async () => {
-    await select(q('.app-header select.out'), 'mod')
+    await select(q('nav.midi select.out'), 'mod')
     await select(q('nav.midi select.speed'), 'turbo')
     await sleep(200)
     await press(SYNC)

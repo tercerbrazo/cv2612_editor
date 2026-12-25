@@ -146,7 +146,7 @@ const picker = q('section.instrument nav.section-bar > select')
 const sync = q('a[title="Sync MIDI"]')
 
 const steps = async () => {
-  await select(q('.app-header select.out'), 'mod')
+  await select(q('nav.midi select'), 'mod')
   await sleep(500)
   await click(sync)
   await mark('synced')

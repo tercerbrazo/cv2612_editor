@@ -4,11 +4,11 @@ import Channel from './channel'
 import { state } from './context'
 import Dropdown from './dropdown'
 import { PlayModeEnum } from './enums'
-import MidiOutputSelect, { MidiAccessError } from './flasher/MidiOutputSelect'
 import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
 import Midi from './midi'
 import Modulation from './modulation'
+import { MoreMenu } from './more-menu'
 import Patch, { LiveBadge } from './patch'
 import PatchCard from './patch-card'
 import { RescueNotice } from './rescue-notice'
@@ -23,11 +23,11 @@ import { TooltipLayer } from './tooltip'
 import {
   ADMIN_HASH,
   isManualPage,
-  isSetupPage,
+  isSystemPage,
   MANUAL_FILE,
   MANUAL_PATH,
   manualSectionUrl,
-  SETUP_PATH,
+  SYSTEM_PATH,
   takeLegacyAdminTab,
   useAdmin,
 } from './use-hash-view'
@@ -82,7 +82,7 @@ const Settings = () => {
 
 const TAB_LABEL = {
   editor: 'Editor',
-  system: 'Setup',
+  system: 'System',
   manual: 'Manual',
   monitor: 'Monitor',
 } as const
@@ -90,30 +90,27 @@ type Tab = keyof typeof TAB_LABEL
 // public tabs have a path, so they can be shared; the Monitor lives under #admin
 const TAB_PATH: Partial<Record<Tab, string>> = {
   editor: '/',
-  system: SETUP_PATH,
+  system: SYSTEM_PATH,
   manual: MANUAL_PATH,
 }
-const SOURCE_URL = 'https://github.com/tercerbrazo/cv2612_editor'
 
-// one row: work areas on the left; the MIDI output, the manual and the source on the right
+// logo left, work areas centred, Manual and the ⋯ menu (Monitor, admin only) right
 const Header = ({
   admin,
-  areas,
   active,
   open,
-  readOnly,
 }: {
   admin: boolean
-  areas: Tab[]
   active: Tab
   open: (v: Tab) => void
-  readOnly: boolean
 }) => {
-  const link = (v: Tab) => (
+  const link = (v: Tab, menuItem = false) => (
     <a
       href={TAB_PATH[v] ?? ADMIN_HASH}
       key={v}
       data-view={v}
+      role={menuItem ? 'menuitem' : undefined}
+      tabIndex={menuItem ? -1 : undefined}
       className={active === v ? 'active' : undefined}
       aria-current={active === v ? 'page' : undefined}
       onClick={(ev) => {
@@ -126,43 +123,39 @@ const Header = ({
   )
   return (
     <header className="app-header">
-      <img className="logo" alt="CV2612 Editor" src={LOGO_FILE} />
-      {admin && (
-        <span
-          className="admin-badge"
-          title="workshop tools: remove #admin from the URL to leave"
-        >
-          ADMIN
-        </span>
-      )}
-      <nav className="view-tabs" aria-label="Work areas">
-        {areas.map(link)}
-      </nav>
-      <div className="header-global">
-        <span {...keyScope('settings')} {...inertIf(readOnly)}>
-          <MidiOutputSelect />
-        </span>
-        <nav aria-label="Help and source">
-          {link('manual')}
-          <a
-            href={SOURCE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="GitHub (opens in a new tab)"
+      <div className="header-start">
+        <img className="logo" alt="CV2612 Editor" src={LOGO_FILE} />
+        {admin && (
+          <span
+            className="admin-badge"
+            title="workshop tools: remove #admin from the URL to leave"
           >
-            GitHub ↗
-          </a>
-        </nav>
+            ADMIN
+          </span>
+        )}
+      </div>
+      <nav className="view-tabs" aria-label="Work areas">
+        {AREAS.map((v) => link(v))}
+      </nav>
+      <div className="header-end">
+        {link('manual')}
+        {admin && (
+          <MoreMenu label="More" active={active === 'monitor'}>
+            {link('monitor', true)}
+          </MoreMenu>
+        )}
       </div>
     </header>
   )
 }
+// centred in the header; Manual and Monitor sit on its right
+const AREAS: Tab[] = ['editor', 'system']
 
 const App = () => {
   const snap = useSnapshot(state)
   const [tab, setTab] = useState<Tab>(
     LEGACY_TAB ??
-      (isSetupPage() ? 'system' : isManualPage() ? 'manual' : 'editor'),
+      (isSystemPage() ? 'system' : isManualPage() ? 'manual' : 'editor'),
   )
   const admin = useAdmin(setTab)
   const readOnly = useReadOnly()
@@ -201,14 +194,12 @@ const App = () => {
     }
   }, [])
 
-  // work areas in the header: Editor | Setup, plus the Monitor in admin mode; Manual sits on the right
-  const areas: Tab[] = admin
-    ? ['editor', 'system', 'monitor']
-    : ['editor', 'system']
-  const activeView: Tab =
-    tab === 'manual' || areas.includes(tab) ? tab : 'editor'
+  const tabs: Tab[] = admin
+    ? [...AREAS, 'manual', 'monitor']
+    : [...AREAS, 'manual']
+  const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   viewUi.shown = activeView
-  // Setup mounts on first visit and then stays: a flash runs on past a tab switch
+  // System mounts on first visit and then stays: a flash runs on past a tab switch
   const [systemSeen, setSystemSeen] = useState(false)
   if (activeView === 'system' && !systemSeen) setSystemSeen(true)
   const open = (v: Tab) => {
@@ -231,14 +222,7 @@ const App = () => {
 
   return (
     <>
-      <Header
-        admin={admin}
-        areas={areas}
-        active={activeView}
-        open={open}
-        readOnly={readOnly}
-      />
-      <MidiAccessError />
+      <Header admin={admin} active={activeView} open={open} />
       <LiveBadge toEditor={() => open('editor')} />
       <RescueNotice />
       <StorageNotice />
@@ -272,7 +256,7 @@ const App = () => {
                 ev.preventDefault()
                 openManualAt('#mod')
               }}
-              title="How X, Y and Z modulate, in the manual"
+              title="How X, Y and Z modulate, in the tutorial"
             >
               ?
             </a>

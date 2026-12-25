@@ -2,7 +2,7 @@
  * MIDI test stimuli for the Monitor tab: canned CC setups, test notes,
  * a note sweep and a pitch-bend ramp, meant to be fired while watching the
  * telemetry charts. Everything goes through the shared MidiIO singleton, so
- * the stimuli use the SAME MIDI output picked in the header.
+ * the stimuli use the SAME MIDI output the Editor tab has selected.
  * Only timing/sequencing here — the buttons live in Monitor.tsx.
  */
 import { sendCrc32, state } from '../context'

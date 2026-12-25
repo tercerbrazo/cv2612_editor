@@ -89,7 +89,7 @@ await until('the editor undoes on its own view', async () =>
 )
 
 const failures = []
-for (const view of ['Setup', 'Manual']) {
+for (const view of ['System', 'Manual']) {
   await toView(view)
   for (const [label, k, mods] of UNDO_KEYS) {
     const before = await doc()

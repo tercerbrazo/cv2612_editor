@@ -486,7 +486,7 @@ export const useTelemetry = () => {
     } else {
       pushLog(
         null,
-        '⚠ no MIDI output selected — telemetry stays OFF (the toggle needs it). Pick one at the top right, then reconnect.',
+        '⚠ no MIDI output selected — telemetry stays OFF (the toggle needs it). Pick one in the Editor tab, then reconnect.',
       )
     }
     readLoop(port)

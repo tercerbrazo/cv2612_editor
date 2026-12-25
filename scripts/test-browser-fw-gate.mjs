@@ -30,12 +30,12 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', {
 await cdp('Page.navigate', { url: `${b.origin}/` })
 await until(
   'the editor',
-  () => js(`!!document.querySelector('.app-header select.out') || null`),
+  () => js(`!!document.querySelector('nav.midi select.out') || null`),
   30000,
 )
 await selectOption(
   js,
-  `document.querySelector('.app-header select.out')`,
+  `document.querySelector('nav.midi select.out')`,
   'fout',
   'MIDI Out',
 )
@@ -57,7 +57,7 @@ const dragSpread = async (v, sends) => {
   return (await js('window.__all')).filter((m) => `${m[0]}:${m[1]}` === SPREAD)
 }
 const pickTarget = async (v) => {
-  await tab('Setup')
+  await tab('System')
   const sel = `document.querySelector('[data-ui="fw-target"] select')`
   await until('the release list', () =>
     js(`[...${sel}.options].some((o) => o.value === '${v}') || null`),

@@ -267,6 +267,17 @@ $frame-pad: 10px
     display: inline-flex
     align-items: center
   label.file, button.plain
-    @extend %plain-button
+    border: 1px solid $grey-27
+    background: transparent
+    color: inherit
+    font: inherit
+    padding: 2px 10px
+    cursor: pointer
+    &:hover
+      border-color: $primary
+    &.disabled, &[disabled], &[disabled]:hover
+      color: $grey-40
+      border-color: $grey-27
+      cursor: default
     input
       display: none
