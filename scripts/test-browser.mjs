@@ -4044,6 +4044,95 @@ ok(
     async () => (await warnText()) === null || null,
   )
 
+  // a .hex from disk says nothing of its layout: it asks like a release that resets, on every flash step
+  const UNSAID =
+    "This .hex does not say which memory layout its firmware uses: unless it is the module's, its patches, settings and bindings go back to factory. Calibration is kept."
+  const loadHex = async (entry, name) => {
+    const path = join(work, name)
+    writeFileSync(
+      path,
+      readFileSync(
+        new URL(`../public/firmware/${entry.file}`, import.meta.url),
+      ),
+    )
+    const { root } = await cdp('DOM.getDocument')
+    const { nodeId } = await cdp('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: '.flasher.firmware label.file input[type=file]',
+    })
+    assert.ok(nodeId, 'the Load .hex… input')
+    await cdp('DOM.setFileInputFiles', { nodeId, files: [path] })
+    await until(`${name} as the firmware`, () =>
+      js(
+        `${select}.selectedOptions[0]?.textContent === ${JSON.stringify(name)} || null`,
+      ),
+    )
+    await js('new Promise(requestAnimationFrame)')
+  }
+  const sysex = () => js(`window.__sent.filter((m) => m[0] === 0xf0).length`)
+  const sendBtn = `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Yes, send the firmware')`
+  const flashStatus = () =>
+    js(`document.querySelector('.flasher.firmware .status')?.textContent ?? ''`)
+  await openAdmin(record)
+  await pick(newer.id)
+  assert.equal(await warnText(), null, 'the release itself: no warning')
+  // the module runs the newest layout, the file is a build on another one
+  await loadHex(older, 'other layout.hex')
+  assert.equal(await warnText(), UNSAID, 'a .hex on another layout warns')
+  await until('Flash held back for the file', () =>
+    js(`${flashBtn}.disabled || null`),
+  )
+  assert.equal(await keepClaims(), 0, 'nothing says the patches are kept')
+  await js(`window.__sent = []; ${flashBtn}.click()`)
+  await drainWire(js, 'window.__sent.length', {
+    what: 'Flash unticked with the file',
+    sends: false,
+    quietMs: 800,
+  })
+  assert.equal(await flashStatus(), '', 'no flash started with the file')
+  assert.equal(await js('window.__sent.length'), 0, 'nothing sent unticked')
+  await js(`${warning}.querySelector('input[type=checkbox]').click()`)
+  await until('Flash enabled once the file is accepted', () =>
+    js(`${flashBtn}.disabled === false || null`),
+  )
+  // another file under the same name is another image: the tick does not carry over
+  await loadHex(newer, 'other layout.hex')
+  assert.equal(
+    await warnText(),
+    UNSAID,
+    'a .hex warns even when it is byte for byte a release on the module layout',
+  )
+  await until('the tick dropped with the new file', () =>
+    js(`${flashBtn}.disabled || null`),
+  )
+
+  // a release enters the bootloader unasked; a .hex loaded before the send step still has to be accepted
+  await openAdmin(record)
+  await pick(newer.id)
+  await js(`window.__sent = []; ${flashBtn}.click()`)
+  await until('the send step', () => js(`!!${sendBtn} || null`))
+  assert.equal(await sysex(), 1, 'the entry message only')
+  await loadHex(older, 'late pick.hex')
+  assert.equal(await warnText(), UNSAID)
+  await js(`${sendBtn}.click()`)
+  await until(
+    'the send refused',
+    async () => /✕ tick the box above/.test(await flashStatus()) || null,
+  )
+  await drainWire(js, 'window.__sent.length', {
+    what: 'the refused send',
+    sends: false,
+  })
+  assert.equal(await sysex(), 1, 'no firmware page sent past the unticked box')
+  assert.ok(await js(`!!${sendBtn}`), 'the send step stays, to retry')
+  await js(`${warning}.querySelector('input[type=checkbox]').click()`)
+  await js('new Promise(requestAnimationFrame)')
+  await js(`${sendBtn}.click()`)
+  await until(
+    'pages sent once accepted',
+    async () => (await sysex()) > 1 || null,
+  )
+
   // nothing known about the module: warn below the newest layout only
   await openAdmin(null)
   await pick(older.id)
@@ -4072,7 +4161,7 @@ ok(
   assert.equal(await warnText(), null, 'public, unknown module: no warning')
   await js('localStorage.clear()')
   ok(
-    `downgrade: ${older.label} over a module last flashed with ${newer.label} warns and sends nothing until ticked, then enters the bootloader; ICSP with Reset chosen does not ask; unknown module warns below ${first.version}'s layout on #admin, not on the public page`,
+    `reset warning: ${older.label} over a module last flashed with ${newer.label} warns and sends nothing until ticked, then enters the bootloader; a loaded .hex warns whatever it holds, at the Flash button and at the send step; ICSP with Reset chosen does not ask; unknown module warns below ${first.version}'s layout on #admin, not on the public page`,
   )
 }
 

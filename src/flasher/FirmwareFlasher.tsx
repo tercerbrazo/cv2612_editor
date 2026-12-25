@@ -39,7 +39,7 @@ import {
 } from '../utils/serialBridge'
 import { flashUno } from '../utils/unoLoader'
 import { BankError, bankIds, bankSummary, withUserBank } from './bank'
-import { downgradeOf, downgradeText, moduleLayout } from './downgrade'
+import { moduleLayout, resetOf, resetText as resetTextOf } from './downgrade'
 import {
   appOnly,
   type Catalog,
@@ -79,7 +79,7 @@ const ROUTE_TITLE: Record<Route, string> = {
   midi: 'Module in use — update over MIDI',
   icsp: 'New module or recovery — program over ICSP',
 }
-// said only while no downgrade warning shows
+// said only while no reset warning shows
 const MIDI_KEEPS = 'Keeps patches, settings and calibration.'
 const ROUTE_WHEN: Record<Route, string> = {
   midi: 'The module already runs CV2612 firmware and lights up when powered.',
@@ -93,6 +93,7 @@ const EEPROM_LABEL: Record<EepromMode, string> = {
   keep: 'Keep everything',
   reset: 'Reset patches and settings to factory',
 }
+const RESET_UNTICKED = 'tick the box above to accept the reset to factory'
 export const CALIBRATION_KEPT =
   'Calibration is always kept. To change it, recalibrate (Calibrate rests).'
 
@@ -170,10 +171,17 @@ export default function FirmwareFlasher({ admin }: { admin: boolean }) {
   const monitorHoldsUno = bridgeOwner() === 'monitor'
 
   const all = catalog?.firmwares ?? []
-  const downgrade =
-    entry && !(route === 'icsp' && eeprom === 'reset')
-      ? downgradeOf(
-          entry,
+  // a release's layout is the catalog's word; a .hex stamps its version only, so it has none
+  const picked =
+    source?.kind === 'file'
+      ? { key: `file ${source.name}`, magic: null }
+      : entry
+        ? { key: entry.id, magic: entry.eepromMagic }
+        : null
+  const reset =
+    picked && !(route === 'icsp' && eeprom === 'reset')
+      ? resetOf(
+          picked.magic,
           moduleLayout(all, {
             icsp: report && { magic: report.magic, app: report.app },
             telemetry: seen.version,
@@ -183,10 +191,10 @@ export default function FirmwareFlasher({ admin }: { admin: boolean }) {
           releases,
         )
       : null
-  const resetText = downgrade && downgradeText(downgrade)
+  const resetText = reset && resetTextOf(reset)
   // the tick holds for this image, route and reason only
   const keepsMemory = resetText === null
-  const resetKey = resetText && `${entry?.id} ${route} ${resetText}`
+  const resetKey = resetText && `${picked?.key} ${route} ${resetText}`
   const resetPending = resetKey !== null && acceptedReset !== resetKey
 
   const blocker =
@@ -205,7 +213,7 @@ export default function FirmwareFlasher({ admin }: { admin: boolean }) {
                 : bankError
                   ? `your instrument bank can't go into this firmware: ${bankError}`
                   : resetPending
-                    ? 'tick the box above to accept the reset to factory'
+                    ? RESET_UNTICKED
                     : null
 
   // what a flash leaves in the module, as the bank panel compares against it
@@ -262,6 +270,11 @@ export default function FirmwareFlasher({ admin }: { admin: boolean }) {
     return { image, names }
   }
   const currentImage = async () => (await currentFlash()).image
+  // every write of a firmware starts here: nothing goes out past an unticked reset warning
+  const acceptedFlash = async (): Promise<Flashable> => {
+    if (resetPending) throw new Error(RESET_UNTICKED)
+    return currentFlash()
+  }
 
   // estimated from what currentImage would really send, so a bank it can't carry shows up here
   // biome-ignore lint/correctness/useExhaustiveDependencies: catalog, bank and library are the triggers; currentImage reads state
@@ -292,6 +305,8 @@ export default function FirmwareFlasher({ admin }: { admin: boolean }) {
         name: file.name,
         image: imageFromHex(await file.text()),
       })
+      // a tick given to another file of the same name does not carry over
+      setAcceptedReset(null)
       setStatus(null)
     } catch (e) {
       setStatus({ kind: 'error', text: `${file.name}: ${errorText(e)}` })
@@ -354,7 +369,7 @@ export default function FirmwareFlasher({ admin }: { admin: boolean }) {
   const enterMidi = () =>
     run('Asking the module to enter the bootloader', async () => {
       setMidiStep(null)
-      await currentFlash()
+      await acceptedFlash()
       await enterBootloader(await openSysexOutput(midiOutId))
       setMidiStep('ask-blue')
       return 'Entry message sent: look at the module.'
@@ -362,8 +377,8 @@ export default function FirmwareFlasher({ admin }: { admin: boolean }) {
 
   const sendMidi = () =>
     run('Flashing over MIDI', async (progress) => {
+      const flashable = await acceptedFlash()
       setMidiStep(null)
-      const flashable = await currentFlash()
       const r = await sendFrames(
         await openSysexOutput(midiOutId),
         memToFrames(flashable.image.mem),
@@ -379,7 +394,7 @@ export default function FirmwareFlasher({ admin }: { admin: boolean }) {
       ? enterMidi()
       : run(`Flashing over ${ROUTE_LABEL[route]}`, async (progress) => {
           if (!source || !catalog) throw new Error('pick a firmware')
-          const flashable = await currentFlash()
+          const flashable = await acceptedFlash()
           const { image } = flashable
           const boot = await loadBootloader(catalog)
           const img =
@@ -514,7 +529,11 @@ export default function FirmwareFlasher({ admin }: { admin: boolean }) {
                 type="file"
                 accept=".hex"
                 disabled={busy}
-                onChange={(ev) => void pickFile(ev.target.files?.[0])}
+                onChange={(ev) => {
+                  void pickFile(ev.target.files?.[0])
+                  // the same path again is a rebuilt file: it has to load too
+                  ev.target.value = ''
+                }}
               />
             </label>
           )}
@@ -535,7 +554,7 @@ export default function FirmwareFlasher({ admin }: { admin: boolean }) {
                 <input
                   type="checkbox"
                   checked={!resetPending}
-                  disabled={flashing}
+                  disabled={busy}
                   onChange={(ev) =>
                     setAcceptedReset(ev.target.checked ? resetKey : null)
                   }
