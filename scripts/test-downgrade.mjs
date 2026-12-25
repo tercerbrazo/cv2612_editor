@@ -1,15 +1,15 @@
 /*
- * The flasher's downgrade warning (src/flasher/downgrade.ts): an image whose EEPROM layout is
- * older than the module's resets its patches, settings and bindings, so Flash asks first.
+ * The flasher's reset warning (src/flasher/downgrade.ts): an image that does not keep the module's
+ * EEPROM layout, or does not say which one it uses, resets patches, settings and bindings: Flash asks first.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import {
-  downgradeOf,
-  downgradeText,
-  moduleLayout,
-} from '../src/flasher/downgrade.ts'
+import { moduleLayout, resetOf, resetText } from '../src/flasher/downgrade.ts'
 import { parseCatalog } from '../src/flasher/firmwareCatalog.ts'
+import {
+  EEPROM_MAGIC,
+  PREV_EEPROM_MAGIC,
+} from '../src/utils/eepromLayout.gen.ts'
 
 let passed = 0
 const ok = (name) => {
@@ -35,9 +35,13 @@ const NOTHING_SEEN = { icsp: null, telemetry: null, lastFlash: null }
 const seen = (o) => Object.assign({}, NOTHING_SEEN, o)
 
 {
-  const d = downgradeOf(V26, { magic: 0x2616, seenAs: 'runs v2.7' }, CAT)
+  const d = resetOf(
+    V26.eepromMagic,
+    { magic: 0x2616, seenAs: 'runs v2.7' },
+    CAT,
+  )
   assert.deepEqual(d, { kind: 'older', seenAs: 'runs v2.7' })
-  const text = downgradeText(d)
+  const text = resetText(d)
   assert.match(text, /^The module runs v2\.7, a newer memory layout/)
   assert.match(text, /patches, settings and bindings go back to factory/)
   assert.match(text, /Calibration is kept\.$/)
@@ -52,23 +56,23 @@ const seen = (o) => Object.assign({}, NOTHING_SEEN, o)
     [V28, 0x2616],
     [V27, 0x2615],
   ]) {
-    const d = downgradeOf(img, { magic, seenAs: 'x' }, CAT)
+    const d = resetOf(img.eepromMagic, { magic, seenAs: 'x' }, CAT)
     assert.deepEqual(d, { kind: 'none' }, `${img.version} over ${magic}`)
-    assert.equal(downgradeText(d), null)
+    assert.equal(resetText(d), null)
   }
   ok(
     'same layout (v2.6 over 0x2615, v2.7/v2.8 over 0x2616) or an upgrade: no warning',
   )
 }
 {
-  const d = downgradeOf(V26, null, CAT)
+  const d = resetOf(V26.eepromMagic, null, CAT)
   assert.deepEqual(d, { kind: 'unknown', since: 'v2.7' })
   assert.match(
-    downgradeText(d),
+    resetText(d),
     /^If the module runs v2\.7 or later, its patches, settings and bindings go back to factory with this firmware\. Calibration is kept\.$/,
   )
   assert.deepEqual(
-    downgradeOf(V25, null, [V25, V27, V26, V28]),
+    resetOf(V25.eepromMagic, null, [V25, V27, V26, V28]),
     { kind: 'unknown', since: 'v2.7' },
     'since = the oldest version on the newest layout, whatever the catalog order',
   )
@@ -78,9 +82,63 @@ const seen = (o) => Object.assign({}, NOTHING_SEEN, o)
 }
 {
   for (const img of [V28, V27])
-    assert.deepEqual(downgradeOf(img, null, CAT), { kind: 'none' }, img.version)
-  assert.deepEqual(downgradeOf(V26, null, [V26, V25]), { kind: 'none' })
+    assert.deepEqual(
+      resetOf(img.eepromMagic, null, CAT),
+      { kind: 'none' },
+      img.version,
+    )
+  assert.deepEqual(resetOf(V26.eepromMagic, null, [V26, V25]), { kind: 'none' })
   ok('unknown module, image on the newest layout: no warning')
+}
+{
+  for (const module of [
+    null,
+    { magic: 0x2616, seenAs: 'runs v2.7' },
+    { magic: 0x2615, seenAs: 'runs v2.6' },
+  ]) {
+    const d = resetOf(null, module, CAT)
+    assert.deepEqual(d, { kind: 'unknown-image' }, JSON.stringify(module))
+    assert.equal(
+      resetText(d),
+      "This .hex does not say which memory layout its firmware uses: unless it is the module's, its patches, settings and bindings go back to factory. Calibration is kept.",
+    )
+  }
+  ok(
+    'an image that does not say its layout warns, whatever is known of the module',
+  )
+}
+{
+  assert.ok(
+    PREV_EEPROM_MAGIC < EEPROM_MAGIC,
+    'the firmware source migrates an older layout',
+  )
+  const seenAs = 'runs an old one'
+  assert.deepEqual(
+    resetOf(EEPROM_MAGIC, { magic: PREV_EEPROM_MAGIC, seenAs }, CAT),
+    { kind: 'none' },
+    'the migration the firmware source declares keeps the memory',
+  )
+  // layouts the editor has no migration for, either side of the declared one
+  for (const [image, module] of [
+    [EEPROM_MAGIC, PREV_EEPROM_MAGIC - 1],
+    [EEPROM_MAGIC + 1, EEPROM_MAGIC],
+    [EEPROM_MAGIC + 1, PREV_EEPROM_MAGIC],
+    [PREV_EEPROM_MAGIC, PREV_EEPROM_MAGIC - 1],
+  ]) {
+    const d = resetOf(image, { magic: module, seenAs }, CAT)
+    assert.deepEqual(
+      d,
+      { kind: 'unmigrated', seenAs },
+      `${image} over ${module}`,
+    )
+    assert.equal(
+      resetText(d),
+      'The module runs an old one, an older memory layout this firmware does not carry over: its patches, settings and bindings go back to factory. Calibration is kept.',
+    )
+  }
+  ok(
+    'module on an older layout: kept only across the migration the firmware declares, else warn',
+  )
 }
 {
   const icsp = { magic: 0x2616, app: 'v2.7' }
@@ -138,16 +196,20 @@ const seen = (o) => Object.assign({}, NOTHING_SEEN, o)
   const newest = catalog.filter((f) => f.eepromMagic === magics[0])
   const older = catalog.filter((f) => f.eepromMagic < magics[0])
   for (const img of older) {
-    const d = downgradeOf(
-      img,
+    const d = resetOf(
+      img.eepromMagic,
       { magic: magics[0], seenAs: `runs ${newest[0].version}` },
       catalog,
     )
     assert.equal(d.kind, 'older', `${img.id} over ${newest[0].version}`)
-    assert.equal(downgradeOf(img, null, catalog).kind, 'unknown', img.id)
+    assert.equal(
+      resetOf(img.eepromMagic, null, catalog).kind,
+      'unknown',
+      img.id,
+    )
   }
   for (const img of newest)
-    assert.equal(downgradeOf(img, null, catalog).kind, 'none', img.id)
+    assert.equal(resetOf(img.eepromMagic, null, catalog).kind, 'none', img.id)
   ok(
     `shipped catalog: ${older.length} images below layout 0x${magics[0].toString(16)} warn, ${newest.length} on it do not`,
   )

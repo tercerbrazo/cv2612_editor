@@ -34,7 +34,7 @@ import {
 } from './eepromLayout.gen.ts'
 import { errorText } from './errorText.ts'
 import { FW_STAMP_PREFIX } from './firmwareVersion.gen.ts'
-import { paceSleep } from './pace.ts'
+import { paceNow, paceSleep } from './pace.ts'
 
 interface FlashablePort {
   readable: ReadableStream<Uint8Array> | null
@@ -263,14 +263,14 @@ export function parseIntelHex(text: string): { mem: Uint8Array; len: number } {
 }
 
 // --- minimal STK500v1 client bound to one open port ---
-// replies and the Uno's reboot into ArduinoISP; the simulated-chip tests shrink them
-export const ISP_TIMING = {
+// replies and the Uno's reboot into ArduinoISP; tests run them on a virtual clock (pace.ts)
+export const ISP_TIMING = Object.freeze({
   replyMs: 2000,
   eraseMs: 3000,
   unoBootMs: 2500,
   pollMs: 3,
   settle: 1,
-}
+})
 
 export class Stk500 {
   private port: FlashablePort
@@ -298,11 +298,10 @@ export class Stk500 {
       /* cancelled on release */
     }
   }
-  // 0: yield to pending reads only (the simulated-chip tests)
-  private sleep = (ms: number) => (ms > 0 ? paceSleep(ms) : Promise.resolve())
+  private sleep = (ms: number) => paceSleep(ms)
   private async take(n: number, timeoutMs: number): Promise<number[]> {
-    const dl = Date.now() + timeoutMs
-    while (this.buf.length < n && Date.now() < dl)
+    const dl = paceNow() + timeoutMs
+    while (this.buf.length < n && paceNow() < dl)
       await this.sleep(ISP_TIMING.pollMs)
     return this.buf.splice(0, Math.min(n, this.buf.length))
   }

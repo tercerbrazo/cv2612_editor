@@ -11,6 +11,8 @@ const KEYS = {
   midiInId: ['midiInId', 'shared'],
   midiOutId: ['midiOutId', 'shared'],
   onModule: ['cv2612.onModule', 'owner'],
+  // the module's firmware as last flashed, read or picked here: what the editor may send it
+  fwTarget: ['cv2612.fwTarget', 'shared'],
   live: ['cv2612.follow', 'owner'], // its first name: a saved choice carries over
   lastCell: ['cv2612.lastCell', 'owner'],
   speedPreset: ['speedPreset', 'shared'],

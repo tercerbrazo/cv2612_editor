@@ -35,9 +35,11 @@ export const SUITES = [
   ['midi-io-replay', 'node', TS, 'scripts/test-midi-io-replay.mjs'],
   ['midi-in', 'node', TS, 'scripts/test-midi-in.mjs'],
   ['midi-queue', 'node', TS, 'scripts/test-midi-queue.mjs'],
+  ['pace', 'node', TS, 'scripts/test-pace.mjs'],
   ['isp-fuses', 'node', 'scripts/test-isp-fuses.mjs'],
   ['flash-scenarios', 'node', 'scripts/test-flash-scenarios.mjs'],
   ['system', 'node', 'scripts/test-system.mjs'],
+  ['midi-out-select', 'node', TS, 'scripts/test-midi-out-select.mjs'],
   ['licenses', 'node', 'scripts/test-licenses.mjs'],
   ['names', 'node', TS, 'scripts/test-names.mjs'],
   ['manual-engine', 'node', 'scripts/gen-manual-engine.mjs', '--check'],
@@ -56,8 +58,9 @@ export const SUITES = [
   ['sync-messages', 'node', TS, 'scripts/test-sync-messages.mjs'],
   ['biome-json', 'node', 'scripts/test-biome-json.mjs'],
   ['fw-contract', 'node', TS, 'scripts/test-fw-contract.mjs'],
+  ['fw-gate', 'node', TS, 'scripts/test-fw-gate.mjs'],
   ['app-update', 'node', 'scripts/test-app-update.mjs'],
-  ['midi-access', 'node', 'scripts/test-midi-access.mjs'],
+  ['midi-access', 'node', TS, 'scripts/test-midi-access.mjs'],
   ['storage', 'node', TS, 'scripts/test-storage.mjs'],
   ['categories', 'node', TS, 'scripts/test-categories.mjs'],
   ['tab-owner', 'node', TS, 'scripts/test-tab-owner.mjs'],
@@ -74,14 +77,18 @@ export const SUITES = [
   ['manual-panel', 'node', 'scripts/test-manual-panel.mjs'],
   ['manual-facts', 'node', 'scripts/test-manual-facts.mjs'],
   ['manual-coverage', 'node', TS, 'scripts/test-manual-coverage.mjs'],
+  ['manual-ui-refs', 'node', 'scripts/test-manual-ui-refs.mjs'],
   ['manual-questions', 'node', 'scripts/test-manual-questions.mjs'],
   ['colours', 'node', 'scripts/test-colours.mjs'],
   ['internal-refs', 'node', 'scripts/test-internal-refs.mjs'],
   ['ui-guards', 'node', TS, 'scripts/test-ui-guards.mjs'],
+  ['suite-wiring', 'node', 'scripts/test-suite-wiring.mjs'],
 ]
 
-// one behaviour each in headless Chrome against a production build: run-tests.mjs --browser
+// headless Chrome against a production build: run-tests.mjs --browser, BROWSER_COVERAGE=DIR to measure
 export const BROWSER_SUITES = [
+  ['browser', 'node', TS, 'scripts/test-browser.mjs'],
+  ['browser-flash', 'node', TS, 'scripts/test-browser-flash.mjs'],
   ['browser-undo-views', 'node', TS, 'scripts/test-browser-undo-views.mjs'],
   [
     'browser-library-focus',
@@ -96,8 +103,29 @@ export const BROWSER_SUITES = [
     'scripts/test-browser-manual-anchors.mjs',
   ],
   ['browser-taken-names', 'node', TS, 'scripts/test-browser-taken-names.mjs'],
+  ['browser-manual-ui', 'node', TS, 'scripts/test-browser-manual-ui.mjs'],
   ['browser-brief-notice', 'node', TS, 'scripts/test-browser-brief-notice.mjs'],
   ['browser-library-rows', 'node', TS, 'scripts/test-browser-library-rows.mjs'],
+  ['browser-row-actions', 'node', TS, 'scripts/test-browser-row-actions.mjs'],
   ['browser-module-wire', 'node', TS, 'scripts/test-browser-module-wire.mjs'],
   ['browser-axis-mark', 'node', TS, 'scripts/test-browser-axis-mark.mjs'],
+  ['browser-fw-gate', 'node', TS, 'scripts/test-browser-fw-gate.mjs'],
 ]
+
+// a browser suite outside BROWSER_SUITES runs, if at all, outside the coverage run
+export const unwiredBrowserSuites = (files) => {
+  const listed = new Set(BROWSER_SUITES.map((s) => s.at(-1)))
+  return files.filter(
+    (f) => /^scripts\/test-browser.*\.mjs$/.test(f) && !listed.has(f),
+  )
+}
+export const coverageFile = (script) =>
+  `${script
+    .split(/[\\/]/)
+    .pop()
+    .replace(/\.mjs$/, '')}.json`
+// the browser suites that left no coverage in a BROWSER_COVERAGE dir holding `names`
+export const missingCoverage = (names) =>
+  BROWSER_SUITES.map((s) => coverageFile(s.at(-1))).filter(
+    (f) => !names.includes(f),
+  )

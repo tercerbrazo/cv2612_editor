@@ -106,6 +106,29 @@ python3 ../cv2612_fw/bootloader/export_editor.py . --dev  # plus a dev build of 
 
 Do not edit `src/utils/*.gen.ts` by hand; the export refuses to run when they drift.
 
+## Firmware-gated controls
+
+The editor sends a module only what its firmware understands. The target firmware is, in order:
+the version the Monitor reads from telemetry, the last one flashed, read over ICSP or picked
+under System → Module firmware in this browser, else the latest stable release. A control the
+target lacks is disabled, its tooltip names the firmware that has it, and its CCs are not sent;
+the patch keeps its value. The CRC hashes a missing setting at its firmware default.
+
+Every setting, patch parameter and command carries the first release that knows it, in
+`src/utils/fwFeatures.ts` (`PARAM_SINCE`, `COMMAND_SINCE`, `PERFORMANCE_SINCE`). The tables are
+typed as total over the firmware's own enums, so a new one does not compile until it is tagged:
+
+- a feature in firmware main but in no release yet: `'next'` (off for every target; `#admin`
+  can pick `main` for the bench);
+- once the release is cut: its `'vX.Y'`, then `node scripts/gen-fw-history.mjs ../cv2612_fw`
+  to refresh `scripts/fixtures/fw-protocol-history.json` — `test-fw-gate.mjs` checks each tag
+  against the first release whose sources have it.
+
+`Slider` and `Dropdown` gate themselves from their parameter id. A control built otherwise
+calls `useParamGate(id)` and disables itself when it returns a reason. A CC in no table throws
+instead of going out. A new patch parameter some release lacks also needs its neutral value in
+the CRC projection (`settingsAsKnownBy` covers settings only); the test says so.
+
 ## Emulator
 
 `src/audio/opn2.wasm` is Nuked OPN2 (`vendor/nuked-opn2/`) compiled by `scripts/build-opn2.sh`.
