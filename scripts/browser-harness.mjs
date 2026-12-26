@@ -22,6 +22,8 @@ import { coverageFile } from './suites.mjs'
 // a document without storage (about:blank, a sandboxed frame, a test that blocks it) is left alone
 export const FW_MAIN_TARGET = `try { localStorage.getItem(${JSON.stringify(STORAGE_KEY.fwTarget)}) ?? localStorage.setItem(${JSON.stringify(STORAGE_KEY.fwTarget)}, '{"v":1,"version":"main","from":"pick"}') } catch {}`
 
+// the suites read the Spanish pages, the tutorial's source; test-browser-i18n.mjs switches to English
+export const SPANISH_BROWSER = ['--lang=es-AR', '--accept-lang=es-AR,es']
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // ready = serves a token only this build has: another checkout's server on the port must not pass
@@ -209,9 +211,7 @@ export async function startBrowser({ port }) {
     `--user-data-dir=${profile}`,
     '--no-first-run',
     '--mute-audio',
-    // the suites read the Spanish pages, the tutorial's source; test-browser-i18n.mjs switches to English
-    '--lang=es-AR',
-    '--accept-lang=es-AR,es',
+    ...SPANISH_BROWSER,
     '--window-size=1400,900',
     'about:blank',
   ])

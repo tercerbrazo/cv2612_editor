@@ -90,6 +90,7 @@ import {
   clickThrough,
   drainWire,
   FW_MAIN_TARGET,
+  SPANISH_BROWSER,
   selectOption,
   servesBuild,
 } from './browser-harness.mjs'
@@ -265,6 +266,7 @@ const chrome = start('chrome', findChrome(), [
   // the ▶ and MIDI In checks play real audio; keep it off the speakers
   '--mute-audio',
   '--window-size=1500,900',
+  ...SPANISH_BROWSER,
   'about:blank',
 ])
 const portFile = join(profile, 'DevToolsActivePort')
