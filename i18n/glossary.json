@@ -1,0 +1,642 @@
+{
+ "about": "Single source for what the English pages keep and what they translate. keep: same text in both languages. translate: when a Spanish block has es (alternatives split by |, matched as whole words, any case), its English has en. Single letters are not checked.",
+ "terms": [
+  {
+   "term": "CV2612",
+   "rule": "keep",
+   "en": "CV2612",
+   "es": "CV2612",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "YM2612",
+   "rule": "keep",
+   "en": "YM2612",
+   "es": "YM2612",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "YM3438",
+   "rule": "keep",
+   "en": "YM3438",
+   "es": "YM3438",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "YM2608",
+   "rule": "keep",
+   "en": "YM2608",
+   "es": "YM2608",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "OPN2",
+   "rule": "keep",
+   "en": "OPN2",
+   "es": "OPN2",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "OPNA",
+   "rule": "keep",
+   "en": "OPNA",
+   "es": "OPNA",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "DX7",
+   "rule": "keep",
+   "en": "DX7",
+   "es": "DX7",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "Tercer Brazo",
+   "rule": "keep",
+   "en": "Tercer Brazo",
+   "es": "Tercer Brazo",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "Mega Drive",
+   "rule": "keep",
+   "en": "Mega Drive",
+   "es": "Mega Drive",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "Genesis",
+   "rule": "keep",
+   "en": "Genesis",
+   "es": "Genesis",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "Eurorack",
+   "rule": "keep",
+   "en": "Eurorack",
+   "es": "Eurorack",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "Nuked",
+   "rule": "keep",
+   "en": "Nuked",
+   "es": "Nuked",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "Furnace",
+   "rule": "keep",
+   "en": "Furnace",
+   "es": "Furnace",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "DefleMask",
+   "rule": "keep",
+   "en": "DefleMask",
+   "es": "DefleMask",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "Arduino",
+   "rule": "keep",
+   "en": "Arduino",
+   "es": "Arduino",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "Chrome",
+   "rule": "keep",
+   "en": "Chrome",
+   "es": "Chrome",
+   "reason": "product, chip or brand name (Microsoft Spanish Localization Style Guide 5.2, 5.5)"
+  },
+  {
+   "term": "MONO",
+   "rule": "keep",
+   "en": "MONO",
+   "es": "MONO",
+   "reason": "play mode name as the editor and the firmware show it"
+  },
+  {
+   "term": "DUO",
+   "rule": "keep",
+   "en": "DUO",
+   "es": "DUO",
+   "reason": "play mode name as the editor and the firmware show it"
+  },
+  {
+   "term": "TRIO",
+   "rule": "keep",
+   "en": "TRIO",
+   "es": "TRIO",
+   "reason": "play mode name as the editor and the firmware show it"
+  },
+  {
+   "term": "CHORD",
+   "rule": "keep",
+   "en": "CHORD",
+   "es": "CHORD",
+   "reason": "play mode name as the editor and the firmware show it"
+  },
+  {
+   "term": "SEQ",
+   "rule": "keep",
+   "en": "SEQ",
+   "es": "SEQ",
+   "reason": "play mode name as the editor and the firmware show it"
+  },
+  {
+   "term": "RAND",
+   "rule": "keep",
+   "en": "RAND",
+   "es": "RAND",
+   "reason": "play mode name as the editor and the firmware show it"
+  },
+  {
+   "term": "POLY",
+   "rule": "keep",
+   "en": "POLY",
+   "es": "POLY",
+   "reason": "play mode name as the editor and the firmware show it"
+  },
+  {
+   "term": "MULTI",
+   "rule": "keep",
+   "en": "MULTI",
+   "es": "MULTI",
+   "reason": "play mode name as the editor and the firmware show it"
+  },
+  {
+   "term": "OVERRIDE",
+   "rule": "keep",
+   "en": "OVERRIDE",
+   "es": "OVERRIDE",
+   "reason": "axis mode name as the editor shows it (firmware enum names ABSOLUTE/DIRECT/LINKED)"
+  },
+  {
+   "term": "MORPH",
+   "rule": "keep",
+   "en": "MORPH",
+   "es": "MORPH",
+   "reason": "axis mode name as the editor shows it (firmware enum names ABSOLUTE/DIRECT/LINKED)"
+  },
+  {
+   "term": "PATCH+CV",
+   "rule": "keep",
+   "en": "PATCH+CV",
+   "es": "PATCH+CV",
+   "reason": "axis mode name as the editor shows it (firmware enum names ABSOLUTE/DIRECT/LINKED)"
+  },
+  {
+   "term": "ABSOLUTE",
+   "rule": "keep",
+   "en": "ABSOLUTE",
+   "es": "ABSOLUTE",
+   "reason": "axis mode name as the editor shows it (firmware enum names ABSOLUTE/DIRECT/LINKED)"
+  },
+  {
+   "term": "DIRECT",
+   "rule": "keep",
+   "en": "DIRECT",
+   "es": "DIRECT",
+   "reason": "axis mode name as the editor shows it (firmware enum names ABSOLUTE/DIRECT/LINKED)"
+  },
+  {
+   "term": "LINKED",
+   "rule": "keep",
+   "en": "LINKED",
+   "es": "LINKED",
+   "reason": "axis mode name as the editor shows it (firmware enum names ABSOLUTE/DIRECT/LINKED)"
+  },
+  {
+   "term": "PATCH",
+   "rule": "keep",
+   "en": "PATCH",
+   "es": "PATCH",
+   "reason": "label printed on the panel, quoted as printed (Google Developer Style Guide, UI elements; Yamaha manuals)"
+  },
+  {
+   "term": "V/OCT",
+   "rule": "keep",
+   "en": "V/OCT",
+   "es": "V/OCT",
+   "reason": "label printed on the panel, quoted as printed (Google Developer Style Guide, UI elements; Yamaha manuals)"
+  },
+  {
+   "term": "GATE",
+   "rule": "keep",
+   "en": "GATE",
+   "es": "GATE",
+   "reason": "label printed on the panel, quoted as printed (Google Developer Style Guide, UI elements; Yamaha manuals)"
+  },
+  {
+   "term": "MIDI IN",
+   "rule": "keep",
+   "en": "MIDI IN",
+   "es": "MIDI IN",
+   "reason": "label printed on the panel, quoted as printed (Google Developer Style Guide, UI elements; Yamaha manuals)"
+  },
+  {
+   "term": "MIDI THRU",
+   "rule": "keep",
+   "en": "MIDI THRU",
+   "es": "MIDI THRU",
+   "reason": "label printed on the panel, quoted as printed (Google Developer Style Guide, UI elements; Yamaha manuals)"
+  },
+  {
+   "term": "OUT 1",
+   "rule": "keep",
+   "en": "OUT 1",
+   "es": "OUT 1",
+   "reason": "label printed on the panel, quoted as printed (Google Developer Style Guide, UI elements; Yamaha manuals)"
+  },
+  {
+   "term": "OUT 2",
+   "rule": "keep",
+   "en": "OUT 2",
+   "es": "OUT 2",
+   "reason": "label printed on the panel, quoted as printed (Google Developer Style Guide, UI elements; Yamaha manuals)"
+  },
+  {
+   "term": "LED",
+   "rule": "keep",
+   "en": "LED",
+   "es": "LED",
+   "reason": "label printed on the panel, quoted as printed (Google Developer Style Guide, UI elements; Yamaha manuals)"
+  },
+  {
+   "term": "SHIFT",
+   "rule": "keep",
+   "en": "SHIFT",
+   "es": "SHIFT",
+   "reason": "the manual's name for the held button, shown as a tag"
+  },
+  {
+   "term": "SYNC",
+   "rule": "keep",
+   "en": "SYNC",
+   "es": "SYNC",
+   "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
+  },
+  {
+   "term": "VERIFY",
+   "rule": "keep",
+   "en": "VERIFY",
+   "es": "VERIFY",
+   "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
+  },
+  {
+   "term": "SAVE STATE",
+   "rule": "keep",
+   "en": "SAVE STATE",
+   "es": "SAVE STATE",
+   "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
+  },
+  {
+   "term": "System",
+   "rule": "keep",
+   "en": "System",
+   "es": "System",
+   "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
+  },
+  {
+   "term": "Library",
+   "rule": "keep",
+   "en": "Library",
+   "es": "Library",
+   "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
+  },
+  {
+   "term": "Live",
+   "rule": "keep",
+   "en": "Live",
+   "es": "Live",
+   "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
+  },
+  {
+   "term": "Kits",
+   "rule": "keep",
+   "en": "Kits",
+   "es": "Kits",
+   "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
+  },
+  {
+   "term": "Monitor",
+   "rule": "keep",
+   "en": "Monitor",
+   "es": "Monitor",
+   "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
+  },
+  {
+   "term": "Instrument bank",
+   "rule": "keep",
+   "en": "Instrument bank",
+   "es": "Instrument bank",
+   "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
+  },
+  {
+   "term": "Copy from Patch",
+   "rule": "keep",
+   "en": "Copy from Patch",
+   "es": "Copy from Patch",
+   "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
+  },
+  {
+   "term": "Init",
+   "rule": "keep",
+   "en": "Init",
+   "es": "Init",
+   "reason": "factory instrument name"
+  },
+  {
+   "term": "CV",
+   "rule": "keep",
+   "en": "CV",
+   "es": "CV",
+   "reason": "common acronym, left unlocalized (Microsoft guide, Unlocalized acronyms)"
+  },
+  {
+   "term": "LFO",
+   "rule": "keep",
+   "en": "LFO",
+   "es": "LFO",
+   "reason": "common acronym, left unlocalized (Microsoft guide, Unlocalized acronyms)"
+  },
+  {
+   "term": "MIDI",
+   "rule": "keep",
+   "en": "MIDI",
+   "es": "MIDI",
+   "reason": "common acronym, left unlocalized (Microsoft guide, Unlocalized acronyms)"
+  },
+  {
+   "term": "CC",
+   "rule": "keep",
+   "en": "CC",
+   "es": "CC",
+   "reason": "common acronym, left unlocalized (Microsoft guide, Unlocalized acronyms)"
+  },
+  {
+   "term": "OMNI",
+   "rule": "keep",
+   "en": "OMNI",
+   "es": "OMNI",
+   "reason": "common acronym, left unlocalized (Microsoft guide, Unlocalized acronyms)"
+  },
+  {
+   "term": "ICSP",
+   "rule": "keep",
+   "en": "ICSP",
+   "es": "ICSP",
+   "reason": "common acronym, left unlocalized (Microsoft guide, Unlocalized acronyms)"
+  },
+  {
+   "term": "ADC",
+   "rule": "keep",
+   "en": "ADC",
+   "es": "ADC",
+   "reason": "common acronym, left unlocalized (Microsoft guide, Unlocalized acronyms)"
+  },
+  {
+   "term": "VGM",
+   "rule": "keep",
+   "en": "VGM",
+   "es": "VGM",
+   "reason": "common acronym, left unlocalized (Microsoft guide, Unlocalized acronyms)"
+  },
+  {
+   "term": "ams",
+   "rule": "keep",
+   "en": "ams",
+   "es": "ams",
+   "reason": "chip register / editor parameter name as the editor shows it"
+  },
+  {
+   "term": "fms",
+   "rule": "keep",
+   "en": "fms",
+   "es": "fms",
+   "reason": "chip register / editor parameter name as the editor shows it"
+  },
+  {
+   "term": "lfo",
+   "rule": "keep",
+   "en": "lfo",
+   "es": "lfo",
+   "reason": "chip register / editor parameter name as the editor shows it"
+  },
+  {
+   "term": "mul",
+   "rule": "keep",
+   "en": "mul",
+   "es": "mul",
+   "reason": "chip register / editor parameter name as the editor shows it"
+  },
+  {
+   "term": "det",
+   "rule": "keep",
+   "en": "det",
+   "es": "det",
+   "reason": "chip register / editor parameter name as the editor shows it"
+  },
+  {
+   "term": "A",
+   "rule": "keep",
+   "en": "A",
+   "es": "A",
+   "reason": "scene and axis letter (single letters: not checked by the test)"
+  },
+  {
+   "term": "B",
+   "rule": "keep",
+   "en": "B",
+   "es": "B",
+   "reason": "scene and axis letter (single letters: not checked by the test)"
+  },
+  {
+   "term": "C",
+   "rule": "keep",
+   "en": "C",
+   "es": "C",
+   "reason": "scene and axis letter (single letters: not checked by the test)"
+  },
+  {
+   "term": "D",
+   "rule": "keep",
+   "en": "D",
+   "es": "D",
+   "reason": "scene and axis letter (single letters: not checked by the test)"
+  },
+  {
+   "term": "W",
+   "rule": "keep",
+   "en": "W",
+   "es": "W",
+   "reason": "scene and axis letter (single letters: not checked by the test)"
+  },
+  {
+   "term": "X",
+   "rule": "keep",
+   "en": "X",
+   "es": "X",
+   "reason": "scene and axis letter (single letters: not checked by the test)"
+  },
+  {
+   "term": "Y",
+   "rule": "keep",
+   "en": "Y",
+   "es": "Y",
+   "reason": "scene and axis letter (single letters: not checked by the test)"
+  },
+  {
+   "term": "Z",
+   "rule": "keep",
+   "en": "Z",
+   "es": "Z",
+   "reason": "scene and axis letter (single letters: not checked by the test)"
+  },
+  {
+   "term": "escena",
+   "rule": "translate",
+   "en": "scene",
+   "es": "escena|escenas",
+   "reason": "generic word; the editor says scene"
+  },
+  {
+   "term": "perilla",
+   "rule": "translate",
+   "en": "knob",
+   "es": "perilla|perillas",
+   "reason": "generic word for the PATCH control"
+  },
+  {
+   "term": "operador",
+   "rule": "translate",
+   "en": "operator",
+   "es": "operador|operadores",
+   "reason": "FM vocabulary, translated as Yamaha/Korg FM manuals do"
+  },
+  {
+   "term": "portadora",
+   "rule": "translate",
+   "en": "carrier",
+   "es": "portadora|portadoras",
+   "reason": "FM vocabulary"
+  },
+  {
+   "term": "moduladora",
+   "rule": "translate",
+   "en": "modulator",
+   "es": "moduladora|moduladoras",
+   "reason": "FM vocabulary"
+  },
+  {
+   "term": "envolvente",
+   "rule": "translate",
+   "en": "envelope",
+   "es": "envolvente|envolventes",
+   "reason": "FM vocabulary"
+  },
+  {
+   "term": "algoritmo",
+   "rule": "translate",
+   "en": "algorithm",
+   "es": "algoritmo|algoritmos",
+   "reason": "FM vocabulary"
+  },
+  {
+   "term": "voz",
+   "rule": "translate",
+   "en": "voice",
+   "es": "voz|voces",
+   "reason": "the editor says voice"
+  },
+  {
+   "term": "eje",
+   "rule": "translate",
+   "en": "axis|axes",
+   "es": "eje|ejes",
+   "reason": "X/Y/Z are axes in the editor"
+  },
+  {
+   "term": "instrumento",
+   "rule": "translate",
+   "en": "instrument",
+   "es": "instrumento|instrumentos",
+   "reason": "the editor says instrument"
+  },
+  {
+   "term": "banco",
+   "rule": "translate",
+   "en": "bank",
+   "es": "banco",
+   "reason": "the editor says bank"
+  },
+  {
+   "term": "acorde",
+   "rule": "translate",
+   "en": "chord",
+   "es": "acorde|acordes",
+   "reason": "generic word (CHORD the mode stays)"
+  },
+  {
+   "term": "escala",
+   "rule": "translate",
+   "en": "scale",
+   "es": "escala|escalas",
+   "reason": "quantizer scale"
+  },
+  {
+   "term": "afinación",
+   "rule": "translate",
+   "en": "tuning",
+   "es": "afinación",
+   "reason": "the editor says Tuning"
+  },
+  {
+   "term": "secuenciador",
+   "rule": "translate",
+   "en": "sequencer",
+   "es": "secuenciador",
+   "reason": "generic word"
+  },
+  {
+   "term": "entrada",
+   "rule": "translate",
+   "en": "input",
+   "es": "entradas|entrada X|entrada Y|entrada Z",
+   "reason": "jack inputs (not «entrada» as a list entry)"
+  },
+  {
+   "term": "modo configuración",
+   "rule": "translate",
+   "en": "config mode|config-mode",
+   "es": "modo configuración",
+   "reason": "the manual's name for SHIFT held"
+  },
+  {
+   "term": "Laboratorio",
+   "rule": "translate",
+   "en": "Lab",
+   "es": "Laboratorio",
+   "reason": "interactive frame title"
+  },
+  {
+   "term": "Glosario",
+   "rule": "translate",
+   "en": "Glossary",
+   "es": "Glosario",
+   "reason": "section title"
+  },
+  {
+   "term": "Recetas",
+   "rule": "translate",
+   "en": "Recipes",
+   "es": "Recetas",
+   "reason": "section title"
+  }
+ ]
+}

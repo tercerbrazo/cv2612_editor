@@ -3,18 +3,18 @@
 //   node scripts/changelog.mjs entries <changelog>
 //   node scripts/changelog.mjs guard --repo fw|editor --base <changelog> --head <changelog> --changed <paths file> [--no-changelog]
 //   node scripts/changelog.mjs check-release <editor dir> <vX.Y>   exit 1 if release would refuse
-//   node scripts/changelog.mjs release <editor dir> <vX.Y> <sha7> <dd/mm/yyyy> [--beta]
+//   node scripts/changelog.mjs release <editor dir> <vX.Y> <sha7> <dd/mm/yyyy> [--beta]   (written as yyyy-mm-dd)
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CHANGELOG_FILE } from '../src/utils/pages.ts'
 
 export const UNRELEASED_ID = 'unreleased'
-export const UNRELEASED_TITLE = 'Sin publicar'
+export const UNRELEASED_TITLE = 'Unreleased'
 // what a pull request adds its line under, in page order
-export const PARTS = ['Módulo', 'Editor', 'Manual']
+export const PARTS = ['Module', 'Editor', 'Manual']
 // written by hand at release time only
-export const RELEASE_ONLY_PARTS = ['Al actualizar']
+export const RELEASE_ONLY_PARTS = ['When updating']
 const ALL_PARTS = [...PARTS, ...RELEASE_ONLY_PARTS]
 
 // paths whose change a user can notice, per repo: a pull request touching one needs a line
@@ -122,11 +122,12 @@ export const emptyUnreleased = () =>
   ) +
   '</section>'
 
-// «Sin publicar» becomes the section of `version`, newest first, and starts over empty
+// «Unreleased» becomes the section of `version`, newest first, and starts over empty
 export function cutRelease(html, { version, sha, date, beta }) {
   if (!VERSION_ID.test(version)) fail(`${version} is not vX.Y`)
   if (!/^[0-9a-f]{7}$/.test(sha)) fail(`${sha} is not a 7-digit sha`)
-  if (!/^\d\d\/\d\d\/\d{4}$/.test(date)) fail(`${date} is not dd/mm/yyyy`)
+  const dmy = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(date)
+  if (!dmy) fail(`${date} is not dd/mm/yyyy`)
   const doc = parseChangelog(html)
   if (doc.releases.some((r) => r.id === version))
     fail(`${version} already has a section`)
@@ -138,7 +139,7 @@ export function cutRelease(html, { version, sha, date, beta }) {
   const fresh = emptyUnreleased()
   let out = html.replace(
     unreleased,
-    `${fresh}\n\n${releaseSection(version, sha, date, beta, doc.unreleased)}`,
+    `${fresh}\n\n${releaseSection(version, sha, `${dmy[3]}-${dmy[2]}-${dmy[1]}`, beta, doc.unreleased)}`,
   )
   const tocFirst = /(<nav class="toc"[\s\S]*?<ol>\n)(\s*)/
   if (!tocFirst.test(out)) fail('no <nav class="toc"> with an <ol>')

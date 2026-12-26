@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { snapshot, useSnapshot } from 'valtio'
 import { DEFAULT_BANK_IDS, state } from '../context'
 import { saveTarget } from '../fwTargetStore'
+import { langUi } from '../lang-switch'
 import MidiIO from '../midi-io'
 import { fwSeen } from '../monitor/fwSeen'
 import { holdReload } from '../utils/appUpdate'
@@ -17,6 +18,7 @@ import {
   readModule,
   resetEeprom,
 } from '../utils/ispFlasher'
+import { changelogUrl } from '../utils/lang'
 import {
   enterBootloader,
   estimateSeconds,
@@ -25,7 +27,6 @@ import {
   openSysexOutput,
   sendFrames,
 } from '../utils/midiFlasher'
-import { changelogUrl } from '../utils/pages'
 import { INIT_INSTRUMENT_ID } from '../utils/persist'
 import {
   BRIDGE_BAUD,
@@ -137,6 +138,7 @@ export default function FirmwareFlasher({
   const [acceptedReset, setAcceptedReset] = useState<string | null>(null)
   const snap = useSnapshot(state)
   const seen = useSnapshot(fwSeen)
+  const { lang } = useSnapshot(langUi)
   const lastFlash = useSnapshot(onModule).record?.firmware ?? null
   const bankKey = JSON.stringify(snap.bank)
   const busy = status?.kind === 'busy'
@@ -521,7 +523,7 @@ export default function FirmwareFlasher({
             <span className="info">
               <a
                 className="changelog"
-                href={changelogUrl(entry.version)}
+                href={changelogUrl(entry.version, lang)}
                 target="_blank"
                 rel="noreferrer"
               >

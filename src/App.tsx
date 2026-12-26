@@ -6,8 +6,10 @@ import Dropdown from './dropdown'
 import { PlayModeEnum } from './enums'
 import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
+import { LangSwitch, langUi } from './lang-switch'
 import Midi from './midi'
 import Modulation from './modulation'
+import { MoreMenu } from './more-menu'
 import Patch, { LiveBadge } from './patch'
 import PatchCard from './patch-card'
 import { RescueNotice } from './rescue-notice'
@@ -30,7 +32,7 @@ import {
   takeLegacyAdminTab,
   useAdmin,
 } from './use-hash-view'
-import { changelogUrl } from './utils/pages'
+import { changelogUrl, docFile } from './utils/lang'
 import { VERSION } from './utils/version.gen'
 import { keyScope, viewUi } from './view-keys'
 import './styles.sass'
@@ -44,43 +46,6 @@ const LEGACY_TAB = takeLegacyAdminTab()
 
 // the brand mark from the panel drawing; the tutorial uses the same file
 const LOGO_FILE = '/logo.svg'
-
-const Header = ({ admin }: { admin: boolean }) => {
-  return (
-    <div className="two-cols app-head">
-      <div className="col">
-        <img
-          alt=""
-          style={{ filter: 'invert(1)', margin: '19px 0' }}
-          src={LOGO_FILE}
-          height="42px"
-        />
-      </div>
-      <div className="col">
-        <h3 style={{ textAlign: 'right' }}>
-          CV2612 Editor
-          <a
-            className="app-version"
-            href={changelogUrl()}
-            target="_blank"
-            rel="noreferrer"
-            title="What changed in each version"
-          >
-            {VERSION}
-          </a>
-          {admin && (
-            <span
-              className="admin-badge"
-              title="workshop tools: remove #admin from the URL to leave"
-            >
-              ADMIN
-            </span>
-          )}
-        </h3>
-      </div>
-    </div>
-  )
-}
 
 // on the operators' four columns: notes in, pitch, pitch shaping, levels
 const Settings = () => {
@@ -121,7 +86,7 @@ const Settings = () => {
 const TAB_LABEL = {
   editor: 'Editor',
   system: 'System',
-  manual: 'Tutorial',
+  manual: 'Manual',
   monitor: 'Monitor',
 } as const
 type Tab = keyof typeof TAB_LABEL
@@ -131,6 +96,77 @@ const TAB_PATH: Partial<Record<Tab, string>> = {
   system: SYSTEM_PATH,
   manual: MANUAL_PATH,
 }
+
+// the tutorial section the URL names, if the URL is the tutorial's
+const manualAt = () =>
+  isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''
+// logo left, work areas centred, Manual and the ⋯ menu (Monitor, admin only) right
+const Header = ({
+  admin,
+  active,
+  open,
+}: {
+  admin: boolean
+  active: Tab
+  open: (v: Tab) => void
+}) => {
+  const { lang } = useSnapshot(langUi)
+  const link = (v: Tab, menuItem = false) => (
+    <a
+      href={TAB_PATH[v] ?? ADMIN_HASH}
+      key={v}
+      data-view={v}
+      role={menuItem ? 'menuitem' : undefined}
+      tabIndex={menuItem ? -1 : undefined}
+      className={active === v ? 'active' : undefined}
+      aria-current={active === v ? 'page' : undefined}
+      onClick={(ev) => {
+        ev.preventDefault()
+        open(v)
+      }}
+    >
+      {TAB_LABEL[v]}
+    </a>
+  )
+  return (
+    <header className="app-header">
+      <div className="header-start">
+        <img className="logo" alt="CV2612 Editor" src={LOGO_FILE} />
+        <a
+          className="app-version"
+          href={changelogUrl(undefined, lang)}
+          target="_blank"
+          rel="noreferrer"
+          title="What changed in each version"
+        >
+          {VERSION}
+        </a>
+        {admin && (
+          <span
+            className="admin-badge"
+            title="workshop tools: remove #admin from the URL to leave"
+          >
+            ADMIN
+          </span>
+        )}
+      </div>
+      <nav className="view-tabs" aria-label="Work areas">
+        {AREAS.map((v) => link(v))}
+      </nav>
+      <div className="header-end">
+        {link('manual')}
+        {admin && (
+          <MoreMenu label="More" active={active === 'monitor'}>
+            {link('monitor', true)}
+          </MoreMenu>
+        )}
+        <LangSwitch />
+      </div>
+    </header>
+  )
+}
+// centred in the header; Manual and Monitor sit on its right
+const AREAS: Tab[] = ['editor', 'system']
 
 const App = () => {
   const snap = useSnapshot(state)
@@ -143,10 +179,14 @@ const App = () => {
   useEffect(openSharedLinkOnce, [])
   // fixed at load: a src that followed the URL would reload the manual on every section change
   const manualFrame = useRef<HTMLIFrameElement>(null)
+  const { lang } = useSnapshot(langUi)
   const [manualSrc, setManualSrc] = useState(
-    () =>
-      `${MANUAL_FILE}${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`,
+    () => `${docFile(MANUAL_FILE, lang)}${manualAt()}`,
   )
+  // another language reloads the tutorial at the section it shows
+  useEffect(() => {
+    setManualSrc(`${docFile(MANUAL_FILE, lang)}${manualAt()}`)
+  }, [lang])
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== location.origin) return
@@ -175,10 +215,9 @@ const App = () => {
     }
   }, [])
 
-  // one tab bar everywhere: Editor | System | Tutorial, plus the Monitor in admin mode
   const tabs: Tab[] = admin
-    ? ['editor', 'system', 'manual', 'monitor']
-    : ['editor', 'system', 'manual']
+    ? [...AREAS, 'manual', 'monitor']
+    : [...AREAS, 'manual']
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   viewUi.shown = activeView
   // System mounts on first visit and then stays: a flash runs on past a tab switch
@@ -197,14 +236,14 @@ const App = () => {
   }
   // in-app link to a tutorial section: the frame mounts with the tab, so it starts there, no reload
   const openManualAt = (section: string) => {
-    setManualSrc(MANUAL_FILE + section)
+    setManualSrc(docFile(MANUAL_FILE, lang) + section)
     open('manual')
     history.replaceState(null, '', MANUAL_PATH + section)
   }
 
   return (
     <>
-      <Header admin={admin} />
+      <Header admin={admin} active={activeView} open={open} />
       <LiveBadge toEditor={() => open('editor')} />
       <RescueNotice />
       <StorageNotice />
@@ -215,21 +254,6 @@ const App = () => {
       <InstrumentCard />
       <PatchCard />
       <SceneCard />
-      <nav className="view-tabs">
-        {tabs.map((v) => (
-          <a
-            href={TAB_PATH[v] ?? ADMIN_HASH}
-            key={v}
-            className={activeView === v ? 'active' : ''}
-            onClick={(ev) => {
-              ev.preventDefault()
-              open(v)
-            }}
-          >
-            {TAB_LABEL[v]}
-          </a>
-        ))}
-      </nav>
       <div
         style={{ display: activeView === 'editor' ? undefined : 'none' }}
         {...keyScope('editor')}
@@ -273,7 +297,7 @@ const App = () => {
         <iframe
           ref={manualFrame}
           className="manual-frame"
-          title="Tutorial"
+          title="Manual"
           src={manualSrc}
         />
       )}

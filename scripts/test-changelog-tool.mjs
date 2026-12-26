@@ -49,7 +49,7 @@ ok(
   `every list item of the page parses: ${liParsed} of ${liReal}`,
 )
 
-// an empty «Sin publicar» and two entries in it, built from the real page
+// an empty «Unreleased» and two entries in it, built from the real page
 const empty = page.replace(UNREL, emptyUnreleased())
 const withLine = (html, part, text) =>
   html.replace(
@@ -59,13 +59,13 @@ const withLine = (html, part, text) =>
     `$1    <li>${text}</li>\n`,
   )
 const two = withLine(
-  withLine(empty, 'Módulo', 'Una cosa nueva.'),
+  withLine(empty, 'Module', 'Una cosa nueva.'),
   'Manual',
   'Otra página.',
 )
 ok(
   unreleasedEntries(parseChangelog(empty)).length === 0,
-  'an empty Sin publicar reads as zero entries',
+  'an empty Unreleased reads as zero entries',
 )
 ok(
   unreleasedEntries(parseChangelog(two)).length === 2,
@@ -74,17 +74,17 @@ ok(
 
 // unreadable pages fail; none reads as "no entries"
 const broken = {
-  'no Sin publicar section': page.replace(UNREL, ''),
+  'no Unreleased section': page.replace(UNREL, ''),
   'empty file': '',
-  'Sin publicar after a release': page
+  'Unreleased after a release': page
     .replace(UNREL, '')
     .replace('</main>', `${emptyUnreleased()}\n</main>`),
   'unknown subsection in a release': page.replace(
-    '<h3>Al actualizar</h3>',
-    '<h3>Al actualisar</h3>',
+    '<h3>When updating</h3>',
+    '<h3>When updatin</h3>',
   ),
   'unknown subsection': two.replace('<h3>Manual</h3>', '<h3>Manuel</h3>'),
-  'a part missing from Sin publicar': two.replace(
+  'a part missing from Unreleased': two.replace(
     /<h3>Editor<\/h3>\s*<ul class="prose">\s*<\/ul>/,
     '',
   ),
@@ -101,9 +101,9 @@ const broken = {
     '<section id="v2.8">',
     '<section id="v2.8b">',
   ),
-  'no Sin publicar title': two.replace(
-    '<h2>Sin publicar</h2>',
-    '<h2>Próximo</h2>',
+  'no Unreleased title': two.replace(
+    '<h2>Unreleased</h2>',
+    '<h2>Upcoming</h2>',
   ),
 }
 for (const [what, html] of Object.entries(broken)) {
@@ -169,19 +169,19 @@ const after = parseChangelog(cut)
 ok(after.releases[0].id === 'v9.1', 'the cut is the newest section')
 ok(
   after.releases[0].heading ===
-    'v9.1 <span class="silk">abcdef1 · 01/02/2027 · beta</span>',
+    'v9.1 <span class="silk">abcdef1 · 2027-02-01 · beta</span>',
   'heading names sha, date, beta',
 )
-ok(after.releases[0].parts.Módulo[0] === 'Una cosa nueva.', 'Módulo moved')
+ok(after.releases[0].parts.Module[0] === 'Una cosa nueva.', 'Module moved')
 ok(after.releases[0].parts.Manual[0] === 'Otra página.', 'Manual moved')
 ok(
   !('Editor' in after.releases[0].parts),
   'an empty part is left out of the release',
 )
-ok(unreleasedEntries(after).length === 0, 'Sin publicar starts over empty')
+ok(unreleasedEntries(after).length === 0, 'Unreleased starts over empty')
 ok(
   Object.keys(after.unreleased).join() === PARTS.join(),
-  'Sin publicar keeps its three parts',
+  'Unreleased keeps its three parts',
 )
 ok(after.releases.length === real.releases.length + 1, 'no release lost')
 ok(
@@ -204,7 +204,7 @@ throws(
   () =>
     cutRelease(empty, { version: 'v9.1', sha: 'abcdef1', date: '01/02/2027' }),
   /is empty/,
-  'an empty Sin publicar refuses the cut',
+  'an empty Unreleased refuses the cut',
 )
 throws(
   () =>
@@ -223,7 +223,7 @@ throws(
   'a bad sha refuses',
 )
 
-// the CLI writes the page and package.json, and exits non-zero on an empty Sin publicar
+// the CLI writes the page and package.json, and exits non-zero on an empty Unreleased
 const dir = mkdtempSync(join(tmpdir(), 'changelog-'))
 mkdirSync(join(dir, 'public'))
 writeFileSync(join(dir, 'public/changelog-doc.html'), two)
@@ -247,7 +247,7 @@ ok(
 r = cli('release', dir, 'v9.2', 'abcdef1', '01/02/2027')
 ok(
   r.status === 1 && /is empty/.test(r.stderr),
-  'release CLI refuses an empty Sin publicar',
+  'release CLI refuses an empty Unreleased',
 )
 writeFileSync(join(dir, 'changed'), 'src/App.tsx\n')
 r = cli(

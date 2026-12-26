@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: 22
       - run: corepack enable && yarn install --immutable
-      - name: a src/ or manual change carries its line under «Sin publicar» in the changelog, or the no-changelog label
+      - name: a src/ or manual change carries its line under «Unreleased» in the changelog, or the no-changelog label
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}

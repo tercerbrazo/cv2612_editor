@@ -334,7 +334,7 @@ const ok = (name) => {
     new URL('../public/manual-doc.html', import.meta.url),
     'utf8',
   ).match(
-    /data-ctl="instrument-library:import"[^>]*><\/span> trae ([^<]*?) a tu biblioteca/,
+    /data-ctl="instrument-library:import"[^>]*><\/span> brings ([^<]*?) into your library/,
   )
   assert.ok(
     legend,

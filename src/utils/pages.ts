@@ -1,6 +1,3 @@
-// one section per release, id = its version, newest first under «Sin publicar»
+// no imports: the firmware's changelog checks copy this file alone with scripts/changelog.mjs
+// one section per release, id = its version, newest first under «Unreleased»
 export const CHANGELOG_FILE = '/changelog-doc.html'
-
-// every link to the changelog goes through here: no version = the top of the page
-export const changelogUrl = (version?: string): string =>
-  version ? `${CHANGELOG_FILE}#${version}` : CHANGELOG_FILE
