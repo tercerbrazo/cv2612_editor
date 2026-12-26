@@ -17,7 +17,7 @@ for (const name of MOD_MODE_NAMES)
 // the order is anchored outside the list: the editor's default mode is the one the manual calls factory
 const defaultMode = initialSettings.mmx
 const factoryRow = manual.match(
-  /<tr><td><b>([^<]+)<\/b><br><small>de fábrica<\/small>/,
+  /<tr><td><b>([^<]+)<\/b><br><small>factory default<\/small>/,
 )?.[1]
 assert.ok(
   Number.isInteger(defaultMode) && factoryRow,

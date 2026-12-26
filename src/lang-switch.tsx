@@ -2,6 +2,7 @@ import React from 'react'
 import { proxy, useSnapshot } from 'valtio'
 import {
   docFile,
+  LANG_CODE,
   LANG_NAME,
   LANGS,
   type Lang,
@@ -11,13 +12,18 @@ import {
 import { readItem, STORAGE_KEY, writeItem } from './utils/storage'
 
 export const langUi = proxy<{ lang: Lang }>({
-  lang: pickLang(readItem(STORAGE_KEY.lang), navigator.languages ?? []),
+  lang: pickLang(readItem(STORAGE_KEY.lang)),
 })
 
 export const useDocFile = (file: string): string =>
   docFile(file, useSnapshot(langUi).lang)
 
-// the last items of the tab bar: the language of the tutorial and the release notes
+const choose = (l: Lang) => {
+  langUi.lang = l
+  writeItem(STORAGE_KEY.lang, l)
+}
+
+// native radios: one tab stop on the checked one, the arrows move and select (APG radio group)
 export const LangSwitch = () => {
   const { lang } = useSnapshot(langUi)
   return (
@@ -27,19 +33,17 @@ export const LangSwitch = () => {
       title={text('languageHint', lang)}
     >
       {LANGS.map((l) => (
-        <button
-          key={l}
-          type="button"
-          lang={l}
-          aria-pressed={l === lang}
-          className={l === lang ? 'active' : ''}
-          onClick={() => {
-            langUi.lang = l
-            writeItem(STORAGE_KEY.lang, l)
-          }}
-        >
-          {LANG_NAME[l]}
-        </button>
+        <label key={l} lang={l} className={l === lang ? 'active' : undefined}>
+          <input
+            type="radio"
+            name="help-lang"
+            value={l}
+            checked={l === lang}
+            aria-label={LANG_NAME[l]}
+            onChange={() => choose(l)}
+          />
+          {LANG_CODE[l]}
+        </label>
       ))}
     </fieldset>
   )

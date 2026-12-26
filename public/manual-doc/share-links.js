@@ -14,14 +14,14 @@ import { tr } from './lang.js'
   for (const h of heads) {
     const id = h.id || h.closest('section').id
     const a = Object.assign(document.createElement('a'), { className: 'anchor', href: `#${id}`, textContent: '🔗' })
-    a.setAttribute('aria-label', tr(`Copiar el link a «${h.textContent.trim()}»`, `Copy the link to «${h.textContent.trim()}»`))
+    a.setAttribute('aria-label', tr(`Copy the link to «${h.textContent.trim()}»`, `Copiar el link a «${h.textContent.trim()}»`))
     a.addEventListener('click', async (e) => {
       e.preventDefault()
       history.replaceState(null, '', `#${id}`)
       window.dispatchEvent(new HashChangeEvent('hashchange'))
       try {
         await navigator.clipboard.writeText(linkTo(id))
-        toast(tr('Link copiado', 'Link copied'))
+        toast(tr('Link copied', 'Link copiado'))
       } catch {
         toast(linkTo(id))
       }

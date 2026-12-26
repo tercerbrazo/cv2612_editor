@@ -57,10 +57,10 @@ for (const f of catalog.firmwares) {
     s,
     `${f.label} is in public/firmware/manifest.json but ${CHANGELOG_FILE} has no <section id="${f.version}">`,
   )
-  assert.equal(changelogUrl(f.version, 'es'), `${CHANGELOG_FILE}#${f.version}`)
+  assert.equal(changelogUrl(f.version, 'en'), `${CHANGELOG_FILE}#${f.version}`)
   assert.equal(
-    changelogUrl(f.version, 'en'),
-    `${CHANGELOG_FILE.replace(/\.html$/, '.en.html')}#${f.version}`,
+    changelogUrl(f.version, 'es'),
+    `${CHANGELOG_FILE.replace(/\.html$/, '.es.html')}#${f.version}`,
   )
   // a dev-<sha> build has no release commit; a beta release (dev, id <version>-<sha>) does
   if (f.dev && !f.id.startsWith(`${f.version}-`)) continue

@@ -19,7 +19,7 @@ import { ENV_VIEW, envelopeCurve, kcodeOf, midiToHz, pitchWrites, keyWrite, ymPi
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
     const car = carriersOf(inst.al), cs = curves(inst), y = (db) => 8 + (Math.min(db, dbRange) / dbRange) * (H - 22)
     ctx.strokeStyle = cssColor('--line'); ctx.beginPath(); const xg = (GATE / SECONDS) * W; ctx.moveTo(xg, 0); ctx.lineTo(xg, H); ctx.stroke()
-    ctx.font = `700 ${MIN_TEXT_PX}px ${css('--f-mono')}`; ctx.fillStyle = cssColor('--muted'); ctx.fillText(tr('soltás', 'release'), xg + 4, H - 4)
+    ctx.font = `700 ${MIN_TEXT_PX}px ${css('--f-mono')}`; ctx.fillStyle = cssColor('--muted'); ctx.fillText(tr('release', 'soltás'), xg + 4, H - 4)
     cs.forEach((c, i) => {
       const slot = SLOT_OF_OP[i], isCar = car.includes(slot)
       ctx.strokeStyle = isCar ? cssColor('--accent') : cssColor('--fg'); ctx.lineWidth = isCar ? 2.5 : 1.5; ctx.beginPath()
@@ -29,7 +29,7 @@ import { ENV_VIEW, envelopeCurve, kcodeOf, midiToHz, pitchWrites, keyWrite, ymPi
     // legend: a swatch of each line's stroke before its name, right-aligned
     ctx.textAlign = 'right'
     let x = W - 6
-    for (const [label, color, lw] of [[tr('moduladoras', 'modulators'), cssColor('--fg'), 1.5], [tr('portadoras', 'carriers'), cssColor('--accent'), 2.5]]) {
+    for (const [label, color, lw] of [[tr('modulators', 'moduladoras'), cssColor('--fg'), 1.5], [tr('carriers', 'portadoras'), cssColor('--accent'), 2.5]]) {
       ctx.fillStyle = color; ctx.fillText(label, x, 16); x -= ctx.measureText(label).width + 6
       ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x - 16, 12); ctx.lineTo(x, 12); ctx.stroke(); x -= 30
     }

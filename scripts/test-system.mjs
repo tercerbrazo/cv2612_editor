@@ -91,7 +91,7 @@ console.log(`\n${passed} passed`)
   )
   assert.match(
     manual,
-    /id="wip-banner"[^>]*>[^<]*en construcción/,
+    /id="wip-banner"[^>]*>[^<]*under construction/,
     `${MANUAL_FILE} must carry the under-construction banner`,
   )
   // .shell is a two-column grid: a sibling of <main> becomes a grid cell

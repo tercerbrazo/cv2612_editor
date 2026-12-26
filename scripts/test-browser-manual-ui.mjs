@@ -13,7 +13,7 @@ const b = await startBrowser({
 })
 const { js, cdp } = b
 
-// each language's page, rendered; the English one must name the same controls the same way
+// each language's page, rendered; the Spanish one must name the same controls the same way
 const rendered = {}
 let inText
 for (const lang of LANGS) {
@@ -41,11 +41,11 @@ for (const lang of LANGS) {
   )
 }
 assert.deepEqual(
-  rendered.en,
   rendered.es,
-  'the English tutorial names other controls than the Spanish one',
+  rendered.en,
+  'the Spanish tutorial names other controls than the English one',
 )
-const refs = rendered.es
+const refs = rendered.en
 
 const openLibrary = (opener, kits) =>
   `(() => { document.querySelector('[role=dialog] button[title="Close"]')?.click(); document.querySelector('button[title=${JSON.stringify(opener)}]').click(); ${kits ? `[...document.querySelectorAll('.browser-tabs a')].find((a) => a.textContent === 'Kits').click();` : ''} return true })()`

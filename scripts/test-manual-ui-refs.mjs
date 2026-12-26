@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { ICON_PATH } from '../src/icon-paths.js'
-import { englishFile, sourceFile } from './gen-docs-en.mjs'
+import { sourceFile, spanishFile } from './gen-docs-es.mjs'
 
 // labels built from a template in src/: label → why it is not a literal (printed on every run)
 const TEMPLATED = {
@@ -104,11 +104,11 @@ function check(file) {
   return { ctls, labels }
 }
 
-// both languages: the English page must mark the same controls and print the same labels
-const es = check(sourceFile('manual-doc'))
-const en = check(englishFile('manual-doc'))
+// both languages: the Spanish page must mark the same controls and print the same labels
+const en = check(sourceFile('manual-doc'))
+const es = check(spanishFile('manual-doc'))
 assert.deepEqual(
-  en,
   es,
-  'manual-doc.en.html names other editor controls or labels than manual-doc.html',
+  en,
+  'manual-doc.es.html names other editor controls or labels than manual-doc.html',
 )

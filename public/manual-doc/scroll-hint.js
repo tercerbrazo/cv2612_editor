@@ -1,6 +1,6 @@
 // A table or diagram wider than its box says so below it, instead of a fade over its last column.
 import { tr } from './lang.js'
-const HINT = tr('deslizá para ver el resto →', 'scroll to see the rest →')
+const HINT = tr('scroll to see the rest →', 'deslizá para ver el resto →')
 const scrollers = [...document.querySelectorAll('main .tbl, main .diagram')].filter((el) => getComputedStyle(el).overflowX === 'auto')
 function mark(el) {
   let hint = el.nextElementSibling?.classList.contains('scroll-hint') ? el.nextElementSibling : null

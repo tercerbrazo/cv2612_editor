@@ -79,7 +79,7 @@ export const SUITES = [
   ['manual-coverage', 'node', TS, 'scripts/test-manual-coverage.mjs'],
   ['manual-ui-refs', 'node', 'scripts/test-manual-ui-refs.mjs'],
   ['manual-questions', 'node', 'scripts/test-manual-questions.mjs'],
-  ['docs-en', 'node', 'scripts/gen-docs-en.mjs', '--check'],
+  ['docs-es', 'node', 'scripts/gen-docs-es.mjs', '--check'],
   ['manual-tr', 'node', 'scripts/test-manual-tr.mjs'],
   ['i18n', 'node', TS, 'scripts/test-i18n.mjs'],
   ['colours', 'node', 'scripts/test-colours.mjs'],
