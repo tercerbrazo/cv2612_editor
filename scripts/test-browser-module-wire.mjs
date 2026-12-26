@@ -5,7 +5,12 @@ import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
 import { buildStateMessages } from '../src/utils/syncMessages.ts'
-import { sleep, startBrowser, until } from './browser-harness.mjs'
+import {
+  drainWire,
+  selectOption,
+  startBrowser,
+  until,
+} from './browser-harness.mjs'
 
 const b = await startBrowser({
   port: Number(process.env.BROWSER_TEST_PORT) || 4620,
@@ -44,20 +49,9 @@ await until(
 )
 
 const wire = () => js('window.__all')
-// until nothing more goes out: the CC queue is paced
-const drained = async (from) => {
-  let last = -1
-  await until(
-    'the wire drained',
-    async () => {
-      await sleep(600)
-      const n = (await wire()).length
-      const still = n === last
-      last = n
-      return still || null
-    },
-    60000,
-  )
+// what went out past `from` once the editor's queue drained; sends: whether anything must
+const drained = async (from, sends, what) => {
+  await drainWire(js, 'window.__all.length', { what, sends, from })
   return (await wire()).slice(from)
 }
 const tab = (name) =>
@@ -77,8 +71,11 @@ const syncedValues = (st) =>
 const COMMANDS = 0xbf
 const failures = []
 
-await js(
-  `(() => { const s = document.querySelector('nav.midi select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'fout'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+await selectOption(
+  js,
+  `document.querySelector('nav.midi select.out')`,
+  'fout',
+  'MIDI Out',
 )
 const live = `document.querySelector('nav.section-bar button[aria-label="live"]')`
 await until('Live enabled', () => js(`!${live}.disabled || null`))
@@ -95,16 +92,17 @@ for (const [rc, ch] of [
   [MidiChannelEnum.CH10, MidiChannelEnum.CH10],
   [MidiChannelEnum.OMNI, MidiChannelEnum.CH1],
 ]) {
+  const rcFrom = (await wire()).length
   await js(
     `(() => { const s = ${rcSelect}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${rc}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
   )
-  await drained(0)
+  await drained(rcFrom, true, `receive channel ${rc}`)
   const sid = await js(
     `[...document.querySelectorAll('.instruments-matrix td.scene button')].indexOf(${sounding})`,
   )
   const from = (await wire()).length
   await js(`${sounding}.click()`)
-  const sent = await drained(from)
+  const sent = await drained(from, true, `letter after receive channel ${rc}`)
   const want = [0xb0 | ch, MOD_W_CC, SCENE_W_CC[sid]]
   if (JSON.stringify(sent) !== JSON.stringify([want]))
     failures.push(
@@ -128,7 +126,7 @@ for (const [rc, ch] of [
   await js(
     `document.querySelector('button[data-ui="factory-reset-midi"]').click()`,
   )
-  const sent = await drained(from)
+  const sent = await drained(from, true, 'factory reset')
   const values = syncedValues(await editorState())
   const stray = sent.filter(
     (m) =>
@@ -145,10 +143,11 @@ for (const [rc, ch] of [
   // a play mode Clean state changes, so putting it back shows
   await tab('Editor')
   const pmSelect = rcSelect.replace("=== 'rc'", "=== 'pm'")
+  const pmFrom = (await wire()).length
   await js(
     `(() => { const s = ${pmSelect}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '3'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
   )
-  await drained(0)
+  await drained(pmFrom, true, 'play mode 3')
   if ((await editorState()).settings.pm !== 3)
     failures.push('fixture: play mode 3 set in the editor')
   await tab('Monitor')
@@ -162,9 +161,9 @@ for (const [rc, ch] of [
     await until(`the ${name} button`, () => js(`!!${button(name)} || null`))
     const from = (await wire()).length
     await js(`${button(name)}.click()`)
-    const on = await drained(from)
+    const on = await drained(from, true, `${name} on`)
     await off(name)
-    const back = await drained(from + on.length)
+    const back = await drained(from + on.length, true, `${name} off`)
     const st = await editorState()
     const values = syncedValues(st)
     const last = new Map(back.map((m) => [ccKey(m), m[2]]))
@@ -229,7 +228,7 @@ for (const [rc, ch] of [
     await until('Calibrate module enabled', () =>
       js(`${button('Calibrate module')}?.disabled === false || null`),
     )
-    const from = (await drained(0)).length
+    const from = (await drained(0, false, `before calibrating, ${how}`)).length
     await js(`${button('Calibrate module')}.click()`)
     await stepIs('Prepare')
     await next('Capture rest')
@@ -243,7 +242,7 @@ for (const [rc, ch] of [
       failures.push(`calibration wizard, ${how}: still open`)
       break
     }
-    const sent = await drained(from)
+    const sent = await drained(from, true, `calibration wizard, ${how}`)
     const values = syncedValues(await editorState())
     const isSetting = (m) =>
       (m[0] & 0xf0) === 0xb0 && m[0] !== COMMANDS && m[1] !== MOD_W_CC

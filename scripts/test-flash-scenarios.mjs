@@ -21,18 +21,13 @@ import {
   parseIntelHex,
   readModule,
   resetEeprom,
+  Stk500,
 } from '../src/utils/ispFlasher.ts'
 import { flashUno } from '../src/utils/unoLoader.ts'
 import { makeFakeUno, powerUp } from './fake-isp-chip.mjs'
+import { installVirtualClock } from './virtual-clock.mjs'
 
-Object.assign(ISP_TIMING, {
-  replyMs: 40,
-  eraseMs: 40,
-  unoBootMs: 12,
-  pollMs: 0,
-  settle: 0,
-})
-const OPTI = { optibootMs: 6 }
+const CLOCK = { now: installVirtualClock().now }
 const K = { ...BP, ...EL }
 const read = (f) =>
   readFileSync(new URL(`../public/firmware/${f}`, import.meta.url), 'utf8')
@@ -75,7 +70,7 @@ function userEeprom(legacy = false) {
 }
 // a programmer Uno with its sketch, wired to a module
 const rig = (o) =>
-  makeFakeUno(K, { unoFlash: UNO, unoSketch: UNO, ...OPTI, ...o })
+  makeFakeUno(K, { unoFlash: UNO, unoSketch: UNO, ...CLOCK, ...o })
 const START = {
   virgin: () => rig({}),
   'in use, EESAVE off': () =>
@@ -109,6 +104,25 @@ const START = {
       flash: IMG_OLD,
       eeprom: userEeprom(true),
     }),
+}
+
+// the shipped reply window, timed on the virtual clock: load on the machine cannot close it early
+{
+  const r = makeFakeUno(K, CLOCK)
+  await r.port.open({ baudRate: 38400 })
+  const stk = new Stk500(r.port)
+  const t = CLOCK.now()
+  await assert.rejects(() => stk.sync(), /sync failed: \[\]/)
+  const waited = CLOCK.now() - t
+  assert.ok(
+    waited >= ISP_TIMING.replyMs &&
+      waited <= ISP_TIMING.replyMs + ISP_TIMING.pollMs,
+    `a silent Uno was given up on after ${waited} virtual ms, not the ${ISP_TIMING.replyMs} ms reply window`,
+  )
+  await stk.close()
+  ok(
+    `a silent Uno times out after ${waited} virtual ms (reply window ${ISP_TIMING.replyMs} ms)`,
+  )
 }
 
 // reset = isp_flash.reset_image (cv2612_fw): the shared vectors pin both implementations
@@ -349,7 +363,7 @@ ok(
 
 // the Uno: a blank one does not answer as a programmer; loading the sketch fixes that
 {
-  const r = makeFakeUno(K, { ...OPTI, unoSketch: UNO })
+  const r = makeFakeUno(K, { ...CLOCK, unoSketch: UNO })
   await r.port.open({ baudRate: 38400 })
   await assert.rejects(
     () => flashFirmware(r.port, IMG, noop, 'keep'),
@@ -406,7 +420,7 @@ ok(
 
 // the Uno sketch: a silent bootloader and a page that does not verify are both reported
 {
-  const r = makeFakeUno(K, OPTI)
+  const r = makeFakeUno(K, CLOCK)
   await r.port.open({ baudRate: 38400 })
   await assert.rejects(() => flashUno(r.port, UNO, noop), /did not answer/)
   const store = r.uno.flash.set.bind(r.uno.flash)

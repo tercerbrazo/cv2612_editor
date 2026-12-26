@@ -5,6 +5,7 @@ import CalibrationPanel from './CalibrationPanel'
 import EditorDataPanel from './EditorDataPanel'
 import FactoryResetPanel from './FactoryResetPanel'
 import FirmwareFlasher from './FirmwareFlasher'
+import FwTargetSelect from './FwTargetSelect'
 import MidiOutputSelect from './MidiOutputSelect'
 
 // /system: the module itself, and the editor's data as a whole
@@ -18,6 +19,7 @@ export default function SystemPage({ admin }: { admin: boolean }) {
           into the module's MIDI IN; used by everything on this page
         </span>
       </div>
+      <FwTargetSelect admin={admin} />
       <BankPanel />
       <FirmwareFlasher admin={admin} ownMidiOutput={false} />
       <CalibrationPanel />

@@ -11,6 +11,7 @@ import {
   useBinding,
   useParam,
 } from './context'
+import { useParamGate } from './fwTargetStore'
 import { displayParam } from './utils/paramDisplay'
 import { getParamMeta } from './utils/paramsHelpers'
 
@@ -37,14 +38,15 @@ const Slider = ({
   const { title, min, max } = getParamMeta(id)
   const { bindingIndex, mark, bindingId } = useBinding(id, op)
   const { value, mixed: ownMixed, ccHint } = useParam(id, op)
+  const locked = useParamGate(id)
   // a mirrored pair that differs (an older save) reads as mixed until it is moved
   const twin = useParam(mirror ?? id, op)
   const mixed = ownMixed || twin.mixed || twin.value !== value
 
-  const learn = bindingIndex !== undefined && bindingId !== undefined
+  const learn = !locked && bindingIndex !== undefined && bindingId !== undefined
   const className = `slider ${learn ? 'learn' : ''} ${mixed ? 'mixed' : ''} ${
     inert ? 'inert' : ''
-  }`
+  } ${locked ? 'fw-locked' : ''}`
 
   const write = (val: number) => {
     updateParam(id, op, val)
@@ -68,7 +70,7 @@ const Slider = ({
   const onClick: MouseEventHandler<HTMLDivElement> = (ev) => {
     ev.preventDefault()
     // !== undefined: lfo's binding index is 0, which is falsy
-    if (bindingIndex !== undefined) {
+    if (!locked && bindingIndex !== undefined) {
       toggleParamBinding(id, op)
     }
   }
@@ -78,7 +80,8 @@ const Slider = ({
     <div
       className={className}
       onClick={onClick}
-      data-title={dataTitle ?? `${title} - ${ccHint}`}
+      data-title={locked ?? dataTitle ?? `${title} - ${ccHint}`}
+      data-param={id}
     >
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>
@@ -91,6 +94,8 @@ const Slider = ({
         min={min}
         max={max}
         value={value}
+        disabled={!!locked}
+        aria-disabled={!!locked}
         onChange={onChange}
         onPointerDown={onPointerDown}
         onPointerUp={commitMixed}

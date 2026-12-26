@@ -22,7 +22,8 @@ import { encodeChannel } from '../src/utils/channelBytes.ts'
 import * as EL from '../src/utils/eepromLayout.gen.ts'
 import { parseIntelHex } from '../src/utils/ispFlasher.ts'
 import { defaultBankIds, factoryLibrary } from '../src/utils/persist.ts'
-import { startBrowser, until } from './browser-harness.mjs'
+import { STORAGE_KEY } from '../src/utils/storage.ts'
+import { FW_MAIN_TARGET, startBrowser, until } from './browser-harness.mjs'
 import { FACTORY_JSON } from './factory-bank.mjs'
 import { makeFakeUno, powerUp } from './fake-isp-chip.mjs'
 
@@ -59,6 +60,8 @@ const shot = async (name) => {
   }
 }
 
+// editor_reset.hex is firmware main's stream: the module here runs main
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FW_MAIN_TARGET })
 await cdp('Page.addScriptToEvaluateOnNewDocument', {
   source: `(() => {
     const makeFakeUno = ${makeFakeUno.toString()}
@@ -280,8 +283,26 @@ try {
     'a report read before the flash is not left on screen after it',
   )
   await shot('flash-virgin')
+  const fwTarget = () =>
+    js(
+      `(() => { const r = document.querySelector('[data-ui="fw-target"]'); return { v: r.querySelector('select').value, info: r.querySelector('.info').textContent } })()`,
+    )
+  let target = await fwTarget()
+  assert.equal(
+    target.v,
+    released[0].version,
+    'the editor speaks to what it flashed',
+  )
+  assert.match(target.info, /last flashed from this browser/)
   await click(button('Read module'))
   await done('the second read')
+  target = await fwTarget()
+  assert.equal(
+    target.v,
+    released[0].version,
+    'the editor speaks to what it read',
+  )
+  assert.match(target.info, /read from the module over ICSP/)
   rep = await js(
     `Object.fromEntries([...document.querySelectorAll('[data-ui="module-report"] dt')].map((d) => [d.textContent, d.nextElementSibling.textContent]))`,
   )
@@ -294,7 +315,7 @@ try {
   )
   await shot('read-flashed')
   ok(
-    `virgin module: Read shows 1 MHz/no firmware/no calibration; Flash -> runs ${released[0].version}, page asks for Calibrate rests; Read agrees`,
+    `virgin module: Read shows 1 MHz/no firmware/no calibration; Flash -> runs ${released[0].version}, page asks for Calibrate rests, Module firmware follows the flash; Read agrees`,
   )
 
   // a module in use, both memory options and the reset-only button
@@ -479,6 +500,10 @@ try {
     'needs the box ticked',
   )
   await click(`document.querySelector('.flasher.factory-reset label.choice')`)
+  // the module flashed above runs a release; the fixture is firmware main's stream
+  await js(
+    `(() => { const k = ${JSON.stringify(STORAGE_KEY.fwTarget)}, v = '{"v":1,"version":"main","from":"pick"}'; localStorage.setItem(k, v); dispatchEvent(new StorageEvent('storage', { key: k, newValue: v })) })()`,
+  )
   await click(button('Reset to factory'))
   // the editor_reset.hex fixture IS this capture: cv2612_fw test/test_editor_reset.cpp replays it
   const fixture = new URL('./fixtures/editor_reset.hex', import.meta.url)

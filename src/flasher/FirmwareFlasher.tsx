@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { snapshot, useSnapshot } from 'valtio'
 import { DEFAULT_BANK_IDS, state } from '../context'
+import { saveTarget } from '../fwTargetStore'
 import MidiIO from '../midi-io'
 import { fwSeen } from '../monitor/fwSeen'
 import { holdReload } from '../utils/appUpdate'
 import { BOARD_BOD_MV } from '../utils/bootProtocol.gen.ts'
 import { errorText } from '../utils/errorText'
+import { isTargetVersion } from '../utils/fwTarget'
 import {
   type ChipState,
   type EepromMode,
@@ -37,7 +39,7 @@ import {
 } from '../utils/serialBridge'
 import { flashUno } from '../utils/unoLoader'
 import { BankError, bankIds, bankSummary, withUserBank } from './bank'
-import { downgradeOf, downgradeText, moduleLayout } from './downgrade'
+import { moduleLayout, resetOf, resetText as resetTextOf } from './downgrade'
 import {
   appOnly,
   type Catalog,
@@ -45,6 +47,7 @@ import {
   type FirmwareEntry,
   type Image,
   imageFromHex,
+  imageVersion,
   loadBootloader,
   loadCatalog,
   loadImage,
@@ -77,7 +80,7 @@ const ROUTE_TITLE: Record<Route, string> = {
   midi: 'Module in use — update over MIDI',
   icsp: 'New module or recovery — program over ICSP',
 }
-// said only while no downgrade warning shows
+// said only while no reset warning shows
 const MIDI_KEEPS = 'Keeps patches, settings and calibration.'
 const ROUTE_WHEN: Record<Route, string> = {
   midi: 'The module already runs CV2612 firmware and lights up when powered.',
@@ -91,6 +94,7 @@ const EEPROM_LABEL: Record<EepromMode, string> = {
   keep: 'Keep everything',
   reset: 'Reset patches and settings to factory',
 }
+const RESET_UNTICKED = 'tick the box above to accept the reset to factory'
 export const CALIBRATION_KEPT =
   'Calibration is always kept. To change it, recalibrate (Calibrate rests).'
 
@@ -174,10 +178,17 @@ export default function FirmwareFlasher({
   const monitorHoldsUno = bridgeOwner() === 'monitor'
 
   const all = catalog?.firmwares ?? []
-  const downgrade =
-    entry && !(route === 'icsp' && eeprom === 'reset')
-      ? downgradeOf(
-          entry,
+  // a release's layout is the catalog's word; a .hex stamps its version only, so it has none
+  const picked =
+    source?.kind === 'file'
+      ? { key: `file ${source.name}`, magic: null }
+      : entry
+        ? { key: entry.id, magic: entry.eepromMagic }
+        : null
+  const reset =
+    picked && !(route === 'icsp' && eeprom === 'reset')
+      ? resetOf(
+          picked.magic,
           moduleLayout(all, {
             icsp: report && { magic: report.magic, app: report.app },
             telemetry: seen.version,
@@ -187,10 +198,10 @@ export default function FirmwareFlasher({
           releases,
         )
       : null
-  const resetText = downgrade && downgradeText(downgrade)
+  const resetText = reset && resetTextOf(reset)
   // the tick holds for this image, route and reason only
   const keepsMemory = resetText === null
-  const resetKey = resetText && `${entry?.id} ${route} ${resetText}`
+  const resetKey = resetText && `${picked?.key} ${route} ${resetText}`
   const resetPending = resetKey !== null && acceptedReset !== resetKey
 
   const blocker =
@@ -209,7 +220,7 @@ export default function FirmwareFlasher({
                 : bankError
                   ? `your instrument bank can't go into this firmware: ${bankError}`
                   : resetPending
-                    ? 'tick the box above to accept the reset to factory'
+                    ? RESET_UNTICKED
                     : null
 
   // what a flash leaves in the module, as the bank panel compares against it
@@ -221,8 +232,18 @@ export default function FirmwareFlasher({
       route,
       new Date(),
     )
+  // the record and the firmware the editor then speaks to, saved together
+  const flashed = ({ image, names }: Flashable): (() => void) => {
+    const record = recordOf({ image, names })
+    // the stamp in the bytes sent, over what the catalog says of them
+    const version = imageVersion(image) ?? entry?.version ?? null
+    return () => {
+      saveOnModule(record)
+      saveTarget(isTargetVersion(version) ? version : null, 'flash')
+    }
+  }
   // a MIDI flash counts once the user confirms the green LED
-  const midiSent = useRef<OnModule | null>(null)
+  const midiSent = useRef<(() => void) | null>(null)
 
   // every route flashes this: the chosen firmware carrying the user's bank. Bank and names
   // come from one snapshot taken before any await, so an edit mid-flash can't split them.
@@ -256,6 +277,11 @@ export default function FirmwareFlasher({
     return { image, names }
   }
   const currentImage = async () => (await currentFlash()).image
+  // every write of a firmware starts here: nothing goes out past an unticked reset warning
+  const acceptedFlash = async (): Promise<Flashable> => {
+    if (resetPending) throw new Error(RESET_UNTICKED)
+    return currentFlash()
+  }
 
   // estimated from what currentImage would really send, so a bank it can't carry shows up here
   // biome-ignore lint/correctness/useExhaustiveDependencies: catalog, bank and library are the triggers; currentImage reads state
@@ -286,6 +312,8 @@ export default function FirmwareFlasher({
         name: file.name,
         image: imageFromHex(await file.text()),
       })
+      // a tick given to another file of the same name does not carry over
+      setAcceptedReset(null)
       setStatus(null)
     } catch (e) {
       setStatus({ kind: 'error', text: `${file.name}: ${errorText(e)}` })
@@ -348,7 +376,7 @@ export default function FirmwareFlasher({
   const enterMidi = () =>
     run('Asking the module to enter the bootloader', async () => {
       setMidiStep(null)
-      await currentFlash()
+      await acceptedFlash()
       await enterBootloader(await openSysexOutput(midiOutId))
       setMidiStep('ask-blue')
       return 'Entry message sent: look at the module.'
@@ -356,14 +384,14 @@ export default function FirmwareFlasher({
 
   const sendMidi = () =>
     run('Flashing over MIDI', async (progress) => {
+      const flashable = await acceptedFlash()
       setMidiStep(null)
-      const flashable = await currentFlash()
       const r = await sendFrames(
         await openSysexOutput(midiOutId),
         memToFrames(flashable.image.mem),
         (d, t) => progress(d, t),
       )
-      midiSent.current = recordOf(flashable)
+      midiSent.current = flashed(flashable)
       setMidiStep('ask-done')
       return `Firmware sent over MIDI (${r.frames} pages, ${r.seconds.toFixed(0)} s).`
     })
@@ -373,7 +401,7 @@ export default function FirmwareFlasher({
       ? enterMidi()
       : run(`Flashing over ${ROUTE_LABEL[route]}`, async (progress) => {
           if (!source || !catalog) throw new Error('pick a firmware')
-          const flashable = await currentFlash()
+          const flashable = await acceptedFlash()
           const { image } = flashable
           const boot = await loadBootloader(catalog)
           const img =
@@ -389,7 +417,7 @@ export default function FirmwareFlasher({
             ),
           )
           const fuse = `lfuse 0x${r.lfuseBefore.toString(16)}→0x${r.lfuseAfter.toString(16)}, hfuse 0x${r.hfuseBefore.toString(16)}→0x${r.hfuseAfter.toString(16)}, efuse 0x${r.efuseBefore.toString(16)}→0x${r.efuseAfter.toString(16)}`
-          saveOnModule(recordOf(flashable))
+          flashed(flashable)()
           const calibrate = r.calibrated
             ? ''
             : ' This module has no calibration yet: run Calibrate rests below.'
@@ -413,6 +441,8 @@ export default function FirmwareFlasher({
         readModule(port, (ph, d, t) => progress(d, t, ph)),
       )
       setReport(r)
+      if (r.app !== null)
+        saveTarget(isTargetVersion(r.app) ? r.app : null, 'read')
       return 'Module read: see the report below. Nothing was written.'
     })
 
@@ -506,7 +536,11 @@ export default function FirmwareFlasher({
                 type="file"
                 accept=".hex"
                 disabled={busy}
-                onChange={(ev) => void pickFile(ev.target.files?.[0])}
+                onChange={(ev) => {
+                  void pickFile(ev.target.files?.[0])
+                  // the same path again is a rebuilt file: it has to load too
+                  ev.target.value = ''
+                }}
               />
             </label>
           )}
@@ -527,7 +561,7 @@ export default function FirmwareFlasher({
                 <input
                   type="checkbox"
                   checked={!resetPending}
-                  disabled={flashing}
+                  disabled={busy}
                   onChange={(ev) =>
                     setAcceptedReset(ev.target.checked ? resetKey : null)
                   }
@@ -704,7 +738,7 @@ export default function FirmwareFlasher({
           onSend={() => void sendMidi()}
           onStep={setMidiStep}
           onDone={() => {
-            if (midiSent.current) saveOnModule(midiSent.current)
+            midiSent.current?.()
             midiSent.current = null
             setMidiStep(null)
             setStatus({ kind: 'ok', text: 'Firmware updated.' })
