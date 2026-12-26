@@ -362,8 +362,8 @@ const MUTATIONS = [
   [
     'recall clip: an empty clip ends a tick past its bar',
     'src/utils/recallClip.ts',
-    '    : 0\n  track.push(',
-    '    : -1\n  track.push(',
+    'Math.max(messages.length - 1, 0)',
+    'Math.max(messages.length - 1, -1)',
     ['recall-clip'],
   ],
   [

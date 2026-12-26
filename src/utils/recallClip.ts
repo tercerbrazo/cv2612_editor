@@ -75,9 +75,7 @@ export const encodeRecallClip = (
   messages.forEach(([ch, cc, val], i) => {
     track.push(...vlq(i ? RECALL_TICKS_PER_MESSAGE : 0), 0xb0 | ch, cc, val)
   })
-  const last = messages.length
-    ? (messages.length - 1) * RECALL_TICKS_PER_MESSAGE
-    : 0
+  const last = Math.max(messages.length - 1, 0) * RECALL_TICKS_PER_MESSAGE
   track.push(...vlq(recallClipTicks(messages.length) - last), ...meta(0x2f, []))
   return Uint8Array.from([
     ...[0x4d, 0x54, 0x68, 0x64], // MThd
