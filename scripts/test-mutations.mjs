@@ -1048,8 +1048,8 @@ const MUTATIONS = [
   [
     'manual: the patch share link claimed in the Patch bar',
     'public/manual-doc.html',
-    'data-ctl="patch-library:sharePatch" data-icon="link" title="share link"></span> copia un link',
-    'data-ctl="patch-bar:sharePatch" data-icon="link" title="share link"></span> copia un link',
+    'data-ctl="patch-library:sharePatch" data-icon="link" title="share link"></span> copies a link',
+    'data-ctl="patch-bar:sharePatch" data-icon="link" title="share link"></span> copies a link',
     ['browser-manual-ui'],
   ],
   [
@@ -1076,8 +1076,8 @@ const MUTATIONS = [
   [
     'manual: a control named as plain text, not data-ctl',
     'public/manual-doc.html',
-    '<span class="ui uictl" data-ctl="instrument-bar:browse">Library</span> abre la biblioteca.',
-    '<span class="ui">Library</span> abre la biblioteca.',
+    '<span class="ui uictl" data-ctl="instrument-bar:browse">Library</span> opens the library.',
+    '<span class="ui">Library</span> opens the library.',
     ['manual-ui-refs'],
   ],
   [
