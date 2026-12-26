@@ -5348,6 +5348,27 @@ ok(
     ],
     'the instrument row downloads the recall clip of the edited cell',
   )
+  // a row that is not the cell's: the clip of the entry as stored, named after it
+  const other = Object.values((await saved()).library).find(
+    (e) => e.name.startsWith('Sample ') && e.name !== 'Sample tfi',
+  )
+  const otherRow = `[...document.querySelectorAll('${INST_LIB} nav.instrument-entry:not(.current)')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(other.name)})`
+  const otherClip = await download('a library row DAW clip', async () => {
+    await openLibrary(INST_LIB)
+    await clickRow(otherRow, 'daw clip')
+    await closeLibrary(INST_LIB)
+  })
+  assert.equal(otherClip.split('/').pop(), `${other.name} (DAW recall).mid`)
+  assert.deepEqual(
+    [...readFileSync(otherClip)],
+    [
+      ...encodeRecallClip(
+        instrumentRecallMessages(other.instrument),
+        other.name,
+      ),
+    ],
+    "a row that is not the cell's downloads the clip of its stored sound",
+  )
 
   // the patch, out to a file and back in as a new patch with the same cells
   const before = await saved()

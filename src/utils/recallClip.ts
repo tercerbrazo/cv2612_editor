@@ -27,7 +27,7 @@ export const instrumentRecallMessages = (inst: Instrument): CcMessage[] => [
   ),
 ]
 
-const vlq = (n: number): number[] => {
+export const vlq = (n: number): number[] => {
   if (!Number.isInteger(n) || n < 0 || n > 0x0fffffff)
     throw new Error(`delta time out of range: ${n}`)
   const out = [n & 0x7f]

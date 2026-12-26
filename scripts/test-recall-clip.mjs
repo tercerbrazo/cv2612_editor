@@ -13,6 +13,7 @@ import {
 } from '../src/utils/moduleIds.ts'
 import { getParamMeta, getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import {
+  downloadRecallClip,
   encodeRecallClip,
   instrumentRecallMessages,
   patchRecallMessages,
@@ -21,6 +22,7 @@ import {
   RECALL_TEMPO_US,
   RECALL_TICKS_PER_MESSAGE,
   recallFileName,
+  vlq,
 } from '../src/utils/recallClip.ts'
 import { COMMANDS_CHANNEL, SETTINGS_CHANNEL } from '../src/utils/settingsCC.ts'
 import { patchMessages } from '../src/utils/syncMessages.ts'
@@ -261,6 +263,87 @@ const check = (what, bytes, messages, name) => {
   lying[21] ^= 1 // the track length's low byte
   assert.throws(() => readSmf(lying))
   ok('the reader rejects a truncated file and a wrong track length')
+}
+
+// variable-length quantities: the SMF spec's own table (RP-001), and nothing past its 4 bytes
+{
+  const table = [
+    [0, [0x00]],
+    [0x40, [0x40]],
+    [0x7f, [0x7f]],
+    [0x80, [0x81, 0x00]],
+    [0x2000, [0xc0, 0x00]],
+    [0x3fff, [0xff, 0x7f]],
+    [0x4000, [0x81, 0x80, 0x00]],
+    [0x100000, [0xc0, 0x80, 0x00]],
+    [0x1fffff, [0xff, 0xff, 0x7f]],
+    [0x200000, [0x81, 0x80, 0x80, 0x00]],
+    [0x8000000, [0xc0, 0x80, 0x80, 0x00]],
+    [0xfffffff, [0xff, 0xff, 0xff, 0x7f]],
+  ]
+  for (const [n, bytes] of table) assert.deepEqual(vlq(n), bytes, `vlq(${n})`)
+  for (const bad of [0x10000000, -1, 1.5, Number.NaN])
+    assert.throws(() => vlq(bad), /out of range/, `vlq(${bad}) refuses`)
+  ok('delta times encode as the SMF table and refuse what 4 bytes cannot hold')
+}
+
+// a clip with no CCs is still a file a DAW opens: one empty bar
+{
+  const smf = readSmf(encodeRecallClip([], 'empty'))
+  const [track] = smf.tracks
+  assert.equal(track.filter((e) => e.midi).length, 0, 'no CCs')
+  assert.deepEqual(
+    track.map((e) => [e.tick, e.meta]),
+    [
+      [0, 0x03],
+      [0, 0x51],
+      [0, 0x58],
+      [RECALL_BAR_TICKS, 0x2f],
+    ],
+    'name, tempo, time signature, then End of Track on the first bar line',
+  )
+  ok('an empty clip is one empty bar')
+}
+
+// the download: the browser gets exactly the encoded clip, as audio/midi, under the clip's name
+{
+  const msgs = instrumentRecallMessages(FACTORY_SOUNDS[0])
+  const seen = []
+  const { createObjectURL, revokeObjectURL } = URL
+  const hadDocument = 'document' in globalThis
+  URL.createObjectURL = (blob) => {
+    seen.push(['url', blob])
+    return 'blob:clip'
+  }
+  URL.revokeObjectURL = (url) => seen.push(['revoke', url])
+  globalThis.document = {
+    createElement: (tag) => {
+      const a = { tag, click: () => seen.push(['click', a.href, a.download]) }
+      return a
+    },
+  }
+  try {
+    downloadRecallClip(msgs, 'a/b', 'instrument')
+  } finally {
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+    if (!hadDocument) delete globalThis.document
+  }
+  assert.deepEqual(
+    seen.map(([k, ...v]) => (k === 'url' ? [k, v[0].type] : [k, ...v])),
+    [
+      ['url', 'audio/midi'],
+      ['click', 'blob:clip', 'a-b (DAW recall).mid'],
+      ['revoke', 'blob:clip'],
+    ],
+    'one audio/midi blob, clicked under the file-safe name, then released',
+  )
+  assert.deepEqual(
+    new Uint8Array(await seen[0][1].arrayBuffer()),
+    encodeRecallClip(msgs, 'a/b'),
+    'the blob is the encoded clip, the track named as typed',
+  )
+  ok('the download hands over the encoded clip under its recall name')
 }
 
 console.log(`\n${passed} passed`)
