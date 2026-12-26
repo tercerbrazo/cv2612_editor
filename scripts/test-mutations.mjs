@@ -1067,10 +1067,31 @@ const MUTATIONS = [
     ['browser-flash'],
   ],
   [
+    'fw stamp: a variant build reads as unstamped',
+    'src/utils/fwStamp.ts',
+    'FW_STAMP_BODY}\\\\0',
+    "FW_STAMP_BODY.split('(?:')[0]})\\\\0",
+    ['fw-gate', 'catalog'],
+  ],
+  [
+    'fw stamp: the variant name is dropped',
+    'src/utils/fwStamp.ts',
+    '    variant: m[3],',
+    "    variant: '',",
+    ['fw-gate'],
+  ],
+  [
+    'Read module: the stamp scan stops at four pages',
+    'src/utils/ispFlasher.ts',
+    'export const STAMP_SCAN = 16 * PAGE',
+    'export const STAMP_SCAN = 4 * PAGE',
+    ['catalog'],
+  ],
+  [
     'fw target: a module read leaves the target where it was',
     'src/flasher/FirmwareFlasher.tsx',
-    "        saveTarget(isTargetVersion(r.app) ? r.app : null, 'read')\n",
-    '        void 0\n',
+    "if (r.app !== null) saveTarget(r.appStamp?.version ?? null, 'read')",
+    'void 0',
     ['browser-flash'],
   ],
   [

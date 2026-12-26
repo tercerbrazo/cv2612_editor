@@ -17,6 +17,8 @@ import {
   BOOT_START,
   BOOT_VERSION,
 } from '../src/utils/bootProtocol.gen.ts'
+import { findFwStamps } from '../src/utils/fwStamp.ts'
+import { STAMP_SCAN } from '../src/utils/ispFlasher.ts'
 
 let passed = 0
 const ok = (name) => {
@@ -32,6 +34,27 @@ const hexLine = (addr, bytes) => {
 }
 
 const catalog = parseCatalog(JSON.parse(pub('manifest.json')))
+
+// Read module scans STAMP_SCAN bytes: every shipped image and the variant fixture stamp inside them
+{
+  const fixture = new URL('./fixtures/variant-stamp.hex', import.meta.url)
+  const images = [
+    ...catalog.firmwares.map((f) => [f.file, pub(f.file)]),
+    ['variant-stamp.hex', readFileSync(fixture, 'utf8')],
+  ]
+  for (const [name, hex] of images) {
+    const head = imageFromHex(hex).mem.subarray(0, STAMP_SCAN)
+    const text = new TextDecoder('latin1').decode(head)
+    assert.equal(
+      findFwStamps(text).length,
+      1,
+      `${name}: no stamp in the first ${STAMP_SCAN} B`,
+    )
+  }
+  ok(
+    `${images.length} images stamp within the ${STAMP_SCAN} B Read module scans`,
+  )
+}
 const bootHex = pub(catalog.bootloader)
 
 {
