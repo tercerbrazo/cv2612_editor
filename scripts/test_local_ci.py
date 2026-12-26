@@ -128,7 +128,7 @@ jobs:
           echo "$A $B $C" > abc.txt
           echo "v=x" >> "$GITHUB_OUTPUT"
       - working-directory: sub
-        run: basename "$PWD" > ../wd.txt
+        run: basename "$PWD" > "$GITHUB_WORKSPACE/wd.txt"
       - if: steps.s.outputs.v == 'y'
         run: touch never.txt
       - if: steps.s.outputs.v == 'x'
