@@ -62,5 +62,5 @@ assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
   `ok - ${checked} tutorial section links on ${SCREENS.length} screens land on their heading`,
 )
-b.close()
+await b.close()
 process.exit(0)

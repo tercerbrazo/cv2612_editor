@@ -87,7 +87,13 @@ import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { buildStateMessages, paramMessage } from '../src/utils/syncMessages.ts'
 import { VERSION } from '../src/utils/version.gen.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
-import { servesBuild } from './browser-harness.mjs'
+import {
+  clickThrough,
+  drainWire,
+  FW_MAIN_TARGET,
+  selectOption,
+  servesBuild,
+} from './browser-harness.mjs'
 import { FACTORY_JSON, FACTORY_SOUNDS } from './factory-bank.mjs'
 import {
   randomFurnace,
@@ -100,6 +106,7 @@ import {
 } from './furnace-oracle.mjs'
 import { SAMPLE_FILES } from './instrument-fixtures.mjs'
 import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
+import { coverageFile } from './suites.mjs'
 import { syxToFlash } from './syx-decode.mjs'
 import {
   firmwareFrames,
@@ -124,8 +131,10 @@ const ORIGIN = `http://127.0.0.1:${PORT}`
 const SK = {
   lastState: JSON.stringify(STORAGE_KEY.lastState),
   unreadable: JSON.stringify(STORAGE_KEY.lastStateUnreadable),
+  unreadableMore: JSON.stringify(STORAGE_KEY.lastStateUnreadableMore),
   bankPanel: JSON.stringify(panelOpenKey('bank')),
 }
+const TWO_SAVES_KEPT = /^2 saved editor states could not be loaded here/
 const fixtureV15 = readFileSync(
   new URL('./fixtures/state-v15.json', import.meta.url),
   'utf8',
@@ -414,7 +423,7 @@ const writeCoverage = async () => {
   assert.ok(kept.length, 'browser coverage: no script with a source map ran')
   mkdirSync(COVERAGE_DIR, { recursive: true })
   writeFileSync(
-    join(COVERAGE_DIR, `browser-${process.pid}.json`),
+    join(COVERAGE_DIR, coverageFile(process.argv[1])),
     JSON.stringify({ result: kept, bundles }),
   )
   console.log(
@@ -570,27 +579,17 @@ const tutorialLoaded = (hash = '') =>
   `(() => { const w = document.querySelector('iframe.manual-frame')?.contentWindow; return (w?.location.pathname === ${JSON.stringify(MANUAL_FILE)} && w.location.hash === ${JSON.stringify(hash)} && w.document.readyState === 'complete') || null })()`
 const toView = async (name) => {
   const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
-  for (let attempt = 1; ; attempt++) {
-    await js(
-      `window.__tabDown = false; document.addEventListener('pointerdown', () => { window.__tabDown = true }, { capture: true, once: true })`,
-    )
-    await click(tab)
-    const switched = await until(
-      `the ${name} view`,
-      () => js(`${tab}.classList.contains('active') || null`),
-      2000,
-    ).catch(() => false)
-    if (switched) break
-    assert.equal(
-      await js('window.__tabDown'),
-      false,
-      `the ${name} tab got the click and did not switch`,
-    )
-    assert.ok(attempt < 5, `the browser dropped ${attempt} clicks on ${name}`)
+  const dropped = await clickThrough(
+    js,
+    click,
+    tab,
+    `${tab}.classList.contains('active') || null`,
+    `the ${name} tab`,
+  )
+  if (dropped)
     console.log(
-      `browser: dropped click on the ${name} tab, sent again (${attempt})`,
+      `browser: the ${name} tab dropped ${dropped} clicks, sent again`,
     )
-  }
   await js('new Promise(requestAnimationFrame)')
 }
 // owned, not just shown: a tab closed just before may hold the lock a moment, the page reclaims it later
@@ -610,6 +609,12 @@ const open = async (localState) => {
 }
 await cdp('Page.enable')
 await cdp('Runtime.enable')
+if (process.env.BROWSER_CPU_THROTTLE)
+  await cdp('Emulation.setCPUThrottlingRate', {
+    rate: Number(process.env.BROWSER_CPU_THROTTLE),
+  })
+// the protocol checks below replay against firmware main; the gate itself is test-browser-fw-gate's
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FW_MAIN_TARGET })
 // the instrument browser's tab for a BROWSER_TABS key, and the key of the one shown
 const browserTab = (t) =>
   `document.querySelector('#browser .browser-tabs a[data-tab="${t}"]')`
@@ -1737,8 +1742,11 @@ ok(
       `[...document.querySelectorAll('select.in option')].some((o) => o.textContent === 'Test Keys') || null`,
     ),
   )
-  await js(
-    `(() => { const s = document.querySelector('select.in'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'kbd'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  await selectOption(
+    js,
+    `document.querySelector('select.in')`,
+    'kbd',
+    'MIDI In',
   )
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
@@ -2169,16 +2177,43 @@ assert.equal(
   true,
   'still kept after the fresh state was saved',
 )
+// a second unreadable save at boot joins the first under unreadable.more
+const newer = JSON.stringify({
+  ...JSON.parse(fixtureV15),
+  version: CURRENT + 1,
+})
+await js(`localStorage.setItem(${SK.lastState}, ${JSON.stringify(newer)})`)
+await reloaded(
+  () => cdp('Page.reload'),
+  'the editor after a reload onto a newer save',
+  `!!document.querySelector('.rescue-notice')`,
+)
+assert.match(
+  await js(`document.querySelector('.rescue-notice').textContent`),
+  TWO_SAVES_KEPT,
+  'a second unreadable save is said beside the first',
+)
+assert.deepEqual(
+  await js(
+    `[localStorage.getItem(${SK.unreadable}), JSON.parse(localStorage.getItem(${SK.unreadableMore}))]`,
+  ),
+  [v14, [newer]],
+  'the first stays where it was, the second is kept byte for byte beside it',
+)
 await click(
   `[...document.querySelectorAll('.rescue-notice button')].find((b) => b.textContent === 'Dismiss')`,
 )
-assert.equal(
-  await js(`localStorage.getItem(${SK.unreadable})`),
-  null,
-  'dismiss clears it',
+assert.deepEqual(
+  await js(
+    `[localStorage.getItem(${SK.unreadable}), localStorage.getItem(${SK.unreadableMore})]`,
+  ),
+  [null, null],
+  'dismiss clears both',
 )
 assert.ok(await js(`!document.querySelector('.rescue-notice')`))
-ok('an unreadable save is kept across reloads and cleared only by Dismiss')
+ok(
+  'an unreadable save is kept across reloads, a second one beside it, both cleared only by Dismiss',
+)
 
 // editable bank: pick, hear, count, persist, restore; and the flasher refuses a firmware without the header
 {
@@ -2751,17 +2786,15 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     `the print check needs a closed <details>: ${before}`,
   )
   await cdp('Emulation.setEmulatedMedia', { media: 'print' })
-  await sleep(200)
-  assert.ok(
-    (await folds()).every(Boolean),
-    `printing leaves a <details> closed: ${await folds()}`,
+  await until(
+    'printing opens every <details>',
+    async () => (await folds()).every(Boolean) || null,
   )
   await cdp('Emulation.setEmulatedMedia', { media: '' })
-  await sleep(200)
-  assert.deepEqual(
-    await folds(),
-    before,
-    'after printing the <details> do not return to how they were',
+  await until(
+    'the <details> back to how they were after printing',
+    async () =>
+      JSON.stringify(await folds()) === JSON.stringify(before) || null,
   )
   await cdp('Emulation.clearDeviceMetricsOverride')
   ok(
@@ -3150,6 +3183,22 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await js(`${bar}.querySelector('.status').textContent`),
     '● connected 38400',
   )
+  // two values in one pixel column, then drawn: the charts' column spread and window min/max
+  await js(
+    `window.__serial.feed(${JSON.stringify([
+      ...telemetryFrame(
+        'K',
+        keyPayload({ ...tail, pitchRaw: 100, cv: 200, k: -60 }),
+      ),
+      ...telemetryFrame(
+        'K',
+        keyPayload({ ...tail, pitchRaw: 900, cv: 1300, k: 90 }),
+      ),
+    ])})`,
+  )
+  await js(
+    'new Promise((r) => setTimeout(() => { let n = 6; const f = () => (--n ? requestAnimationFrame(f) : r()); requestAnimationFrame(f) }, 100))',
+  )
   await send({ jackFlags: 0b111 })
   await until('Y and Z jacks in', async () => {
     const n = await rows()
@@ -3260,20 +3309,14 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await until('Sine patch enabled', () =>
     js(`${button('Sine patch')}?.disabled === false || null`),
   )
-  const settle = async () => {
-    let n = -1
-    for (;;) {
-      await sleep(300)
-      const m = await js('window.__sent.length')
-      if (m === n) return
-      n = m
-    }
-  }
   const sentBy = async (selector) => {
-    await settle()
+    await drainWire(js, 'window.__sent.length', {
+      what: 'before a click',
+      sends: false,
+    })
     await js('window.__sent = []')
     await click(selector)
-    await settle()
+    await drainWire(js, 'window.__sent.length', { what: selector, sends: true })
     return js('window.__sent')
   }
   const sine = await sentBy(button('Sine patch'))
@@ -3441,22 +3484,35 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   })
   await cdp('Runtime.enable')
   // render what audio.js would send a lab now, offline through the page's own worklet at 48 kHz, and meter it
-  await js(`window.labLevel = async (id) => {
-    const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
-    const lab = a.LABS.get(id), { gain } = a.messageFor(lab)
-    let worst = -Infinity
-    for (const scene of lab.measure?.() ?? [lab.scene()]) {
-      const secs = (scene.seconds ?? scene.loop ?? 0.8) + 0.05
-      const ctx = new OfflineAudioContext(1, Math.round(48000 * secs), 48000)
-      await ctx.audioWorklet.addModule(a.WORKLET)
-      const node = new AudioWorkletNode(ctx, 'chip', { outputChannelCount: [1], processorOptions: { module: await a.wasmModule } })
-      node.connect(ctx.destination)
-      // posted after rendering starts, or the message lands once it is over and the meter reads silence
-      ctx.suspend(0.01).then(() => { node.port.postMessage({ scene, gain, retrigger: true }); ctx.resume() })
-      worst = Math.max(worst, Y.momentaryMax((await ctx.startRendering()).getChannelData(0), 48000))
-    }
-    return worst
+  // one scene per evaluate: a lab with 18 scenes takes ~11 s to render, past one call's 15 s under load
+  await js(`window.labScenes = async (id) => {
+    const lab = (await import('/manual-doc/audio.js')).LABS.get(id)
+    window.__scenes = lab.measure?.() ?? [lab.scene()]
+    return window.__scenes.length
   }`)
+  await js(`window.labSceneLevel = async (id, k) => {
+    const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
+    const { gain } = a.messageFor(a.LABS.get(id)), scene = window.__scenes[k]
+    const secs = (scene.seconds ?? scene.loop ?? 0.8) + 0.05
+    const ctx = new OfflineAudioContext(1, Math.round(48000 * secs), 48000)
+    await ctx.audioWorklet.addModule(a.WORKLET)
+    const node = new AudioWorkletNode(ctx, 'chip', { outputChannelCount: [1], processorOptions: { module: await a.wasmModule } })
+    node.connect(ctx.destination)
+    // posted after rendering starts, or the message lands once it is over and the meter reads silence
+    ctx.suspend(0.01).then(() => { node.port.postMessage({ scene, gain, retrigger: true }); ctx.resume() })
+    return Y.momentaryMax((await ctx.startRendering()).getChannelData(0), 48000)
+  }`)
+  const labLevel = async (id) => {
+    const n = await js(`labScenes(${JSON.stringify(id)})`)
+    assert.ok(n > 0, `${id}: no scene to meter`)
+    let worst = -Infinity
+    for (let k = 0; k < n; k++)
+      worst = Math.max(
+        worst,
+        await js(`labSceneLevel(${JSON.stringify(id)}, ${k})`),
+      )
+    return worst
+  }
   // the voices lab plays by writes sent after its scene (keys, pitches): silent before them, sounding after
   const [beforeKeys, afterKeys] = await js(`(async () => {
     const a = await import('/manual-doc/audio.js'), Y = await import('/manual-doc/ym2612.js')
@@ -3515,7 +3571,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   ]
   const levels = []
   const meter = async (lab, state) => {
-    const l = await js(`labLevel(${JSON.stringify(lab)})`)
+    const l = await labLevel(lab)
     levels.push([`${lab} ${state}`, l])
     // LAB_LEVELS=1: each state's level before the gain, and after
     if (process.env.LAB_LEVELS) {
@@ -3574,7 +3630,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await js(
     `(() => { const i = [...document.querySelectorAll('#op-sliders label')].find((l) => / · tl /.test(l.textContent)).querySelector('input'); i.value = 127; i.dispatchEvent(new Event('input')) })()`,
   )
-  const silent = await js(`labLevel('oplab')`)
+  const silent = await labLevel('oplab')
   const silentGain = await js(
     `import('/manual-doc/audio.js').then((a) => a.messageFor(a.LABS.get('oplab')).gain)`,
   )
@@ -3641,9 +3697,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     })()`,
   })
   const setSel = (sel, v) =>
-    js(
-      `(() => { const s = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(v)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-    )
+    selectOption(js, `document.querySelector(${JSON.stringify(sel)})`, v, sel)
   const button = (txt) =>
     `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(txt)})`
   const status = () =>
@@ -3676,10 +3730,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await setSel('select[aria-label="Bank position 1"]', 'sys_harp')
   await tab('Editor')
   const before = await js('window.__sent.length')
-  await sleep(2000)
-  assert.ok(
-    (await js('window.__sent.length')) > before,
-    'the flash keeps sending on the Editor tab',
+  await until(
+    'the flash sending on the Editor tab',
+    async () => (await js('window.__sent.length')) > before || null,
   )
   await tab('System')
   assert.match(
@@ -3835,7 +3888,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     /accept the reset to factory/,
   )
   await js(`window.__sent = []; ${flashBtn}.click()`)
-  await sleep(800)
+  await drainWire(js, 'window.__sent.length', {
+    what: 'Flash unticked',
+    sends: false,
+    quietMs: 800,
+  })
   assert.equal(
     await js(`!!document.querySelector('.flasher.firmware .status')`),
     false,
@@ -3898,6 +3955,95 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     async () => (await warnText()) === null || null,
   )
 
+  // a .hex from disk says nothing of its layout: it asks like a release that resets, on every flash step
+  const UNSAID =
+    "This .hex does not say which memory layout its firmware uses: unless it is the module's, its patches, settings and bindings go back to factory. Calibration is kept."
+  const loadHex = async (entry, name) => {
+    const path = join(work, name)
+    writeFileSync(
+      path,
+      readFileSync(
+        new URL(`../public/firmware/${entry.file}`, import.meta.url),
+      ),
+    )
+    const { root } = await cdp('DOM.getDocument')
+    const { nodeId } = await cdp('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: '.flasher.firmware label.file input[type=file]',
+    })
+    assert.ok(nodeId, 'the Load .hex… input')
+    await cdp('DOM.setFileInputFiles', { nodeId, files: [path] })
+    await until(`${name} as the firmware`, () =>
+      js(
+        `${select}.selectedOptions[0]?.textContent === ${JSON.stringify(name)} || null`,
+      ),
+    )
+    await js('new Promise(requestAnimationFrame)')
+  }
+  const sysex = () => js(`window.__sent.filter((m) => m[0] === 0xf0).length`)
+  const sendBtn = `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Yes, send the firmware')`
+  const flashStatus = () =>
+    js(`document.querySelector('.flasher.firmware .status')?.textContent ?? ''`)
+  await openAdmin(record)
+  await pick(newer.id)
+  assert.equal(await warnText(), null, 'the release itself: no warning')
+  // the module runs the newest layout, the file is a build on another one
+  await loadHex(older, 'other layout.hex')
+  assert.equal(await warnText(), UNSAID, 'a .hex on another layout warns')
+  await until('Flash held back for the file', () =>
+    js(`${flashBtn}.disabled || null`),
+  )
+  assert.equal(await keepClaims(), 0, 'nothing says the patches are kept')
+  await js(`window.__sent = []; ${flashBtn}.click()`)
+  await drainWire(js, 'window.__sent.length', {
+    what: 'Flash unticked with the file',
+    sends: false,
+    quietMs: 800,
+  })
+  assert.equal(await flashStatus(), '', 'no flash started with the file')
+  assert.equal(await js('window.__sent.length'), 0, 'nothing sent unticked')
+  await js(`${warning}.querySelector('input[type=checkbox]').click()`)
+  await until('Flash enabled once the file is accepted', () =>
+    js(`${flashBtn}.disabled === false || null`),
+  )
+  // another file under the same name is another image: the tick does not carry over
+  await loadHex(newer, 'other layout.hex')
+  assert.equal(
+    await warnText(),
+    UNSAID,
+    'a .hex warns even when it is byte for byte a release on the module layout',
+  )
+  await until('the tick dropped with the new file', () =>
+    js(`${flashBtn}.disabled || null`),
+  )
+
+  // a release enters the bootloader unasked; a .hex loaded before the send step still has to be accepted
+  await openAdmin(record)
+  await pick(newer.id)
+  await js(`window.__sent = []; ${flashBtn}.click()`)
+  await until('the send step', () => js(`!!${sendBtn} || null`))
+  assert.equal(await sysex(), 1, 'the entry message only')
+  await loadHex(older, 'late pick.hex')
+  assert.equal(await warnText(), UNSAID)
+  await js(`${sendBtn}.click()`)
+  await until(
+    'the send refused',
+    async () => /✕ tick the box above/.test(await flashStatus()) || null,
+  )
+  await drainWire(js, 'window.__sent.length', {
+    what: 'the refused send',
+    sends: false,
+  })
+  assert.equal(await sysex(), 1, 'no firmware page sent past the unticked box')
+  assert.ok(await js(`!!${sendBtn}`), 'the send step stays, to retry')
+  await js(`${warning}.querySelector('input[type=checkbox]').click()`)
+  await js('new Promise(requestAnimationFrame)')
+  await js(`${sendBtn}.click()`)
+  await until(
+    'pages sent once accepted',
+    async () => (await sysex()) > 1 || null,
+  )
+
   // nothing known about the module: warn below the newest layout only
   await openAdmin(null)
   await pick(older.id)
@@ -3926,7 +4072,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   assert.equal(await warnText(), null, 'public, unknown module: no warning')
   await js('localStorage.clear()')
   ok(
-    `downgrade: ${older.label} over a module last flashed with ${newer.label} warns and sends nothing until ticked, then enters the bootloader; ICSP with Reset chosen does not ask; unknown module warns below ${first.version}'s layout on #admin, not on the public page`,
+    `reset warning: ${older.label} over a module last flashed with ${newer.label} warns and sends nothing until ticked, then enters the bootloader; a loaded .hex warns whatever it holds, at the Flash button and at the send step; ICSP with Reset chosen does not ask; unknown module warns below ${first.version}'s layout on #admin, not on the public page`,
   )
 }
 
@@ -4776,20 +4922,14 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   const entry = (name) =>
     `document.querySelector('#browser .instrument-entry a[title=${JSON.stringify(name)}]')`
-  const settle = async () => {
-    let n = -1
-    for (;;) {
-      await sleep(400)
-      const m = await js('window.__sent.length')
-      if (m === n) return
-      n = m
-    }
-  }
   const sentBy = async (action) => {
-    await settle()
+    await drainWire(js, 'window.__sent.length', {
+      what: 'before a pick',
+      sends: false,
+    })
     await js('window.__sent = []')
     await action()
-    await settle()
+    await drainWire(js, 'window.__sent.length', { what: 'a pick', sends: true })
     return js('window.__sent')
   }
   await openLibrary(INST_LIB)
@@ -5098,9 +5238,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
 
   // the backup on System holds the saved state; restore brings it back after a change
   const toSystem = async () => {
-    await click(
-      `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'System')`,
-    )
+    await toView('System')
     await unfold()
     await until('the Editor backup panel', () =>
       js(`!!document.querySelector('.editor-data button') || null`),
@@ -5123,9 +5261,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   assert.deepEqual(backup.library, state.library, 'and the library')
   assert.deepEqual(backup.bank, state.bank, 'and the instrument bank')
-  await click(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
-  )
+  await toView('Editor')
   await js(`window.prompt = (_, d) => d`)
   await act('patch', 'duplicate')
   await until('a third patch', async () =>
@@ -5189,9 +5325,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       `${name}: ${reason}`,
     ])
   }
-  await click(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,
-  )
+  await toView('Editor')
   await until('the editor', () =>
     js(`!!document.querySelector('section.patch nav.section-bar') || null`),
   )
@@ -5657,8 +5791,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
         windowsVirtualKeyCode: 27,
       })
   }
-  // past MidiIO's send throttle, so a CC1 that would go out has gone
-  const settle = () => sleep(400)
+  const ALL = 'window.__all.length'
+  // the queue drained; from: the CC1s (or `count`) must grow past it
+  const settle = (what, { from, count = 'window.__cc1.length' } = {}) =>
+    drainWire(js, count, { what, sends: from !== undefined, from })
   const pick = async (sid, cid, modifiers = 0) => {
     const { x, y } = await js(
       `(() => { const c = document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]; c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 } })()`,
@@ -5683,8 +5819,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     { disabled: true, pressed: 'false', title: TITLE.liveNoOut },
     'no MIDI Out: Live is there, off and disabled, and says why',
   )
-  await js(
-    `(() => { const s = document.querySelector('nav.midi select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'fout'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  await selectOption(
+    js,
+    `document.querySelector('nav.midi select.out')`,
+    'fout',
+    'MIDI Out',
   )
   await until(
     'Live enabled by the MIDI Out',
@@ -5701,11 +5840,11 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [3, 0],
   ])
     await pick(sid, cid)
-  await settle()
+  await settle('cell clicks with Live off')
   assert.deepEqual(await sent(), [], 'Live off: cell clicks send no CC1')
   await click(live)
   await until('Live on', async () => (await look()).pressed === 'true' || null)
-  await settle()
+  await settle('Live on', { from: 0 })
   assert.deepEqual(
     await sent(),
     [[0xb0, MOD_W_CC, SCENE_W_CC[3]]],
@@ -5724,7 +5863,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await js(
       `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
     )
-    await settle()
+    await settle(`the ${name} tab`)
   }
   const LIVE_BADGE = { text: 'LIVE', title: TITLE.liveBadge, inView: true }
   assert.deepEqual(
@@ -5735,7 +5874,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   for (const name of ['System', 'Tutorial', 'Editor']) {
     await toTab(name)
     await js('window.scrollTo(0, document.documentElement.scrollHeight)')
-    await settle()
+    await settle(`${name} scrolled`)
     assert.deepEqual(
       await badge(),
       LIVE_BADGE,
@@ -5768,7 +5907,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [TITLE.liveOn],
     'the Escape that trimmed a two-cell selection left the Live notice up',
   )
-  await settle()
+  await settle('the Escape')
   // those two picks re-sent D; the checks below count CC1 from the one before them
   await js('window.__cc1.splice(1)')
   await key('Escape')
@@ -5784,7 +5923,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   // the PATCH knob may have taken W meanwhile: every pick takes it back, same scene or not
   await pick(3, 4)
-  await settle()
+  await settle('another cell of D', { from: 1 })
   assert.deepEqual(
     (await sent()).slice(1),
     [[0xb0, MOD_W_CC, SCENE_W_CC[3]]],
@@ -5798,7 +5937,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   ]) {
     const before = (await sent()).length
     await pick(sid, cid)
-    await settle()
+    await settle(`scene ${'ABCD'[sid]}`, { from: before })
     assert.deepEqual(
       (await sent()).slice(before),
       [[0xb0, MOD_W_CC, SCENE_W_CC[sid]]],
@@ -5808,7 +5947,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   const once = async (what, sid, act) => {
     const before = (await sent()).length
     await act()
-    await settle()
+    await settle(what, { from: before })
     assert.deepEqual(
       (await sent()).slice(before),
       [[0xb0, MOD_W_CC, SCENE_W_CC[sid]]],
@@ -5847,8 +5986,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     [true, false, false, false],
     'scene A sounds and its letter says so',
   )
+  const ctrlFrom = (await sent()).length
   await pick(3, 2, 2)
-  await settle()
+  await settle('ctrl+click D', { from: ctrlFrom })
   assert.deepEqual(
     [(await sent()).at(-1), await sounding()],
     [
@@ -5857,8 +5997,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     ],
     'ctrl+click a cell of scene D: D sounds, A stays selected',
   )
+  const ctrlBFrom = (await sent()).length
   await pick(1, 1, 2)
-  await settle()
+  await settle('ctrl+click B', { from: ctrlBFrom })
   assert.deepEqual(
     [(await sent()).at(-1), await sounding()],
     [
@@ -5874,7 +6015,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   for (const sid of [3, 0, 2]) {
     const before = (await sent()).length
     await click(letterButton(sid))
-    await settle()
+    await settle(`letter ${'ABCD'[sid]}`, { from: before })
     assert.deepEqual(
       [(await sent()).slice(before), await sounding(), await selected()],
       [
@@ -5890,7 +6031,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     const before = (await sent()).length
     const lit = await sounding()
     await act()
-    await settle()
+    await settle(what)
     assert.deepEqual(
       [(await sent()).slice(before), await sounding()],
       [[], lit],
@@ -5924,7 +6065,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     await js(
       `(() => { const s = ${rcSelect}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${to}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
     )
-    await settle()
+    await settle(`receive channel ${to}`, { from, count: ALL })
     assert.deepEqual(
       (await js('window.__all')).slice(from),
       [
@@ -5937,18 +6078,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   // SYNC: W is outside the CRC, so Live parks it again after the receive channel the sync sends
   const syncFrom = await js('window.__all.length')
   await click(`document.querySelector('a[title="Sync MIDI"]')`)
-  let syncLen = -1
-  await until(
-    'the SYNC drained',
-    async () => {
-      await sleep(1000)
-      const n = await js('window.__all.length')
-      const still = n === syncLen && n > syncFrom
-      syncLen = n
-      return still || null
-    },
-    60000,
-  )
+  await drainWire(js, ALL, { what: 'the SYNC', sends: true, from: syncFrom })
   const synced = (await js('window.__all')).slice(syncFrom)
   const rcAt = synced.findLastIndex(
     ([s, cc]) => s === (0xb0 | rc.ch) && cc === rc.cc,
@@ -5967,7 +6097,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   await js('window.__plug(false)')
   await until('Live disabled', async () => (await look()).disabled || null)
   await pick(2, 4)
-  await settle()
+  await settle('unplugged')
   assert.deepEqual(
     [(await sent()).slice(before), await sounding()],
     [[], [false, false, false, false]],
@@ -5976,7 +6106,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   assert.equal(await badge(), null, 'unplugged: no LIVE badge')
   await js('window.__plug(true)')
   await until('Live enabled', async () => !(await look()).disabled || null)
-  await settle()
+  await settle('plugged back', { from: before })
   assert.deepEqual(
     [(await sent()).slice(before), await sounding()],
     [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
@@ -5984,15 +6114,18 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   // another Out picked: Live parks that device too, and again the first one when it comes back
   const pickOut = (id) =>
-    js(
-      `(() => { const s = document.querySelector('nav.midi select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${id}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+    selectOption(
+      js,
+      `document.querySelector('nav.midi select.out')`,
+      id,
+      'MIDI Out',
     )
   // the firmware's RELEASE_W: CC116 on its commands channel, 16
   const RELEASE_W = [0xbf, 0x74, 0x00]
   const onFout = (await sent()).length
   const allFout = await js('window.__all.length')
   await pickOut('fother')
-  await settle()
+  await settle('another Out', { from: allFout, count: ALL })
   assert.deepEqual(
     [
       (await js('window.__all')).slice(allFout),
@@ -6007,7 +6140,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'Out switched to another device: the first is released to its knob, the new one gets one CC1 for C, and C sounds',
   )
   await pickOut('fout')
-  await settle()
+  await settle('back on the first Out', { from: onFout })
   assert.deepEqual(
     [
       (await sent()).slice(onFout),
@@ -6031,9 +6164,9 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     async () => !(await look()).disabled || null,
   )
   await js(`${live}.click()`)
-  await settle()
+  await settle('Live off while unplugged')
   await js('window.__plug(true)')
-  await settle()
+  await settle('plugged back after Live off', { from: allBack, count: ALL })
   assert.deepEqual(
     (await js('window.__all')).slice(allBack),
     [RELEASE_W],
@@ -6041,10 +6174,10 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   await pickOut('fout')
   await js(`${live}.click()`)
-  await settle()
+  await settle('Live on')
   // a drag plays its start from the first move: no scene that nobody picked
   await pick(3, 1)
-  await settle()
+  await settle('D2 followed')
   const beforeDrag = (await sent()).length
   const cellAt = (sid, cid) =>
     js(
@@ -6063,7 +6196,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       button: 'left',
       clickCount: type === 'mouseMoved' ? 0 : 1,
     })
-  await settle()
+  await settle('mid-drag', { from: beforeDrag })
   assert.deepEqual(
     [(await sent()).slice(beforeDrag), await sounding()],
     [[[0xb0, MOD_W_CC, SCENE_W_CC[2]]], [false, false, true, false]],
@@ -6076,7 +6209,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     button: 'left',
     clickCount: 1,
   })
-  await settle()
+  await settle('drag released')
   assert.equal(
     (await sent()).length,
     beforeDrag + 1,
@@ -6084,7 +6217,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   // a drag across cells of the scene already sounding: one CC1, at its start
   await pick(1, 0)
-  await settle()
+  await settle('B1 followed')
   const beforeB = (await sent()).length
   const path = [
     await cellAt(1, 1),
@@ -6112,7 +6245,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
       y,
       button: 'left',
     })
-    await settle()
+    await settle('dragging over B')
   }
   await cdp('Input.dispatchMouseEvent', {
     type: 'mouseReleased',
@@ -6121,7 +6254,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     button: 'left',
     clickCount: 1,
   })
-  await settle()
+  await settle('drag over B released', { from: beforeB })
   assert.deepEqual(
     [
       (await sent()).slice(beforeB),
@@ -6135,13 +6268,13 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   // a reload keeps the cell last clicked: B1 and D3 selected, D3 clicked last, D plays after it
   await pick(1, 0)
   await pick(3, 2, 2)
-  await settle()
+  await settle('D3 clicked last')
   await reloaded(
     () => cdp('Page.reload'),
     'the editor after reload',
     `!!${live} && !${live}.disabled`,
   )
-  await settle()
+  await settle('after the reload', { from: 0 })
   assert.deepEqual(
     [await sent(), await sounding()],
     [[[0xb0, MOD_W_CC, SCENE_W_CC[3]]], [false, false, false, true]],
@@ -6149,7 +6282,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   // a selected cell clicked again opens the library: back to one cell of A through an unselected one
   await pick(0, 2)
-  await settle()
+  await settle('A3 picked')
   assert.equal(
     await js(`localStorage.getItem(${JSON.stringify(STORAGE_KEY.live)})`),
     '1',
@@ -6160,7 +6293,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     `!!${live} && !${live}.disabled`,
   )
   assert.equal((await look()).pressed, 'true', 'Live on survives a reload')
-  await settle()
+  await settle('after the reload with Live on', { from: 0 })
   assert.deepEqual(
     await sent(),
     [[0xb0, MOD_W_CC, SCENE_W_CC[0]]],
@@ -6177,7 +6310,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'Live off',
     async () => (await look()).pressed === 'false' || null,
   )
-  await settle()
+  await settle('Live off', { from: allOn, count: ALL })
   assert.deepEqual(
     [(await js('window.__all')).slice(allOn), await sounding()],
     [[RELEASE_W], [false, false, false, false]],
@@ -6185,7 +6318,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
   )
   // with Live off a letter plays nothing and says how to hear it; a double-click still selects
   await click(letterButton(1))
-  await settle()
+  await settle('letter B with Live off')
   assert.deepEqual(
     [
       (await js('window.__all')).slice(allOn + 1),
@@ -6196,7 +6329,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     'Live off: a click on letter B sends nothing, lights nothing, and its title says to switch Live on',
   )
   await pick(2, 1)
-  await settle()
+  await settle('a pick with Live off')
   assert.equal((await sent()).length, 1, 'Live switched off sends nothing')
   for (const name of ['System', 'Tutorial', 'Editor']) {
     await toTab(name)
@@ -6239,7 +6372,7 @@ ok('an unreadable save is kept across reloads and cleared only by Dismiss')
     `!!${live} && !${live}.disabled`,
   )
   assert.equal((await look()).pressed, 'false', 'Live off survives a reload')
-  await settle()
+  await settle('a reload with Live off')
   assert.deepEqual(await sent(), [], 'Live off: a reload sends no CC1')
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
     identifier: fake.identifier,
@@ -7339,22 +7472,8 @@ const openPage = async () => {
     t.js(
       `(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return { asks: e.defaultPrevented, busy: !!document.querySelector('.midi-panel i.active') } })()`,
     )
-  // a SYNC's length scales with the runner's timers: give up only when the queue stops moving
-  const drained = async (t, what) => {
-    let sent = -1
-    let moved = Date.now()
-    for (;;) {
-      const l = await leaving(t)
-      if (!l.busy) return l
-      const now = await t.js('window.__sent.length')
-      if (now !== sent) [sent, moved] = [now, Date.now()]
-      assert.ok(
-        Date.now() - moved < 3000,
-        `${what}: the MIDI Out light on, nothing sent for 3 s (${sent} out)`,
-      )
-      await sleep(100)
-    }
-  }
+  const drained = (t, what, sends = false, from = 0) =>
+    drainWire(t.js, 'window.__sent.length', { what, sends, from })
   const load = async (t, url = `${ORIGIN}/`) => {
     await t.cdp('Page.navigate', { url })
     await until('the editor', () => t.js(EDITOR)).catch(async (e) => {
@@ -7390,8 +7509,9 @@ const openPage = async () => {
   // the MIDI Out light shows queue activity: it must not flash for messages that never leave
   const WATCH_LED = `window.__ledLit = false; new MutationObserver(() => { if (document.querySelector('.midi-panel i.active')) window.__ledLit = true }).observe(document.querySelector('.midi-panel'), { subtree: true, attributes: true, childList: true })`
   await js(WATCH_LED)
+  const sent1 = await js('window.__sent.length')
   await setValue(tab1, 60)
-  await settle()
+  await drained(tab1, 'an edit in the owning tab', true, sent1)
   const after1 = await saved()
   await until('the edit in the owning tab to reach the fake MIDI Out', () =>
     js('window.__sent.length > 0 || null'),
@@ -7402,7 +7522,7 @@ const openPage = async () => {
     'fixture: the MIDI Out light flashes for what the owner sends',
   )
   await setValue(tab2, 20)
-  await settle()
+  await drained(tab2, 'an edit in the read-only tab')
   assert.equal(
     await saved(),
     after1,
@@ -7437,7 +7557,7 @@ const openPage = async () => {
     tab2.js(`(${NOTE} && !${NOTE}.disabled) || null`),
   )
   await tab2.js(`${NOTE}.click()`)
-  await settle()
+  await drained(tab2, 'VERIFY, Live and the test note in the read-only tab')
   assert.deepEqual(
     await tab2.js('window.__sent'),
     [],
@@ -7499,7 +7619,7 @@ const openPage = async () => {
   )
   await readOnly(tab1, 'tab 1 read-only after the take-over')
   await setValue(tab2, 33)
-  await settle()
+  await drained(tab2, 'an edit in tab 2 after the take-over', true)
   const after2 = await saved()
   assert.notEqual(after2, after1, 'tab 2 now saves')
   assert.ok(
@@ -7508,7 +7628,7 @@ const openPage = async () => {
   )
   const atHandover = await js('window.__sent.length')
   await setValue(tab1, 99)
-  await settle()
+  await drained(tab1, 'an edit in tab 1 after the take-over')
   assert.equal(await saved(), after2, 'tab 1 saves nothing once taken over')
   assert.equal(
     await js('window.__sent.length'),
@@ -7973,9 +8093,7 @@ const openPage = async () => {
     })()`,
   })
   const setSel = (sel, v) =>
-    js(
-      `(() => { const s = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(v)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-    )
+    selectOption(js, `document.querySelector(${JSON.stringify(sel)})`, v, sel)
   const button = (txt) =>
     `[...document.querySelectorAll('.tuning-check button')].find((b) => b.textContent.trim() === ${JSON.stringify(txt)})`
   const verdict = () =>
@@ -8210,17 +8328,18 @@ const openPage = async () => {
   )
   const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
   await reloaded(() => cdp('Page.reload'), 'the editor after reload', EDITOR)
+  const RATE_WINDOW_MS = 2000
   const rate = async () => {
     await js('window.__sent = []')
     await js(`document.querySelector('a[title="Sync MIDI"]').click()`)
-    await sleep(2000)
-    return (await js('window.__sent.length')) / 2
+    await sleep(RATE_WINDOW_MS)
+    return (await js('window.__sent.length')) / (RATE_WINDOW_MS / 1000)
   }
   const visible = await rate()
-  await js(
-    `new Promise((r) => { const t = () => document.querySelector('.midi-panel i.active') ? setTimeout(t, 50) : r(); t() })`,
-  )
-  await sleep(1500) // the first SYNC drains
+  await drainWire(js, 'window.__sent.length', {
+    what: 'the first SYNC',
+    sends: false,
+  })
   const front = await openPage()
   await front.cdp('Page.bringToFront')
   await until('the editor hidden behind another tab', () =>
@@ -8313,9 +8432,7 @@ const openPage = async () => {
   const EDITOR = `!!document.querySelector('button[title="${TITLE.browse}"]')`
   await reloaded(() => cdp('Page.reload'), 'the editor with two Outs', EDITOR)
   const pick = (v) =>
-    js(
-      `(() => { const s = document.querySelector('select.out'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(v)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-    )
+    selectOption(js, `document.querySelector('select.out')`, v, 'MIDI Out')
   const out = () => js(`document.querySelector('select.out').value`)
   const ALG = (n) =>
     `document.querySelector('.algo-strip button[aria-label="algorithm ${n}"]')`
@@ -8326,13 +8443,21 @@ const openPage = async () => {
   await until('o1 picked', async () => ((await out()) === 'o1' ? true : null))
   // Live on o1, o1 unplugged and back: no release, one take
   const LIVE = `document.querySelector('nav.section-bar button[aria-label="live"]')`
+  const liveFrom = await js('window.__sent.length')
   await click(LIVE)
-  await sleep(400)
+  await drainWire(js, 'window.__sent.length', {
+    what: 'Live on o1',
+    sends: true,
+    from: liveFrom,
+  })
   await js(`window.__unplug('o1')`)
-  await sleep(300)
+  await drainWire(js, 'window.__sent.length', {
+    what: 'o1 unplugged',
+    sends: false,
+  })
   await js('window.__sent = []')
   await js(`window.__replug('o1')`)
-  await sleep(500)
+  await drainWire(js, 'window.__sent.length', { what: 'o1 back', sends: true })
   const after = await js('window.__sent')
   const release = ['o1', 0xb0 + releaseMessage()[0], releaseMessage()[1], 0]
   assert.ok(
@@ -8361,7 +8486,10 @@ const openPage = async () => {
   )
   await js('window.__sent = []')
   await click(ALG(5))
-  await sleep(400)
+  await drainWire(js, 'window.__sent.length', {
+    what: 'an edit with Not Connected',
+    sends: false,
+  })
   assert.deepEqual(await js('window.__sent'), [], 'and an edit went out to it')
 
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
@@ -8431,7 +8559,10 @@ const openPage = async () => {
     LOST,
     'the tab taken over says nothing of the SYNC it could not finish',
   )
-  await sleep(500)
+  await drainWire(other.js, 'window.__sent.length', {
+    what: 'the new owner',
+    sends: false,
+  })
   assert.equal(
     await other.js('window.__sent.length'),
     0,
@@ -8491,18 +8622,17 @@ const openPage = async () => {
   )
   const kept = () =>
     other.js(
-      `[localStorage.getItem(${SK.unreadable}), localStorage.getItem(${JSON.stringify(STORAGE_KEY.lastStateUnreadableMore)})].join('\\n')`,
+      `[localStorage.getItem(${SK.unreadable}), localStorage.getItem(${SK.unreadableMore})].join('\\n')`,
     )
   // the boot notice for the one earlier save shows first; the take-over turns it into two
-  const TWO = /^2 saved editor states could not be loaded here/
   const notice = await untilText(
     'the rescue notice after the take-over',
     () => other.js(RESCUE),
-    TWO,
+    TWO_SAVES_KEPT,
   )
   assert.match(
     notice,
-    TWO,
+    TWO_SAVES_KEPT,
     'the take-over set the newer save aside without a word',
   )
   // an edit saves the fresh state over lastState: the newer save must still be kept
@@ -8606,15 +8736,8 @@ const openPage = async () => {
       if (was.get(`${ch}:${cc}`) !== v) want[`${ch}:${cc}`] = v
     return want
   }
-  const settle = async () => {
-    let n = -1
-    await until('the MIDI queue drained', async () => {
-      const now = await js('window.__sent.length')
-      const still = now === n
-      n = now
-      return still || null
-    })
-  }
+  const settle = (what, sends = false) =>
+    drainWire(js, 'window.__sent.length', { what, sends })
   const sceneOrigins = (s, sid) =>
     s.patches[s.pid].scenes[sid].channels.map((c) => s.library[c.origin].name)
 
@@ -8786,7 +8909,7 @@ const openPage = async () => {
     const s = await saved()
     return sceneOrigins(s, 2).join() === kit.voices.join() ? s : null
   })
-  await settle()
+  await settle('Drum Kit into C', true)
   for (const sid of [0, 1, 3])
     assert.deepEqual(
       filled.patches[filled.pid].scenes[sid],
@@ -8839,7 +8962,7 @@ const openPage = async () => {
       ? s
       : null
   })
-  await settle()
+  await settle('undo of Drum Kit', true)
   assert.equal(
     undone.patches[undone.pid].scenes[2].channels[3].operators[3].tl,
     41,
@@ -8855,7 +8978,7 @@ const openPage = async () => {
     const s = await saved()
     return s.settings.stp === 5 ? s : null
   })
-  await settle()
+  await settle('Set SEQ', true)
   assert.deepEqual(
     seq.settings.sequence,
     Array.from({ length: 6 }, (_, v) =>
@@ -8919,13 +9042,13 @@ const openPage = async () => {
   const clearSteps = `document.querySelector('button[aria-label="Clear every step"]')`
   await setPm(PLAY_MODE_NAMES.indexOf('SEQ'))
   await until('the sequencer', () => js(`!!${clearSteps} || null`))
-  await settle()
+  await settle('SEQ mode')
   await js(`window.__sent = []; ${clearSteps}.click()`)
   const cleared = await until('the sequence cleared', async () => {
     const s = await saved()
     return s.settings.sequence.flat().every((v) => v === 0) ? s : null
   })
-  await settle()
+  await settle('Clear every step', true)
   assert.deepEqual(
     cleared.settings.sequence,
     seq.settings.sequence.map((steps) => steps.map(() => 0)),
@@ -9047,15 +9170,8 @@ const openPage = async () => {
       if (was.get(`${ch}:${cc}`) !== v) want[`${ch}:${cc}`] = v
     return want
   }
-  const settle = async () => {
-    let n = -1
-    for (;;) {
-      await sleep(150)
-      const m = await js('window.__sent.length')
-      if (m === n) return
-      n = m
-    }
-  }
+  const settle = (what, sends = false, from = 0) =>
+    drainWire(js, 'window.__sent.length', { what, sends, from })
   // the emulated module: the editor's state at load, then every parameter CC sent since
   let model = new Map()
   let fed = 0
@@ -9066,23 +9182,31 @@ const openPage = async () => {
         model.set(`${d[0] & 15}:${d[1]}`, d[2])
     fed = sent.length
   }
-  const inSync = async (what) => {
-    await settle()
+  const offModel = async () => {
     await feed()
     const s = await saved()
-    const off = params(s).filter(
-      ([ch, cc, v]) => model.get(`${ch}:${cc}`) !== v,
-    )
+    return [
+      s,
+      params(s).filter(([ch, cc, v]) => model.get(`${ch}:${cc}`) !== v),
+    ]
+  }
+  // waits for the module to catch up, then for the queue to drain: a later send must not undo it
+  const inSync = async (what) => {
+    await until(what, async () =>
+      (await offModel())[1].length ? null : true,
+    ).catch(() => {})
+    await settle(what)
+    const [s, off] = await offModel()
     assert.deepEqual(off, [], `${what}: the module holds what the editor shows`)
     return s
   }
   // the CCs sent by `run`, last value per channel:cc
-  const sentBy = async (run) => {
-    await settle()
+  const sentBy = async (run, sends = true) => {
+    await settle('before a step')
     await feed()
     const from = fed
     await run()
-    await settle()
+    await settle('a step', sends, from)
     const sent = await js('window.__sent')
     const m = {}
     for (const d of sent.slice(from))
@@ -9250,7 +9374,7 @@ const openPage = async () => {
 
   // the library: Save as…, Save and rename are steps too; none of them sends a CC
   await js(`window.prompt = (_, d) => d`)
-  const libSent = await sentBy(() => click(action(TITLE.copyInstrument)))
+  const libSent = await sentBy(() => click(action(TITLE.copyInstrument)), false)
   const savedAs = await changed(withAl, 'Save as…')
   const copyId = cellOf(savedAs, 1, 1).origin
   assert.equal(savedAs.library[copyId].system, false, 'B2 plays the new copy')

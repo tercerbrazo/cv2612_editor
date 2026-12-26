@@ -1,6 +1,8 @@
 import { proxy } from 'valtio'
 import { subscribe } from 'valtio/vanilla'
+import { currentTarget, fwTargetUi } from './fwTargetStore.ts'
 import { ownsEditor, tabOwner } from './tab-owner.ts'
+import { ccKnownBy } from './utils/fwFeatures.ts'
 import { paceAfter } from './utils/pace.ts'
 import { PEDAL_CC, PEDAL_DOWN_MIN } from './utils/playModes.gen.ts'
 import { COMMANDS_CHANNEL } from './utils/settingsCC.ts'
@@ -257,7 +259,7 @@ const tick = () => {
 }
 
 // to a device other than the selected one: Live lets go of the module it held before a switch
-// false when that device is not there: nothing queued
+// false when that device is not there, or the target firmware does not know the CC: nothing queued
 const sendCCTo = (
   id: string,
   channel: number,
@@ -274,6 +276,10 @@ const sendCCTo = (
   const msg = [0xb0 + channel, number, value]
   // a masked undefined or 128 would go out as a valid 0
   if (!isCC(channel, number, value)) throw new Error(`not a CC: ${msg}`)
+  if (!ccKnownBy(currentTarget().version, channel, number)) {
+    fwTargetUi.dropped++
+    return false
+  }
   queue.delete(key)
   queue.set(key, { out: id, msg })
   if (!pump) pump = paceAfter(MINIMUM_THROTTLE, tick)

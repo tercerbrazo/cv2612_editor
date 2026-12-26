@@ -156,5 +156,5 @@ assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
   'ok - New, Rename and Duplicate with a taken name number it, for instruments and patches; no dialog',
 )
-b.close()
+await b.close()
 process.exit(0)

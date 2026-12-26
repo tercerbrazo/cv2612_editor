@@ -12,6 +12,7 @@ import {
   OPERATOR_PARAMS,
 } from './enums'
 import { defaultAt, userBankEntries } from './flasher/bank'
+import { currentTarget } from './fwTargetStore'
 import initialLibraryJson from './instruments.json'
 import MidiIO from './midi-io'
 import scenePresetsJson from './scenePresets.json'
@@ -588,7 +589,8 @@ const resetOperator = (op: OperatorId) => {
 }
 
 // after the queue drains: a CRC taken while an edit waits would differ from what the module holds
-const sendCrc32 = () => MidiIO.sendWhenIdle(() => crcMessages(state))
+const sendCrc32 = () =>
+  MidiIO.sendWhenIdle(() => crcMessages(state, currentTarget().version))
 
 // a save while edits are still queued would store a half-sent state
 const saveState = async () => {

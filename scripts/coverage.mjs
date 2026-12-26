@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { writeJson } from './biome-json.mjs'
+import { missingCoverage } from './suites.mjs'
 
 const ROOT = new URL('../', import.meta.url)
 const BASELINE = new URL('scripts/coverage-baseline.json', ROOT)
@@ -277,6 +278,14 @@ for (const pkg of ['vite', 'rollup', 'typescript']) {
     `node_modules/${pkg} is ${installed}, yarn.lock pins ${locked}: run YARN_NODE_LINKER=node-modules yarn install`,
   )
   toolchain[pkg] = locked
+}
+if (suite === 'browser') {
+  const missing = missingCoverage(readdirSync(dir))
+  assert.deepEqual(
+    missing,
+    [],
+    `${dir}: no coverage from ${missing.join(', ')}; run every browser suite with BROWSER_COVERAGE=${dir} (yarn test:browser-checks)`,
+  )
 }
 const scripts = load(dir)
 assert.ok(

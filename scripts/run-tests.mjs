@@ -5,14 +5,11 @@ import { readdirSync } from 'node:fs'
 
 import { BROWSER_SUITES, SUITES } from './suites.mjs'
 
-// not unit suites: the browser ones need a built app and Chrome (npm run test:browser, test:browser-flash)
-const ELSEWHERE = new Set([
-  'scripts/test-browser.mjs',
-  'scripts/test-browser-flash.mjs',
-  // its own CI step: runs suites against mutants
-  'scripts/test-mutations.mjs',
-])
+// its own CI step: runs suites against mutants
+const ELSEWHERE = new Set(['scripts/test-mutations.mjs'])
 const TIMEOUT_MS = 300_000
+// test-browser.mjs alone takes minutes, longer under BROWSER_COVERAGE
+const BROWSER_TIMEOUT_MS = 1_800_000
 // the tools, not the editor: NODE_V8_COVERAGE would only record tsc and biome
 const UNMEASURED = new Set(['lint', 'typecheck'])
 const { NODE_V8_COVERAGE: _, ...QUIET_ENV } = process.env
@@ -51,7 +48,14 @@ const run = ([name, cmd, ...argv]) =>
     child.stderr.on('data', (d) => {
       out += d
     })
-    const timer = setTimeout(() => child.kill('SIGKILL'), TIMEOUT_MS)
+    // SIGTERM first: a browser suite's exit handler kills its Chrome and vite, which hold the build lock
+    const timer = setTimeout(
+      () => {
+        child.kill('SIGTERM')
+        setTimeout(() => child.kill('SIGKILL'), 10_000).unref()
+      },
+      pool === BROWSER_SUITES ? BROWSER_TIMEOUT_MS : TIMEOUT_MS,
+    )
     const done = (code, why) => {
       clearTimeout(timer)
       resolve({ name, code, why, out, s: (performance.now() - t0) / 1000 })
