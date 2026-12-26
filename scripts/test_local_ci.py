@@ -191,7 +191,9 @@ def test_synthetic_run():
                   ["remote", "add", "origin", "https://example.com/owner/repo.git"]):
             subprocess.run(git + c, check=True)
         lock = pathlib.Path(tmp, "gate.lock")
-        env = dict(os.environ, CV2612_LOCAL_CI_CONFIG=str(pathlib.Path(tmp, "config.json")), CV2612_GATE_LOCK=str(lock))
+        # a caller's own ports (a gate exporting them) must not stand in for the runner's
+        env = dict(os.environ, **dict.fromkeys(lc.PORT_ENV, "1"),
+                   CV2612_LOCAL_CI_CONFIG=str(pathlib.Path(tmp, "config.json")), CV2612_GATE_LOCK=str(lock))
         pathlib.Path(tmp, "config.json").write_text("{}")
         held = open(lock, "a")
         fcntl.flock(held, fcntl.LOCK_EX)

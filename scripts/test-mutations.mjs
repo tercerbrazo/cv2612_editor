@@ -402,6 +402,20 @@ const MUTATIONS = [
     ['browser'],
   ],
   [
+    'more menu: a press outside leaves it open',
+    'src/more-menu.tsx',
+    '        setOpen(false)\n    }\n    document.addEventListener',
+    '        void t\n    }\n    document.addEventListener',
+    ['browser'],
+  ],
+  [
+    'more menu: its pending focus assumes the menu is still there',
+    'src/more-menu.tsx',
+    `      ...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??\n        []),`,
+    `      ...(menu.current as HTMLDivElement).querySelectorAll<HTMLElement>('[role="menuitem"]'),`,
+    ['browser'],
+  ],
+  [
     'axis mark: the last bound axis wins',
     'src/utils/drivingAxis.ts',
     'const driving = DRIVING_AXIS[pm]?.[mask]',
