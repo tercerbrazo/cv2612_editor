@@ -337,7 +337,7 @@ const ui = () =>
       holding: !!document.querySelector('button.hold.playing'),
       learn: !!document.querySelector('.learn-hint'),
       selected: document.querySelectorAll('.instruments > table.instruments-matrix td.cell.active').length,
-      tab: document.querySelector('nav.view-tabs a.active')?.textContent.trim(),
+      tab: document.querySelector('.app-header a[data-view].active')?.textContent.trim(),
       lastCell: localStorage.getItem(${JSON.stringify(STORAGE_KEY.lastCell)}),
       modPlugged: JSON.parse(sessionStorage.getItem('plugged') || '{"mod":true}').mod,
     }
@@ -986,8 +986,8 @@ async function session(seed) {
       2,
       'tab',
       async () => {
-        const t = pick(['System', 'Tutorial', 'Editor', 'Editor'])
-        const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(t)})`
+        const t = pick(['System', 'Manual', 'Editor', 'Editor'])
+        const tab = `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(t)})`
         await js(watchClick(tab))
         const ok = await click(tab)
         return ok && `tab ${t}${(await js(CLICK_HIT)) ? '' : ' (click missed)'}`

@@ -23,8 +23,6 @@ import { modelHz, TEST_NOTES } from '../src/diagnostics/tuning.ts'
 import { COMMANDS_CHANNEL, MidiChannelEnum } from '../src/enums.ts'
 import { BANK_LR, readBank, withUserBank } from '../src/flasher/bank.ts'
 import {
-  CHANGELOG_FILE,
-  changelogUrl,
   imageFromHex,
   parseCatalog,
   versionKey,
@@ -53,9 +51,11 @@ import {
   EVENT_RESTORE,
   EVENT_SLOT_SHIFT,
 } from '../src/utils/fwProtocol.gen.ts'
+import { changelogUrl, DEFAULT_LANG } from '../src/utils/lang.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { NAME_MAX } from '../src/utils/names.ts'
+import { CHANGELOG_FILE } from '../src/utils/pages.ts'
 import { getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import {
@@ -91,11 +91,13 @@ import {
 } from '../src/utils/shareLink.ts'
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { buildStateMessages, paramMessage } from '../src/utils/syncMessages.ts'
+import { VERSION } from '../src/utils/version.gen.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
 import {
   clickThrough,
   drainWire,
   FW_MAIN_TARGET,
+  SPANISH_BROWSER,
   selectOption,
   servesBuild,
 } from './browser-harness.mjs'
@@ -118,6 +120,7 @@ import {
   keyPayload,
   frame as telemetryFrame,
 } from './telemetry-frames.mjs'
+import { readTheme } from './theme.mjs'
 import {
   ALLOW,
   auditPage,
@@ -271,6 +274,7 @@ const chrome = start('chrome', findChrome(), [
   // the ▶ and MIDI In checks play real audio; keep it off the speakers
   '--mute-audio',
   '--window-size=1500,900',
+  ...SPANISH_BROWSER,
   'about:blank',
 ])
 const portFile = join(profile, 'DevToolsActivePort')
@@ -583,7 +587,14 @@ const unfold = async () => {
 const tutorialLoaded = (hash = '') =>
   `(() => { const w = document.querySelector('iframe.manual-frame')?.contentWindow; return (w?.location.pathname === ${JSON.stringify(MANUAL_FILE)} && w.location.hash === ${JSON.stringify(hash)} && w.document.readyState === 'complete') || null })()`
 const toView = async (name) => {
-  const tab = `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
+  const tab = `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
+  // Monitor sits in the ⋯ menu: open it the way a user does
+  if (await js(`!!${tab}.closest('[role="menu"][hidden]')`)) {
+    await click(`document.querySelector('.more-menu > button')`)
+    await until(`the menu holding ${name}`, () =>
+      js(`!${tab}.closest('[role="menu"][hidden]') || null`),
+    )
+  }
   const dropped = await clickThrough(
     js,
     click,
@@ -698,6 +709,177 @@ assert.ok(
 ok(
   `${sweepEditor.n} editor, ${sweepBrowser.n} instrument-browser and ${sweepSystem.n} System controls readable under the pointer (>= ${MIN_CONTRAST}:1)`,
 )
+
+// the header: Editor and System centred, the active one bright and bold; Manual and, for admin, ⋯ › Monitor
+{
+  await open(null)
+  const header = () =>
+    js(`(() => {
+      const h = document.querySelector('.app-header')
+      const look = (a) => { const c = getComputedStyle(a), r = a.getBoundingClientRect(); return { name: a.textContent.trim(), weight: c.fontWeight, color: c.color, size: c.fontSize, shadow: c.boxShadow, top: r.top, height: r.height } }
+      return {
+        landmark: h.querySelector('nav.view-tabs')?.getAttribute('aria-label') ?? null,
+        areas: [...h.querySelectorAll('nav.view-tabs a[data-view]')].map((a) => a.textContent.trim()),
+        end: [...h.querySelectorAll('.header-end > a')].map((a) => a.textContent.trim()),
+        current: [...h.querySelectorAll('[aria-current="page"]')].map((a) => a.textContent.trim()),
+        looks: [...h.querySelectorAll('nav.view-tabs a, .header-end > a')].map(look),
+        menu: !!h.querySelector('.more-menu'),
+        selects: h.querySelectorAll('select').length,
+      }
+    })()`)
+  // the MIDI bar and System's output row, where main has them
+  const midi = `({
+    bar: [...document.querySelectorAll('section.panel.midi-panel > nav.midi > .field > .caption')].map((c) => c.textContent.trim()),
+    out: !!document.querySelector('section.panel.midi-panel > nav.midi > .field > select.out'),
+    system: [...document.querySelectorAll('.system-page > .system-midi > select')].length,
+  })`
+  const first = await header()
+  assert.equal(first.landmark, 'Work areas', 'the areas are a named nav')
+  assert.deepEqual(first.areas, ['Editor', 'System'], 'centred areas')
+  assert.deepEqual(first.end, ['Manual'], 'right side: Manual')
+  assert.equal(first.menu, false, 'no ⋯ without admin: nothing to hold')
+  assert.equal(first.selects, 0, 'no MIDI control in the header')
+  const hex = readTheme()['pure-white'].slice(1)
+  const pairs = hex.length === 3 ? [...hex].map((c) => c + c) : hex.match(/../g)
+  const BRIGHT = `rgb(${pairs.map((h) => Number.parseInt(h, 16)).join(', ')})`
+  const boxes = new Map()
+  for (const view of ['System', 'Manual', 'Editor']) {
+    await toView(view)
+    const h = await header()
+    assert.deepEqual(h.current, [view], `${view}: aria-current on it alone`)
+    const tab = h.looks.find((l) => l.name !== view && l.name !== 'Manual')
+    for (const l of h.looks) {
+      const active = l.name === view
+      assert.equal(
+        active,
+        l.weight === '700' && l.color === BRIGHT,
+        `${view} shown: ${l.name} (${l.weight} ${l.color}) must be bold and bright only if it is the active one`,
+      )
+      assert.equal(
+        l.shadow,
+        active ? `${l.color} 0px -2px 0px 0px inset` : 'none',
+        `${view} shown: ${l.name} must carry a 2px underline in its own colour only if it is the active one`,
+      )
+      assert.equal(
+        l.size,
+        tab.size,
+        `${view} shown: ${l.name} is ${l.size}, the inactive tab ${tab.name} is ${tab.size}: Manual and the areas share one text size`,
+      )
+      const was = boxes.get(l.name) ?? boxes.set(l.name, l).get(l.name)
+      assert.deepEqual(
+        [l.top, l.height],
+        [was.top, was.height],
+        `${view} shown: ${l.name} moved or changed height with the active view`,
+      )
+    }
+  }
+  assert.deepEqual(
+    await js(midi),
+    { bar: ['MIDI Out', 'MIDI In', 'Speed', 'Module'], out: true, system: 1 },
+    'the MIDI bar keeps its four fields with MIDI Out first, System its output row',
+  )
+  // admin: ⋯ is an APG menu button holding Monitor alone
+  await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
+  await until('the ⋯ menu', () =>
+    js(`!!document.querySelector('.more-menu > button') || null`),
+  )
+  const menu = () =>
+    js(`(() => {
+      const b = document.querySelector('.more-menu > button'), m = document.getElementById(b.getAttribute('aria-controls'))
+      return { popup: b.getAttribute('aria-haspopup'), expanded: b.getAttribute('aria-expanded'), role: m?.getAttribute('role'), hidden: m?.hidden, items: [...m.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent.trim()), focus: document.activeElement === b ? 'button' : document.activeElement?.textContent.trim() }
+    })()`)
+  const key = async (k, code) => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key: k,
+        code: k,
+        windowsVirtualKeyCode: code,
+        // Enter activates a button or link only with its text, as a real keypress has
+        ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}),
+      })
+  }
+  const { focus: _, ...shut } = await menu()
+  assert.deepEqual(
+    shut,
+    {
+      popup: 'menu',
+      expanded: 'false',
+      role: 'menu',
+      hidden: true,
+      items: ['Monitor'],
+    },
+    'admin: a closed menu button holding Monitor',
+  )
+  await js(`document.querySelector('.more-menu > button').focus()`)
+  await key('ArrowDown', 40)
+  await until('↓ opens the menu on Monitor', () =>
+    js(`document.activeElement?.getAttribute('role') === 'menuitem' || null`),
+  )
+  assert.equal((await menu()).expanded, 'true', '↓ expands the button')
+  await key('Escape', 27)
+  const closed = await menu()
+  assert.deepEqual(
+    [closed.expanded, closed.hidden, closed.focus],
+    ['false', true, 'button'],
+    'Escape closes the menu and gives focus back to ⋯',
+  )
+  await key('Enter', 13)
+  await until('Enter opens the menu', () =>
+    js(`document.activeElement?.getAttribute('role') === 'menuitem' || null`),
+  )
+  await key('Enter', 13)
+  await until('Enter on Monitor opens it', () =>
+    js(
+      `document.querySelector('.app-header [aria-current="page"]')?.textContent === 'Monitor' || null`,
+    ),
+  )
+  assert.equal((await menu()).hidden, true, 'picking an item closes the menu')
+  // the ES/EN switch closes the right side, after Manual and ⋯, inside the 70px the header leaves it
+  const SLOT_W = 70
+  const room = `(() => {
+    const h = document.querySelector('.app-header'), R = (e) => e.getBoundingClientRect()
+    const name = (e) => e.className || e.textContent.trim()
+    const items = [...h.querySelectorAll('.logo, .admin-badge, nav.view-tabs a, .header-end > a, .more-menu > button, .lang-switch')].filter((e) => R(e).width > 0)
+    const hr = R(h), nav = R(h.querySelector('nav.view-tabs')), bad = []
+    for (const [i, a] of items.entries()) {
+      const r = R(a)
+      if (r.left < hr.left || r.right > hr.right) bad.push(name(a) + ' spills out of the header')
+      for (const b of items.slice(i + 1)) { const o = R(b); if (r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom) bad.push(name(a) + ' overlaps ' + name(b)) }
+    }
+    if (Math.abs(nav.left + nav.width / 2 - (hr.left + hr.width / 2)) > 1) bad.push('the areas leave the centre')
+    const sw = h.querySelector('.header-end > .lang-switch')
+    if (sw !== h.querySelector('.header-end').lastElementChild) bad.push('the language switch is not last on the right')
+    return { bad, n: items.length, fits: !!sw && R(sw).width <= ${SLOT_W} }
+  })()`
+  for (const width of [1400, 1100])
+    for (const admin of [true, false]) {
+      await cdp('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
+      if (admin) {
+        await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
+        await until('the ⋯ menu', () =>
+          js(`!!document.querySelector('.more-menu > button') || null`),
+        )
+      } else await open()
+      assert.deepEqual(
+        await js(room),
+        { bad: [], n: admin ? 7 : 5, fits: true },
+        `${admin ? 'admin' : 'user'} header at ${width}px: the ES/EN switch, at most ${SLOT_W}px, after Manual${admin ? ' and ⋯' : ''} must fit without overlap`,
+      )
+    }
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  await open()
+  await toView('Editor')
+  await js(`location.hash = ''`)
+  ok(
+    'header: Editor | System centred, bold, bright and underlined only when active, Manual at their size, aria-current follows the view, Manual right, no MIDI control in it; the MIDI bar and System output row stay put; ⋯ only for admin, a menu button (↓, Escape, Enter) holding Monitor; the ES/EN switch last, within 70px, no overlap at 1400 and 1100 px',
+  )
+}
 
 // Escape cancels the innermost popup only, before the patch grid's own Escape (hold, selection)
 {
@@ -898,7 +1080,7 @@ ok(
     await js(
       `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(f.id)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
     )
-    const want = changelogUrl(f.version)
+    const want = changelogUrl(f.version, DEFAULT_LANG)
     const got = await until(`the changelog link for ${f.id}`, () =>
       js(`${link}?.getAttribute('href') === ${JSON.stringify(want)} || null`),
     ).catch(() => null)
@@ -917,7 +1099,7 @@ ok(
       `the served page has no section ${f.version}`,
     )
   await cdp('Page.navigate', {
-    url: `${ORIGIN}${changelogUrl(releases[0].version)}`,
+    url: `${ORIGIN}${changelogUrl(releases[0].version, DEFAULT_LANG)}`,
   })
   const styled = await until('the changelog page', () =>
     js(
@@ -929,8 +1111,16 @@ ok(
     'the changelog page loads with its section and the manual stylesheet',
   )
   await open()
+  const badge = await js(
+    `JSON.stringify([document.querySelector('a.app-version')?.textContent, document.querySelector('a.app-version')?.getAttribute('href')])`,
+  )
+  assert.equal(
+    badge,
+    JSON.stringify([VERSION, CHANGELOG_FILE]),
+    `the header shows the version ${VERSION} linking to ${CHANGELOG_FILE}`,
+  )
   ok(
-    `Changelog link beside the release select follows ${releases.length} releases to ${CHANGELOG_FILE}#<version>; the page serves 200 with their sections`,
+    `Header version ${VERSION} links to ${CHANGELOG_FILE}; changelog link beside the release select follows ${releases.length} releases to ${CHANGELOG_FILE}#<version>; the page serves 200 with their sections`,
   )
 }
 
@@ -1668,7 +1858,7 @@ ok(
     throw new Error(`${e.message}; editor at ${at[0]}, tutorial at ${at[1]}`)
   })
   assert.ok(await js(`window.__stayed === true`), 'a section change reloaded')
-  const activeView = `document.querySelector('nav.view-tabs a.active')?.textContent.trim()`
+  const activeView = `document.querySelector('.app-header a[data-view].active')?.textContent.trim()`
   await js(`location.hash = '#programmer'`)
   await until('a legacy #programmer link turned into #admin', () =>
     js(`location.hash === '#admin' || null`),
@@ -2638,18 +2828,19 @@ ok(
       const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
       const cells = [...document.querySelectorAll('.mtable .mt-row')].flatMap((row) => { const c = [...row.children].filter((e) => box(e).width); const parts = (e) => [e, ...e.querySelectorAll('*')].filter((x) => box(x).width); return c.flatMap((e) => c.filter((f) => f !== e && parts(e).some((x) => overlap(box(x), box(f)))).map((f) => row.querySelector('.mt-name').textContent.trim() + ': ' + e.className + ' over ' + f.className)) })
       const rows = document.querySelectorAll('.mtable .mt-row').length
-      // a box wider than its scroller says so below it; lab text reads es-AR (decimal comma)
+      // a box wider than its scroller says so below it; lab numbers use the page language's decimal mark
       const scrollers = [...document.querySelectorAll('main .tbl, main .diagram')].filter((e) => box(e).width && getComputedStyle(e).overflowX === 'auto')
       const unhinted = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1 && !e.nextElementSibling?.classList.contains('scroll-hint')).map(name)
       const wide = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1).length
-      const points = [...document.querySelectorAll('.lab')].flatMap((l) => (l.innerText.match(/.{0,12}\\d\\.\\d.{0,8}/g) ?? []).map((m) => l.id + ': ' + m))
+      const es = document.documentElement.lang === 'es', wrongMark = es ? /.{0,12}\\d\\.\\d.{0,8}/g : /.{0,12}\\d,\\d.{0,8}/g
+      const points = [...document.querySelectorAll('.lab')].flatMap((l) => (l.innerText.match(wrongMark) ?? []).map((m) => l.id + ': ' + m))
       const tocOpen = document.querySelector('nav.toc .toc-fold').open
       // boxes made to fit a phone never scroll sideways, pins stay on screen, the morph table writes multipliers as ratios
       const fitBoxes = [...document.querySelectorAll('.fits-phone')].filter((e) => box(e).width)
       const fitOver = fitBoxes.filter((e) => e.scrollWidth > e.clientWidth + 1 || box(e).right > vw + 1).map(name)
       const pinsOut = pins.filter((p) => box(p).right > vw + 1 || box(p).left < -1).map((p) => 'pin ' + p.textContent)
       const mulCols = [...document.querySelectorAll('#morph-tbl thead th')].flatMap((th, i) => (/mul/.test(th.textContent) ? [i] : []))
-      const mulRaw = [...document.querySelectorAll('#morph-tbl tbody tr')].flatMap((tr) => mulCols.map((i) => tr.children[i]?.textContent ?? '')).filter((t) => !/^×\\d+(,5)?$/.test(t))
+      const mulRaw = [...document.querySelectorAll('#morph-tbl tbody tr')].flatMap((tr) => mulCols.map((i) => tr.children[i]?.textContent ?? '')).filter((t) => !(es ? /^×\\d+(,5)?$/ : /^×\\d+(\\.5)?$/).test(t))
       return { vw, rows, cells, unhinted, wide, scrollers: scrollers.length, points, tocOpen, fits: fitBoxes.length, fitOver, pinsOut, mulCols: mulCols.length, mulRaw, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
     })()`)
   const seen = {}
@@ -2707,7 +2898,7 @@ ok(
     assert.deepEqual(
       r.points,
       [],
-      `at ${width}px lab text with a decimal point`,
+      `at ${width}px lab text with the other language's decimal mark`,
     )
     assert.equal(
       r.tocOpen,
@@ -2763,7 +2954,7 @@ ok(
   assert.deepEqual(
     after.points,
     [],
-    'after using the labs, lab text with a decimal point',
+    "after using the labs, lab text with the other language's decimal mark",
   )
   assert.deepEqual(
     after.unhinted,
@@ -2795,7 +2986,7 @@ ok(
   )
   await cdp('Emulation.clearDeviceMetricsOverride')
   ok(
-    `tutorial: at 390 and 1400 px nothing runs off-screen, boxes made to fit fit, pins on screen, multipliers as ×N, print opens every <details>, ${seen.wide390} wide boxes at 390 px each hinted, lab numbers with a decimal comma, index folded on the phone, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+    `tutorial: at 390 and 1400 px nothing runs off-screen, boxes made to fit fit, pins on screen, multipliers as ×N, print opens every <details>, ${seen.wide390} wide boxes at 390 px each hinted, lab numbers with the page language's decimal mark, index folded on the phone, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
   )
 }
 
@@ -2923,6 +3114,19 @@ ok(
     for (const a of q('.modulation .axis')) column('bind row under its picker', [a.querySelector('.dropdown select'), a.querySelector('.bind-row')], (e) => R(e).left)
     box('toolbar action', q('.toolbar button:not(.text):not(.x-button)'), H, H)
     box('picker', q('.slider input, .dropdown select, nav.section-bar > select, nav.midi .field select'), undefined, H)
+    // header: 56px, one centre line, areas centred on the page column, nothing wraps or spills
+    for (const h of q('.app-header')) {
+      count('headers')
+      const hr = R(h), text = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getClientRects() }
+      if (Math.abs(hr.height - 56) > 0.5) bad.push('header is ' + hr.height.toFixed(1) + 'px tall, not 56')
+      const items = q('.logo, .admin-badge, a, .more-menu > button, .lang-switch', h).filter(shown)
+      const c = items.map((e) => mid(e.tagName === 'A' ? text(e)[0] : R(e))), spread = Math.max(...c) - Math.min(...c)
+      if (spread > TOL) bad.push('header: centres ' + spread.toFixed(1) + 'px apart: ' + items.map((e, i) => name(e) + '@' + c[i].toFixed(1)).join(' '))
+      const nav = R(h.querySelector('nav.view-tabs')), off = nav.left + nav.width / 2 - (hr.left + hr.width / 2)
+      if (Math.abs(off) > TOL) bad.push('header areas ' + off.toFixed(1) + 'px off centre')
+      for (const a of q('a', h).filter(shown)) if (text(a).length !== 1) bad.push('header link wraps: ' + name(a))
+      for (const e of items) { const r = R(e); if (r.left < hr.left - TOL || r.right > hr.right + TOL) bad.push('spills out of the header: ' + name(e)) }
+    }
     // instrument browser
     for (const n of q('#browser > nav, #patch-library > nav')) row('browser header', q(':scope > span, :scope > select, :scope > button, .browser-tabs a, .toolbar button', n))
     for (const n of q('#browser nav.instrument-entry, #patch-library nav.instrument-entry')) row('browser entry', [n.querySelector('a'), ...q('.toolbar button', n)])
@@ -2996,6 +3200,7 @@ ok(
   // a sweep that reads nothing passes: each kind of check ran as often as it did when written
   for (const [k, min] of Object.entries({
     rows: 614,
+    headers: 12,
     columns: 34,
     boxes: 1080,
     values: 490,
@@ -3051,7 +3256,7 @@ ok(
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
   await until('the Monitor tab', () =>
     js(
-      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+      `[...document.querySelectorAll('.app-header a[data-view]')].some((a) => a.textContent === 'Monitor') || null`,
     ),
   )
   await toView('Monitor')
@@ -3127,7 +3332,7 @@ ok(
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
   await until('the Monitor tab', () =>
     js(
-      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+      `[...document.querySelectorAll('.app-header a[data-view]')].some((a) => a.textContent === 'Monitor') || null`,
     ),
   )
   await toView('Monitor')
@@ -3290,7 +3495,7 @@ ok(
   })
   await toBlank(cdp)
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
-  const monitorTab = `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`
+  const monitorTab = `[...document.querySelectorAll('.app-header a[data-view]')].some((a) => a.textContent === 'Monitor') || null`
   await until('the Monitor tab', () => js(monitorTab))
   await js(
     `localStorage.setItem(${JSON.stringify(STORAGE_KEY.midiOutId)}, 'mout')`,
@@ -3701,7 +3906,7 @@ ok(
     js(`document.querySelector('.flasher.firmware .status')?.textContent ?? ''`)
   const tab = (name) =>
     js(
-      `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+      `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
     )
   await cdp('Page.navigate', { url: `${ORIGIN}/system` })
   await until('the MIDI output', () =>
@@ -5312,7 +5517,7 @@ ok(
         [backupPath],
       ),
     'the editor after the restore',
-    `document.readyState === 'complete' && !!document.querySelector('nav.view-tabs')`,
+    `document.readyState === 'complete' && !!document.querySelector('.app-header')`,
   )
   const restored = await until('the restored state', async () => {
     const s = await saved()
@@ -5893,7 +6098,7 @@ ok(
     )
   const toTab = async (name) => {
     await js(
-      `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+      `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
     )
     await settle(`the ${name} tab`)
   }
@@ -5903,7 +6108,7 @@ ok(
     [TITLE.liveOn],
     'Live switched on: the notice says what it does',
   )
-  for (const name of ['System', 'Tutorial', 'Editor']) {
+  for (const name of ['System', 'Manual', 'Editor']) {
     await toTab(name)
     await js('window.scrollTo(0, document.documentElement.scrollHeight)')
     await settle(`${name} scrolled`)
@@ -6363,7 +6568,7 @@ ok(
   await pick(2, 1)
   await settle('a pick with Live off')
   assert.equal((await sent()).length, 1, 'Live switched off sends nothing')
-  for (const name of ['System', 'Tutorial', 'Editor']) {
+  for (const name of ['System', 'Manual', 'Editor']) {
     await toTab(name)
     assert.equal(await badge(), null, `Live off: no LIVE badge on ${name}`)
   }
@@ -7067,13 +7272,13 @@ ok(
   const fresh = async (path = '/') => {
     await cdp('Page.navigate', { url: `${ORIGIN}${path}` })
     await until('the editor', () =>
-      js(`!!document.querySelector('nav.view-tabs') || null`),
+      js(`!!document.querySelector('.app-header') || null`),
     )
     await js('localStorage.clear()')
     await reloaded(
       () => cdp('Page.reload'),
       'the editor on a fresh profile',
-      `!!document.querySelector('nav.view-tabs')`,
+      `!!document.querySelector('.app-header')`,
     )
   }
   const card = async (q, sel) => {
@@ -7199,10 +7404,10 @@ ok(
       },
     ],
     [
-      'Tutorial',
+      'Manual',
       async () => {
         await fresh()
-        await toView('Tutorial')
+        await toView('Manual')
         // sections parse before the labs' modules run and fill their buttons: wait for load
         await until('the tutorial, its labs running', () =>
           js(tutorialLoaded()),
@@ -7290,15 +7495,26 @@ ok(
       await size(900)
       await reach()
       await sleep(300)
-      const tutorial = name === 'Tutorial'
+      const tutorial = name === 'Manual'
       if (tutorial)
         await js(
           `(() => { const f = document.querySelector('iframe'); f.style.height = f.contentDocument.documentElement.scrollHeight + 'px' })()`,
         )
       // every point on screen, so contrast reads what is really painted under each text
-      await size(
-        Math.min(await js('document.documentElement.scrollHeight'), 16000),
+      let height = Math.min(
+        await js('document.documentElement.scrollHeight'),
+        16000,
       )
+      await size(height)
+      // a list sized in vh shows its last rows only once the viewport is tall enough for them
+      for (let i = 0; i < 4 && !tutorial; i++) {
+        const hidden = await js(
+          `Math.max(0, ...[...document.querySelectorAll('#app *, .modal *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight - e.clientHeight))`,
+        )
+        if (!hidden || height >= 16000) break
+        height = Math.min(height + 2 * hidden, 16000)
+        await size(height)
+      }
       await js(
         'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))',
       )
@@ -7578,11 +7794,11 @@ const openPage = async () => {
   await tab2.js(`location.hash = '#admin'`)
   await until('the Monitor tab in tab 2', () =>
     tab2.js(
-      `[...document.querySelectorAll('nav.view-tabs a')].some((a) => a.textContent === 'Monitor') || null`,
+      `[...document.querySelectorAll('.app-header a[data-view]')].some((a) => a.textContent === 'Monitor') || null`,
     ),
   )
   await tab2.js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Monitor').click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent === 'Monitor').click()`,
   )
   const NOTE = `[...document.querySelectorAll('.stimuli button')].find((b) => /Test note|Note off/.test(b.textContent))`
   await until('the test note button', () =>
@@ -7602,7 +7818,7 @@ const openPage = async () => {
   )
   await tab2.js(`${NOTE}.click()`)
   await tab2.js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor').click(); location.hash = ''`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent === 'Editor').click(); location.hash = ''`,
   )
 
   await sleep(2000) // past tab 2's boot-time retries: the reload is what is tested

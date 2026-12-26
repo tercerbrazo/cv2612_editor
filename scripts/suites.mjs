@@ -19,6 +19,7 @@ export const SUITES = [
   ['catalog', 'node', 'scripts/test-catalog.mjs'],
   ['downgrade', 'node', TS, 'scripts/test-downgrade.mjs'],
   ['changelog', 'node', 'scripts/test-changelog.mjs'],
+  ['changelog-tool', 'node', 'scripts/test-changelog-tool.mjs'],
   ['share-link', 'node', TS, 'scripts/test-share-link.mjs'],
   ['recall-clip', 'node', TS, 'scripts/test-recall-clip.mjs'],
   ['module-pitch', 'node', TS, 'scripts/test-module-pitch.mjs'],
@@ -80,6 +81,9 @@ export const SUITES = [
   ['manual-coverage', 'node', TS, 'scripts/test-manual-coverage.mjs'],
   ['manual-ui-refs', 'node', 'scripts/test-manual-ui-refs.mjs'],
   ['manual-questions', 'node', 'scripts/test-manual-questions.mjs'],
+  ['docs-es', 'node', 'scripts/gen-docs-es.mjs', '--check'],
+  ['manual-tr', 'node', 'scripts/test-manual-tr.mjs'],
+  ['i18n', 'node', TS, 'scripts/test-i18n.mjs'],
   ['colours', 'node', 'scripts/test-colours.mjs'],
   ['internal-refs', 'node', 'scripts/test-internal-refs.mjs'],
   ['ui-guards', 'node', TS, 'scripts/test-ui-guards.mjs'],
@@ -110,6 +114,7 @@ export const BROWSER_SUITES = [
   ['browser-row-actions', 'node', TS, 'scripts/test-browser-row-actions.mjs'],
   ['browser-module-wire', 'node', TS, 'scripts/test-browser-module-wire.mjs'],
   ['browser-axis-mark', 'node', TS, 'scripts/test-browser-axis-mark.mjs'],
+  ['browser-i18n', 'node', TS, 'scripts/test-browser-i18n.mjs'],
   ['browser-fw-gate', 'node', TS, 'scripts/test-browser-fw-gate.mjs'],
 ]
 

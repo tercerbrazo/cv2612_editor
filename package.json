@@ -1,6 +1,6 @@
 {
   "name": "cv2612_editor",
-  "version": "1.0.0",
+  "version": "2.8.0",
   "type": "module",
   "description": "CV2612 web editor",
   "browserslist": "> 0.5%, last 2 versions, not dead",
@@ -12,6 +12,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:netlify": "bash scripts/check-netlify-build.sh",
+    "ci": "python3 scripts/local_ci.py",
     "gen:theme": "node scripts/gen-theme.mjs",
     "typecheck": "tsc --noEmit -p .",
     "lint": "biome check --error-on-warnings src scripts",
