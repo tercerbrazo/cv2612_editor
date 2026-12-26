@@ -2,13 +2,9 @@
 // release without notes fails here; the flasher links to it at changelogUrl(version).
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import {
-  changelogUrl,
-  parseCatalog,
-  versionKey,
-} from '../src/flasher/firmwareCatalog.ts'
+import { parseCatalog, versionKey } from '../src/flasher/firmwareCatalog.ts'
 import { FW_VERSION_LATEST } from '../src/utils/firmwareVersion.gen.ts'
-import { CHANGELOG_FILE } from '../src/utils/pages.ts'
+import { CHANGELOG_FILE, changelogUrl } from '../src/utils/pages.ts'
 import { VERSION } from '../src/utils/version.gen.ts'
 import { packageVersion, parseChangelog } from './changelog.mjs'
 

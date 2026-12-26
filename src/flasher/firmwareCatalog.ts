@@ -3,11 +3,8 @@
 import { BOOT_START } from '../utils/bootProtocol.gen.ts'
 import { FW_STAMP_PREFIX } from '../utils/firmwareVersion.gen.ts'
 import { parseIntelHex } from '../utils/ispFlasher.ts'
-import { CHANGELOG_FILE } from '../utils/pages.ts'
 
 const FIRMWARE_BASE = '/firmware/'
-export const changelogUrl = (version: string): string =>
-  `${CHANGELOG_FILE}#${version}`
 
 export interface FirmwareEntry {
   id: string

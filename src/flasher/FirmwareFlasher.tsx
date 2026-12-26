@@ -25,6 +25,7 @@ import {
   openSysexOutput,
   sendFrames,
 } from '../utils/midiFlasher'
+import { changelogUrl } from '../utils/pages'
 import { INIT_INSTRUMENT_ID } from '../utils/persist'
 import {
   BRIDGE_BAUD,
@@ -43,7 +44,6 @@ import { moduleLayout, resetOf, resetText as resetTextOf } from './downgrade'
 import {
   appOnly,
   type Catalog,
-  changelogUrl,
   type FirmwareEntry,
   type Image,
   imageFromHex,

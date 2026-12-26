@@ -864,6 +864,13 @@ const MUTATIONS = [
     ['browser-row-actions'],
   ],
   [
+    'version badge stays at the title end past the body box',
+    'src/styles.sass',
+    '  @media (max-width: $column-w - 1px)\n    position: absolute\n',
+    '  @media (max-width: 1px)\n    position: absolute\n',
+    ['browser'],
+  ],
+  [
     'Live letter plays the receive channel of the render snapshot',
     'src/patch.tsx',
     'if (out && live) playScene(sid)',

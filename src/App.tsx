@@ -30,7 +30,7 @@ import {
   takeLegacyAdminTab,
   useAdmin,
 } from './use-hash-view'
-import { CHANGELOG_FILE } from './utils/pages'
+import { changelogUrl } from './utils/pages'
 import { VERSION } from './utils/version.gen'
 import { keyScope, viewUi } from './view-keys'
 import './styles.sass'
@@ -47,7 +47,7 @@ const LOGO_FILE = '/logo.svg'
 
 const Header = ({ admin }: { admin: boolean }) => {
   return (
-    <div className="two-cols">
+    <div className="two-cols app-head">
       <div className="col">
         <img
           alt=""
@@ -61,7 +61,7 @@ const Header = ({ admin }: { admin: boolean }) => {
           CV2612 Editor
           <a
             className="app-version"
-            href={CHANGELOG_FILE}
+            href={changelogUrl()}
             target="_blank"
             rel="noreferrer"
             title="What changed in each version"

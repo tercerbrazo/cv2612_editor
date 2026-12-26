@@ -22,7 +22,6 @@ import { modelHz, TEST_NOTES } from '../src/diagnostics/tuning.ts'
 import { COMMANDS_CHANNEL, MidiChannelEnum } from '../src/enums.ts'
 import { BANK_LR, readBank, withUserBank } from '../src/flasher/bank.ts'
 import {
-  changelogUrl,
   imageFromHex,
   parseCatalog,
   versionKey,
@@ -54,7 +53,7 @@ import {
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { NAME_MAX } from '../src/utils/names.ts'
-import { CHANGELOG_FILE } from '../src/utils/pages.ts'
+import { CHANGELOG_FILE, changelogUrl } from '../src/utils/pages.ts'
 import { getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import {
