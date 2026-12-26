@@ -9,6 +9,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -4590,6 +4591,7 @@ ok(
       ['rename', false],
       ['duplicate', false],
       ['export', false],
+      ['daw clip', false],
       ['share link', false],
       ['delete', true],
     ],
@@ -4726,7 +4728,7 @@ ok(
     await js(
       `[...${currentRow(INST_LIB)}.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))`,
     ),
-    ['play', 'rename', 'duplicate', 'export', 'share link'],
+    ['play', 'rename', 'duplicate', 'export', 'daw clip', 'share link'],
     'every instrument action on its row',
   )
   // a row that is not the edited sound acts on its library entry; the cell keeps its sound
@@ -5021,15 +5023,20 @@ ok(
     behavior: 'allow',
     downloadPath: downloads,
   })
+  const kept = join(work, 'downloaded')
+  mkdirSync(kept, { recursive: true })
+  // each file is moved out, so the next download cannot delete one a later step still reads
   const download = async (what, action) => {
     for (const f of readdirSync(downloads)) rmSync(join(downloads, f))
     await action()
-    return until(`${what} on disk`, async () => {
+    const got = await until(`${what} on disk`, async () => {
       const done = readdirSync(downloads).filter(
         (n) => !n.endsWith('.crdownload'),
       )
-      return done.length === 1 ? join(downloads, done[0]) : null
+      return done.length === 1 ? done[0] : null
     })
+    renameSync(join(downloads, got), join(kept, got))
+    return join(kept, got)
   }
   await cdp('Page.setInterceptFileChooserDialog', { enabled: true })
   const choose = async (what, action, files) => {
