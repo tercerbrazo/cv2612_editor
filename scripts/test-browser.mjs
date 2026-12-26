@@ -707,7 +707,7 @@ ok(
   const header = () =>
     js(`(() => {
       const h = document.querySelector('.app-header')
-      const look = (a) => { const c = getComputedStyle(a); return a.textContent.trim() + ' ' + c.fontWeight + ' ' + c.color }
+      const look = (a) => { const c = getComputedStyle(a), r = a.getBoundingClientRect(); return { name: a.textContent.trim(), weight: c.fontWeight, color: c.color, size: c.fontSize, shadow: c.boxShadow, top: r.top, height: r.height } }
       return {
         landmark: h.querySelector('nav.view-tabs')?.getAttribute('aria-label') ?? null,
         areas: [...h.querySelectorAll('nav.view-tabs a[data-view]')].map((a) => a.textContent.trim()),
@@ -733,16 +733,36 @@ ok(
   const hex = readTheme()['pure-white'].slice(1)
   const pairs = hex.length === 3 ? [...hex].map((c) => c + c) : hex.match(/../g)
   const BRIGHT = `rgb(${pairs.map((h) => Number.parseInt(h, 16)).join(', ')})`
+  const boxes = new Map()
   for (const view of ['System', 'Manual', 'Editor']) {
     await toView(view)
     const h = await header()
     assert.deepEqual(h.current, [view], `${view}: aria-current on it alone`)
-    for (const l of h.looks)
+    const tab = h.looks.find((l) => l.name !== view && l.name !== 'Manual')
+    for (const l of h.looks) {
+      const active = l.name === view
       assert.equal(
-        l.startsWith(`${view} `),
-        l.endsWith(` 700 ${BRIGHT}`),
-        `${view} shown: "${l}" must be bold and bright only if it is the active one`,
+        active,
+        l.weight === '700' && l.color === BRIGHT,
+        `${view} shown: ${l.name} (${l.weight} ${l.color}) must be bold and bright only if it is the active one`,
       )
+      assert.equal(
+        l.shadow,
+        active ? `${l.color} 0px -2px 0px 0px inset` : 'none',
+        `${view} shown: ${l.name} must carry a 2px underline in its own colour only if it is the active one`,
+      )
+      assert.equal(
+        l.size,
+        tab.size,
+        `${view} shown: ${l.name} is ${l.size}, the inactive tab ${tab.name} is ${tab.size}: Manual and the areas share one text size`,
+      )
+      const was = boxes.get(l.name) ?? boxes.set(l.name, l).get(l.name)
+      assert.deepEqual(
+        [l.top, l.height],
+        [was.top, was.height],
+        `${view} shown: ${l.name} moved or changed height with the active view`,
+      )
+    }
   }
   assert.deepEqual(
     await js(midi),
@@ -806,10 +826,53 @@ ok(
     ),
   )
   assert.equal((await menu()).hidden, true, 'picking an item closes the menu')
+  // room after Manual and ⋯ for the ES/EN switch: a 70px box overlaps nothing and keeps the areas centred
+  const SLOT_W = 70
+  const room = `(() => {
+    const h = document.querySelector('.app-header'), R = (e) => e.getBoundingClientRect()
+    const slot = document.createElement('span')
+    slot.className = 'slot-probe'
+    slot.style.cssText = 'display: block; flex: none; width: ${SLOT_W}px; height: ' + R(h.querySelector('.header-end > a')).height + 'px'
+    h.querySelector('.header-end').append(slot)
+    const name = (e) => e.className || e.textContent.trim()
+    const items = [...h.querySelectorAll('.logo, .admin-badge, nav.view-tabs a, .header-end > a, .more-menu > button, .slot-probe')].filter((e) => R(e).width > 0)
+    const hr = R(h), nav = R(h.querySelector('nav.view-tabs')), bad = []
+    for (const [i, a] of items.entries()) {
+      const r = R(a)
+      if (r.left < hr.left || r.right > hr.right) bad.push(name(a) + ' spills out of the header')
+      for (const b of items.slice(i + 1)) { const o = R(b); if (r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom) bad.push(name(a) + ' overlaps ' + name(b)) }
+    }
+    if (Math.abs(nav.left + nav.width / 2 - (hr.left + hr.width / 2)) > 1) bad.push('the areas leave the centre')
+    const width = R(slot).width
+    slot.remove()
+    return { bad, n: items.length, width }
+  })()`
+  for (const width of [1400, 1100])
+    for (const admin of [true, false]) {
+      await cdp('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
+      if (admin) {
+        await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
+        await until('the ⋯ menu', () =>
+          js(`!!document.querySelector('.more-menu > button') || null`),
+        )
+      } else await open()
+      assert.deepEqual(
+        await js(room),
+        { bad: [], n: admin ? 7 : 5, width: SLOT_W },
+        `${admin ? 'admin' : 'user'} header at ${width}px: a ${SLOT_W}px box after Manual${admin ? ' and ⋯' : ''} must fit without overlap`,
+      )
+    }
+  await cdp('Emulation.clearDeviceMetricsOverride')
+  await open()
   await toView('Editor')
   await js(`location.hash = ''`)
   ok(
-    'header: Editor | System centred, bold and bright only when active, aria-current follows the view, Manual right, no MIDI control in it; the MIDI bar and System output row stay put; ⋯ only for admin, a menu button (↓, Escape, Enter) holding Monitor',
+    'header: Editor | System centred, bold, bright and underlined only when active, Manual at their size, aria-current follows the view, Manual right, no MIDI control in it; the MIDI bar and System output row stay put; ⋯ only for admin, a menu button (↓, Escape, Enter) holding Monitor; 70px left for ES/EN at 1400 and 1100 px',
   )
 }
 

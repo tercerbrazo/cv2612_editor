@@ -943,6 +943,7 @@ svg.icon
 // the app header: work areas centred as text, active bright and bold (Novation Components)
 $header-h: 56px
 $header-gap: 24px
+$header-text: 20px
 
 #app
   .app-header
@@ -960,7 +961,7 @@ $header-gap: 24px
     .header-end
       justify-content: flex-end
       gap: $header-gap
-      font-size: 16px
+      font-size: $header-text
     .logo
       display: block
       height: 28px
@@ -973,7 +974,7 @@ $header-gap: 24px
       gap: $header-gap
       margin: 0
       border: 0
-      font-size: 20px
+      font-size: $header-text
     a
       flex: none
       height: auto
@@ -989,6 +990,8 @@ $header-gap: 24px
         background: none
         color: $pure-white
         font-weight: bold
+    nav.view-tabs a.active, .header-end > a.active
+      box-shadow: inset 0 -2px 0 currentColor
     a:focus-visible, button:focus-visible
       outline: 2px solid $primary
       outline-offset: 2px
@@ -1002,7 +1005,7 @@ $header-gap: 24px
       background: none
       color: $grey-60
       font: inherit
-      font-size: 20px
+      font-size: $header-text
       line-height: 1
       cursor: pointer
       &:hover, &[aria-expanded="true"], &.active
@@ -1016,6 +1019,7 @@ $header-gap: 24px
       flex-direction: column
       min-width: 140px
       padding: 4px 0
+      font-size: 16px
       border: 1px solid $grey-27
       background: $black
       &[hidden]
