@@ -121,7 +121,7 @@ assert.deepEqual(
 
 // a mouse click on a view tab can miss it; toView (clickThrough) resends one that does
 const VIEW_TAB_CLICK =
-  /(?<![.\w])click\(\s*`\[\.\.\.document\.querySelectorAll\('nav\.view-tabs a'\)\]/g
+  /(?<![.\w])click\(\s*`\[\.\.\.document\.querySelectorAll\('\.app-header a\[data-view\]'\)\]/g
 const viewTabClicks = (file, src) =>
   [...src.matchAll(VIEW_TAB_CLICK)].map(
     (m) => `${file}:${src.slice(0, m.index).split('\n').length}`,
@@ -129,7 +129,7 @@ const viewTabClicks = (file, src) =>
 assert.equal(
   viewTabClicks(
     'old',
-    "await click(\n  `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor')`,\n)",
+    "await click(\n  `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === 'Editor')`,\n)",
   ).length,
   1,
   'the guard misses a mouse click on a view tab',
@@ -137,7 +137,7 @@ assert.equal(
 assert.equal(
   viewTabClicks(
     'js',
-    "js(`[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === 'Editor').click()`)",
+    "js(`[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent === 'Editor').click()`)",
   ).length,
   0,
   'an element.click() cannot miss and is not a mouse click',
