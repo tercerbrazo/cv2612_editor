@@ -17,6 +17,7 @@ import {
 import { STORAGE_KEY } from '../src/utils/storage.ts'
 import {
   blocks,
+  build,
   ENGLISH,
   FW_EN_FILE,
   PAGES,
@@ -143,6 +144,17 @@ const STRUCTURE = {
   'internal links': /href="#[^"]*"/g,
   sections: /<(?:section|h[1-4])\b/g,
 }
+// the glossary's English for what it translates, as lowercase prose words (labels are capitalized)
+const GLOSSARY_EN = new RegExp(
+  `(?<![\\p{L}])(?:${TRANSLATE.flatMap(({ t }) => t.en.split('|'))
+    .filter((w) => w === w.toLowerCase())
+    .map(esc)
+    .join('|')})(?:s|es)?(?![\\p{L}])`,
+  'u',
+)
+// English the Spanish pages show on purpose: a gloss, and a settings name as the editor prints it
+const ES_KEEPS_EN = ['carrier (portadora)', 'transpose y tuning']
+const esKept = new Set()
 const parity = []
 const problems = []
 let checked = 0
@@ -168,7 +180,8 @@ for (const page of PAGES) {
         /<(span|b)\b[^>]*class="(?:ui|shift)"[^>]*>([\s\S]*?)<\/\1>|data-ctl="([^"]*)"/g,
       ),
     ].map((m) => m[2] ?? m[3])
-  const esHtml = readFileSync(spanishFile(page), 'utf8')
+  // built from the table, not read from disk: an entry fails here before its page is written (docs-es: stale)
+  const esHtml = build(html, table).out
   // same skeleton: ids (anchors the editor's help links open), paragraphs, links and UI refs
   for (const [what, re] of Object.entries(STRUCTURE)) {
     const en = html.match(re) ?? []
@@ -210,16 +223,33 @@ for (const page of PAGES) {
       ...t.matchAll(new RegExp(`.{0,30}(?:${re.source}).{0,30}`, 'gi')),
     ].map((m) => `${label} shows ${LANG_NAME[other]}: ${m[0].trim()}`)
   }
+  const esShown = shown(esHtml, [CODE, ...QUOTED])
   problems.push(
     ...leaks(shown(html, [CODE]), SPANISH, 'es', `${page}.html`),
-    ...leaks(
-      shown(esHtml, [CODE, ...QUOTED]),
-      ENGLISH,
-      'en',
-      `${page}.es.html`,
-    ),
+    ...leaks(esShown, ENGLISH, 'en', `${page}.es.html`),
   )
+  // a generic word the glossary translates, left in English: "cuatro scenes"
+  const unkept = KEEP.reduce(
+    (t, { re }) => t.replace(new RegExp(re.source, 'gu'), ' '),
+    esShown,
+  )
+  for (const m of unkept.matchAll(
+    new RegExp(`.{0,30}(?:${GLOSSARY_EN.source}).{0,20}`, 'gu'),
+  )) {
+    const at = m[0].replace(/\s+/g, ' ')
+    const ok = ES_KEEPS_EN.find((w) => at.includes(w))
+    if (ok) esKept.add(ok)
+    else
+      problems.push(
+        `${page}.es.html leaves a glossary word in English: ${at.trim()}`,
+      )
+  }
 }
+assert.deepEqual(
+  ES_KEEPS_EN.filter((w) => !esKept.has(w)),
+  [],
+  'ES_KEEPS_EN lists a phrase the Spanish pages no longer show',
+)
 // the firmware's MIDI chart strings and their English
 const { FW_EN } = await import(FW_EN_FILE)
 for (const [es, en] of Object.entries(FW_EN)) {
