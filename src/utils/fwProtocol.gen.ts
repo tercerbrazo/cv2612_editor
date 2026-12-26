@@ -55,6 +55,7 @@ export const TELEMETRY_DELTA = 68 // 'D'
 export const TELEMETRY_EVENT = 69 // 'E'
 export const TELEMETRY_VOICES = 86 // 'V'
 export const TELEMETRY_PATCH = 80 // 'P'
+export const TELEMETRY_IDENTITY = 73 // 'I'
 export const TELEMETRY_DELTA_FIELDS = 16
 export const TELEMETRY_FIELDS_LEN = 19
 export const TELEMETRY_KEY_LEN = 41

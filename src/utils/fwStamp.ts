@@ -7,12 +7,20 @@ export type FwStamp = { version: FwVersion; variant: string }
 
 const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+const fromMatch = (m: RegExpMatchArray): FwStamp => ({
+  version: `v${Number(m[1])}.${Number(m[2])}` as FwVersion,
+  variant: m[3],
+})
+
 export function findFwStamps(text: string): FwStamp[] {
   const re = new RegExp(`${escapeRe(FW_STAMP_PREFIX)}${FW_STAMP_BODY}\\0`, 'g')
-  return [...text.matchAll(re)].map((m) => ({
-    version: `v${Number(m[1])}.${Number(m[2])}` as FwVersion,
-    variant: m[3],
-  }))
+  return [...text.matchAll(re)].map(fromMatch)
+}
+
+// the body alone, as the telemetry 'I' frame carries it ('2.8-scene-p8')
+export function parseStampBody(text: string): FwStamp | null {
+  const m = new RegExp(`^${FW_STAMP_BODY}$`).exec(text)
+  return m ? fromMatch(m) : null
 }
 
 export const stampLabel = (s: FwStamp): string => s.version + s.variant

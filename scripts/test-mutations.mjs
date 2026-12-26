@@ -1076,9 +1076,16 @@ const MUTATIONS = [
   [
     'fw stamp: the variant name is dropped',
     'src/utils/fwStamp.ts',
-    '    variant: m[3],',
-    "    variant: '',",
-    ['fw-gate'],
+    '  variant: m[3],',
+    "  variant: '',",
+    ['fw-gate', 'frames'],
+  ],
+  [
+    'telemetry: identity frames are dropped',
+    'src/monitor/frames.ts',
+    'return len > 0 && len <= IDENTITY_MAX_LEN',
+    'return false',
+    ['frames'],
   ],
   [
     'Read module: the stamp scan stops at four pages',
