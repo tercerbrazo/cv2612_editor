@@ -829,6 +829,41 @@ ok(
     ),
   )
   assert.equal((await menu()).hidden, true, 'picking an item closes the menu')
+  await click(`document.querySelector('.more-menu > button')`)
+  await until(
+    'a click opens the menu',
+    async () => (await menu()).expanded === 'true' || null,
+  )
+  assert.equal(
+    await js(
+      `document.elementFromPoint(5, 450)?.closest('button, a, input, select, [role], .more-menu') ?? null`,
+    ),
+    null,
+    'the press outside lands on nothing that acts',
+  )
+  await mouse('mousePressed', [5, 450])
+  await mouse('mouseReleased', [5, 450])
+  await until(
+    'a press outside closes the menu',
+    async () => (await menu()).hidden || null,
+  )
+  // ↓ queues the focus of the first item for the next frame; leaving admin first unmounts the menu
+  const before = errors.length
+  await js(`(() => {
+    const b = document.querySelector('.more-menu > button')
+    b.focus()
+    b.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    document.addEventListener('keyup', () => { history.replaceState(null, '', location.pathname); dispatchEvent(new HashChangeEvent('hashchange')) }, { once: true })
+    document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }))
+  })()`)
+  await js(
+    `new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`,
+  )
+  assert.deepEqual(
+    [await js(`!!document.querySelector('.more-menu')`), errors.slice(before)],
+    [false, []],
+    'leaving admin while ↓ opens ⋯: the menu goes and its pending focus throws nothing',
+  )
   // the ES/EN switch closes the right side, after Manual and ⋯, inside the 70px the header leaves it
   const SLOT_W = 70
   const room = `(() => {
