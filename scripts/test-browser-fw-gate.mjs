@@ -4,7 +4,12 @@ import assert from 'node:assert/strict'
 import { FW_VERSION_LATEST } from '../src/utils/firmwareVersion.gen.ts'
 import { PARAM_SINCE } from '../src/utils/fwFeatures.ts'
 import { MORPH_PRESETS } from '../src/utils/morphOptions.gen.ts'
-import { CUSTOM_LABEL, OPTION, setField } from '../src/utils/morphOptions.ts'
+import {
+  MENU_TEXT,
+  OPTION,
+  PRESET_LABEL,
+  setField,
+} from '../src/utils/morphOptions.ts'
 import {
   SETTING_PARAM_MIDI_CC,
   SETTINGS_CHANNEL,
@@ -179,30 +184,92 @@ if (presetSent.at(-1) !== preset.code)
   failures.push(
     `main: preset ${preset.id} sent ${JSON.stringify(presetSent)}, want ${preset.code}`,
   )
-const keep = `${morph}.querySelector('select[aria-label="${OPTION.keep.label}"]')`
+const rows = `[...${morph}.querySelectorAll('.morph-row.fw-locked')].map((r) => r.dataset.option)`
+const before = await js(rows)
+if (before.join() !== 'velocity')
+  failures.push(
+    `main: keep off greys ${before.join(' | ')}, want velocity alone`,
+  )
+const keep = `${morph}.querySelector('.morph-row[data-option="keep"] select')`
 const keepSent = await morphSent(keep, '1')
 const keepCode = setField(preset.code, 'keep', 1)
 const after = await js(
-  `({ shown: ${morph}.querySelector('select').selectedOptions[0].text, locked: [...${morph}.querySelectorAll('.morph-row.fw-locked select')].map((s) => s.getAttribute('aria-label')) })`,
+  `({ shown: ${morph}.querySelector('select').selectedOptions[0].text, locked: ${rows} })`,
 )
-const wantLocked = [OPTION.al_switch.label, OPTION.mdf.label]
 if (
   keepSent.at(-1) !== keepCode ||
-  after.shown !== CUSTOM_LABEL ||
-  after.locked.join() !== wantLocked.join()
+  after.shown !== MENU_TEXT.custom.en ||
+  after.locked.join() !== 'al_switch,mdf'
 )
   failures.push(
-    `main: keep on sent ${JSON.stringify(keepSent)} (want ${keepCode}), shows ${after.shown}, locks ${after.locked.join(' | ')}`,
+    `main: keep on sent ${JSON.stringify(keepSent)} (want ${keepCode}), shows ${after.shown}, greys ${after.locked.join(' | ')}`,
   )
+const velSent = await morphSent(
+  `${morph}.querySelector('.morph-row[data-option="velocity"] select')`,
+  '1',
+)
+if (velSent.at(-1) !== setField(keepCode, 'velocity', 1))
+  failures.push(
+    `main: velocity on sent ${JSON.stringify(velSent)}, want ${setField(keepCode, 'velocity', 1)}`,
+  )
+// the help language switch reads the menu in Spanish: presets, rows and the reason a row is grey
+await js(`document.querySelector('.lang-switch input[value="es"]').click()`)
+const es = await until(
+  'the morph menu in Spanish',
+  () =>
+    js(
+      `(() => { const m = ${morph}; const t = m.querySelector('.morph-advanced summary').textContent; return t === ${JSON.stringify(MENU_TEXT.advanced.es)} ? { options: [...m.querySelector('select').options].map((o) => o.text), label: m.querySelector('.morph-row[data-option="velocity"] label').textContent, why: m.querySelector('.morph-row[data-option="mdf"] small').textContent } : null })()`,
+    ),
+  10000,
+)
+const wantEs = [
+  ...MORPH_PRESETS.map((p) => PRESET_LABEL[p.id].es),
+  MENU_TEXT.custom.es,
+]
+if (
+  es.options.join() !== wantEs.join() ||
+  es.label !== OPTION.velocity.label.es ||
+  !es.why.includes(OPTION.keep.label.es)
+)
+  failures.push(`main, Spanish: ${JSON.stringify(es)}`)
+await js(`document.querySelector('.lang-switch input[value="en"]').click()`)
+
+// no release list (offline, a bad deploy): the picker says so and keeps the version it has
+await cdp('Network.enable')
+await cdp('Network.setBlockedURLs', { urls: ['*/firmware/manifest.json'] })
+await js('window.__old = true')
+await cdp('Page.reload')
+await until(
+  'the editor after reload',
+  () =>
+    js('(!window.__old && !!document.querySelector(".app-header")) || null'),
+  30000,
+)
+await tab('System')
+const offline = await until(
+  'the release list error',
+  () =>
+    js(
+      `(() => { const t = document.querySelector('[data-ui="fw-target"] .info')?.textContent ?? ''; return t.includes('Release list unavailable') ? { t, v: document.querySelector('[data-ui="fw-target"] select').value } : null })()`,
+    ),
+  15000,
+).catch((e) => ({ t: String(e), v: null }))
+if (!offline.t.includes('Release list unavailable') || offline.v !== 'main')
+  failures.push(
+    `no release list: says ${JSON.stringify(offline.t)}, keeps ${offline.v} (want main)`,
+  )
+await cdp('Network.setBlockedURLs', { urls: [] })
+const blockedErrors = (c) =>
+  c.includes('manifest.json') || c.includes('ERR_BLOCKED_BY_CLIENT')
 
 const errors = [
   ...b.exceptions,
-  ...b.console.filter((c) => c.startsWith('error')),
+  ...b.console.filter((c) => c.startsWith('error') && !blockedErrors(c)),
 ]
 if (errors.length) failures.push(`page errors: ${errors.join(' | ')}`)
 assert.deepEqual(failures, [], failures.join('\n'))
 console.log(
-  `ok - fw gate: spread disabled and unsent on ${FW_VERSION_LATEST}, says ${PARAM_SINCE.sp}; picked ${PARAM_SINCE.sp} it sends; back, disabled with its value; morph locked on v1.9, on main a preset sends its code and keep reads Custom with the timing rows locked; no page errors`,
+  `ok - fw gate: spread disabled and unsent on ${FW_VERSION_LATEST}, says ${PARAM_SINCE.sp}; picked ${PARAM_SINCE.sp} it sends; back, disabled with its value; morph locked on v1.9, on main a preset sends its code and keep reads Custom with the timing rows locked, velocity greyed until keep and then sent; the menu reads Spanish with the help language; no release list says so and keeps main; no page errors`,
 )
 await b.close()
 process.exit(0)

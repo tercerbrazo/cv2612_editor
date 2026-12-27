@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { ICON_PATH } from '../src/icon-paths.js'
+import { UI_ES } from '../src/utils/morphOptions.ts'
 import { sourceFile, spanishFile } from './gen-docs-es.mjs'
 
 // labels built from a template in src/: label → why it is not a literal (printed on every run)
@@ -107,8 +108,10 @@ function check(file) {
 // both languages: the Spanish page must mark the same controls and print the same labels
 const en = check(sourceFile('manual-doc'))
 const es = check(spanishFile('manual-doc'))
+// a label the editor itself translates (the morph menu) reads in Spanish on the Spanish page
+const toEs = (l) => UI_ES.get(l) ?? l
 assert.deepEqual(
   es,
-  en,
+  { ctls: en.ctls, labels: en.labels.map(toEs) },
   'manual-doc.es.html names other editor controls or labels than manual-doc.html',
 )

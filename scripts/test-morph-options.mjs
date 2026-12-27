@@ -1,6 +1,7 @@
 // The Morph panel's logic (src/utils/morphOptions.ts) against the firmware's table (morphOptions.gen.ts):
 // every option change lands on a code the module plays, presets read back by name, invalid codes refused.
 import assert from 'node:assert/strict'
+import { LANGS } from '../src/utils/lang.ts'
 import {
   MORPH_OPTS_FACTORY,
   MORPH_OPTS_FIELDS,
@@ -9,7 +10,9 @@ import {
 } from '../src/utils/morphOptions.gen.ts'
 import {
   fieldOf,
+  fixedBy,
   isMorphOptsValid,
+  MENU_TEXT,
   morphOptsLabel,
   OPTION,
   OPTION_ROWS,
@@ -125,22 +128,55 @@ const FIELDS = Object.keys(MORPH_OPTS_FIELDS)
   )
   for (const p of MORPH_PRESETS) {
     assert.ok(isMorphOptsValid(p.code), p.id)
-    assert.equal(morphOptsLabel(p.code), PRESET_LABEL[p.id])
+    for (const l of LANGS)
+      assert.equal(morphOptsLabel(p.code, l), PRESET_LABEL[p.id][l])
   }
   const custom = MORPH_OPTS_VALID.filter((c) => !presetOf(c))
   assert.equal(custom.length, MORPH_OPTS_VALID.length - MORPH_PRESETS.length)
-  for (const c of custom) assert.match(morphOptsLabel(c), /^Custom: /)
-  ok('presets read back by name; every other valid code is Custom')
+  for (const c of custom)
+    for (const l of LANGS)
+      assert.ok(
+        morphOptsLabel(c, l).startsWith(`${MENU_TEXT.custom[l]}: `),
+        morphOptsLabel(c, l),
+      )
+  ok(
+    'presets read back by name in both languages; every other valid code is Custom',
+  )
 }
 
-// labels: one per value of every option, none empty
+// labels: one per value of every option, in both languages, none empty; every field has its row
 {
-  for (const f of FIELDS) {
-    assert.ok(OPTION[f].label && OPTION[f].help, f)
-    for (let v = 0; v < valueNames(f).length; v++)
-      assert.ok(valueLabel(f, v), `${f} value ${v} has no label`)
+  for (const f of FIELDS)
+    for (const l of LANGS) {
+      assert.ok(OPTION[f].label[l] && OPTION[f].help[l], `${f} ${l}`)
+      for (let v = 0; v < valueNames(f).length; v++)
+        assert.ok(valueLabel(f, v)[l], `${f} value ${v} has no ${l} label`)
+    }
+  assert.deepEqual([...OPTION_ROWS].sort(), [...FIELDS].sort())
+  ok('every option value has a label in both languages, and every field a row')
+}
+
+// greyed rows: keep on fixes the timing rows, keep off fixes velocity; nothing else is ever fixed
+{
+  for (const c of MORPH_OPTS_VALID) {
+    const keep = fieldOf(c, 'keep') === 1
+    const want = {
+      zone: undefined,
+      al_switch: keep ? 'keep' : undefined,
+      keep: undefined,
+      velocity: keep ? undefined : 'keep',
+      mdf: keep ? 'keep' : undefined,
+    }
+    for (const f of FIELDS)
+      assert.equal(
+        fixedBy(c, f),
+        want[f],
+        `code ${c}: ${f} fixed by ${fixedBy(c, f)}`,
+      )
   }
-  ok('every option value has a label')
+  ok(
+    `fixedBy: ${MORPH_OPTS_VALID.length} codes, each row greyed exactly when keep fixes it`,
+  )
 }
 
 // the setting: offered and accepted exactly when the firmware plays it

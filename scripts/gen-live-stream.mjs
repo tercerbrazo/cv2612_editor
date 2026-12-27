@@ -9,7 +9,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { drainWire } from './browser-harness.mjs'
+import { drainWire, FW_MAIN_TARGET, selectOption } from './browser-harness.mjs'
 
 const [chrome, url, outdir] = process.argv.slice(2)
 if (!chrome || !url || !outdir) {
@@ -78,11 +78,13 @@ const js = async (e) => {
 }
 await cdp('Runtime.enable')
 await cdp('Page.enable')
+// the module under test runs this tree's firmware: nothing newer than the stable release is held back
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FW_MAIN_TARGET })
 await cdp('Page.addScriptToEvaluateOnNewDocument', {
   source: `(() => {
   window.__out = []; window.confirm = () => true
-  const out = { id: 'mod', name: 'CV2612 (fake)', state: 'connected', connection: 'open', send(b) { window.__out.push(...b) } }
-  const ma = { inputs: new Map(), outputs: new Map([['mod', out]]), onstatechange: null, addEventListener() {} }
+  const out = { id: 'mod', name: 'CV2612 (fake)', state: 'connected', connection: 'open', type: 'output', send(b) { window.__out.push(...b) }, addEventListener() {}, removeEventListener() {} }
+  const ma = { inputs: new Map(), outputs: new Map([['mod', out]]), onstatechange: null, addEventListener() {}, removeEventListener() {} }
   navigator.requestMIDIAccess = async () => ma
 })()`,
 })
@@ -127,7 +129,8 @@ const setValue = async (sel, v, proto = 'HTMLInputElement', ev = 'input') => {
   if (now !== want)
     throw new Error(`edit did not stick: ${sel} = ${v}, reads ${now}`)
 }
-const select = (sel, v) => setValue(sel, v, 'HTMLSelectElement', 'change')
+// waits for the option: the MIDI list fills after the page answers requestMIDIAccess
+const select = (sel, v) => selectOption(js, sel, v)
 const drain = (what) =>
   drainWire(js, 'window.__out.length', { what, sends: false, quietMs: 1500 })
 const marks = {}
@@ -208,6 +211,10 @@ const steps = async () => {
     [4, 40],
   ])
     await setValue(qa('section.module input[type=range]', i), v)
+  // morph: a preset, then keep and velocity from Advanced (CC41 three times)
+  await select(q('.morph-options select'), 'scenes-jump')
+  await select(q('.morph-row[data-option="keep"] select'), 1)
+  await select(q('.morph-row[data-option="velocity"] select'), 1)
   // bindings: Z takes all then lets go; X takes OP4 tl; Y takes lfo and fb
   await click(q('button[title="Bind every parameter to Z"]'))
   await click(q('button[title="Unbind everything Z drives"]'))
