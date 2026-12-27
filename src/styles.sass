@@ -382,13 +382,14 @@ p
   .slider.fw-locked, .dropdown.fw-locked, .morph-options.fw-locked > .dropdown
     label
       position: relative
-    // a corner mark: the label column keeps its width
+    // in the margin left of the label: the label column keeps its width
     label::after
       content: "\26A0"
       position: absolute
-      top: -0.4em
-      right: -0.3em
-      font-size: 0.6em
+      top: 0.15em
+      left: -0.85em
+      font-size: 0.7em
+      z-index: 1
       color: $amber
   // a morph option another one fixes: disabled, its note says which
   .morph-row.fixed
