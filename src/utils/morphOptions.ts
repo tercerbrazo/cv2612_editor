@@ -47,8 +47,6 @@ export const presetOf = (code: number): PresetId | undefined =>
 
 type Option<F extends MorphField> = {
   label: string
-  // the preset row's readout
-  short: string
   help: string
   values: Record<ValueNames<F>, string>
 }
@@ -56,31 +54,26 @@ const OFF_ON = { OFF: 'off', ON: 'on' }
 export const OPTION: { [F in MorphField]: Option<F> } = {
   zone: {
     label: 'Pure zone around each scene',
-    short: 'pure zone',
     help: 'How far each side of the A–D marks the scene sounds pure. None: the classic sweep, every position a blend.',
     values: { NONE: 'none', NARROW: 'narrow', WIDE: 'wide' },
   },
   al_switch: {
     label: 'Algorithm switch (AL, plus RS/AM)',
-    short: 'algorithm',
     help: 'When the algorithm, RS and AM change. As you turn: halfway between two scenes. On the next note: a sounding note keeps its own.',
     values: { AS_YOU_TURN: 'as you turn', NEXT_NOTE: 'on the next note' },
   },
   keep: {
     label: 'Each note keeps its sound (knob affects the next note)',
-    short: 'note keeps its sound',
     help: 'Each voice keeps the whole morph of the moment it was struck; turning shapes the next note. Fixes the two timing options, and lets the velocity push the morph.',
     values: OFF_ON,
   },
   velocity: {
     label: 'Velocity pushes the morph',
-    short: 'velocity',
     help: 'The softer the strike, the nearer scene A the note starts on W.',
     values: OFF_ON,
   },
   mdf: {
     label: 'Multiplier, detune, feedback (MUL/DT/FB)',
-    short: 'MUL/DT/FB',
     help: 'Glide: they blend with the knob. Jump with algorithm: they change with AL. Octave steps only: MUL moves by octaves; DT and FB glide.',
     values: {
       GLIDE: 'glide',

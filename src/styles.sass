@@ -564,34 +564,102 @@ p
     min-width: 0
     .morph-preset-row
       display: flex
-      align-items: center
-      gap: 12px
+      align-items: flex-start
+      gap: 16px
       margin: 2px 0 2px $label-w
-      select
+      // level with the plot's curves, under the ♪ row; fits the longest preset name, so the plot never shifts
+      > select
         flex: none
-        width: $control-w
+        width: 38ch
+        padding: 0 6px
         height: $control-h
-        margin: 0
-        padding: 0
+        margin: 12px 0 0
         border: 0
         outline: none
-        font-size: 16px
+        font-size: 14px
         text-align: center
-      .morph-readout
+      // to the grid's right edge, like the controls above
+      .morph-map
+        flex: 1
+        min-width: 0
+      // the knob's travel: x is the axis, y each scene's weight
+      .morph-map-plot
+        position: relative
+        padding: 11px 0 14px
+        > svg
+          display: block
+          width: 100%
+          height: 28px
+          overflow: visible
+          *
+            vector-effect: non-scaling-stroke
+          .base
+            stroke: $grey-33
+          .scene
+            polygon
+              fill: rgba($primary, 0.12)
+            polyline
+              fill: none
+              stroke: $primary
+              stroke-width: 1.5
+              stroke-linejoin: round
+            &.s1 polygon, &.s3 polygon
+              fill: rgba($primary, 0.06)
+          .cut
+            stroke: $grey-80
+            stroke-dasharray: 2 2
+            &.per-note
+              stroke: $grey-60
+              stroke-dasharray: 1 3
+        .mark, .note
+          position: absolute
+          transform: translateX(-50%)
+          font-size: 10px
+          line-height: 12px
+          color: $grey-73
+        .mark
+          bottom: 0
+          &.m0
+            transform: none
+          &.m3
+            transform: translateX(-100%)
+        .note
+          top: 0
+      .note-icon
+        width: 8px
+        height: 10px
+        fill: currentColor
+        vertical-align: -1px
+      .morph-map-legend
         display: flex
         flex-wrap: wrap
-        gap: 2px 8px
-        span + span::before
-          content: "·"
-          margin-right: 8px
-        font-size: 0.75em
-        color: $grey-60
-        b
-          font-weight: normal
+        gap: 2px 14px
+        margin: 2px 0 0
+        padding: 0
+        list-style: none
+        font-size: 10px
+        line-height: 14px
+        color: $grey-73
+        .strong
           color: $grey-80
-    // with the options open the readout would repeat them
-    &:has(.morph-advanced[open]) .morph-readout
-      visibility: hidden
+        .sw
+          display: inline-block
+          width: 14px
+          margin-right: 4px
+          vertical-align: middle
+          &.pure
+            height: 2px
+            background: $primary
+          &.blend
+            height: 8px
+            background: linear-gradient(to right, transparent, rgba($primary, 0.45))
+            border-right: 1px solid $primary
+          &.cut
+            width: 0
+            height: 10px
+            border-left: 1px dashed $grey-80
+            &.per-note
+              border-left: 1px dotted $grey-60
     .morph-advanced
       margin: 4px 0 0 $label-w
       font-size: 0.75em

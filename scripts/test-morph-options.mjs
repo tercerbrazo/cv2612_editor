@@ -2,6 +2,14 @@
 // every option change lands on a code the module plays, presets read back by name, invalid codes refused.
 import assert from 'node:assert/strict'
 import {
+  PLATEAU,
+  RELEASE_CUT,
+  RELEASE_MARK,
+  SCENE_CUT,
+  SCENE_MARK,
+} from '../src/utils/morphMap.gen.ts'
+import { AXIS_SPAN, axisX, morphMap } from '../src/utils/morphMap.ts'
+import {
   MORPH_OPTS_FACTORY,
   MORPH_OPTS_FIELDS,
   MORPH_OPTS_VALID,
@@ -178,6 +186,61 @@ const FIELDS = Object.keys(MORPH_OPTS_FIELDS)
     assert.equal(isOfferedSetting('mopt', v), valid, `isOfferedSetting(${v})`)
   }
   ok('mopt: links, files and saved state take exactly the valid codes')
+}
+
+// the drawn map is the firmware's: each scene flat on its pure zone, cuts where structure switches
+{
+  const zoneCode = (name) =>
+    MORPH_OPTS_VALID.find(
+      (c) => valueNames('zone')[fieldOf(c, 'zone')] === name,
+    )
+  const cases = [
+    ['NONE', RELEASE_MARK, RELEASE_CUT, 0],
+    ['NARROW', SCENE_MARK, SCENE_CUT, PLATEAU.NARROW],
+    ['WIDE', SCENE_MARK, SCENE_CUT, PLATEAU.WIDE],
+  ]
+  for (const [zone, marks, cuts, p] of cases) {
+    const m = morphMap(zoneCode(zone))
+    assert.deepEqual(m.marks, marks.map(axisX), `${zone}: marks`)
+    assert.deepEqual(m.cuts, cuts.map(axisX), `${zone}: cuts`)
+    m.shapes.forEach((pts, s) => {
+      const flat = pts.filter(([, w]) => w === 1).map(([x]) => x)
+      const lo = Math.max(0, axisX(marks[s] - p))
+      const hi = Math.min(AXIS_SPAN, axisX(marks[s] + p))
+      assert.deepEqual(flat, [lo, hi], `${zone} scene ${s}: pure zone`)
+      for (const [x, w] of pts)
+        assert.ok(
+          x >= 0 && x <= AXIS_SPAN && (w === 0 || w === 1),
+          `${zone} scene ${s}: point ${x},${w}`,
+        )
+    })
+    // A holds to the left end and D to the right, each neighbour fading to 0 at the next pure zone
+    assert.equal(m.shapes[0][0][0], 0, `${zone}: A from the left end`)
+    assert.equal(
+      m.shapes[3].at(-1)[0],
+      AXIS_SPAN,
+      `${zone}: D to the right end`,
+    )
+    for (let s = 0; s < 3; s++) {
+      assert.equal(
+        m.shapes[s].at(-1)[0],
+        axisX(marks[s + 1] - p),
+        `${zone}: scene ${s} fades out at the next pure zone`,
+      )
+      assert.deepEqual(
+        m.shapes[s + 1][0],
+        [axisX(marks[s] + p), 0],
+        `${zone}: scene ${s + 1} fades in from the previous pure zone`,
+      )
+    }
+  }
+  assert.ok(
+    PLATEAU.NARROW > 0 && PLATEAU.NARROW < PLATEAU.WIDE,
+    'two pure-zone widths',
+  )
+  ok(
+    'morph map: marks, pure zones and structure cuts as the firmware lays them out',
+  )
 }
 
 console.log(`${passed} passed`)

@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio'
 import { bindAll, state, unbindAxis, updateParam, useParam } from './context'
 import Dropdown from './dropdown'
 import { useParamGate } from './fwTargetStore'
+import MorphMapView from './morph-map'
 import { MOD_MODE_HINT } from './utils/modModes'
 import { BINDING_IDS } from './utils/moduleIds'
 import {
@@ -128,21 +129,7 @@ export const MorphOptions = ({ help }: { help: React.ReactNode }) => {
             </option>
           )}
         </select>
-        <small className="morph-readout" aria-live="polite">
-          {OPTION_ROWS.map((f) => {
-            const by = fixedBy(value, f)
-            return (
-              <span key={f}>
-                {OPTION[f].short}{' '}
-                <b>
-                  {by
-                    ? fixedValueLabel(value, by)
-                    : valueLabel(f, fieldOf(value, f))}
-                </b>
-              </span>
-            )
-          })}
-        </small>
+        <MorphMapView code={value} />
       </div>
       <details className="morph-advanced">
         <summary>{ADVANCED_LABEL}</summary>
