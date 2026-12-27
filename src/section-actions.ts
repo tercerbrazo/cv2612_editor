@@ -13,6 +13,8 @@ export const TITLE = {
   deletePatch: 'Delete this patch (the last one stays)',
   exportPatch: 'Export this patch to a .json file',
   importPatch: 'Import a patch .json file as a new patch',
+  recallPatch:
+    'DAW clip: a .mid of the CCs that load this patch into the module. Put it at the start of a song; it does not save into the module',
   sharePatch:
     'Copy a share link to this patch: its scenes, routing and instruments. Double-click a scene letter first to link that scene alone',
   shareScene: (letter: string) =>
@@ -35,6 +37,8 @@ export const TITLE = {
   patchLibrary:
     'Patch library: switch patches, start one from a kit, and rename, duplicate, export, share, delete, create and import them',
   copyLibraryEntry: 'Duplicate: a copy of this instrument under a new name',
+  recallInstrument:
+    'DAW clip: a .mid of the CCs that load this sound on all six voices of the four scenes. Put it at the start of a song; it does not save into the module',
   exportLibraryEntry:
     'Export this library instrument as a .dmp file (DefleMask)',
   live: "Live: each cell you pick sends its scene (A–D) to the module, so you hear what you're editing. ▶ = last scene sent; if you turn the PATCH knob the module follows the knob until you pick a cell or a letter again. Switching Live off hands W back to the knob.",

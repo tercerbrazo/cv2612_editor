@@ -162,5 +162,6 @@
  "v2 resets the module's memory (new format, once only): make a backup from the editor first, calibrate again afterwards and update editor and firmware together.": "v2 resetea la memoria del módulo (formato nuevo, una sola vez): hacé un backup desde el editor antes, recalibrá después y actualizá editor y firmware juntos.",
  "Unreleased": "Sin publicar",
  "<b>Attenuverters on leaving config</b>: a trimmer you moved with the button held now glides to its position on release, in about 0.2 s, like the knob. It used to jump at once.": "<b>Atenuverters al salir de config</b>: un trimmer que moviste con el botón apretado ahora se desliza hasta su posición al soltar, en unos 0,2 s, como la perilla. Antes saltaba de golpe.",
- "Manual": "Manual"
+ "Manual": "Manual",
+ "<b>DAW clip</b>: each row of the patch and instrument libraries downloads a .mid file that loads that sound into the module whenever your DAW plays it.": "<b>Clip para el DAW</b>: cada fila de las bibliotecas de patches e instrumentos baja un .mid que carga ese sonido en el módulo cada vez que el DAW lo toca."
 }

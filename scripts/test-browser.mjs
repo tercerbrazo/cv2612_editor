@@ -9,6 +9,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -72,6 +73,11 @@ import {
 } from '../src/utils/playModes.gen.ts'
 import { readDmp } from '../src/utils/readDmp.ts'
 import { readInstrumentFile } from '../src/utils/readInstrumentFile.ts'
+import {
+  encodeRecallClip,
+  instrumentRecallMessages,
+  patchRecallMessages,
+} from '../src/utils/recallClip.ts'
 import {
   encodeInstrumentLink,
   encodePatchLink,
@@ -4825,6 +4831,7 @@ ok(
       ['rename', false],
       ['duplicate', false],
       ['export', false],
+      ['daw clip', false],
       ['share link', false],
       ['delete', true],
     ],
@@ -4961,7 +4968,7 @@ ok(
     await js(
       `[...${currentRow(INST_LIB)}.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))`,
     ),
-    ['play', 'rename', 'duplicate', 'export', 'share link'],
+    ['play', 'rename', 'duplicate', 'export', 'daw clip', 'share link'],
     'every instrument action on its row',
   )
   // a row that is not the edited sound acts on its library entry; the cell keeps its sound
@@ -5256,15 +5263,20 @@ ok(
     behavior: 'allow',
     downloadPath: downloads,
   })
+  const kept = join(work, 'downloaded')
+  mkdirSync(kept, { recursive: true })
+  // each file is moved out, so the next download cannot delete one a later step still reads
   const download = async (what, action) => {
     for (const f of readdirSync(downloads)) rmSync(join(downloads, f))
     await action()
-    return until(`${what} on disk`, async () => {
+    const got = await until(`${what} on disk`, async () => {
       const done = readdirSync(downloads).filter(
         (n) => !n.endsWith('.crdownload'),
       )
-      return done.length === 1 ? join(downloads, done[0]) : null
+      return done.length === 1 ? done[0] : null
     })
+    renameSync(join(downloads, got), join(kept, got))
+    return join(kept, got)
   }
   await cdp('Page.setInterceptFileChooserDialog', { enabled: true })
   const choose = async (what, action, files) => {
@@ -5356,6 +5368,42 @@ ok(
     sound(edited),
     'and reads back to the same sound',
   )
+  // its DAW clip: the same sound's live stream, named like the .dmp
+  const instClip = await download('the instrument DAW clip', () =>
+    act('instrument', 'daw clip'),
+  )
+  assert.equal(instClip.split('/').pop(), 'Sample tfi (-) (DAW recall).mid')
+  assert.deepEqual(
+    [...readFileSync(instClip)],
+    [
+      ...encodeRecallClip(
+        instrumentRecallMessages(sound(edited)),
+        'Sample tfi (*)',
+      ),
+    ],
+    'the instrument row downloads the recall clip of the edited cell',
+  )
+  // a row that is not the cell's: the clip of the entry as stored, named after it
+  const other = Object.values((await saved()).library).find(
+    (e) => e.name.startsWith('Sample ') && e.name !== 'Sample tfi',
+  )
+  const otherRow = `[...document.querySelectorAll('${INST_LIB} nav.instrument-entry:not(.current)')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(other.name)})`
+  const otherClip = await download('a library row DAW clip', async () => {
+    await openLibrary(INST_LIB)
+    await clickRow(otherRow, 'daw clip')
+    await closeLibrary(INST_LIB)
+  })
+  assert.equal(otherClip.split('/').pop(), `${other.name} (DAW recall).mid`)
+  assert.deepEqual(
+    [...readFileSync(otherClip)],
+    [
+      ...encodeRecallClip(
+        instrumentRecallMessages(other.instrument),
+        other.name,
+      ),
+    ],
+    "a row that is not the cell's downloads the clip of its stored sound",
+  )
 
   // the patch, out to a file and back in as a new patch with the same cells
   const before = await saved()
@@ -5363,6 +5411,20 @@ ok(
     act('patch', 'export'),
   )
   assert.equal(patchPath.split('/').pop(), 'Init.json')
+  const patchClip = await download('the patch DAW clip', () =>
+    act('patch', 'daw clip'),
+  )
+  assert.equal(patchClip.split('/').pop(), 'Init (DAW recall).mid')
+  assert.deepEqual(
+    [...readFileSync(patchClip)],
+    [
+      ...encodeRecallClip(
+        patchRecallMessages(before.patches[before.pid]),
+        'Init',
+      ),
+    ],
+    'the patch row downloads the recall clip of the patch as saved',
+  )
   const patchFile = JSON.parse(readFileSync(patchPath, 'utf8'))
   assert.equal(patchFile.kind, PATCH_FILE_KIND)
   assert.equal(patchFile.version, CURRENT)

@@ -34,7 +34,7 @@
     <li><a href="#mod">X · Y · Z modulation</a></li>
     <li><a href="#led">The LED</a></li>
     <li><a href="#config">Config mode</a></li>
-    <li><a href="#editor">The editor</a><ol class="sub"><li><a href="#live">Live</a></li><li><a href="#compartir">Sharing</a></li><li><a href="#banco">Your instruments on the module</a></li></ol></li>
+    <li><a href="#editor">The editor</a><ol class="sub"><li><a href="#live">Live</a></li><li><a href="#compartir">Sharing</a></li><li><a href="#daw">From the DAW</a></li><li><a href="#banco">Your instruments on the module</a></li></ol></li>
   </ol>
   <div class="part">III · Make sounds</div>
   <ol>
@@ -643,6 +643,15 @@
   <p class="prose" id="abrir-link">To open a link: in the address bar, with Ctrl+V on the Editor tab (outside a text field), or in the <span class="ui uictl" data-ctl="instrument-library:Shared link">Paste a link</span> field at the top of the instrument library, with <span class="ui uictl" data-ctl="instrument-library:Open">Open</span>.</p>
   <p class="prose">An instrument link opens a card to listen to it (<span class="ui">Play</span>, on the emulated chip) and add it to your library (<span class="ui">Add to my library</span>). A patch link shows its grid, and <span class="ui">Add patch</span> adds it as a new patch; if the name already exists, it becomes «Name (2)». An instrument you already have, with the same name and the same sound, is reused instead of duplicated.</p>
   <p class="prose" id="link-escena" data-ui="shareScene"><b>Scene link.</b> If you select a whole scene (double click on its letter), the <span class="uictl" data-ctl="patch-library:sharePatch" data-icon="link" title="share link"></span> of the open patch, in the patch library, copies only that scene: its six instruments, with the unsaved changes, and its LFO; the outputs do not travel, because they belong to the patch. With any other selection it copies the whole patch; the button's tooltip says which it will copy. Whoever opens the link sees the six voices and chooses which scene (A, B, C or D) of their open patch to paste it into: that scene is replaced, unsaved changes included, and the instruments go into their library, reusing the ones they already have with the same name and sound. <span class="ui">Undo</span> on the notice or Ctrl+Z puts it back as it was.</p>
+<h3 id="daw">From the DAW</h3>
+  <p class="prose">The <span class="ui">daw clip</span> button on a library row downloads a .mid file with the same messages the editor sends to load that sound. Placed at the start of a song, the DAW sends them to the module every time it plays it, and the module keeps the sound even with the editor closed.</p>
+  <ul class="prose" id="daw-clip" data-ui="recallPatch recallInstrument">
+    <li>In the patch library: the whole patch (the 4 scenes, the LFO of each one and the output of each voice).</li>
+    <li>In the instrument library: the instrument on the 6 voices of the 4 scenes, out of both sides, like the module's dial but in all four scenes. The highlighted row carries the cell's sound, with the unsaved changes.</li>
+    <li>Put the clip on a MIDI track that goes out through the interface connected to the module, without changing its channel: it uses channels 1 to 12, one per voice and scene pair. Ableton Live does not keep each event's channel from a .mid, so the clip does not work there.</li>
+    <li>Let it finish before the first note: the voices change while it arrives.</li>
+    <li>It stores nothing in the module: when you power it off it goes back to what is stored. It does not carry the settings, the bindings or the sequence either.</li>
+  </ul>
 <h3 id="banco">Your instruments on the module</h3>
   <p class="prose">An instrument of yours (edited, imported from a file or opened from a <a href="#compartir">link</a>) stays in the editor's library. It reaches the module in two ways:</p>
   <ul class="prose">
