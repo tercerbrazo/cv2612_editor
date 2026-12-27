@@ -22,8 +22,6 @@ import { modelHz, TEST_NOTES } from '../src/diagnostics/tuning.ts'
 import { COMMANDS_CHANNEL, MidiChannelEnum } from '../src/enums.ts'
 import { BANK_LR, readBank, withUserBank } from '../src/flasher/bank.ts'
 import {
-  CHANGELOG_FILE,
-  changelogUrl,
   imageFromHex,
   parseCatalog,
   versionKey,
@@ -52,10 +50,11 @@ import {
   EVENT_RESTORE,
   EVENT_SLOT_SHIFT,
 } from '../src/utils/fwProtocol.gen.ts'
-import { DEFAULT_LANG } from '../src/utils/lang.ts'
+import { changelogUrl, DEFAULT_LANG } from '../src/utils/lang.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { NAME_MAX } from '../src/utils/names.ts'
+import { CHANGELOG_FILE } from '../src/utils/pages.ts'
 import { getParamMidiCc } from '../src/utils/paramsHelpers.ts'
 import { PATCH_FILE_KIND } from '../src/utils/patchFile.ts'
 import {
@@ -86,6 +85,7 @@ import {
 } from '../src/utils/shareLink.ts'
 import { panelOpenKey, STORAGE_KEY } from '../src/utils/storage.ts'
 import { buildStateMessages, paramMessage } from '../src/utils/syncMessages.ts'
+import { VERSION } from '../src/utils/version.gen.ts'
 import { writeDmp } from '../src/utils/writeDmp.ts'
 import {
   clickThrough,
@@ -1140,8 +1140,16 @@ ok(
     'the changelog page loads with its section and the manual stylesheet',
   )
   await open()
+  const badge = await js(
+    `JSON.stringify([document.querySelector('a.app-version')?.textContent, document.querySelector('a.app-version')?.getAttribute('href')])`,
+  )
+  assert.equal(
+    badge,
+    JSON.stringify([VERSION, CHANGELOG_FILE]),
+    `the header shows the version ${VERSION} linking to ${CHANGELOG_FILE}`,
+  )
   ok(
-    `Changelog link beside the release select follows ${releases.length} releases to ${CHANGELOG_FILE}#<version>; the page serves 200 with their sections`,
+    `Header version ${VERSION} links to ${CHANGELOG_FILE}; changelog link beside the release select follows ${releases.length} releases to ${CHANGELOG_FILE}#<version>; the page serves 200 with their sections`,
   )
 }
 

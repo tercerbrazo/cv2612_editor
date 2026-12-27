@@ -327,6 +327,11 @@
         "lines": 72,
         "missed": 24
       },
+      "src/utils/pages.ts": {
+        "line": 100,
+        "lines": 1,
+        "missed": 0
+      },
       "src/utils/paramDisplay.ts": {
         "line": 100,
         "lines": 14,
@@ -435,6 +440,11 @@
       "src/utils/unoLoader.ts": {
         "line": 100,
         "lines": 61,
+        "missed": 0
+      },
+      "src/utils/version.gen.ts": {
+        "line": 100,
+        "lines": 1,
         "missed": 0
       },
       "src/utils/writeDmp.ts": {
@@ -1300,6 +1310,11 @@
         "lines": 59,
         "missed": 7
       },
+      "src/utils/pages.ts": {
+        "line": 100,
+        "lines": 1,
+        "missed": 0
+      },
       "src/utils/paramDisplay.ts": {
         "line": 100,
         "lines": 13,
@@ -1414,6 +1429,11 @@
         "line": 83.33,
         "lines": 48,
         "missed": 8
+      },
+      "src/utils/version.gen.ts": {
+        "line": 100,
+        "lines": 1,
+        "missed": 0
       },
       "src/utils/writeDmp.ts": {
         "line": 100,

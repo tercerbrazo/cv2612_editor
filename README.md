@@ -106,6 +106,16 @@ environment, a gate lock and the merge queue that orders waiting for it) go in t
 named by `$CV2612_LOCAL_CI_CONFIG`, default `~/.config/cv2612/local-ci.json`; the script's
 `--help` shows the format. Each job gets free ports for the browser scripts.
 
+## Versions and changelog
+
+The editor, the firmware and the manual share one version, `vX.Y`, from the firmware's
+`src/version.h` (`src/utils/version.gen.ts`, shown in the header; `package.json` must read `X.Y.0`).
+A pull request that changes `src/` or `public/manual-doc.html` adds its line under «Unreleased»
+in `public/changelog-doc.html` (Module, Editor or Manual) and its Spanish in
+`i18n/changelog-doc.es.json`, or carries the `no-changelog` label; CI checks it with
+`scripts/changelog.mjs`, which the firmware's `tools/release.py` also uses to turn «Unreleased»
+into the release's section.
+
 ## Files generated from the firmware
 
 The bootloader protocol, the EEPROM layout, the play modes, the default bank, the firmware

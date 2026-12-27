@@ -18,6 +18,7 @@ import {
   readModule,
   resetEeprom,
 } from '../utils/ispFlasher'
+import { changelogUrl } from '../utils/lang'
 import {
   enterBootloader,
   estimateSeconds,
@@ -44,7 +45,6 @@ import { moduleLayout, resetOf, resetText as resetTextOf } from './downgrade'
 import {
   appOnly,
   type Catalog,
-  changelogUrl,
   type FirmwareEntry,
   type Image,
   imageFromHex,

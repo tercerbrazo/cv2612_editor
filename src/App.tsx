@@ -32,7 +32,8 @@ import {
   takeLegacyAdminTab,
   useAdmin,
 } from './use-hash-view'
-import { docFile } from './utils/lang'
+import { changelogUrl, docFile } from './utils/lang'
+import { VERSION } from './utils/version.gen'
 import { keyScope, viewUi } from './view-keys'
 import './styles.sass'
 
@@ -109,6 +110,7 @@ const Header = ({
   active: Tab
   open: (v: Tab) => void
 }) => {
+  const { lang } = useSnapshot(langUi)
   const link = (v: Tab, menuItem = false) => (
     <a
       href={TAB_PATH[v] ?? ADMIN_HASH}
@@ -130,6 +132,15 @@ const Header = ({
     <header className="app-header">
       <div className="header-start">
         <img className="logo" alt="CV2612 Editor" src={LOGO_FILE} />
+        <a
+          className="app-version"
+          href={changelogUrl(undefined, lang)}
+          target="_blank"
+          rel="noreferrer"
+          title="What changed in each version"
+        >
+          {VERSION}
+        </a>
         {admin && (
           <span
             className="admin-badge"

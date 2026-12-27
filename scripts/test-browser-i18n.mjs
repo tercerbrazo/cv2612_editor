@@ -4,15 +4,16 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CHANGELOG_FILE } from '../src/flasher/firmwareCatalog.ts'
 import { MANUAL_FILE, MANUAL_PATH } from '../src/use-hash-view.ts'
 import {
+  changelogUrl,
   DEFAULT_LANG,
   docFile,
   LANG_CODE,
   LANG_NAME,
   LANGS,
 } from '../src/utils/lang.ts'
+import { CHANGELOG_FILE } from '../src/utils/pages.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
 import { startBrowser, until } from './browser-harness.mjs'
 import { ENGLISH, FW_DATA, SPANISH } from './gen-docs-es.mjs'
@@ -217,6 +218,13 @@ for (const lang of ['es', 'en']) {
   await reload()
   await tutorialIn(lang)
   assert.deepEqual((await switchState()).checked, [lang], 'kept on reload')
+  assert.equal(
+    await js(
+      `document.querySelector('.app-header a.app-version')?.getAttribute('href')`,
+    ),
+    changelogUrl(undefined, lang),
+    `${lang}: the header's version links to the release notes in that language`,
+  )
   await until('the labs', () =>
     js(
       `(${frame}.document.querySelectorAll('#midi-perf tbody tr').length > 0) || null`,

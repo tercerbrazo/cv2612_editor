@@ -3,6 +3,8 @@
 @use "controls" as *
 
 $axes: (x: $red, y: $green, z: $blue)
+// the editor's column; a narrower window lays it past the body box
+$column-w: 1000px
 
 // a parameter's binding: a bar under its label in its axis colour
 %axis-mark
@@ -54,7 +56,7 @@ p
 #app
   margin: 0 auto
   padding-bottom: 60px
-  width: 1000px
+  width: $column-w
   user-select: none
   *
     -webkit-user-drag: none
@@ -827,7 +829,7 @@ svg.icon
 
 // the Instrument and Patch libraries: one look
 #browser, #patch-library
-  width: 1000px
+  width: $column-w
   // the picker box, centred in a bar that is taller than it
   > nav select
     height: $control-h
@@ -969,6 +971,9 @@ $header-text: 20px
     .admin-badge
       margin: 0
       font-size: 11px
+    // dimmed like an inactive view tab (the header's a rule)
+    .app-version
+      font-size: 11px
     nav.view-tabs
       display: flex
       gap: $header-gap
@@ -1085,7 +1090,7 @@ $header-text: 20px
 .live-badge
   position: fixed
   top: 0
-  right: max(8px, calc(50vw - 500px))
+  right: max(8px, calc(50vw - #{$column-w * 0.5}))
   z-index: 9000
   padding: 2px 8px
   border: 1px solid $primary

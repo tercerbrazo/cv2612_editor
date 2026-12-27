@@ -4,7 +4,6 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { LANG_KEY } from '../public/manual-doc/lang.js'
-import { CHANGELOG_FILE } from '../src/flasher/firmwareCatalog.ts'
 import { MANUAL_FILE } from '../src/use-hash-view.ts'
 import {
   DEFAULT_LANG,
@@ -14,6 +13,7 @@ import {
   LANGS,
   pickLang,
 } from '../src/utils/lang.ts'
+import { CHANGELOG_FILE } from '../src/utils/pages.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
 import {
   blocks,
