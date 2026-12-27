@@ -156,7 +156,7 @@ const getParamOptions = (id: Param, current = -1): ParamOption[] => {
       return quantizeOptions.map((label, value) => ({ label, value }))
     case 'mopt':
       return MORPH_OPTS_VALID.map((value) => ({
-        label: morphOptsLabel(value, 'en'), // option labels here are English, like the other settings'
+        label: morphOptsLabel(value),
         value,
       }))
     case 'mmx':

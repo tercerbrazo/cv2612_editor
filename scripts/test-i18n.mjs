@@ -13,7 +13,6 @@ import {
   LANGS,
   pickLang,
 } from '../src/utils/lang.ts'
-import { MORPH_UI_TEXT, UI_ES } from '../src/utils/morphOptions.ts'
 import { CHANGELOG_FILE } from '../src/utils/pages.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
 import {
@@ -113,8 +112,6 @@ export function glossaryProblems(es, en, where) {
       .sort()
   const le = labels(es)
   const ln = labels(en)
-    .map((l) => UI_ES.get(l) ?? l)
-    .sort()
   if (JSON.stringify(le) !== JSON.stringify(ln))
     bad.push(
       `${where}: UI/panel labels ${JSON.stringify(le)} read ${JSON.stringify(ln)} in English`,
@@ -199,7 +196,7 @@ for (const page of PAGES) {
   }
   assert.deepEqual(
     labelsOf(esHtml),
-    labelsOf(html).map((l) => UI_ES.get(l) ?? l),
+    labelsOf(html),
     `${page}.es.html names other UI/panel labels than ${page}.html`,
   )
   assert.ok(keys.size > 100, `${page}: only ${keys.size} text blocks found`)
@@ -279,22 +276,6 @@ assert.ok(
   pairs > 100,
   `found only ${pairs} tr() pairs in the tutorial's scripts`,
 )
-for (const x of MORPH_UI_TEXT) {
-  const at = `morph menu ${JSON.stringify(x.en.slice(0, 40))}`
-  problems.push(...glossaryProblems(x.es, x.en, at))
-  const unkept = KEEP.reduce(
-    (t, { re }) => t.replace(new RegExp(re.source, 'gu'), ' '),
-    x.es,
-  )
-  const left = unkept.match(GLOSSARY_EN)
-  if (left)
-    problems.push(`${at}: the Spanish leaves «${left[0]}» in English: ${x.es}`)
-}
-const uiPairs = MORPH_UI_TEXT.length
-assert.ok(
-  uiPairs >= 30,
-  `found only ${uiPairs} bilingual strings in the morph menu`,
-)
 assert.deepEqual(problems, [], `glossary violations:\n${problems.join('\n')}`)
 assert.deepEqual(
   KEEP_AS_NOUN.filter((x) => !asNoun.has(x)),
@@ -330,5 +311,5 @@ for (const file of [MANUAL_FILE, CHANGELOG_FILE]) {
   assert.throws(() => docFile(file, undefined), /no language/)
 }
 console.log(
-  `i18n: ${parity.join(', ')}; ${terms.length} glossary terms over ${checked} translations, ${pairs} tr() pairs and ${uiPairs} editor strings; labels match; language pick ok`,
+  `i18n: ${parity.join(', ')}; ${terms.length} glossary terms over ${checked} translations and ${pairs} tr() pairs; labels match; language pick ok`,
 )

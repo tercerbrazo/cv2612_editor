@@ -780,20 +780,6 @@ const MUTATIONS = [
     ['morph-options'],
   ],
   [
-    'morph menu: Spanish shows the English presets',
-    'src/modulation.tsx',
-    '{PRESET_LABEL[p.id][lang]}',
-    '{PRESET_LABEL[p.id].en}',
-    ['browser-fw-gate'],
-  ],
-  [
-    'morph menu: an English glossary word left in its Spanish',
-    'src/utils/morphOptions.ts',
-    "es: 'Zona pura alrededor de cada escena'",
-    "es: 'Zona pura alrededor de cada scene'",
-    ['i18n'],
-  ],
-  [
     'ISP check: an older layout read as lost',
     'src/utils/ispFlasher.ts',
     'patchesValid: MAGICS_LOADED_IN_PLACE.includes(magic)',

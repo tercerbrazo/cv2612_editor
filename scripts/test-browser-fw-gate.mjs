@@ -4,12 +4,7 @@ import assert from 'node:assert/strict'
 import { FW_VERSION_LATEST } from '../src/utils/firmwareVersion.gen.ts'
 import { PARAM_SINCE } from '../src/utils/fwFeatures.ts'
 import { MORPH_PRESETS } from '../src/utils/morphOptions.gen.ts'
-import {
-  MENU_TEXT,
-  OPTION,
-  PRESET_LABEL,
-  setField,
-} from '../src/utils/morphOptions.ts'
+import { CUSTOM_LABEL, setField } from '../src/utils/morphOptions.ts'
 import {
   SETTING_PARAM_MIDI_CC,
   SETTINGS_CHANNEL,
@@ -198,7 +193,7 @@ const after = await js(
 )
 if (
   keepSent.at(-1) !== keepCode ||
-  after.shown !== MENU_TEXT.custom.en ||
+  after.shown !== CUSTOM_LABEL ||
   after.locked.join() !== 'al_switch,mdf'
 )
   failures.push(
@@ -212,28 +207,6 @@ if (velSent.at(-1) !== setField(keepCode, 'velocity', 1))
   failures.push(
     `main: velocity on sent ${JSON.stringify(velSent)}, want ${setField(keepCode, 'velocity', 1)}`,
   )
-// the help language switch reads the menu in Spanish: presets, rows and the reason a row is grey
-await js(`document.querySelector('.lang-switch input[value="es"]').click()`)
-const es = await until(
-  'the morph menu in Spanish',
-  () =>
-    js(
-      `(() => { const m = ${morph}; const t = m.querySelector('.morph-advanced summary').textContent; return t === ${JSON.stringify(MENU_TEXT.advanced.es)} ? { options: [...m.querySelector('select').options].map((o) => o.text), label: m.querySelector('.morph-row[data-option="velocity"] label').textContent, why: m.querySelector('.morph-row[data-option="mdf"] small').textContent } : null })()`,
-    ),
-  10000,
-)
-const wantEs = [
-  ...MORPH_PRESETS.map((p) => PRESET_LABEL[p.id].es),
-  MENU_TEXT.custom.es,
-]
-if (
-  es.options.join() !== wantEs.join() ||
-  es.label !== OPTION.velocity.label.es ||
-  !es.why.includes(OPTION.keep.label.es)
-)
-  failures.push(`main, Spanish: ${JSON.stringify(es)}`)
-await js(`document.querySelector('.lang-switch input[value="en"]').click()`)
-
 // no release list (offline, a bad deploy): the picker says so and keeps the version it has
 await cdp('Network.enable')
 await cdp('Network.setBlockedURLs', { urls: ['*/firmware/manifest.json'] })

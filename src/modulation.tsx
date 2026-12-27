@@ -3,17 +3,19 @@ import { useSnapshot } from 'valtio'
 import { bindAll, state, unbindAxis, updateParam, useParam } from './context'
 import Dropdown from './dropdown'
 import { useParamGate } from './fwTargetStore'
-import { langUi } from './lang-switch'
 import { MOD_MODE_HINT } from './utils/modModes'
 import { BINDING_IDS } from './utils/moduleIds'
 import {
+  ADVANCED_LABEL,
+  CUSTOM_LABEL,
   fieldOf,
   fixedBy,
-  MENU_TEXT,
   OPTION,
   OPTION_ROWS,
+  PRESET_ARIA,
   PRESET_LABEL,
   presetOf,
+  STRUCTURE_HELP,
   setByText,
   setField,
   valueLabel,
@@ -82,7 +84,6 @@ const Modulation = () => {
 const MorphOptions = () => {
   const { value, ccHint } = useParam('mopt', 0)
   const locked = useParamGate('mopt')
-  const { lang } = useSnapshot(langUi)
   const preset = presetOf(value)
   const send = (code: number | undefined) => {
     if (code !== undefined && code !== value) updateParam('mopt', 0, code)
@@ -93,11 +94,11 @@ const MorphOptions = () => {
       data-param="mopt"
       data-title={locked ?? `Morph - ${ccHint}`}
     >
-      <div className="dropdown" title={MENU_TEXT.structure[lang]}>
+      <div className="dropdown" title={STRUCTURE_HELP}>
         {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
         <label>morph</label>
         <select
-          aria-label={MENU_TEXT.preset[lang]}
+          aria-label={PRESET_ARIA}
           value={preset ?? 'custom'}
           disabled={!!locked}
           onChange={(ev) =>
@@ -106,19 +107,19 @@ const MorphOptions = () => {
         >
           {MORPH_PRESETS.map((p) => (
             <option key={p.id} value={p.id}>
-              {PRESET_LABEL[p.id][lang]}
+              {PRESET_LABEL[p.id]}
             </option>
           ))}
           {!preset && (
             <option value="custom" disabled>
-              {MENU_TEXT.custom[lang]}
+              {CUSTOM_LABEL}
             </option>
           )}
         </select>
       </div>
       <details className="morph-advanced">
-        <summary>{MENU_TEXT.advanced[lang]}</summary>
-        <p className="morph-help">{MENU_TEXT.structure[lang]}</p>
+        <summary>{ADVANCED_LABEL}</summary>
+        <p className="morph-help">{STRUCTURE_HELP}</p>
         {OPTION_ROWS.map((f) => {
           const by = fixedBy(value, f)
           return (
@@ -128,9 +129,9 @@ const MorphOptions = () => {
               data-option={f}
             >
               {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
-              <label>{OPTION[f].label[lang]}</label>
+              <label>{OPTION[f].label}</label>
               <select
-                aria-label={OPTION[f].label[lang]}
+                aria-label={OPTION[f].label}
                 value={fieldOf(value, f)}
                 disabled={!!locked || !!by}
                 onChange={(ev) =>
@@ -143,12 +144,12 @@ const MorphOptions = () => {
                     value={v}
                     disabled={setField(value, f, v) === undefined}
                   >
-                    {valueLabel(f, v)[lang]}
+                    {valueLabel(f, v)}
                   </option>
                 ))}
               </select>
               <small className="info">
-                {(by ? setByText(by) : OPTION[f].help)[lang]}
+                {by ? setByText(by) : OPTION[f].help}
               </small>
             </div>
           )

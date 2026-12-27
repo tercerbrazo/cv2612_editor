@@ -462,24 +462,24 @@
   </table></div>
   <p class="prose">En PATCH+CV, sin cable el trimmer también corre a los parámetros asignados: fuera del centro, las marcas A–D de la perilla PATCH ya no les caen donde dicen. Centralo (o enchufá un cable) para que coincidan.</p>
   <h3 id="morph-options">Opciones de morph</h3>
-  <p class="prose" data-ui="setting:MORPH_OPTIONS"><b>Morph</b> (Module › Modulation, <span class="mono">mopt</span>, CC 41) decide cómo recorren la perilla PATCH y los ejes las escenas A, B, C y D. Elegí un preset de morph, o abrí <span class="ui">Avanzado</span> y ajustá cada opción; un cambio que no coincide con ningún preset se lee <b>Personalizado</b>. La <a class="g" href="#g-estructura">estructura</a> es lo que no puede deslizarse: el algoritmo, el multiplicador, la desafinación y el feedback.</p>
+  <p class="prose" data-ui="setting:MORPH_OPTIONS"><b>Morph</b> (Module › Modulation, <span class="mono">mopt</span>, CC 41) decide cómo recorren la perilla PATCH y los ejes las escenas A, B, C y D. Elegí un preset de morph, o abrí <span class="ui">Advanced</span> y ajustá cada opción; un cambio que no coincide con ningún preset se lee <b>Custom</b>. La <a class="g" href="#g-estructura">estructura</a> es lo que no puede deslizarse: el algoritmo, el multiplicador, la desafinación y el feedback.</p>
   <div class="tbl fit fits-phone"><table>
     <thead><tr><th>Preset</th><th>Lo que se oye</th></tr></thead>
     <tbody>
-      <tr><td><b>Barrido (clásico)</b><br><small>de fábrica</small></td><td>Cada posición es una mezcla; cada escena suena pura sólo en su marca. La estructura salta por cuartos del recorrido.</td></tr>
-      <tr><td><b>Escenas, la estructura salta en el medio</b></td><td>Una <a class="g" href="#g-zona-pura">zona pura</a> alrededor de cada marca; entre dos escenas el sonido es gradual, y toda la estructura cambia en el medio.</td></tr>
-      <tr><td><b>Gradual, algoritmo por nota</b></td><td>Zonas puras; el sonido es gradual, y el algoritmo cambia recién en la nota siguiente: una nota que suena conserva el suyo.</td></tr>
-      <tr><td><b>Gradual, estructura por nota</b></td><td>Zonas puras; toda la estructura cambia en la nota siguiente, el resto es gradual bajo la perilla.</td></tr>
+      <tr><td><b>Sweep (classic)</b><br><small>de fábrica</small></td><td>Cada posición es una mezcla; cada escena suena pura sólo en su marca. La estructura salta por cuartos del recorrido.</td></tr>
+      <tr><td><b>Scenes, structure jumps halfway</b></td><td>Una <a class="g" href="#g-zona-pura">zona pura</a> alrededor de cada marca; entre dos escenas el sonido es gradual, y toda la estructura cambia en el medio.</td></tr>
+      <tr><td><b>Glide, algorithm per note</b></td><td>Zonas puras; el sonido es gradual, y el algoritmo cambia recién en la nota siguiente: una nota que suena conserva el suyo.</td></tr>
+      <tr><td><b>Glide, structure per note</b></td><td>Zonas puras; toda la estructura cambia en la nota siguiente, el resto es gradual bajo la perilla.</td></tr>
     </tbody>
   </table></div>
   <div class="tbl fit fits-phone"><table>
     <thead><tr><th>Opción</th><th>Valores</th></tr></thead>
     <tbody>
-      <tr><td><b>Zona pura alrededor de cada escena</b></td><td>ninguna · angosta · ancha. Ninguna es el barrido clásico.</td></tr>
-      <tr><td><b>Cambio de algoritmo (AL, con RS/AM)</b></td><td>mientras girás · en la nota siguiente</td></tr>
-      <tr><td><b>Cada nota conserva su sonido (la perilla afecta la nota siguiente)</b></td><td>apagado · encendido. Encendido, cada voz conserva el morph del momento en que la tocaste, y las dos opciones de tiempo quedan fijas.</td></tr>
-      <tr><td><b>La velocity empuja el morph</b></td><td>apagado · encendido, sólo mientras cada nota conserva su sonido: cuanto más suave el golpe, más cerca de la escena A arranca la nota en W.</td></tr>
-      <tr><td><b>Multiplicador, desafinación, feedback (MUL/DT/FB)</b></td><td>gradual · salta con el algoritmo · sólo por octavas (DT/FB se deslizan)</td></tr>
+      <tr><td><b>Pure zone around each scene</b></td><td><b>none</b> · <b>narrow</b> · <b>wide</b>. Ninguna es el barrido clásico.</td></tr>
+      <tr><td><b>Algorithm switch (AL, plus RS/AM)</b></td><td><b>as you turn</b> · <b>on the next note</b></td></tr>
+      <tr><td><b>Each note keeps its sound (knob affects the next note)</b></td><td><b>off</b> · <b>on</b>. Encendida, cada voz conserva el morph del momento en que la tocaste, y las dos opciones de tiempo quedan fijas.</td></tr>
+      <tr><td><b>Velocity pushes the morph</b></td><td><b>off</b> · <b>on</b>, sólo mientras cada nota conserva su sonido: cuanto más suave el golpe, más cerca de la escena A arranca la nota en W.</td></tr>
+      <tr><td><b>Multiplier, detune, feedback (MUL/DT/FB)</b></td><td><b>glide</b> · <b>jump with algorithm</b> · <b>octave steps only (DT/FB glide)</b></td></tr>
     </tbody>
   </table></div>
   <div class="lab" id="modlab" data-mod-lab>
@@ -897,8 +897,8 @@
     <dt id="g-patch">Patch</dt><dd>Las 4 escenas juntas, más a qué salida va cada voz: todo lo que el módulo guarda y carga. La perilla PATCH funde entre sus escenas. Las salidas se toman de la escena A; el dial carga los instrumentos del banco con OUT 1 y OUT 2, así que en la escena A pone las 6 voces en las dos salidas.</dd>
     <dt id="g-morph">Morph</dt><dd>Fundir dos escenas vecinas: cada parámetro que se puede interpolar va de un valor al otro según la perilla o un eje X·Y·Z. Cada escena suena pura en su marca del panel, a tercios del recorrido. El algoritmo, RS y AM no se funden: saltan de una escena a otra por cuartos del recorrido.</dd>
     <dt id="g-estructura">Estructura</dt><dd>El algoritmo, el multiplicador, la desafinación y el feedback de una escena: lo que un morph no puede deslizar, así que salta o cambia en la nota siguiente.</dd>
-    <dt id="g-zona-pura">Zona pura</dt><dd>El tramo alrededor de la marca de cada escena donde la perilla toca esa escena sin mezcla. Ninguna en el barrido clásico; angosta o ancha en las opciones de morph.</dd>
-    <dt id="g-morph-preset">Preset de morph</dt><dd>Un juego de opciones de morph con nombre: Barrido (clásico); Escenas, la estructura salta en el medio; Gradual, algoritmo por nota; y Gradual, estructura por nota.</dd>
+    <dt id="g-zona-pura">Zona pura</dt><dd>El tramo alrededor de la marca de cada escena donde la perilla toca esa escena sin mezcla. Vale <b>none</b> en el barrido clásico; <b>narrow</b> o <b>wide</b> en las opciones de morph.</dd>
+    <dt id="g-morph-preset">Preset de morph</dt><dd>Un juego de opciones de morph con nombre: <b>Sweep (classic)</b>, <b>Scenes, structure jumps halfway</b>, <b>Glide, algorithm per note</b> y <b>Glide, structure per note</b>.</dd>
     <dt id="g-play-mode">Play mode</dt><dd>Cómo se reparten las notas entre las 6 voces: MONO, DUO, TRIO, CHORD, SEQ, RAND o POLY. Se cambia con un click corto del botón.</dd>
     <dt id="g-lfo">LFO</dt><dd>Oscilador lento, único para todo el chip, para vibrato y trémolo. Cada voz elige cuánto toma.</dd>
     <dt id="g-cv">CV</dt><dd>Voltaje de control: una tensión que mueve un parámetro. V/OCT da la altura; X, Y y Z mueven lo que les asignes.</dd>
