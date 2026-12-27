@@ -29,6 +29,8 @@ jobs:
         run: NODE_V8_COVERAGE=$RUNNER_TEMP/cov-unit yarn test && node scripts/coverage.mjs unit "$RUNNER_TEMP/cov-unit"
       - name: mutations (each must make one of its suites fail; the browser ones build the app)
         run: node scripts/test-mutations.mjs
+      - name: local CI runner (scripts/local_ci.py) maps this workflow step for step, and its mutations
+        run: python3 scripts/test_local_ci.py && python3 scripts/mutate_local_ci.py
 
   # its own job: a unit-test failure must not hide a browser failure
   browser:

@@ -28,3 +28,7 @@ yarn-debug.log*
 yarn-error.log*
 
 .yarn/install-state.gz
+
+# python
+__pycache__/
+*.pyc
