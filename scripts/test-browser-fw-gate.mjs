@@ -1,9 +1,15 @@
 // A control the target firmware lacks stays editable, is marked, says which firmware has it, and sends
 // nothing; one notice over the editor names the firmware; picking one that has it sends it.
 import assert from 'node:assert/strict'
-import { versionKey } from '../src/flasher/firmwareCatalog.ts'
+import { readFileSync } from 'node:fs'
+import {
+  nextBuild,
+  parseCatalog,
+  versionKey,
+} from '../src/flasher/firmwareCatalog.ts'
 import { FW_VERSION_LATEST } from '../src/utils/firmwareVersion.gen.ts'
 import { PARAM_SINCE } from '../src/utils/fwFeatures.ts'
+import { gateNoticeText } from '../src/utils/fwGateText.ts'
 import {
   SETTING_PARAM_MIDI_CC,
   SETTINGS_CHANNEL,
@@ -97,22 +103,29 @@ if (lockedSent.length)
   failures.push(`stable target: spread sent ${JSON.stringify(lockedSent)}`)
 if ((await js(`${spread}.querySelector('input').value`)) !== '9')
   failures.push('stable target: spread not editable')
-// the newest release any control needs, counted apart from the notice's own code
+// the notice as the real table and catalog write it: controls only a test build has count too
 const released = Object.values(PARAM_SINCE).filter((s) => s !== 'next')
 const newest = released.sort((a, b) => versionKey(b) - versionKey(a))[0]
-const lacking = released.filter(
-  (s) => versionKey(s) > versionKey(FW_VERSION_LATEST),
-)
+const nextLabel =
+  nextBuild(
+    parseCatalog(
+      JSON.parse(
+        readFileSync(
+          new URL('../public/firmware/manifest.json', import.meta.url),
+        ),
+      ),
+    ),
+  )?.label ?? null
+const expected = (version, from) =>
+  gateNoticeText({ version, from, unknown: false }, nextLabel)
 const notice = () =>
   js(`document.querySelector('.fw-gate-notice')?.textContent ?? null`)
 const said = await notice()
-if (
-  !said?.startsWith(
-    `${lacking.length} control${lacking.length === 1 ? '' : 's'} marked ⚠ need module firmware ${newest} or newer`,
-  ) ||
-  !said.includes(`set for ${FW_VERSION_LATEST}`)
-)
-  failures.push(`stable target: notice ${JSON.stringify(said)}`)
+const stableText = expected(FW_VERSION_LATEST, 'stable')
+if (stableText === null || said !== stableText)
+  failures.push(
+    `stable target: notice ${JSON.stringify(said)}, expected ${JSON.stringify(stableText)}`,
+  )
 
 // a firmware that has it: enabled, and its CC goes out
 await pickTarget(PARAM_SINCE.sp)
@@ -125,10 +138,13 @@ if (!sent.some((m) => m[2] > 0))
     `target ${PARAM_SINCE.sp}: spread not sent ${JSON.stringify(sent)}`,
   )
 
-// the newest release lacks nothing released: no notice
+// the newest release: no notice, unless a test build has controls it lacks
 await pickTarget(newest)
-if ((await notice()) !== null)
-  failures.push(`target ${newest}: notice still shown`)
+const newestSaid = await notice()
+if (newestSaid !== expected(newest, 'pick'))
+  failures.push(
+    `target ${newest}: notice ${JSON.stringify(newestSaid)}, expected ${JSON.stringify(expected(newest, 'pick'))}`,
+  )
 
 // back to one that lacks it: marked again, the value kept
 await pickTarget(FW_VERSION_LATEST)
@@ -172,7 +188,7 @@ const errors = [
 if (errors.length) failures.push(`page errors: ${errors.join(' | ')}`)
 assert.deepEqual(failures, [], failures.join('\n'))
 console.log(
-  `ok - fw gate: spread editable, marked and unsent on ${FW_VERSION_LATEST}, says ${PARAM_SINCE.sp}; notice names ${newest}; picked ${PARAM_SINCE.sp} it sends; ${newest}: no notice; back, marked with its value; no page errors`,
+  `ok - fw gate: spread editable, marked and unsent on ${FW_VERSION_LATEST}, says ${PARAM_SINCE.sp}; notice as the table and catalog write it; picked ${PARAM_SINCE.sp} it sends; ${newest}: its notice, if any; back, marked with its value; no page errors`,
 )
 await b.close()
 process.exit(0)
