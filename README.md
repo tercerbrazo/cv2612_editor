@@ -106,6 +106,13 @@ environment, a gate lock and the merge queue that orders waiting for it) go in t
 named by `$CV2612_LOCAL_CI_CONFIG`, default `~/.config/cv2612/local-ci.json`; the script's
 `--help` shows the format. Each job gets free ports for the browser scripts.
 
+Every checkout is its own `git clone --shared` of the local clone: objects are borrowed read-only,
+while refs, config and `.git/shallow` stay in the job, so a step's `git fetch --depth 1` cannot make
+the local clone shallow. A shallow source clone is refused. Every `run:` step runs under
+`systemd-run --user --scope` with `MemoryMax` from `memory_max` in the config (default `6G`) and no
+swap; without a working `systemd-run` the script refuses to start unless given `--no-memory-cap`.
+The cap is printed in the summary.
+
 ## Versions and changelog
 
 The editor, the firmware and the manual share one version, `vX.Y`, from the firmware's

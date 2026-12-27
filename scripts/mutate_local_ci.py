@@ -30,6 +30,13 @@ MUTATIONS = [
     ("the queue position ignored", "if pos is None or pos > QUEUE_WAIT:", "if False:"),
     ("queue comments counted", 'if l.strip() and not l.startswith("#")]', 'if l.strip()]'),
     ("the matrix collapsed", "combos = [dict(c, **{k: v}) for c in combos for v in vals]", "combos = [dict(c, **{k: vals[0]}) for c in combos]"),
+    ("job checkouts as worktrees of the source", 'sh("git", "clone", "-q", "--shared", "--no-checkout", str(src), str(path))',
+     'sh("git", "-C", src, "worktree", "add", "-q", "--detach", "--no-checkout", str(path))'),
+    ("a shallow source accepted", 'if sh("git", "-C", src, "rev-parse", "--is-shallow-repository") != "false":', "if False:"),
+    ("run: steps uncapped", "        cmd = self.r.cap + cmd\n", ""),
+    ("swap allowed under the cap", '"MemorySwapMax=0", "--"]', '"MemorySwapMax=infinity", "--"]'),
+    ("no systemd-run, runs uncapped", "    if not probe:\n", "    if False:\n"),
+    ("the cap left out of the summary", '    lines.append(f"MEMORY {run.cap_note}")\n', ""),
 ]
 
 
