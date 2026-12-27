@@ -23,6 +23,16 @@
       "eepromMagic": 9755
     },
     {
+      "id": "dev-ac1800d-main",
+      "version": "v2.8",
+      "label": "v2.8 main, no morph options (ac1800d)",
+      "file": "cv2612-v2.8-main-ac1800d.hex",
+      "bytes": 24288,
+      "autoEnter": true,
+      "dev": true,
+      "eepromMagic": 9750
+    },
+    {
       "id": "v2.7-5b29585",
       "version": "v2.7",
       "label": "v2.7 (5b29585)",
