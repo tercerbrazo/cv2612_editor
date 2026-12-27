@@ -13,6 +13,16 @@
       "eepromMagic": 9750
     },
     {
+      "id": "dev-dcce56b-morph-opts",
+      "version": "v2.8",
+      "label": "v2.8 morph options (dcce56b)",
+      "file": "cv2612-v2.8-morph-opts-p4-p8-dcce56b.hex",
+      "bytes": 27636,
+      "autoEnter": true,
+      "dev": true,
+      "eepromMagic": 9755
+    },
+    {
       "id": "v2.7-5b29585",
       "version": "v2.7",
       "label": "v2.7 (5b29585)",
