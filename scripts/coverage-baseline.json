@@ -508,6 +508,7 @@
       "src/monitor/format.ts",
       "src/monitor/stimuli.ts",
       "src/monitor/useTelemetry.ts",
+      "src/more-menu.tsx",
       "src/notice-timing.ts",
       "src/operator.tsx",
       "src/patch-card.tsx",
@@ -967,6 +968,11 @@
         "line": 73.67,
         "lines": 433,
         "missed": 114
+      },
+      "src/more-menu.tsx": {
+        "line": 100,
+        "lines": 80,
+        "missed": 0
       },
       "src/notice-timing.ts": {
         "line": 100,

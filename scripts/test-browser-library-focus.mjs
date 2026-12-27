@@ -49,9 +49,7 @@ for (const [name, root, opener] of POPUPS) {
   assert.ok(await js(`!!${dialog}`), `the ${name} is a dialog`)
   if ((await js(`${dialog}.getAttribute('aria-modal')`)) !== 'true')
     failures.push(`${name}: not aria-modal`)
-  if (
-    !(await js(`!!document.querySelector('nav.view-tabs').closest('[inert]')`))
-  )
+  if (!(await js(`!!document.querySelector('.app-header').closest('[inert]')`)))
     failures.push(`${name}: the view tabs behind it stay operable`)
   for (const shift of [false, true]) {
     await js(`${dialog}.querySelector('button').focus()`)
@@ -80,7 +78,7 @@ for (const [name, root, opener] of POPUPS) {
     failures.push(
       `${name}: focus does not return to its opener on close, it is on ${back}`,
     )
-  if (await js(`!!document.querySelector('nav.view-tabs').closest('[inert]')`))
+  if (await js(`!!document.querySelector('.app-header').closest('[inert]')`))
     failures.push(`${name}: the page stays inert after it closes`)
 }
 assert.deepEqual(failures, [], failures.join('\n'))

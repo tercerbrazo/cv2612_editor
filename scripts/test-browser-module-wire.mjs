@@ -56,7 +56,7 @@ const drained = async (from, sends, what) => {
 }
 const tab = (name) =>
   js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}).click()`,
   )
 const editorState = async () =>
   JSON.parse(
