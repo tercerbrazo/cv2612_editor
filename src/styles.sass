@@ -995,6 +995,40 @@ $header-text: 20px
     a:focus-visible, button:focus-visible
       outline: 2px solid $primary
       outline-offset: 2px
+  // ES | EN: a segmented radio group, the language of the tutorial and the release notes
+  .lang-switch
+    display: flex
+    flex: none
+    margin: 0
+    padding: 0
+    min-width: 0
+    border: 1px solid $grey-27
+    border-radius: 4px
+    overflow: hidden
+    label
+      position: relative
+      flex: none
+      padding: 3px 8px
+      color: $grey-60
+      font-size: 13px
+      line-height: 1.2
+      letter-spacing: 0.05em
+      cursor: pointer
+      &:hover
+        color: $pure-white
+      &.active
+        background: $grey-27
+        color: $pure-white
+        font-weight: bold
+      &:has(input:focus-visible)
+        outline: 2px solid $primary
+        outline-offset: -2px
+    input
+      position: absolute
+      inset: 0
+      margin: 0
+      opacity: 0
+      cursor: pointer
   .more-menu
     position: relative
     > button

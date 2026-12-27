@@ -1,5 +1,5 @@
 // Questions users really asked, each pinned to the tutorial passage that answers it: the passage
-// must exist and still say the phrases that make it an answer.
+// must exist and still say the phrases that make it an answer. They were asked in Spanish: read that page.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
@@ -9,7 +9,7 @@ const raw = readFileSync(
 )
 const questions = JSON.parse(raw)
 const html = readFileSync(
-  new URL('../public/manual-doc.html', import.meta.url),
+  new URL('../public/manual-doc.es.html', import.meta.url),
   'utf8',
 )
 

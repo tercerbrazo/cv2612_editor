@@ -1,5 +1,5 @@
 // The changelog page has a section for every firmware the catalog ships, newest first, so a
-// release without notes fails here; the flasher links to it at changelogUrl(version).
+// release without notes fails here; the flasher links to it at changelogUrl(version, lang).
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import {
@@ -57,7 +57,11 @@ for (const f of catalog.firmwares) {
     s,
     `${f.label} is in public/firmware/manifest.json but ${CHANGELOG_FILE} has no <section id="${f.version}">`,
   )
-  assert.equal(changelogUrl(f.version), `${CHANGELOG_FILE}#${f.version}`)
+  assert.equal(changelogUrl(f.version, 'en'), `${CHANGELOG_FILE}#${f.version}`)
+  assert.equal(
+    changelogUrl(f.version, 'es'),
+    `${CHANGELOG_FILE.replace(/\.html$/, '.es.html')}#${f.version}`,
+  )
   // a dev-<sha> build has no release commit; a beta release (dev, id <version>-<sha>) does
   if (f.dev && !f.id.startsWith(`${f.version}-`)) continue
   const sha = f.id.slice(f.version.length + 1)

@@ -267,6 +267,11 @@
         "lines": 667,
         "missed": 5
       },
+      "src/utils/lang.ts": {
+        "line": 100,
+        "lines": 21,
+        "missed": 0
+      },
       "src/utils/lastCell.ts": {
         "line": 82.61,
         "lines": 23,
@@ -490,6 +495,7 @@
       "src/instrument-card.tsx",
       "src/instrument-files.ts",
       "src/instrument-options.tsx",
+      "src/lang-switch.tsx",
       "src/library-ui.ts",
       "src/midi-field.tsx",
       "src/midi-in.tsx",
@@ -837,6 +843,11 @@
       "src/instrument-options.tsx": {
         "line": 100,
         "lines": 28,
+        "missed": 0
+      },
+      "src/lang-switch.tsx": {
+        "line": 100,
+        "lines": 29,
         "missed": 0
       },
       "src/library-ui.ts": {
@@ -1228,6 +1239,11 @@
         "line": 92.04,
         "lines": 578,
         "missed": 46
+      },
+      "src/utils/lang.ts": {
+        "line": 100,
+        "lines": 18,
+        "missed": 0
       },
       "src/utils/lastCell.ts": {
         "line": 100,

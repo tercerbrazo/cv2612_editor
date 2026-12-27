@@ -52,6 +52,7 @@ import {
   EVENT_RESTORE,
   EVENT_SLOT_SHIFT,
 } from '../src/utils/fwProtocol.gen.ts'
+import { DEFAULT_LANG } from '../src/utils/lang.ts'
 import { MidiCommands } from '../src/utils/midiCommands.gen.ts'
 import { MOD_W_CC, SCENE_W_CC } from '../src/utils/morphScenes.gen.ts'
 import { NAME_MAX } from '../src/utils/names.ts'
@@ -90,6 +91,7 @@ import {
   clickThrough,
   drainWire,
   FW_MAIN_TARGET,
+  SPANISH_BROWSER,
   selectOption,
   servesBuild,
 } from './browser-harness.mjs'
@@ -266,6 +268,7 @@ const chrome = start('chrome', findChrome(), [
   // the ▶ and MIDI In checks play real audio; keep it off the speakers
   '--mute-audio',
   '--window-size=1500,900',
+  ...SPANISH_BROWSER,
   'about:blank',
 ])
 const portFile = join(profile, 'DevToolsActivePort')
@@ -861,16 +864,12 @@ ok(
     [false, []],
     'leaving admin while ↓ opens ⋯: the menu goes and its pending focus throws nothing',
   )
-  // room after Manual and ⋯ for the ES/EN switch: a 70px box overlaps nothing and keeps the areas centred
+  // the ES/EN switch closes the right side, after Manual and ⋯, inside the 70px the header leaves it
   const SLOT_W = 70
   const room = `(() => {
     const h = document.querySelector('.app-header'), R = (e) => e.getBoundingClientRect()
-    const slot = document.createElement('span')
-    slot.className = 'slot-probe'
-    slot.style.cssText = 'display: block; flex: none; width: ${SLOT_W}px; height: ' + R(h.querySelector('.header-end > a')).height + 'px'
-    h.querySelector('.header-end').append(slot)
     const name = (e) => e.className || e.textContent.trim()
-    const items = [...h.querySelectorAll('.logo, .admin-badge, nav.view-tabs a, .header-end > a, .more-menu > button, .slot-probe')].filter((e) => R(e).width > 0)
+    const items = [...h.querySelectorAll('.logo, .admin-badge, nav.view-tabs a, .header-end > a, .more-menu > button, .lang-switch')].filter((e) => R(e).width > 0)
     const hr = R(h), nav = R(h.querySelector('nav.view-tabs')), bad = []
     for (const [i, a] of items.entries()) {
       const r = R(a)
@@ -878,9 +877,9 @@ ok(
       for (const b of items.slice(i + 1)) { const o = R(b); if (r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom) bad.push(name(a) + ' overlaps ' + name(b)) }
     }
     if (Math.abs(nav.left + nav.width / 2 - (hr.left + hr.width / 2)) > 1) bad.push('the areas leave the centre')
-    const width = R(slot).width
-    slot.remove()
-    return { bad, n: items.length, width }
+    const sw = h.querySelector('.header-end > .lang-switch')
+    if (sw !== h.querySelector('.header-end').lastElementChild) bad.push('the language switch is not last on the right')
+    return { bad, n: items.length, fits: !!sw && R(sw).width <= ${SLOT_W} }
   })()`
   for (const width of [1400, 1100])
     for (const admin of [true, false]) {
@@ -898,8 +897,8 @@ ok(
       } else await open()
       assert.deepEqual(
         await js(room),
-        { bad: [], n: admin ? 7 : 5, width: SLOT_W },
-        `${admin ? 'admin' : 'user'} header at ${width}px: a ${SLOT_W}px box after Manual${admin ? ' and ⋯' : ''} must fit without overlap`,
+        { bad: [], n: admin ? 7 : 5, fits: true },
+        `${admin ? 'admin' : 'user'} header at ${width}px: the ES/EN switch, at most ${SLOT_W}px, after Manual${admin ? ' and ⋯' : ''} must fit without overlap`,
       )
     }
   await cdp('Emulation.clearDeviceMetricsOverride')
@@ -907,7 +906,7 @@ ok(
   await toView('Editor')
   await js(`location.hash = ''`)
   ok(
-    'header: Editor | System centred, bold, bright and underlined only when active, Manual at their size, aria-current follows the view, Manual right, no MIDI control in it; the MIDI bar and System output row stay put; ⋯ only for admin, a menu button (↓, Escape, Enter) holding Monitor; 70px left for ES/EN at 1400 and 1100 px',
+    'header: Editor | System centred, bold, bright and underlined only when active, Manual at their size, aria-current follows the view, Manual right, no MIDI control in it; the MIDI bar and System output row stay put; ⋯ only for admin, a menu button (↓, Escape, Enter) holding Monitor; the ES/EN switch last, within 70px, no overlap at 1400 and 1100 px',
   )
 }
 
@@ -1110,7 +1109,7 @@ ok(
     await js(
       `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(f.id)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
     )
-    const want = changelogUrl(f.version)
+    const want = changelogUrl(f.version, DEFAULT_LANG)
     const got = await until(`the changelog link for ${f.id}`, () =>
       js(`${link}?.getAttribute('href') === ${JSON.stringify(want)} || null`),
     ).catch(() => null)
@@ -1129,7 +1128,7 @@ ok(
       `the served page has no section ${f.version}`,
     )
   await cdp('Page.navigate', {
-    url: `${ORIGIN}${changelogUrl(releases[0].version)}`,
+    url: `${ORIGIN}${changelogUrl(releases[0].version, DEFAULT_LANG)}`,
   })
   const styled = await until('the changelog page', () =>
     js(
@@ -2850,18 +2849,19 @@ ok(
       const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
       const cells = [...document.querySelectorAll('.mtable .mt-row')].flatMap((row) => { const c = [...row.children].filter((e) => box(e).width); const parts = (e) => [e, ...e.querySelectorAll('*')].filter((x) => box(x).width); return c.flatMap((e) => c.filter((f) => f !== e && parts(e).some((x) => overlap(box(x), box(f)))).map((f) => row.querySelector('.mt-name').textContent.trim() + ': ' + e.className + ' over ' + f.className)) })
       const rows = document.querySelectorAll('.mtable .mt-row').length
-      // a box wider than its scroller says so below it; lab text reads es-AR (decimal comma)
+      // a box wider than its scroller says so below it; lab numbers use the page language's decimal mark
       const scrollers = [...document.querySelectorAll('main .tbl, main .diagram')].filter((e) => box(e).width && getComputedStyle(e).overflowX === 'auto')
       const unhinted = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1 && !e.nextElementSibling?.classList.contains('scroll-hint')).map(name)
       const wide = scrollers.filter((e) => e.scrollWidth > e.clientWidth + 1).length
-      const points = [...document.querySelectorAll('.lab')].flatMap((l) => (l.innerText.match(/.{0,12}\\d\\.\\d.{0,8}/g) ?? []).map((m) => l.id + ': ' + m))
+      const es = document.documentElement.lang === 'es', wrongMark = es ? /.{0,12}\\d\\.\\d.{0,8}/g : /.{0,12}\\d,\\d.{0,8}/g
+      const points = [...document.querySelectorAll('.lab')].flatMap((l) => (l.innerText.match(wrongMark) ?? []).map((m) => l.id + ': ' + m))
       const tocOpen = document.querySelector('nav.toc .toc-fold').open
       // boxes made to fit a phone never scroll sideways, pins stay on screen, the morph table writes multipliers as ratios
       const fitBoxes = [...document.querySelectorAll('.fits-phone')].filter((e) => box(e).width)
       const fitOver = fitBoxes.filter((e) => e.scrollWidth > e.clientWidth + 1 || box(e).right > vw + 1).map(name)
       const pinsOut = pins.filter((p) => box(p).right > vw + 1 || box(p).left < -1).map((p) => 'pin ' + p.textContent)
       const mulCols = [...document.querySelectorAll('#morph-tbl thead th')].flatMap((th, i) => (/mul/.test(th.textContent) ? [i] : []))
-      const mulRaw = [...document.querySelectorAll('#morph-tbl tbody tr')].flatMap((tr) => mulCols.map((i) => tr.children[i]?.textContent ?? '')).filter((t) => !/^×\\d+(,5)?$/.test(t))
+      const mulRaw = [...document.querySelectorAll('#morph-tbl tbody tr')].flatMap((tr) => mulCols.map((i) => tr.children[i]?.textContent ?? '')).filter((t) => !(es ? /^×\\d+(,5)?$/ : /^×\\d+(\\.5)?$/).test(t))
       return { vw, rows, cells, unhinted, wide, scrollers: scrollers.length, points, tocOpen, fits: fitBoxes.length, fitOver, pinsOut, mulCols: mulCols.length, mulRaw, texts: texts.length, badges: badges.length, pins: pins.length, offscreen, small, hits: [...panelHits, ...pinHits, ...pinPairs] }
     })()`)
   const seen = {}
@@ -2919,7 +2919,7 @@ ok(
     assert.deepEqual(
       r.points,
       [],
-      `at ${width}px lab text with a decimal point`,
+      `at ${width}px lab text with the other language's decimal mark`,
     )
     assert.equal(
       r.tocOpen,
@@ -2975,7 +2975,7 @@ ok(
   assert.deepEqual(
     after.points,
     [],
-    'after using the labs, lab text with a decimal point',
+    "after using the labs, lab text with the other language's decimal mark",
   )
   assert.deepEqual(
     after.unhinted,
@@ -3007,7 +3007,7 @@ ok(
   )
   await cdp('Emulation.clearDeviceMetricsOverride')
   ok(
-    `tutorial: at 390 and 1400 px nothing runs off-screen, boxes made to fit fit, pins on screen, multipliers as ×N, print opens every <details>, ${seen.wide390} wide boxes at 390 px each hinted, lab numbers with a decimal comma, index folded on the phone, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
+    `tutorial: at 390 and 1400 px nothing runs off-screen, boxes made to fit fit, pins on screen, multipliers as ×N, print opens every <details>, ${seen.wide390} wide boxes at 390 px each hinted, lab numbers with the page language's decimal mark, index folded on the phone, ${seen[390]} SVG labels ≥ ${MIN_TEXT_PX}px, 15 badges and 9 pins clear of edges, play-mode cells apart; ${used} lab controls used`,
   )
 }
 
@@ -3140,7 +3140,7 @@ ok(
       count('headers')
       const hr = R(h), text = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getClientRects() }
       if (Math.abs(hr.height - 56) > 0.5) bad.push('header is ' + hr.height.toFixed(1) + 'px tall, not 56')
-      const items = q('.logo, .admin-badge, a, .more-menu > button', h).filter(shown)
+      const items = q('.logo, .admin-badge, a, .more-menu > button, .lang-switch', h).filter(shown)
       const c = items.map((e) => mid(e.tagName === 'A' ? text(e)[0] : R(e))), spread = Math.max(...c) - Math.min(...c)
       if (spread > TOL) bad.push('header: centres ' + spread.toFixed(1) + 'px apart: ' + items.map((e, i) => name(e) + '@' + c[i].toFixed(1)).join(' '))
       const nav = R(h.querySelector('nav.view-tabs')), off = nav.left + nav.width / 2 - (hr.left + hr.width / 2)
