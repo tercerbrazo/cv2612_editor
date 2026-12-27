@@ -380,8 +380,15 @@ p
 
   // the target firmware lacks it: still editable, not sent; the tooltip and the notice say which firmware has it
   .slider.fw-locked, .dropdown.fw-locked, .morph-options.fw-locked > .dropdown
+    label
+      position: relative
+    // a corner mark: the label column keeps its width
     label::after
-      content: " \26A0"
+      content: "\26A0"
+      position: absolute
+      top: -0.4em
+      right: -0.3em
+      font-size: 0.6em
       color: $amber
   // a morph option another one fixes: disabled, its note says which
   .morph-row.fixed
