@@ -379,7 +379,7 @@ p
       opacity: 0.6
 
   // the target firmware lacks it: still editable, not sent; the tooltip and the notice say which firmware has it
-  .slider.fw-locked, .dropdown.fw-locked, .morph-options.fw-locked > .dropdown
+  .slider.fw-locked, .dropdown.fw-locked
     label
       position: relative
     // in the margin left of the label: the label column keeps its width
@@ -391,9 +391,12 @@ p
       font-size: 0.7em
       z-index: 1
       color: $amber
+  .morph-options .fw-mark
+    margin-left: 6px
+    color: $amber
   // a morph option another one fixes: disabled, its note says which
   .morph-row.fixed
-    label, select, small
+    label, select
       opacity: 0.4
     select
       cursor: not-allowed
@@ -553,38 +556,71 @@ p
       margin: 6px 0 0
       font-size: 0.75em
       color: $grey-73
-    // preset menu; Advanced lists one row per option, its help beside it
-    .morph-options
-      margin-top: 10px
-      .dropdown
-        width: auto
-        label
-          width: auto
+  // Morph: its own subsection; the preset sits in the controls' column, what it sets beside it
+  .morph-options
+    border: 0
+    margin: 0
+    padding: 0
+    min-width: 0
+    .morph-preset-row
+      display: flex
+      align-items: center
+      gap: 12px
+      margin: 2px 0 2px $label-w
+      select
+        flex: none
+        width: $control-w
+        height: $control-h
+        margin: 0
+        padding: 0
+        border: 0
+        outline: none
+        font-size: 16px
+        text-align: center
+      .morph-readout
+        display: flex
+        flex-wrap: wrap
+        gap: 2px 8px
+        span + span::before
+          content: "·"
           margin-right: 8px
-        select
-          width: auto
-          min-width: $control-w
-      .morph-advanced
-        margin-top: 4px
         font-size: 0.75em
-        summary
-          cursor: pointer
+        color: $grey-60
+        b
+          font-weight: normal
+          color: $grey-80
+    // with the options open the readout would repeat them
+    &:has(.morph-advanced[open]) .morph-readout
+      visibility: hidden
+    .morph-advanced
+      margin: 4px 0 0 $label-w
+      font-size: 0.75em
+      summary
+        cursor: pointer
+        color: $grey-73
+      .morph-help
+        margin: 4px 0 8px
+        color: $grey-73
+      // name above, then the menu in the controls' column and its help beside it
+      .morph-row
+        display: grid
+        grid-template-columns: $control-w 1fr
+        align-items: center
+        gap: 2px 12px
+        margin: 0 0 8px
+        label
+          grid-column: 1 / -1
+          color: $grey-80
+        select
+          height: $control-h
+          font: inherit
+        .info
           color: $grey-73
-        .morph-help
-          margin: 4px 0
-          color: $grey-60
-        .morph-row
-          display: grid
-          grid-template-columns: 16em $control-w 1fr
-          align-items: center
-          gap: 8px
-          margin: 3px 0
-          select
-            height: $control-h
-            font: inherit
-          .info
-            color: $grey-60
 
+  // keyboard focus on the panels' menus and fields: their resets drop the outline
+  .panel select:focus-visible, .panel input:focus-visible
+    outline: 2px solid $primary
+    outline-offset: 2px
   // equal columns; the gaps come out of their width, never on top of it
   .two-cols, .four-cols
     display: flex

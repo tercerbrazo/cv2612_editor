@@ -9,7 +9,7 @@ import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
 import { LangSwitch, langUi } from './lang-switch'
 import Midi from './midi'
-import Modulation from './modulation'
+import Modulation, { MorphOptions } from './modulation'
 import { MoreMenu } from './more-menu'
 import Patch, { LiveBadge } from './patch'
 import PatchCard from './patch-card'
@@ -285,6 +285,21 @@ const App = () => {
             </a>
           </h4>
           <Modulation />
+          <MorphOptions
+            help={
+              <a
+                className="help"
+                href={`${MANUAL_PATH}#morph-options`}
+                onClick={(ev) => {
+                  ev.preventDefault()
+                  openManualAt('#morph-options')
+                }}
+                title="How the knob blends the four scenes, in the tutorial"
+              >
+                ?
+              </a>
+            }
+          />
           {snap.settings.pm === PlayModeEnum.SEQ && <Sequencer />}
         </section>
         <section className="panel patch">

@@ -10,6 +10,7 @@ import {
   CUSTOM_LABEL,
   fieldOf,
   fixedBy,
+  fixedValueLabel,
   OPTION,
   OPTION_ROWS,
   PRESET_ARIA,
@@ -69,7 +70,6 @@ const Modulation = () => {
         {/* keeps X/Y/Z on the Global grid's first three columns */}
         <div className="col" />
       </div>
-      <MorphOptions />
       {learning !== undefined && (
         <p className="learn-hint">
           Click parameters to bind or unbind them to {'XYZ'[learning]}, then
@@ -81,7 +81,7 @@ const Modulation = () => {
 }
 
 // The morph options byte: a preset, or Custom; Advanced sets each option, greying a row another one fixes
-const MorphOptions = () => {
+export const MorphOptions = ({ help }: { help: React.ReactNode }) => {
   const { value, ccHint } = useParam('mopt', 0)
   const locked = useParamGate('mopt')
   const preset = presetOf(value)
@@ -89,14 +89,27 @@ const MorphOptions = () => {
     if (code !== undefined && code !== value) updateParam('mopt', 0, code)
   }
   return (
-    <div
+    <fieldset
       className={`morph-options ${locked ? 'fw-locked' : ''}`}
       data-param="mopt"
       data-title={locked ?? `Morph - ${ccHint}`}
+      aria-labelledby="morph-head"
     >
-      <div className="dropdown" title={STRUCTURE_HELP}>
-        {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
-        <label>morph</label>
+      <h4 className="subhead" id="morph-head">
+        Morph
+        {locked && (
+          <span
+            className="fw-mark"
+            role="img"
+            aria-label={locked}
+            title={locked}
+          >
+            ⚠
+          </span>
+        )}
+        {help}
+      </h4>
+      <div className="morph-preset-row">
         <select
           aria-label={PRESET_ARIA}
           value={preset ?? 'custom'}
@@ -115,6 +128,21 @@ const MorphOptions = () => {
             </option>
           )}
         </select>
+        <small className="morph-readout" aria-live="polite">
+          {OPTION_ROWS.map((f) => {
+            const by = fixedBy(value, f)
+            return (
+              <span key={f}>
+                {OPTION[f].short}{' '}
+                <b>
+                  {by
+                    ? fixedValueLabel(value, by)
+                    : valueLabel(f, fieldOf(value, f))}
+                </b>
+              </span>
+            )
+          })}
+        </small>
       </div>
       <details className="morph-advanced">
         <summary>{ADVANCED_LABEL}</summary>
@@ -131,12 +159,15 @@ const MorphOptions = () => {
               <label>{OPTION[f].label}</label>
               <select
                 aria-label={OPTION[f].label}
-                value={fieldOf(value, f)}
+                value={by ? 'fixed' : fieldOf(value, f)}
                 disabled={!!by}
                 onChange={(ev) =>
                   send(setField(value, f, parseInt(ev.target.value, 10)))
                 }
               >
+                {by && (
+                  <option value="fixed">{fixedValueLabel(value, by)}</option>
+                )}
                 {valueNames(f).map((name, v) => (
                   <option
                     key={name}
@@ -148,13 +179,13 @@ const MorphOptions = () => {
                 ))}
               </select>
               <small className="info">
-                {by ? setByText(by) : OPTION[f].help}
+                {by ? setByText(value, by) : OPTION[f].help}
               </small>
             </div>
           )
         })}
       </details>
-    </div>
+    </fieldset>
   )
 }
 
