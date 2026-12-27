@@ -46,9 +46,9 @@ import {
   appOnly,
   type Catalog,
   type FirmwareEntry,
+  flashedTarget,
   type Image,
   imageFromHex,
-  imageVersion,
   loadBootloader,
   loadCatalog,
   loadImage,
@@ -237,8 +237,7 @@ export default function FirmwareFlasher({
   // the record and the firmware the editor then speaks to, saved together
   const flashed = ({ image, names }: Flashable): (() => void) => {
     const record = recordOf({ image, names })
-    // the stamp in the bytes sent, over what the catalog says of them
-    const version = imageVersion(image) ?? entry?.version ?? null
+    const version = flashedTarget(image, entry)
     return () => {
       saveOnModule(record)
       saveTarget(isTargetVersion(version) ? version : null, 'flash')

@@ -215,10 +215,57 @@ for (const bad of [
     parseSavedTarget(bad).problem,
     `unreadable saved target ${bad} says so`,
   )
+eq(
+  resolveTarget('v2.5', { v: 1, version: 'next', from: 'flash' }, 'v2.3')
+    .version,
+  'next',
+  'a flashed test build outranks the release number it reports',
+)
+assert.ok(F.knows('next', 'next') && F.knows('next', 'v2.8'))
+assert.ok(!F.knows('v2.8', 'next'), 'a release lacks what is not released')
+assert.ok(!parseSavedTarget('{"v":1,"version":"next","from":"pick"}').problem)
 console.log('ok - target resolution')
 
+// the notice: one line naming the one firmware that has every control the target lacks
+const { gateNoticeText } = await import('../src/utils/fwGateText.ts')
+const at = (version) => ({ version, from: 'pick', unknown: false })
+const SINCE = { a: 'v2.4', b: 'v2.7', c: 'v2.0', d: 'next' }
+const released = { a: 'v2.4', b: 'v2.7', c: 'v2.0' }
+eq(
+  gateNoticeText(at('v2.7'), null, released),
+  null,
+  'nothing lacking: no notice',
+)
+const relText = gateNoticeText(at('v2.3'), null, released)
+assert.ok(
+  relText.startsWith('2 controls marked ⚠ need module firmware v2.7 or newer;'),
+  relText,
+)
+assert.ok(relText.includes('set for v2.3') && relText.includes('not sent'))
+assert.ok(
+  gateNoticeText(at('v2.8'), 'v2.8-morph-opts (dcce56b)', SINCE).startsWith(
+    '1 control marked ⚠ need module firmware v2.8-morph-opts (dcce56b);',
+  ),
+)
+assert.ok(
+  gateNoticeText(at('v2.3'), null, SINCE).includes(
+    'need a firmware not released yet;',
+  ),
+)
+eq(gateNoticeText(at('next'), null, SINCE), null, 'the test build lacks none')
+const lackingNow = Object.values(F.PARAM_SINCE).filter(
+  (s) => !F.knows('v2.0', s),
+).length
+assert.ok(
+  gateNoticeText(at('v2.0'), null)?.startsWith(`${lackingNow} control`),
+  'the real table counts every control a first release lacks',
+)
+console.log('ok - gate notice text')
+
 // the version a flashed image carries: one stamp in the app section, else unknown
-const { imageVersion } = await import('../src/flasher/firmwareCatalog.ts')
+const { imageVersion, flashedTarget } = await import(
+  '../src/flasher/firmwareCatalog.ts'
+)
 const { FW_STAMP_PREFIX } = await import('../src/utils/firmwareVersion.gen.ts')
 const { BOOT_START } = await import('../src/utils/bootProtocol.gen.ts')
 const img = (...at) => {
@@ -228,6 +275,15 @@ const img = (...at) => {
 }
 eq(imageVersion(img([100, `${FW_STAMP_PREFIX}2.12\0`])), 'v2.12', 'stamped')
 eq(imageVersion(img()), null, 'no stamp')
+const stamped = img([100, `${FW_STAMP_PREFIX}2.8-morph-opts\0`])
+eq(
+  flashedTarget(stamped, { version: 'v2.8', next: true }),
+  'next',
+  'test build',
+)
+eq(flashedTarget(stamped, { version: 'v2.8' }), 'v2.8', 'the stamp')
+eq(flashedTarget(img(), { version: 'v2.6' }), 'v2.6', 'no stamp: the catalog')
+eq(flashedTarget(img(), null), null, 'a file without a stamp')
 eq(
   imageVersion(
     img([100, `${FW_STAMP_PREFIX}2.3\0`], [900, `${FW_STAMP_PREFIX}2.8\0`]),

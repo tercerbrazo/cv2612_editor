@@ -32,12 +32,7 @@ const Dropdown = ({ id, hint, label = id }: DropdownProps) => {
     >
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>{label}</label>
-      <select
-        onChange={onChange}
-        value={value}
-        disabled={!!locked}
-        aria-disabled={!!locked}
-      >
+      <select onChange={onChange} value={value}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}

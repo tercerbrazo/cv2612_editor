@@ -378,12 +378,11 @@ p
     label, input, span
       opacity: 0.6
 
-  // the target firmware lacks it: disabled, the tooltip says which firmware has it
+  // the target firmware lacks it: still editable, not sent; the tooltip and the notice say which firmware has it
   .slider.fw-locked, .dropdown.fw-locked
-    label, input, select, span
-      opacity: 0.4
-    input, select
-      cursor: not-allowed
+    label::after
+      content: " \26A0"
+      color: $amber
 
   // operator role tag (carrier = TL is volume, mod = TL is timbre)
   .op-role
@@ -1122,6 +1121,8 @@ $header-text: 20px
   white-space: pre-line
   &.error
     border-color: $vermilion
+  &.warn
+    border-color: $amber
   // its buttons in the control box, the size of a card action
   button
     flex: none
