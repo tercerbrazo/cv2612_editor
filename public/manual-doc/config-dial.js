@@ -12,7 +12,7 @@ import { bipolarKnob } from './knob.js'
     const li = document.createElement('li')
     const label = NAME[sc.name]
     if (!label) console.warn('manual: no name for scale', sc.name)
-    li.innerHTML = `<span class="led" style="--c:${sc.led}"></span>${label || '⚠ ' + sc.name}`
+    li.innerHTML = `<span class="led" style="--c:${sc.led}"></span>${label || `<span class="missing-name">⚠ ${sc.name}</span>`}`
     list.appendChild(li)
   })
   const n = fw.instruments.length

@@ -48,7 +48,7 @@ export const SceneGradient = ({ id, map }: { id: string; map: Map }) => (
             .filter(([, w]) => w === 1)
             .map(([x]) => (
               <stop
-                key={`${sc}-${x}`}
+                key={`${SCENES[sc]}-${x}`}
                 offset={x / AXIS_SPAN}
                 stopColor={sceneColour(sc)}
               />
@@ -239,7 +239,7 @@ const MorphMapView = ({ code }: { code: number }) => {
       </div>
       <p className="morph-map-readout" aria-live="polite">
         {at === null
-          ? 'Point at the map to read what plays at that spot.'
+          ? 'For the PATCH knob, and for X, Y, Z in MORPH or PATCH+CV. Point at the map to read a spot.'
           : positionText(code, at)}
       </p>
     </div>
