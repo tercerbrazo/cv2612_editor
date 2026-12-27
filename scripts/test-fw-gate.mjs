@@ -274,7 +274,7 @@ console.log('ok - image version stamp')
 // CRC: a target without spread hashes the state as a module without spread
 const spread = { ...state, settings: { ...state.settings, sp: 7 } }
 // none: what v2.3 hashes, spread and morph (both newer) at their defaults
-const none = { ...state, settings: { ...state.settings, sp: 0, mo: 0 } }
+const none = { ...state, settings: { ...state.settings, sp: 0, mopt: 0 } }
 const crcOf = (msgs) => msgs.map((m) => m[2])
 eq(
   crcOf(crcMessages(spread, 'v2.3')),
@@ -295,8 +295,8 @@ eq(
   'projection',
 )
 eq(spread.settings.sp, 7, 'the state keeps its spread')
-const morph = { ...state, settings: { ...state.settings, mo: 2 } }
-const noMorph = { ...state, settings: { ...state.settings, mo: 0 } }
+const morph = { ...state, settings: { ...state.settings, mopt: 17 } }
+const noMorph = { ...state, settings: { ...state.settings, mopt: 0 } }
 eq(
   crcOf(crcMessages(morph, 'v2.8')),
   crcOf(crcMessages(noMorph, 'v2.8')),

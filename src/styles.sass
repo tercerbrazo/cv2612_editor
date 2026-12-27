@@ -379,8 +379,8 @@ p
       opacity: 0.6
 
   // the target firmware lacks it: disabled, the tooltip says which firmware has it
-  .slider.fw-locked, .dropdown.fw-locked
-    label, input, select, span
+  .slider.fw-locked, .dropdown.fw-locked, .morph-row.fw-locked
+    label, input, select, span, small
       opacity: 0.4
     input, select
       cursor: not-allowed
@@ -540,6 +540,37 @@ p
       margin: 6px 0 0
       font-size: 0.75em
       color: $grey-73
+    // preset menu; Advanced lists one row per option, its help beside it
+    .morph-options
+      margin-top: 10px
+      .dropdown
+        width: auto
+        label
+          width: auto
+          margin-right: 8px
+        select
+          width: auto
+          min-width: $control-w
+      .morph-advanced
+        margin-top: 4px
+        font-size: 0.75em
+        summary
+          cursor: pointer
+          color: $grey-73
+        .morph-help
+          margin: 4px 0
+          color: $grey-60
+        .morph-row
+          display: grid
+          grid-template-columns: 16em $control-w 1fr
+          align-items: center
+          gap: 8px
+          margin: 3px 0
+          select
+            height: $control-h
+            font: inherit
+          .info
+            color: $grey-60
 
   // equal columns; the gaps come out of their width, never on top of it
   .two-cols, .four-cols

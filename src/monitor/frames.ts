@@ -799,12 +799,10 @@ export class FrameDemux {
       }
       case TYPE_MORPH: {
         const axes = TELEMETRY_MORPH_LEN / NUM_VOICES
-        const pos = Array.from({ length: NUM_VOICES }, (_, v) =>
-          Array.from(
-            p.subarray(v * axes, (v + 1) * axes),
-            (b) => (b << 24) >> 24,
-          ),
-        )
+        const signed = Array.from(p, (b) => (b << 24) >> 24)
+        const pos: number[][] = []
+        for (let v = 0; v < NUM_VOICES; v++)
+          pos.push(signed.slice(v * axes, (v + 1) * axes))
         return { type: 'morph', pos }
       }
       case TYPE_PATCH: {

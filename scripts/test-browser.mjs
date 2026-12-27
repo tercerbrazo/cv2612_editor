@@ -648,7 +648,7 @@ const ok = (label) => {
 const MIN_CONTRAST = 3 // WCAG 2.1 non-text and large-text minimum
 const contrastSweep = async (scope) => {
   const n = await js(
-    `(window.__ctl = [...document.querySelectorAll(${JSON.stringify(scope)})].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility === 'visible' && e.textContent.trim() })).length`,
+    `(window.__ctl = [...document.querySelectorAll(${JSON.stringify(scope)})].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility === 'visible' && e.checkVisibility() && e.textContent.trim() })).length`,
   )
   const bad = []
   for (let i = 0; i < n; i++) {
@@ -3461,6 +3461,21 @@ ok(
   await until(
     'the restore event in the log',
     async () => (await logText()).includes('restored from EEPROM') || null,
+  )
+  // a voices frame then a morph frame: each voice says the morph it was struck at
+  const frames = firmwareFrames()
+  const lastM = frames.findLastIndex(({ want }) => want.type === 'M')
+  const vBefore = frames
+    .slice(0, lastM)
+    .findLast(({ want }) => want.type === 'V')
+  for (const { bytes } of [vBefore, frames[lastM]])
+    await js(`window.__serial.feed(${JSON.stringify([...bytes])})`)
+  const [x0, y0, z0, w0] = frames[lastM].want.pos[0]
+  const struck = `struck at W ${w0} X ${x0} Y ${y0} Z ${z0}`
+  await until('voice 0 titled with its strike', () =>
+    js(
+      `[...document.querySelectorAll('.voices .cell')].some((c) => c.title.startsWith('voice 0') && c.title.endsWith(${JSON.stringify(struck)})) || null`,
+    ),
   )
   await click(
     `[...${bar}.querySelectorAll('button')].find((b) => b.textContent === 'Disconnect')`,

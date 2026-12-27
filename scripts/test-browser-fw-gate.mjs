@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict'
 import { FW_VERSION_LATEST } from '../src/utils/firmwareVersion.gen.ts'
 import { PARAM_SINCE } from '../src/utils/fwFeatures.ts'
+import { MORPH_PRESETS } from '../src/utils/morphOptions.gen.ts'
+import { CUSTOM_LABEL, OPTION, setField } from '../src/utils/morphOptions.ts'
 import {
   SETTING_PARAM_MIDI_CC,
   SETTINGS_CHANNEL,
@@ -134,6 +136,65 @@ if (
 )
   failures.push(`target v1.9: play mode not locked ${JSON.stringify(pmLocked)}`)
 
+// the morph menu: locked on a release without it; on main a preset sends its code on CC 41, and an
+// option no preset has reads Custom, with the timing rows it fixes locked
+const MORPH = `${0xb0 | SETTINGS_CHANNEL}:${SETTING_PARAM_MIDI_CC.MORPH_OPTIONS}`
+const morph = `document.querySelector('.morph-options')`
+const morphLocked = await js(
+  `${morph}.classList.contains('fw-locked') && ${morph}.querySelector('select').disabled`,
+)
+if (!morphLocked) failures.push('target v1.9: the morph menu is not locked')
+await js(
+  `localStorage.setItem(${JSON.stringify(STORAGE_KEY.fwTarget)}, JSON.stringify({ v: 1, version: 'main', from: 'pick' }))`,
+)
+await js('window.__old = true')
+await cdp('Page.reload')
+await until(
+  'the editor on main',
+  () =>
+    js(
+      `(!window.__old && !!document.querySelector('.morph-options select:not([disabled])')) || null`,
+    ),
+  30000,
+)
+const morphSent = async (sel, v) => {
+  await js('window.__all = []')
+  await js(
+    `(() => { const s = ${sel}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${v}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await drainWire(js, 'window.__all.length', {
+    what: `morph ${v}`,
+    sends: true,
+  })
+  return (await js('window.__all'))
+    .filter((m) => `${m[0]}:${m[1]}` === MORPH)
+    .map((m) => m[2])
+}
+const preset = MORPH_PRESETS.find((p) => p.id === 'glide-struct-note')
+const presetSent = await morphSent(
+  `${morph}.querySelector('select')`,
+  preset.id,
+)
+if (presetSent.at(-1) !== preset.code)
+  failures.push(
+    `main: preset ${preset.id} sent ${JSON.stringify(presetSent)}, want ${preset.code}`,
+  )
+const keep = `${morph}.querySelector('select[aria-label="${OPTION.keep.label}"]')`
+const keepSent = await morphSent(keep, '1')
+const keepCode = setField(preset.code, 'keep', 1)
+const after = await js(
+  `({ shown: ${morph}.querySelector('select').selectedOptions[0].text, locked: [...${morph}.querySelectorAll('.morph-row.fw-locked select')].map((s) => s.getAttribute('aria-label')) })`,
+)
+const wantLocked = [OPTION.al_switch.label, OPTION.mdf.label]
+if (
+  keepSent.at(-1) !== keepCode ||
+  after.shown !== CUSTOM_LABEL ||
+  after.locked.join() !== wantLocked.join()
+)
+  failures.push(
+    `main: keep on sent ${JSON.stringify(keepSent)} (want ${keepCode}), shows ${after.shown}, locks ${after.locked.join(' | ')}`,
+  )
+
 const errors = [
   ...b.exceptions,
   ...b.console.filter((c) => c.startsWith('error')),
@@ -141,7 +202,7 @@ const errors = [
 if (errors.length) failures.push(`page errors: ${errors.join(' | ')}`)
 assert.deepEqual(failures, [], failures.join('\n'))
 console.log(
-  `ok - fw gate: spread disabled and unsent on ${FW_VERSION_LATEST}, says ${PARAM_SINCE.sp}; picked ${PARAM_SINCE.sp} it sends; back, disabled with its value; no page errors`,
+  `ok - fw gate: spread disabled and unsent on ${FW_VERSION_LATEST}, says ${PARAM_SINCE.sp}; picked ${PARAM_SINCE.sp} it sends; back, disabled with its value; morph locked on v1.9, on main a preset sends its code and keep reads Custom with the timing rows locked; no page errors`,
 )
 await b.close()
 process.exit(0)

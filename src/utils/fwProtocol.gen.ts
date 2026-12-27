@@ -45,7 +45,7 @@ export const DEFAULT_SETTINGS = {
   MODULATION_MODE_Z: 2,
   QUANTIZE: 0,
   SPREAD: 0,
-  MORPH: 0,
+  MORPH_OPTIONS: 0,
 } as const
 // DBG_STATE telemetry
 export const TELEMETRY_SYNC = 170
@@ -57,6 +57,7 @@ export const TELEMETRY_EVENT = 69 // 'E'
 export const TELEMETRY_VOICES = 86 // 'V'
 export const TELEMETRY_PATCH = 80 // 'P'
 export const TELEMETRY_MORPH = 77 // 'M'
+export const TELEMETRY_IDENTITY = 73 // 'I'
 export const TELEMETRY_DELTA_FIELDS = 16
 export const TELEMETRY_FIELDS_LEN = 19
 export const TELEMETRY_KEY_LEN = 41

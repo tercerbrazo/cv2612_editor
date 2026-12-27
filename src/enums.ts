@@ -25,7 +25,7 @@ enum SettingParamEnum {
   MODULATION_MODE_Z = 'mmz',
   QUANTIZE = 'qz',
   SPREAD = 'sp',
-  MORPH = 'mo',
+  MORPH_OPTIONS = 'mopt',
 }
 
 enum SceneParamEnum {

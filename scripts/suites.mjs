@@ -26,6 +26,7 @@ export const SUITES = [
   ['algorithm-drawing', 'node', TS, 'scripts/test-algorithm-drawing.mjs'],
   ['voice-alloc', 'node', TS, 'scripts/test-voice-alloc.mjs'],
   ['settings-options', 'node', TS, 'scripts/test-settings-options.mjs'],
+  ['morph-options', 'node', TS, 'scripts/test-morph-options.mjs'],
   ['param-display', 'node', TS, 'scripts/test-param-display.mjs'],
   ['copy-name', 'node', TS, 'scripts/test-copy-name.mjs'],
   ['follow', 'node', TS, 'scripts/test-follow.mjs'],

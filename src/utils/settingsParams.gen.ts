@@ -16,9 +16,9 @@ export const SETTING_PARAM_MIDI_CC = {
   MODULATION_MODE_X: 30,
   MODULATION_MODE_Y: 31,
   MODULATION_MODE_Z: 32,
-  MORPH: 33,
   QUANTIZE: 34,
   SPREAD: 35,
+  MORPH_OPTIONS: 41,
 } as const
 // the LED's event colours, by name
 export const LED_EVENTS = {"ok": [0, 255, 0], "fail": [255, 0, 0], "save": [255, 255, 0], "activity": [200, 200, 200], "unquantized": [255, 0, 0]} as const

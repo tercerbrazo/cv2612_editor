@@ -7,9 +7,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.26,
-      "lines": 8557,
-      "missed": 149
+      "line": 98.4,
+      "lines": 8901,
+      "missed": 142
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -49,12 +49,12 @@
       },
       "src/flasher/downgrade.ts": {
         "line": 100,
-        "lines": 43,
+        "lines": 57,
         "missed": 0
       },
       "src/flasher/firmwareCatalog.ts": {
-        "line": 95.93,
-        "lines": 123,
+        "line": 95.76,
+        "lines": 118,
         "missed": 5
       },
       "src/flasher/onModule.ts": {
@@ -74,7 +74,7 @@
       },
       "src/icon-paths.js": {
         "line": 100,
-        "lines": 17,
+        "lines": 18,
         "missed": 0
       },
       "src/midi-io.ts": {
@@ -98,13 +98,13 @@
         "missed": 7
       },
       "src/monitor/frames.ts": {
-        "line": 99.67,
-        "lines": 602,
+        "line": 99.69,
+        "lines": 636,
         "missed": 2
       },
       "src/monitor/fwSeen.ts": {
         "line": 100,
-        "lines": 2,
+        "lines": 7,
         "missed": 0
       },
       "src/monitor/parsers.ts": {
@@ -119,7 +119,7 @@
       },
       "src/section-actions.ts": {
         "line": 100,
-        "lines": 47,
+        "lines": 51,
         "missed": 0
       },
       "src/tab-owner.ts": {
@@ -174,7 +174,7 @@
       },
       "src/utils/checksum.ts": {
         "line": 100,
-        "lines": 208,
+        "lines": 210,
         "missed": 0
       },
       "src/utils/defaultBank.gen.ts": {
@@ -193,9 +193,9 @@
         "missed": 0
       },
       "src/utils/download.ts": {
-        "line": 53.33,
+        "line": 100,
         "lines": 15,
-        "missed": 7
+        "missed": 0
       },
       "src/utils/eepromLayout.gen.ts": {
         "line": 100,
@@ -214,7 +214,7 @@
       },
       "src/utils/firmwareVersion.gen.ts": {
         "line": 100,
-        "lines": 4,
+        "lines": 5,
         "missed": 0
       },
       "src/utils/focusStops.ts": {
@@ -229,7 +229,7 @@
       },
       "src/utils/fwContract.gen.ts": {
         "line": 100,
-        "lines": 1153,
+        "lines": 1154,
         "missed": 0
       },
       "src/utils/fwEnums.gen.ts": {
@@ -238,13 +238,18 @@
         "missed": 0
       },
       "src/utils/fwFeatures.ts": {
-        "line": 99.34,
-        "lines": 152,
+        "line": 99.38,
+        "lines": 161,
         "missed": 1
       },
       "src/utils/fwProtocol.gen.ts": {
         "line": 100,
-        "lines": 72,
+        "lines": 76,
+        "missed": 0
+      },
+      "src/utils/fwStamp.ts": {
+        "line": 100,
+        "lines": 17,
         "missed": 0
       },
       "src/utils/fwTarget.ts": {
@@ -264,12 +269,12 @@
       },
       "src/utils/ispFlasher.ts": {
         "line": 99.25,
-        "lines": 667,
+        "lines": 669,
         "missed": 5
       },
       "src/utils/lang.ts": {
         "line": 100,
-        "lines": 21,
+        "lines": 24,
         "missed": 0
       },
       "src/utils/lastCell.ts": {
@@ -309,7 +314,17 @@
       },
       "src/utils/moduleIds.ts": {
         "line": 100,
-        "lines": 16,
+        "lines": 17,
+        "missed": 0
+      },
+      "src/utils/morphOptions.gen.ts": {
+        "line": 100,
+        "lines": 15,
+        "missed": 0
+      },
+      "src/utils/morphOptions.ts": {
+        "line": 100,
+        "lines": 82,
         "missed": 0
       },
       "src/utils/morphScenes.gen.ts": {
@@ -339,7 +354,7 @@
       },
       "src/utils/paramsHelpers.ts": {
         "line": 100,
-        "lines": 239,
+        "lines": 260,
         "missed": 0
       },
       "src/utils/patchFile.ts": {
@@ -349,7 +364,7 @@
       },
       "src/utils/persist.ts": {
         "line": 100,
-        "lines": 300,
+        "lines": 301,
         "missed": 0
       },
       "src/utils/pitchModel.gen.ts": {
@@ -409,7 +424,7 @@
       },
       "src/utils/scenePresets.ts": {
         "line": 100,
-        "lines": 68,
+        "lines": 69,
         "missed": 0
       },
       "src/utils/settingsCC.ts": {
@@ -424,7 +439,7 @@
       },
       "src/utils/settingsParams.gen.ts": {
         "line": 100,
-        "lines": 20,
+        "lines": 21,
         "missed": 0
       },
       "src/utils/shareLink.ts": {
@@ -434,12 +449,12 @@
       },
       "src/utils/storage.ts": {
         "line": 100,
-        "lines": 73,
+        "lines": 74,
         "missed": 0
       },
       "src/utils/syncMessages.ts": {
-        "line": 98.44,
-        "lines": 128,
+        "line": 98.65,
+        "lines": 148,
         "missed": 2
       },
       "src/utils/unoLoader.ts": {
@@ -565,14 +580,14 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 89.5,
-      "lines": 14445,
-      "missed": 1517
+      "line": 90.07,
+      "lines": 14984,
+      "missed": 1488
     },
     "files": {
       "src/App.tsx": {
-        "line": 98.58,
-        "lines": 211,
+        "line": 98.73,
+        "lines": 236,
         "missed": 3
       },
       "src/algorithm.tsx": {
@@ -651,9 +666,9 @@
         "missed": 0
       },
       "src/context.tsx": {
-        "line": 99.47,
-        "lines": 749,
-        "missed": 4
+        "line": 99.59,
+        "lines": 724,
+        "missed": 3
       },
       "src/diagnostics/Diagnostic.tsx": {
         "line": 90.32,
@@ -702,7 +717,7 @@
       },
       "src/enums.ts": {
         "line": 100,
-        "lines": 42,
+        "lines": 43,
         "missed": 0
       },
       "src/envelope.tsx": {
@@ -736,14 +751,14 @@
         "missed": 0
       },
       "src/flasher/FirmwareFlasher.tsx": {
-        "line": 98.87,
-        "lines": 619,
-        "missed": 7
+        "line": 99.05,
+        "lines": 634,
+        "missed": 6
       },
       "src/flasher/FwTargetSelect.tsx": {
-        "line": 97.96,
+        "line": 100,
         "lines": 49,
-        "missed": 1
+        "missed": 0
       },
       "src/flasher/InterfaceTest.tsx": {
         "line": 73.86,
@@ -782,12 +797,12 @@
       },
       "src/flasher/downgrade.ts": {
         "line": 100,
-        "lines": 44,
+        "lines": 53,
         "missed": 0
       },
       "src/flasher/firmwareCatalog.ts": {
-        "line": 87.76,
-        "lines": 98,
+        "line": 87.1,
+        "lines": 93,
         "missed": 12
       },
       "src/flasher/onModule.ts": {
@@ -817,7 +832,7 @@
       },
       "src/icon-paths.js": {
         "line": 100,
-        "lines": 17,
+        "lines": 18,
         "missed": 0
       },
       "src/icons.tsx": {
@@ -842,7 +857,7 @@
       },
       "src/instrument-browser.tsx": {
         "line": 100,
-        "lines": 340,
+        "lines": 355,
         "missed": 0
       },
       "src/instrument-card.tsx": {
@@ -852,7 +867,7 @@
       },
       "src/instrument-files.ts": {
         "line": 100,
-        "lines": 24,
+        "lines": 26,
         "missed": 0
       },
       "src/instrument-options.tsx": {
@@ -897,7 +912,7 @@
       },
       "src/modulation.tsx": {
         "line": 100,
-        "lines": 47,
+        "lines": 116,
         "missed": 0
       },
       "src/monitor/CalibrationMode.tsx": {
@@ -911,9 +926,9 @@
         "missed": 3
       },
       "src/monitor/ChecklistPanel.tsx": {
-        "line": 38.62,
+        "line": 39.84,
         "lines": 246,
-        "missed": 151
+        "missed": 148
       },
       "src/monitor/LivePatch.tsx": {
         "line": 71.43,
@@ -926,19 +941,19 @@
         "missed": 58
       },
       "src/monitor/Monitor.tsx": {
-        "line": 96.43,
-        "lines": 168,
+        "line": 96.47,
+        "lines": 170,
         "missed": 6
       },
       "src/monitor/StimuliPanel.tsx": {
-        "line": 74.48,
+        "line": 77.93,
         "lines": 145,
-        "missed": 37
+        "missed": 32
       },
       "src/monitor/VoicesPanel.tsx": {
-        "line": 84.62,
-        "lines": 39,
-        "missed": 6
+        "line": 100,
+        "lines": 42,
+        "missed": 0
       },
       "src/monitor/calWizard.ts": {
         "line": 85.33,
@@ -961,18 +976,18 @@
         "missed": 114
       },
       "src/monitor/format.ts": {
-        "line": 96.88,
+        "line": 100,
         "lines": 32,
-        "missed": 1
+        "missed": 0
       },
       "src/monitor/frames.ts": {
-        "line": 77.06,
-        "lines": 449,
-        "missed": 103
+        "line": 79.27,
+        "lines": 468,
+        "missed": 97
       },
       "src/monitor/fwSeen.ts": {
         "line": 100,
-        "lines": 1,
+        "lines": 6,
         "missed": 0
       },
       "src/monitor/parsers.ts": {
@@ -991,9 +1006,9 @@
         "missed": 0
       },
       "src/monitor/useTelemetry.ts": {
-        "line": 73.67,
-        "lines": 433,
-        "missed": 114
+        "line": 75.67,
+        "lines": 448,
+        "missed": 109
       },
       "src/more-menu.tsx": {
         "line": 100,
@@ -1017,12 +1032,12 @@
       },
       "src/patch-files.ts": {
         "line": 100,
-        "lines": 19,
+        "lines": 23,
         "missed": 0
       },
       "src/patch-library.tsx": {
         "line": 100,
-        "lines": 156,
+        "lines": 162,
         "missed": 0
       },
       "src/patch.tsx": {
@@ -1042,7 +1057,7 @@
       },
       "src/section-actions.ts": {
         "line": 100,
-        "lines": 47,
+        "lines": 51,
         "missed": 0
       },
       "src/send-cut-notice.tsx": {
@@ -1151,8 +1166,8 @@
         "missed": 0
       },
       "src/utils/checksum.ts": {
-        "line": 93.33,
-        "lines": 60,
+        "line": 93.44,
+        "lines": 61,
         "missed": 4
       },
       "src/utils/defaultBank.gen.ts": {
@@ -1182,7 +1197,7 @@
       },
       "src/utils/eepromLayout.gen.ts": {
         "line": 100,
-        "lines": 2,
+        "lines": 4,
         "missed": 0
       },
       "src/utils/envelopePoints.ts": {
@@ -1207,7 +1222,7 @@
       },
       "src/utils/firmwareVersion.gen.ts": {
         "line": 100,
-        "lines": 3,
+        "lines": 4,
         "missed": 0
       },
       "src/utils/focusStops.ts": {
@@ -1226,14 +1241,19 @@
         "missed": 0
       },
       "src/utils/fwFeatures.ts": {
-        "line": 97.79,
-        "lines": 136,
-        "missed": 3
+        "line": 100,
+        "lines": 144,
+        "missed": 0
       },
       "src/utils/fwProtocol.gen.ts": {
         "line": 100,
-        "lines": 21,
+        "lines": 22,
         "missed": 0
+      },
+      "src/utils/fwStamp.ts": {
+        "line": 71.43,
+        "lines": 14,
+        "missed": 4
       },
       "src/utils/fwTarget.ts": {
         "line": 100,
@@ -1251,13 +1271,13 @@
         "missed": 6
       },
       "src/utils/ispFlasher.ts": {
-        "line": 92.04,
-        "lines": 578,
+        "line": 92.07,
+        "lines": 580,
         "missed": 46
       },
       "src/utils/lang.ts": {
         "line": 100,
-        "lines": 18,
+        "lines": 20,
         "missed": 0
       },
       "src/utils/lastCell.ts": {
@@ -1300,6 +1320,16 @@
         "lines": 6,
         "missed": 0
       },
+      "src/utils/morphOptions.gen.ts": {
+        "line": 100,
+        "lines": 14,
+        "missed": 0
+      },
+      "src/utils/morphOptions.ts": {
+        "line": 98.72,
+        "lines": 78,
+        "missed": 1
+      },
       "src/utils/morphScenes.gen.ts": {
         "line": 100,
         "lines": 1,
@@ -1327,7 +1357,7 @@
       },
       "src/utils/paramsHelpers.ts": {
         "line": 100,
-        "lines": 183,
+        "lines": 202,
         "missed": 0
       },
       "src/utils/patchFile.ts": {
@@ -1417,7 +1447,7 @@
       },
       "src/utils/settingsParams.gen.ts": {
         "line": 100,
-        "lines": 15,
+        "lines": 16,
         "missed": 0
       },
       "src/utils/shareLink.ts": {
@@ -1427,13 +1457,13 @@
       },
       "src/utils/storage.ts": {
         "line": 100,
-        "lines": 69,
+        "lines": 70,
         "missed": 0
       },
       "src/utils/syncMessages.ts": {
-        "line": 96.91,
-        "lines": 97,
-        "missed": 3
+        "line": 100,
+        "lines": 120,
+        "missed": 0
       },
       "src/utils/unoLoader.ts": {
         "line": 83.33,

@@ -17,13 +17,14 @@ import {
   PARAM_INDEX_HI,
   PARAM_NAMES,
 } from './fwProtocol.gen.ts'
-import { MOD_MODE_MENU, MOD_MODE_NAMES, MORPH_MODE_NAMES } from './modModes.ts'
+import { MOD_MODE_MENU, MOD_MODE_NAMES } from './modModes.ts'
+import { MORPH_OPTS_VALID } from './morphOptions.gen.ts'
+import { isMorphOptsValid, morphOptsLabel } from './morphOptions.ts'
 import { SETTING_PARAM_MIDI_CC } from './settingsCC.ts'
 import {
   AXIS_MODE_MAX,
   MIDI_CHANNEL_MAX,
   MIDI_DATA_MAX,
-  MORPH_MAX,
   PLAY_MODE_MAX,
   QUANTIZE_MAX,
   SEQ_STEPS_MAX,
@@ -76,7 +77,7 @@ const paramTitle: Record<Param, string> = {
   mmz: 'Z Axis Mode',
   qz: 'Quantize',
   sp: 'Spread (cents)',
-  mo: 'Morph',
+  mopt: 'Morph',
   lfo: 'Low Frequency Oscillator',
   lr: 'Stereo Mode',
   ams: 'Tremolo (ams)',
@@ -153,8 +154,11 @@ const getParamOptions = (id: Param, current = -1): ParamOption[] => {
       return receiveChannelOptions(current)
     case 'qz':
       return quantizeOptions.map((label, value) => ({ label, value }))
-    case 'mo':
-      return MORPH_MODE_NAMES.map((label, value) => ({ label, value }))
+    case 'mopt':
+      return MORPH_OPTS_VALID.map((value) => ({
+        label: morphOptsLabel(value),
+        value,
+      }))
     case 'mmx':
     case 'mmy':
     case 'mmz':
@@ -244,7 +248,7 @@ const settingMax: Partial<Record<SettingParam, number>> = {
   mmz: AXIS_MODE_MAX,
   qz: QUANTIZE_MAX,
   sp: SPREAD_MAX,
-  mo: MORPH_MAX,
+  mopt: Math.max(...MORPH_OPTS_VALID),
 }
 const settingMin: Partial<Record<SettingParam, number>> = {
   tr: TRANSPOSE_MIN,
@@ -258,7 +262,7 @@ const ENUM_SETTINGS: readonly SettingParam[] = [
   'mmx',
   'mmy',
   'mmz',
-  'mo',
+  'mopt',
 ]
 
 const getParamMeta = (id: Param): ParamMeta => {
@@ -283,9 +287,16 @@ const getParamMeta = (id: Param): ParamMeta => {
 const isOfferedSetting = (id: SettingParam, v: number): boolean =>
   getParamOptions(id).some((o) => o.value === v)
 
+// settings whose valid values are not a range
+const settingValid: Partial<Record<SettingParam, (v: number) => boolean>> = {
+  mopt: isMorphOptsValid,
+}
+
 const isParamValue = (id: Param, v: unknown): v is number => {
   const { min, max } = getParamMeta(id)
-  return Number.isInteger(v) && (v as number) >= min && (v as number) <= max
+  if (!Number.isInteger(v) || (v as number) < min || (v as number) > max)
+    return false
+  return !isSettingParam(id) || (settingValid[id]?.(v as number) ?? true)
 }
 
 // a parameter of the sound (an instrument's, a scene's or a voice's routing), not a module setting
