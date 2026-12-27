@@ -64,5 +64,5 @@ export function useParamGate(id: Param): string | null {
     since === 'next'
       ? 'Needs a firmware not released yet'
       : `Needs module firmware ${since} or newer`
-  return `${needs}; not sent while the editor is set for ${target.version} (${TARGET_FROM_TEXT[target.from]}). Change it on the System page.`
+  return `${needs}; not sent while the editor is set for ${target.version}, ${TARGET_FROM_TEXT[target.from]}. Change it on the System page.`
 }

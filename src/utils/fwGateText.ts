@@ -18,5 +18,5 @@ export const gateNoticeText = (
         : 'a firmware not released yet'
       : `module firmware ${released.find((v) => released.every((s) => knows(v, s)))} or newer`
   const n = lacking.length
-  return `${n} control${n === 1 ? '' : 's'} marked ⚠ need ${needs}; the editor is set for ${target.version} (${TARGET_FROM_TEXT[target.from]}). Their changes stay in the editor and are not sent. Change it on the System page.`
+  return `${n} control${n === 1 ? '' : 's'} marked ⚠ need ${needs}; the editor is set for ${target.version}, ${TARGET_FROM_TEXT[target.from]}. Their changes stay in the editor and are not sent. Change it on the System page.`
 }
