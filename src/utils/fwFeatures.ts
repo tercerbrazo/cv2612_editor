@@ -30,8 +30,12 @@ import { COMMANDS_CHANNEL } from './settingsCC.ts'
 export type FwVersion = `v${number}.${number}`
 // in firmware main, in no release yet: off for every target until a release names it
 export type Since = FwVersion | 'next'
-// 'main': a build of firmware main (bench, admin only), which knows everything here
-export type TargetVersion = FwVersion | 'main'
+// unreleased builds, which know everything here: 'main' (bench, admin only), 'next' (the catalog's test build)
+export const UNRELEASED_TARGETS = ['main', 'next'] as const
+export type UnreleasedTarget = (typeof UNRELEASED_TARGETS)[number]
+export type TargetVersion = FwVersion | UnreleasedTarget
+export const isUnreleasedTarget = (v: unknown): v is UnreleasedTarget =>
+  (UNRELEASED_TARGETS as readonly unknown[]).includes(v)
 
 // the first release; a module whose image carries no version stamp is taken as this one
 export const FW_FIRST: FwVersion = 'v2.0'
@@ -113,7 +117,7 @@ const versionOrder = (v: FwVersion): number => {
 }
 
 export const knows = (target: TargetVersion, since: Since): boolean =>
-  target === 'main' ||
+  isUnreleasedTarget(target) ||
   (since !== 'next' && versionOrder(since) <= versionOrder(target))
 
 export type CcSource =

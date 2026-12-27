@@ -378,11 +378,16 @@ p
     label, input, span
       opacity: 0.6
 
-  // the target firmware lacks it: disabled, the tooltip says which firmware has it
-  .slider.fw-locked, .dropdown.fw-locked, .morph-row.fw-locked
-    label, input, select, span, small
+  // the target firmware lacks it: still editable, not sent; the tooltip and the notice say which firmware has it
+  .slider.fw-locked, .dropdown.fw-locked, .morph-options.fw-locked > .dropdown
+    label::after
+      content: " \26A0"
+      color: $amber
+  // a morph option another one fixes: disabled, its note says which
+  .morph-row.fixed
+    label, select, small
       opacity: 0.4
-    input, select
+    select
       cursor: not-allowed
 
   // operator role tag (carrier = TL is volume, mod = TL is timbre)
@@ -1153,6 +1158,8 @@ $header-text: 20px
   white-space: pre-line
   &.error
     border-color: $vermilion
+  &.warn
+    border-color: $amber
   // its buttons in the control box, the size of a card action
   button
     flex: none

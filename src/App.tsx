@@ -4,6 +4,7 @@ import Channel from './channel'
 import { state } from './context'
 import Dropdown from './dropdown'
 import { PlayModeEnum } from './enums'
+import { FwGateNotice } from './fw-gate-notice'
 import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
 import { LangSwitch, langUi } from './lang-switch'
@@ -259,6 +260,7 @@ const App = () => {
         {...keyScope('editor')}
         {...inertIf(readOnly)}
       >
+        <FwGateNotice />
         <section className="panel midi-panel" {...keyScope('settings')}>
           <Midi />
         </section>

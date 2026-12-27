@@ -100,7 +100,6 @@ const MorphOptions = () => {
         <select
           aria-label={PRESET_ARIA}
           value={preset ?? 'custom'}
-          disabled={!!locked}
           onChange={(ev) =>
             send(MORPH_PRESETS.find((p) => p.id === ev.target.value)?.code)
           }
@@ -124,7 +123,7 @@ const MorphOptions = () => {
           const by = fixedBy(value, f)
           return (
             <div
-              className={`morph-row ${by ? 'fw-locked' : ''}`}
+              className={`morph-row ${by ? 'fixed' : ''}`}
               key={f}
               data-option={f}
             >
@@ -133,7 +132,7 @@ const MorphOptions = () => {
               <select
                 aria-label={OPTION[f].label}
                 value={fieldOf(value, f)}
-                disabled={!!locked || !!by}
+                disabled={!!by}
                 onChange={(ev) =>
                   send(setField(value, f, parseInt(ev.target.value, 10)))
                 }

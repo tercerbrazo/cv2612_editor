@@ -20,7 +20,8 @@
       "bytes": 27636,
       "autoEnter": true,
       "dev": true,
-      "eepromMagic": 9755
+      "eepromMagic": 9755,
+      "next": true
     },
     {
       "id": "dev-ac1800d-main",

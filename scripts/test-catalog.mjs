@@ -9,6 +9,7 @@ import {
   appOnly,
   bootloaderFromHex,
   imageFromHex,
+  nextBuild,
   parseCatalog,
   withBootloader,
 } from '../src/flasher/firmwareCatalog.ts'
@@ -184,6 +185,18 @@ const bootHex = pub(catalog.bootloader)
     /invalid or empty/,
     'a manifest without the Uno sketch',
   )
+  const cat = (...firmwares) => ({ bootloader: 'b', uno: 'u', firmwares })
+  assert.throws(
+    () => parseCatalog(cat({ ...entry, next: 'yes' })),
+    /invalid catalog entry/,
+  )
+  assert.throws(
+    () => parseCatalog(cat({ ...entry, next: true }, { ...entry, next: true })),
+    /more than one next build/,
+  )
+  const test = { ...entry, id: 'dev-abc', next: true }
+  assert.equal(nextBuild(parseCatalog(cat(entry, test))), test)
+  assert.equal(nextBuild(parseCatalog(cat(entry))), null)
   ok('parseCatalog rejects malformed manifests')
 }
 

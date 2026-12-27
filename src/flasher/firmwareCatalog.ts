@@ -15,6 +15,7 @@ export interface FirmwareEntry {
   autoEnter: boolean // carries the entry SysEx; else: button held at power-up
   dev: boolean
   eepromMagic: number // src/module.h EEPROM_MAGIC of its source: higher = newer layout
+  next?: boolean // the test build that knows what the editor marks 'next': at most one
 }
 
 export interface Catalog {
@@ -97,6 +98,13 @@ export function imageStamp(img: Image): FwStamp | null {
 export const imageVersion = (img: Image): string | null =>
   imageStamp(img)?.version ?? null
 
+// what a flash leaves: a test build stamps a release number, so it is 'next'; else its stamp, over the catalog
+export const flashedTarget = (
+  img: Image,
+  entry: FirmwareEntry | null | undefined,
+): string | null =>
+  entry?.next ? 'next' : (imageVersion(img) ?? entry?.version ?? null)
+
 // 'vX.Y' -> a number that orders versions (X*1000 + Y)
 export function versionKey(v: string): number {
   const m = VERSION_RE.exec(v)
@@ -123,11 +131,17 @@ export function parseCatalog(json: unknown): Catalog {
       !VERSION_RE.test(f.version) ||
       !Number.isInteger(f.eepromMagic) ||
       f.eepromMagic < 0 ||
-      f.eepromMagic > 0xffff
+      f.eepromMagic > 0xffff ||
+      (f.next !== undefined && typeof f.next !== 'boolean')
     )
       throw new Error(`invalid catalog entry: ${JSON.stringify(f)}`)
+  if (c.firmwares.filter((f) => f.next).length > 1)
+    throw new Error('firmware catalog names more than one next build')
   return c
 }
+
+export const nextBuild = (c: Catalog): FirmwareEntry | null =>
+  c.firmwares.find((f) => f.next) ?? null
 
 async function fetchText(file: string): Promise<string> {
   const res = await fetch(FIRMWARE_BASE + file, { cache: 'no-store' })

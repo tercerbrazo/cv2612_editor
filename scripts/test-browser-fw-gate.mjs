@@ -1,6 +1,12 @@
-// A control the target firmware lacks is disabled, says which firmware has it, and sends nothing;
-// picking a firmware that has it on the System page turns it back on.
+// A control the target firmware lacks stays editable, is marked, says which firmware has it, and sends
+// nothing; one notice over the editor names the firmware; picking one that has it sends it.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import {
+  nextBuild,
+  parseCatalog,
+  versionKey,
+} from '../src/flasher/firmwareCatalog.ts'
 import { FW_VERSION_LATEST } from '../src/utils/firmwareVersion.gen.ts'
 import { PARAM_SINCE } from '../src/utils/fwFeatures.ts'
 import { MORPH_PRESETS } from '../src/utils/morphOptions.gen.ts'
@@ -78,9 +84,14 @@ if (PARAM_SINCE.sp === FW_VERSION_LATEST)
 const locked = await js(
   `({ disabled: ${spread}.querySelector('input').disabled, cls: ${spread}.className, title: ${spread}.dataset.title })`,
 )
-if (!locked.disabled || !locked.cls.includes('fw-locked'))
-  failures.push(`stable target: spread not disabled ${JSON.stringify(locked)}`)
-if (!locked.title.includes(`Needs module firmware ${PARAM_SINCE.sp}`))
+if (locked.disabled || !locked.cls.includes('fw-locked'))
+  failures.push(
+    `stable target: spread disabled or unmarked ${JSON.stringify(locked)}`,
+  )
+if (
+  !locked.title.includes(`Needs module firmware ${PARAM_SINCE.sp}`) ||
+  !locked.title.includes('not sent')
+)
   failures.push(
     `stable target: spread does not say which firmware has it: ${locked.title}`,
   )
@@ -91,28 +102,52 @@ if (pm) failures.push('stable target: play mode disabled, every release has it')
 const lockedSent = await dragSpread(9, false)
 if (lockedSent.length)
   failures.push(`stable target: spread sent ${JSON.stringify(lockedSent)}`)
+if ((await js(`${spread}.querySelector('input').value`)) !== '9')
+  failures.push('stable target: spread not editable')
+// the newest release any control needs, counted apart from the notice's own code
+const released = Object.values(PARAM_SINCE).filter((s) => s !== 'next')
+const newest = released.sort((a, b) => versionKey(b) - versionKey(a))[0]
+const lacking = released.filter(
+  (s) => versionKey(s) > versionKey(FW_VERSION_LATEST),
+)
+const notice = () =>
+  js(`document.querySelector('.fw-gate-notice')?.textContent ?? null`)
+const said = await notice()
+if (
+  !said?.startsWith(
+    `${lacking.length} control${lacking.length === 1 ? '' : 's'} marked ⚠ need module firmware ${newest} or newer`,
+  ) ||
+  !said.includes(`set for ${FW_VERSION_LATEST}`)
+)
+  failures.push(`stable target: notice ${JSON.stringify(said)}`)
 
 // a firmware that has it: enabled, and its CC goes out
 await pickTarget(PARAM_SINCE.sp)
-const open = await js(`${spread}.querySelector('input').disabled`)
-if (open) failures.push(`target ${PARAM_SINCE.sp}: spread still disabled`)
+const open = await js(`${spread}.className`)
+if (open.includes('fw-locked'))
+  failures.push(`target ${PARAM_SINCE.sp}: spread still marked`)
 const sent = await dragSpread(11, true)
 if (!sent.some((m) => m[2] > 0))
   failures.push(
     `target ${PARAM_SINCE.sp}: spread not sent ${JSON.stringify(sent)}`,
   )
 
-// back to one that lacks it: disabled again, the value kept
+// the newest release lacks nothing released: no notice
+await pickTarget(newest)
+if ((await notice()) !== null)
+  failures.push(`target ${newest}: notice still shown`)
+
+// back to one that lacks it: marked again, the value kept
 await pickTarget(FW_VERSION_LATEST)
 const back = await js(
-  `({ disabled: ${spread}.querySelector('input').disabled, value: ${spread}.querySelector('input').value })`,
+  `({ cls: ${spread}.className, value: ${spread}.querySelector('input').value })`,
 )
-if (!back.disabled || back.value !== '11')
+if (!back.cls.includes('fw-locked') || back.value !== '11')
   failures.push(
-    `back to ${FW_VERSION_LATEST}: ${JSON.stringify(back)} (disabled, value kept at 11)`,
+    `back to ${FW_VERSION_LATEST}: ${JSON.stringify(back)} (marked, value kept at 11)`,
   )
 
-// older than every release (no stamp would be the first): even a first-release dropdown is disabled
+// older than every release (no stamp would be the first): even a first-release dropdown is marked
 await js(
   `localStorage.setItem(${JSON.stringify(STORAGE_KEY.fwTarget)}, JSON.stringify({ v: 1, version: 'v1.9', from: 'pick' }))`,
 )
@@ -128,22 +163,44 @@ await until(
   30000,
 )
 const pmLocked = await js(
-  `(() => { const d = document.querySelector('[data-param="pm"]'); return { disabled: d.querySelector('select').disabled, title: d.dataset.title } })()`,
+  `(() => { const d = document.querySelector('[data-param="pm"]'); return { disabled: d.querySelector('select').disabled, cls: d.className, title: d.dataset.title } })()`,
 )
 if (
-  !pmLocked.disabled ||
+  pmLocked.disabled ||
+  !pmLocked.cls.includes('fw-locked') ||
   !pmLocked.title.includes(`Needs module firmware ${PARAM_SINCE.pm}`)
 )
   failures.push(`target v1.9: play mode not locked ${JSON.stringify(pmLocked)}`)
 
-// the morph menu: locked on a release without it; on main a preset sends its code on CC 41, and an
-// option no preset has reads Custom, with the timing rows it fixes locked
+// the morph menu: marked and unsent on a release without it; on main a preset sends its code on CC 41,
+// and an option no preset has reads Custom, with the timing rows it fixes disabled
 const MORPH = `${0xb0 | SETTINGS_CHANNEL}:${SETTING_PARAM_MIDI_CC.MORPH_OPTIONS}`
 const morph = `document.querySelector('.morph-options')`
+const morphSent = async (sel, v, sends = true) => {
+  await js('window.__all = []')
+  await js(
+    `(() => { const s = ${sel}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${v}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await drainWire(js, 'window.__all.length', {
+    what: `morph ${v}`,
+    sends,
+  })
+  return (await js('window.__all'))
+    .filter((m) => `${m[0]}:${m[1]}` === MORPH)
+    .map((m) => m[2])
+}
 const morphLocked = await js(
-  `${morph}.classList.contains('fw-locked') && ${morph}.querySelector('select').disabled`,
+  `${morph}.classList.contains('fw-locked') && !${morph}.querySelector('select').disabled`,
 )
-if (!morphLocked) failures.push('target v1.9: the morph menu is not locked')
+if (!morphLocked)
+  failures.push('target v1.9: the morph menu is not marked, or is disabled')
+const unsent = await morphSent(
+  `${morph}.querySelector('select')`,
+  MORPH_PRESETS[1].id,
+  false,
+)
+if (unsent.length)
+  failures.push(`target v1.9: the morph menu sent ${JSON.stringify(unsent)}`)
 await js(
   `localStorage.setItem(${JSON.stringify(STORAGE_KEY.fwTarget)}, JSON.stringify({ v: 1, version: 'main', from: 'pick' }))`,
 )
@@ -153,23 +210,10 @@ await until(
   'the editor on main',
   () =>
     js(
-      `(!window.__old && !!document.querySelector('.morph-options select:not([disabled])')) || null`,
+      `(!window.__old && !!document.querySelector('.morph-options:not(.fw-locked)')) || null`,
     ),
   30000,
 )
-const morphSent = async (sel, v) => {
-  await js('window.__all = []')
-  await js(
-    `(() => { const s = ${sel}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${v}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-  )
-  await drainWire(js, 'window.__all.length', {
-    what: `morph ${v}`,
-    sends: true,
-  })
-  return (await js('window.__all'))
-    .filter((m) => `${m[0]}:${m[1]}` === MORPH)
-    .map((m) => m[2])
-}
 const preset = MORPH_PRESETS.find((p) => p.id === 'glide-struct-note')
 const presetSent = await morphSent(
   `${morph}.querySelector('select')`,
@@ -179,7 +223,7 @@ if (presetSent.at(-1) !== preset.code)
   failures.push(
     `main: preset ${preset.id} sent ${JSON.stringify(presetSent)}, want ${preset.code}`,
   )
-const rows = `[...${morph}.querySelectorAll('.morph-row.fw-locked')].map((r) => r.dataset.option)`
+const rows = `[...${morph}.querySelectorAll('.morph-row.fixed')].map((r) => r.dataset.option)`
 const before = await js(rows)
 if (before.join() !== 'velocity')
   failures.push(
@@ -207,6 +251,32 @@ if (velSent.at(-1) !== setField(keepCode, 'velocity', 1))
   failures.push(
     `main: velocity on sent ${JSON.stringify(velSent)}, want ${setField(keepCode, 'velocity', 1)}`,
   )
+// the catalog's test build: listed under its label, and picking it makes the morph menu live
+const testBuild = nextBuild(
+  parseCatalog(
+    JSON.parse(
+      readFileSync(
+        new URL('../public/firmware/manifest.json', import.meta.url),
+      ),
+    ),
+  ),
+)
+if (!testBuild) failures.push('fixture: the catalog has no next build')
+else {
+  await pickTarget('next')
+  const live = await js(
+    `({ label: [...document.querySelectorAll('[data-ui="fw-target"] option')].find((o) => o.value === 'next')?.text, marked: ${morph}.classList.contains('fw-locked'), notice: document.querySelector('.fw-gate-notice')?.textContent ?? null })`,
+  )
+  if (
+    live.label !== `${testBuild.label} (test build)` ||
+    live.marked ||
+    live.notice !== null
+  )
+    failures.push(`target next: ${JSON.stringify(live)}`)
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.fwTarget)}, JSON.stringify({ v: 1, version: 'main', from: 'pick' }))`,
+  )
+}
 // no release list (offline, a bad deploy): the picker says so and keeps the version it has
 await cdp('Network.enable')
 await cdp('Network.setBlockedURLs', { urls: ['*/firmware/manifest.json'] })
@@ -242,7 +312,7 @@ const errors = [
 if (errors.length) failures.push(`page errors: ${errors.join(' | ')}`)
 assert.deepEqual(failures, [], failures.join('\n'))
 console.log(
-  `ok - fw gate: spread disabled and unsent on ${FW_VERSION_LATEST}, says ${PARAM_SINCE.sp}; picked ${PARAM_SINCE.sp} it sends; back, disabled with its value; morph locked on v1.9, on main a preset sends its code and keep reads Custom with the timing rows locked, velocity greyed until keep and then sent; the menu reads Spanish with the help language; no release list says so and keeps main; no page errors`,
+  `ok - fw gate: spread editable, marked and unsent on ${FW_VERSION_LATEST}, says ${PARAM_SINCE.sp}; notice names ${newest}; picked ${PARAM_SINCE.sp} it sends; ${newest}: no notice; back, marked with its value; morph marked and unsent on v1.9, on main a preset sends its code and keep reads Custom with the timing rows fixed, velocity greyed until keep and then sent; the menu reads Spanish with the help language; the test build is listed and makes it live; no release list says so and keeps main; no page errors`,
 )
 await b.close()
 process.exit(0)
