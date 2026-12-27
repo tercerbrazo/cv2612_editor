@@ -54,6 +54,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
     latestModRef,
     latestStateRef,
     latestVoicesRef,
+    latestMorphRef,
     latestPatchRef,
     patchChRef,
     heartbeatRef,
@@ -74,6 +75,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
   const mod = latestModRef.current
   const st = latestStateRef.current
   const voices = latestVoicesRef.current
+  const morph = latestMorphRef.current
   const hb = heartbeatRef.current
   const hbAge = hb ? (performance.now() - hb.rt) / 1000 : null
   const rxRate = bwRef.current.rate
@@ -188,7 +190,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
         />
       )}
       <StimuliPanel visible={visible} />
-      <VoicesPanel voices={voices} st={st} />
+      <VoicesPanel voices={voices} morph={morph} st={st} />
       <LivePatch channels={patchChRef.current} />
       <div className="monitor-body">
         <ChartsPanel

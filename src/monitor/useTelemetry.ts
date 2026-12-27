@@ -24,6 +24,7 @@ import {
   FIELD_BITS,
   FrameDemux,
   type MonitorState,
+  type MorphFrame,
   modeName,
   NUM_VOICES,
   type ParsedFrame,
@@ -57,6 +58,9 @@ export const useTelemetry = () => {
   const latestModRef = useRef<ModLine | null>(null)
   const latestStateRef = useRef<MonitorState | null>(null)
   const latestVoicesRef = useRef<VoicesFrame | null>(null)
+  // 'M' follows each 'V' only in a strike mode: a 'V' without one clears it
+  const latestMorphRef = useRef<MorphFrame | null>(null)
+  const morphSinceVoicesRef = useRef(false)
   const latestPatchRef = useRef<string | null>(null)
   // latest 'P' frame per channel + arrival time, for the "Live patch" panel
   const patchChRef = useRef<({ f: PatchFrame; rt: number } | null)[]>(
@@ -260,6 +264,13 @@ export const useTelemetry = () => {
     if (f.type === 'voices') {
       // per-voice note+gate snapshot — feeds the Voices strip only
       latestVoicesRef.current = f
+      if (!morphSinceVoicesRef.current) latestMorphRef.current = null
+      morphSinceVoicesRef.current = false
+      return
+    }
+    if (f.type === 'morph') {
+      latestMorphRef.current = f
+      morphSinceVoicesRef.current = true
       return
     }
     if (f.type === 'patch') {
@@ -422,6 +433,7 @@ export const useTelemetry = () => {
     // panel and drops counter don't show stale values while "disconnected"
     latestStateRef.current = null
     latestVoicesRef.current = null
+    latestMorphRef.current = null
     patchChRef.current = Array.from({ length: NUM_VOICES }, () => null)
     prevNoteRef.current = null
     prevModeRef.current = null
@@ -564,6 +576,7 @@ export const useTelemetry = () => {
     latestModRef,
     latestStateRef,
     latestVoicesRef,
+    latestMorphRef,
     latestPatchRef,
     patchChRef,
     heartbeatRef,

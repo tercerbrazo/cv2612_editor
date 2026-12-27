@@ -8,3 +8,15 @@ export const MOD_MODE_HINT = [
   'OVERRIDE (advanced): knob and scenes are ignored; the CV sets the bound values directly.',
   'Only the parameters bound to the axis follow it.',
 ].join('\n')
+// index = the MIDI value of mo = firmware morph_mode_t
+export const MORPH_MODE_NAMES = [
+  'Continuous',
+  'At strike',
+  'At strike + velocity',
+] as const
+export const MORPH_MODE_HINT = [
+  'Continuous (factory): every sounding voice follows the knob and X/Y/Z.',
+  'At strike: each voice keeps the W/X/Y/Z it had when it was struck; moving the knob shapes the next note.',
+  'At strike + velocity: the same, and a softer note starts lower, toward scene A (2 steps of W per velocity step under 127).',
+  'The LFO and the DUO/TRIO/CHORD intervals stay live.',
+].join('\n')

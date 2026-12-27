@@ -32,7 +32,7 @@ import {
   PARAM_INDEX_HI,
   SEQ_STEP_SLOTS,
 } from '../src/utils/fwProtocol.gen.ts'
-import { MOD_MODE_NAMES } from '../src/utils/modModes.ts'
+import { MOD_MODE_NAMES, MORPH_MODE_NAMES } from '../src/utils/modModes.ts'
 import { MOD_W_CC } from '../src/utils/morphScenes.gen.ts'
 import {
   ENUM_SETTINGS,
@@ -45,6 +45,7 @@ import {
   AXIS_MODE_MAX,
   MIDI_CHANNEL_MAX,
   MIDI_DATA_MAX,
+  MORPH_MAX,
   PLAY_MODE_MAX,
   QUANTIZE_MAX,
   SEQ_STEPS_MAX,
@@ -132,6 +133,7 @@ const NAMES = {
   mmz: `Modulation mode Z (${listed(MOD_MODE_NAMES, ' / ')})`,
   qz: `Quantize (0 off / 1 chromatic / 2-${QUANTIZE_MAX} scales)`,
   sp: `Spread: voices on the same note detune up to ±N cents (0 off, max ${SPREAD_MAX})`,
+  mo: `Morph (${listed(MORPH_MODE_NAMES, ' / ')})`,
   lfo: 'LFO (scene)',
   lr: 'Stereo routing L/R (⚠ writes ALL FOUR scenes at once)',
   al: 'Algorithm',
@@ -166,6 +168,7 @@ const NAMES_ES = {
   mmz: `Modo del eje Z (${listed(MOD_MODE_NAMES, ' · ')})`,
   qz: `Cuantizador (0 apagado · 1 cromático · 2-${QUANTIZE_MAX} escalas)`,
   sp: `Spread: las voces en la misma nota se abren hasta ±N cents (0 apagado, máximo ${SPREAD_MAX})`,
+  mo: 'Morph (0 continuo · 1 al disparo · 2 al disparo + velocity)',
   lfo: 'LFO de la escena',
   lr: 'Salidas OUT 1 / OUT 2 (escribe las cuatro escenas a la vez)',
   al: 'Algoritmo',
@@ -269,6 +272,7 @@ const MODULE_RANGE = {
   stp: [0, SEQ_STEPS_MAX],
   qz: [0, QUANTIZE_MAX],
   sp: [0, SPREAD_MAX],
+  mo: [0, MORPH_MAX],
 }
 const settingRange = (id) => {
   const [min, max] = MODULE_RANGE[id] ?? [0, MIDI_DATA_MAX]

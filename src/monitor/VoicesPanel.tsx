@@ -6,6 +6,7 @@ import {
   centsOffset,
   freqHz,
   type MonitorState,
+  type MorphFrame,
   NUM_VOICES,
   pitchDevCents,
   type VoicesFrame,
@@ -13,9 +14,11 @@ import {
 
 export const VoicesPanel = ({
   voices,
+  morph,
   st,
 }: {
   voices: VoicesFrame | null
+  morph: MorphFrame | null
   st: MonitorState | null
 }) => (
   <div className="voices">
@@ -29,13 +32,14 @@ export const VoicesPanel = ({
         const vcv = voices?.cvs?.[i]
         const cents =
           voices && vcv !== undefined ? centsOffset(vcv, voices.notes[i]) : null
+        const pos = morph?.pos[i]
         return (
           <span
             // voices are positional (0..5), the index IS the identity
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed-slot strip
             key={i}
             className={lit ? 'cell lit' : 'cell'}
-            title={`voice ${i}${voices ? ` — note ${voices.notes[i]}${vcv !== undefined ? ` cv ${vcv}` : ''}${lit ? ' (gated)' : ''}` : ''}`}
+            title={`voice ${i}${voices ? ` — note ${voices.notes[i]}${vcv !== undefined ? ` cv ${vcv}` : ''}${lit ? ' (gated)' : ''}` : ''}${pos ? ` — struck at W ${pos[3]} X ${pos[0]} Y ${pos[1]} Z ${pos[2]}` : ''}`}
           >
             <span className="vn">{i}</span>
             <span className="nn">
@@ -49,6 +53,7 @@ export const VoicesPanel = ({
                 </span>
               </>
             )}
+            {pos && <span className="mo">W {pos[3]}</span>}
           </span>
         )
       })}

@@ -31,7 +31,7 @@ assert.match(own.label, /reserved/)
 assert.ok(!values(stuck).includes(COMMANDS_CHANNEL))
 
 // option values are the enum values the module receives, not list positions
-for (const id of ['pm', 'qz'])
+for (const id of ['pm', 'qz', 'mo'])
   for (const [i, o] of getParamOptions(id).entries()) assert.equal(o.value, i)
 const ch14 = getParamOptions('rc').find((o) => o.label === 'CH14')
 assert.equal(ch14.value, 13)
