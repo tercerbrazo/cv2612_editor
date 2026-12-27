@@ -462,24 +462,24 @@
   </table></div>
   <p class="prose">In PATCH+CV, with no cable the trimmer also shifts the bound parameters: off center, the A–D marks on the PATCH knob no longer land where they say. Center it (or plug in a cable) to line them up.</p>
   <h3 id="morph-options">Morph options</h3>
-  <p class="prose" data-ui="setting:MORPH_OPTIONS"><b>Morph</b> (Module › Modulation, <span class="mono">mopt</span>, CC 41) sets how the PATCH knob and the axes travel between scenes A, B, C and D. Pick a morph preset, or open <span class="ui">Advanced</span> and set each option; any change that matches no preset reads <b>Custom</b>. The <a class="g" href="#g-estructura">structure</a> is what cannot slide smoothly: the algorithm, multiplier, detune and feedback.</p>
-  <div class="tbl fit fits-phone"><table>
+  <p class="prose" data-ui="setting:MORPH_OPTIONS" data-labels="morph-options"><b>Morph</b> (Module › Modulation, <span class="mono">mopt</span>, CC 41) sets how the PATCH knob and the axes travel between scenes A, B, C and D. Pick a morph preset, or open <span class="ui">Advanced</span> and set each option; any change that matches no preset reads <span class="ui">Custom</span>. The <a class="g" href="#g-estructura">structure</a> is what cannot slide smoothly: the algorithm, multiplier, detune and feedback.</p>
+  <div class="tbl fit fits-phone"><table data-labels="morph-options">
     <thead><tr><th>Preset</th><th>What you hear</th></tr></thead>
     <tbody>
-      <tr><td><b>Sweep (classic)</b><br><small>factory default</small></td><td>Every position is a blend; each scene sounds pure only at its mark. The structure jumps by quarters of the travel.</td></tr>
-      <tr><td><b>Scenes, structure jumps halfway</b></td><td>A <a class="g" href="#g-zona-pura">pure zone</a> around each mark; between two scenes the sound glides, and the whole structure changes halfway.</td></tr>
-      <tr><td><b>Glide, algorithm per note</b></td><td>Pure zones; the sound glides, and the algorithm changes only on the next note: a sounding note keeps its own.</td></tr>
-      <tr><td><b>Glide, structure per note</b></td><td>Pure zones; the whole structure changes on the next note, the rest glides under the knob.</td></tr>
+      <tr><td><span class="ui">Sweep (classic)</span><br><small>factory default</small></td><td>Every position is a blend; each scene sounds pure only at its mark. The structure jumps by quarters of the travel.</td></tr>
+      <tr><td><span class="ui">Scenes, structure jumps halfway</span></td><td>A <a class="g" href="#g-zona-pura">pure zone</a> around each mark; between two scenes the sound glides, and the whole structure changes halfway.</td></tr>
+      <tr><td><span class="ui">Glide, algorithm per note</span></td><td>Pure zones; the sound glides, and the algorithm changes only on the next note: a sounding note keeps its own.</td></tr>
+      <tr><td><span class="ui">Glide, structure per note</span></td><td>Pure zones; the whole structure changes on the next note, the rest glides under the knob.</td></tr>
     </tbody>
   </table></div>
-  <div class="tbl fit fits-phone"><table>
+  <div class="tbl fit fits-phone"><table data-labels="morph-options">
     <thead><tr><th>Option</th><th>Values</th></tr></thead>
     <tbody>
-      <tr><td><b>Pure zone around each scene</b></td><td><b>none</b> · <b>narrow</b> · <b>wide</b>. None is the classic sweep.</td></tr>
-      <tr><td><b>Algorithm switch (AL, plus RS/AM)</b></td><td><b>as you turn</b> · <b>on the next note</b></td></tr>
-      <tr><td><b>Each note keeps its sound (knob affects the next note)</b></td><td><b>off</b> · <b>on</b>. On, each voice keeps the morph of the moment it was struck, and the two timing options are fixed.</td></tr>
-      <tr><td><b>Velocity pushes the morph</b></td><td><b>off</b> · <b>on</b>, only while each note keeps its sound: the softer the strike, the nearer scene A the note starts on W.</td></tr>
-      <tr><td><b>Multiplier, detune, feedback (MUL/DT/FB)</b></td><td><b>glide</b> · <b>jump with algorithm</b> · <b>octave steps only (DT/FB glide)</b></td></tr>
+      <tr><td><span class="ui">Pure zone around each scene</span></td><td><span class="ui">none</span> · <span class="ui">narrow</span> · <span class="ui">wide</span>. None is the classic sweep.</td></tr>
+      <tr><td><span class="ui">Algorithm switch (AL, plus RS/AM)</span></td><td><span class="ui">as you turn</span> · <span class="ui">on the next note</span></td></tr>
+      <tr><td><span class="ui">Each note keeps its sound (knob affects the next note)</span></td><td><span class="ui">off</span> · <span class="ui">on</span>. On, each voice keeps the morph of the moment it was struck, and the two timing options are fixed.</td></tr>
+      <tr><td><span class="ui">Velocity pushes the morph</span></td><td><span class="ui">off</span> · <span class="ui">on</span>, only while each note keeps its sound: the softer the strike, the nearer scene A the note starts on W.</td></tr>
+      <tr><td><span class="ui">Multiplier, detune, feedback (MUL/DT/FB)</span></td><td><span class="ui">glide</span> · <span class="ui">jump with algorithm</span> · <span class="ui">octave steps only (DT/FB glide)</span></td></tr>
     </tbody>
   </table></div>
   <div class="lab" id="modlab" data-mod-lab>
@@ -897,8 +897,8 @@
     <dt id="g-patch">Patch</dt><dd>The 4 scenes together, plus which output each voice goes to: everything the module stores and loads. The PATCH knob blends between its scenes. The outputs are taken from scene A; the dial loads bank instruments with OUT 1 and OUT 2, so in scene A it puts all 6 voices on both outputs.</dd>
     <dt id="g-morph">Morph</dt><dd>Blending two neighboring scenes: each parameter that can be interpolated goes from one value to the other following the knob or an X·Y·Z axis. Each scene sounds pure at its mark on the panel, at thirds of the travel. The algorithm, RS and AM do not blend: they jump from one scene to another by quarters of the travel.</dd>
     <dt id="g-estructura">Structure</dt><dd>The algorithm, multiplier, detune and feedback of a scene: what a morph cannot slide smoothly, so it jumps or changes on the next note.</dd>
-    <dt id="g-zona-pura">Pure zone</dt><dd>The stretch around each scene's mark where the knob plays that scene unblended. <b>none</b> in the classic sweep; <b>narrow</b> or <b>wide</b> in the morph options.</dd>
-    <dt id="g-morph-preset">Morph preset</dt><dd>A named set of morph options: <b>Sweep (classic)</b>, <b>Scenes, structure jumps halfway</b>, <b>Glide, algorithm per note</b> and <b>Glide, structure per note</b>.</dd>
+    <dt id="g-zona-pura">Pure zone</dt><dd data-labels="morph-options">The stretch around each scene's mark where the knob plays that scene unblended. <span class="ui">none</span> in the classic sweep; <span class="ui">narrow</span> or <span class="ui">wide</span> in the morph options.</dd>
+    <dt id="g-morph-preset">Morph preset</dt><dd data-labels="morph-options">A named set of morph options: <span class="ui">Sweep (classic)</span>, <span class="ui">Scenes, structure jumps halfway</span>, <span class="ui">Glide, algorithm per note</span> and <span class="ui">Glide, structure per note</span>.</dd>
     <dt id="g-play-mode">Play mode</dt><dd>How notes are shared among the 6 voices: MONO, DUO, TRIO, CHORD, SEQ, RAND or POLY. Changed with a short click on the button.</dd>
     <dt id="g-lfo">LFO</dt><dd>Slow oscillator, one for the whole chip, for vibrato and tremolo. Each voice chooses how much it takes.</dd>
     <dt id="g-cv">CV</dt><dd>Control voltage: a voltage that moves a parameter. V/OCT gives the pitch; X, Y and Z move what you bind to them.</dd>

@@ -38,6 +38,27 @@ const MUTATIONS = [
     ['i18n'],
   ],
   [
+    'Spanish tutorial translates a morph menu value',
+    'i18n/manual-doc.es.json',
+    'class=\\"ui\\">wide</span>. Ninguna es',
+    'class=\\"ui\\">ancha</span>. Ninguna es',
+    ['i18n'],
+  ],
+  [
+    'Spanish page quotes a morph menu value the editor does not print',
+    'public/manual-doc.es.html',
+    'class="ui">wide</span>. Ninguna es',
+    'class="ui">ancha</span>. Ninguna es',
+    ['manual-ui-refs'],
+  ],
+  [
+    'morph menu renames a value the manual quotes',
+    'src/utils/morphOptions.ts',
+    "NONE: 'none'",
+    "NONE: 'no zone'",
+    ['manual-ui-refs'],
+  ],
+  [
     'Spanish tutorial keeps an English sentence',
     'i18n/manual-doc.es.json',
     'a perilla PATCH sin el botón: funde las cuatro escenas A·B·C·D.',
