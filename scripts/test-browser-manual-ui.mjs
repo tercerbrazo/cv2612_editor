@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { ICON_PATH } from '../src/icon-paths.js'
 import { TITLE } from '../src/section-actions.ts'
 import { MANUAL_FILE } from '../src/use-hash-view.ts'
+import { docFile, LANGS } from '../src/utils/lang.ts'
 import { startBrowser, until } from './browser-harness.mjs'
 
 const b = await startBrowser({
@@ -12,26 +13,39 @@ const b = await startBrowser({
 })
 const { js, cdp } = b
 
-const html = readFileSync(
-  new URL('../public/manual-doc.html', import.meta.url),
-  'utf8',
+// each language's page, rendered; the Spanish one must name the same controls the same way
+const rendered = {}
+let inText
+for (const lang of LANGS) {
+  const file = docFile(MANUAL_FILE, lang)
+  const html = readFileSync(
+    new URL(`../public${file}`, import.meta.url),
+    'utf8',
+  )
+  // the second count: the attribute read as text, not through the DOM
+  inText = (html.match(/\sdata-ctl="/g) ?? []).length
+  assert.ok(inText > 0, `${file} marks no editor control (data-ctl)`)
+  await cdp('Page.navigate', { url: `${b.origin}${file}` })
+  await until(`the ${lang} tutorial`, () =>
+    js(
+      `(document.readyState === 'complete' && document.documentElement.lang === ${JSON.stringify(lang)}) || null`,
+    ),
+  )
+  rendered[lang] = await js(
+    `[...document.querySelectorAll('[data-ctl]')].map((e) => ({ ctl: e.dataset.ctl, icon: e.dataset.icon ?? null, drawn: e.querySelector('svg path')?.getAttribute('d') ?? null, text: e.dataset.icon ? null : e.textContent.trim() }))`,
+  )
+  assert.equal(
+    rendered[lang].length,
+    inText,
+    `${inText} data-ctl attributes in ${file} but ${rendered[lang].length} in the rendered page`,
+  )
+}
+assert.deepEqual(
+  rendered.es,
+  rendered.en,
+  'the Spanish tutorial names other controls than the English one',
 )
-// the second count: the attribute read as text, not through the DOM
-const inText = (html.match(/\sdata-ctl="/g) ?? []).length
-assert.ok(inText > 0, 'the tutorial marks no editor control (data-ctl)')
-
-await cdp('Page.navigate', { url: `${b.origin}${MANUAL_FILE}` })
-await until('the tutorial', () =>
-  js(`document.readyState === 'complete' || null`),
-)
-const refs = await js(
-  `[...document.querySelectorAll('[data-ctl]')].map((e) => ({ ctl: e.dataset.ctl, icon: e.dataset.icon ?? null, drawn: e.querySelector('svg path')?.getAttribute('d') ?? null, text: e.dataset.icon ? null : e.textContent.trim() }))`,
-)
-assert.equal(
-  refs.length,
-  inText,
-  `${inText} data-ctl attributes in the HTML but ${refs.length} in the rendered tutorial`,
-)
+const refs = rendered.en
 
 const openLibrary = (opener, kits) =>
   `(() => { document.querySelector('[role=dialog] button[title="Close"]')?.click(); document.querySelector('button[title=${JSON.stringify(opener)}]').click(); ${kits ? `[...document.querySelectorAll('.browser-tabs a')].find((a) => a.textContent === 'Kits').click();` : ''} return true })()`
@@ -114,7 +128,7 @@ assert.deepEqual(
 assert.equal(checked, inText, `${checked} of ${inText} references checked`)
 assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
-  `ok - ${checked} tutorial control references (${inText} counted in the HTML) found in ${Object.keys(byArea).length} bars and panels, with the same icon or label`,
+  `ok - ${checked} tutorial control references (${inText} counted in the HTML, the same in ${LANGS.join(' and ')}) found in ${Object.keys(byArea).length} bars and panels, with the same icon or label`,
 )
 await b.close()
 process.exit(0)

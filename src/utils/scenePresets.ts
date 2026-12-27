@@ -1,6 +1,7 @@
 // Scene presets (six library instruments, one per voice) and patch presets (a scene preset per scene),
 // read from src/scenePresets.json by factory instrument name.
 import { NUM_VOICES } from '../monitor/frames.ts'
+import { ROUTING_BOTH } from './moduleIds.ts'
 import { factoryId, SCENE_COUNT } from './persist.ts'
 
 export type ScenePreset = { name: string; voices: readonly string[] }
@@ -82,7 +83,7 @@ export function presetPatch(
   return {
     id,
     name: patchName,
-    routing: Array(NUM_VOICES).fill(0b11),
+    routing: Array(NUM_VOICES).fill(ROUTING_BOTH),
     scenes: preset.scenes.map((s) => ({
       lfo: 0,
       channels: presetChannels(file, s, library),

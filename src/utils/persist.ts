@@ -5,6 +5,7 @@ import { NUM_VOICES } from '../monitor/frames.ts'
 import { type Category, factoryCategory, toBrowserView } from './categories.ts'
 import { BANK_CAPACITY, DEFAULT_BANK } from './defaultBank.gen.ts'
 import { MOD_AXES, PATCHES_COUNT } from './fwProtocol.gen.ts'
+import { ROUTING_BOTH } from './moduleIds.ts'
 import { freeName, nameOf } from './names.ts'
 import {
   BINDING_INDEX_COUNT,
@@ -24,7 +25,7 @@ export const blankPatch = (init: Instrument, id: string, name: string): Patch =>
   ({
     id,
     name,
-    routing: Array(NUM_VOICES).fill(0b11),
+    routing: Array(NUM_VOICES).fill(ROUTING_BOTH),
     scenes: Array(SCENE_COUNT).fill({
       lfo: 0,
       channels: Array(NUM_VOICES).fill({ ...init, origin: INIT_INSTRUMENT_ID }),

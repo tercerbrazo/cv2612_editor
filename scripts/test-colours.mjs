@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CHANGELOG_FILE } from '../src/flasher/firmwareCatalog.ts'
+import { CHANGELOG_FILE } from '../src/utils/pages.ts'
 import { manualSources } from './manual-sources.mjs'
 import {
   readTheme,
