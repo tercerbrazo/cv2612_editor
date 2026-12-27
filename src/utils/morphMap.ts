@@ -2,6 +2,7 @@ import {
   PLATEAU,
   RELEASE_CUT,
   RELEASE_MARK,
+  SCENE_COLOURS,
   SCENE_CUT,
   SCENE_MARK,
 } from './morphMap.gen.ts'
@@ -41,4 +42,57 @@ export const morphMap = (code: number): MorphMap => {
     shapes,
     cuts: (p ? SCENE_CUT : RELEASE_CUT).map(axisX),
   }
+}
+
+// scene s's LED colour as the editor paints it: the hue at full value (D, white at half on the LED, reads white)
+export const sceneColour = (s: number): string => {
+  const c = SCENE_COLOURS[s]
+  const k = 255 / Math.max(...c)
+  return `rgb(${c.map((v) => Math.round(v * k)).join(' ')})`
+}
+
+const SCENE_NAMES = 'ABCD'
+const weightAt = (pts: [number, number][], x: number): number => {
+  if (x <= pts[0][0]) return pts[0][1]
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, w0] = pts[i - 1]
+    const [x1, w1] = pts[i]
+    if (x <= x1) return x1 === x0 ? w1 : w0 + ((w1 - w0) * (x - x0)) / (x1 - x0)
+  }
+  return pts[pts.length - 1][1]
+}
+
+// what plays with the knob at x: each scene's share of the levels (%), and the scene whose structure holds there
+export const readAt = (map: MorphMap, x: number) => {
+  const shares = map.shapes
+    .map((pts, s) => [s, weightAt(pts, x)] as const)
+    .filter(([, w]) => w > 0)
+  const total = shares.reduce((a, [, w]) => a + w, 0)
+  const levels = shares.map(
+    ([s, w]) => [s, Math.round((100 * w) / total)] as [number, number],
+  )
+  return { levels, structure: map.cuts.filter((c) => x >= c).length }
+}
+
+// the readout under the map: one line saying what each parameter family does at x
+export const positionText = (code: number, x: number): string => {
+  const { levels, structure } = readAt(morphMap(code), x)
+  const name = (f: Parameters<typeof fieldOf>[1]) =>
+    valueNames(f)[fieldOf(code, f)]
+  const keep = name('keep') === 'ON'
+  const perNote = keep || name('al_switch') === 'NEXT_NOTE'
+  const mdf = name('mdf')
+  const scene = (s: number) => SCENE_NAMES[s]
+  const lv =
+    levels.length === 1 || levels[0][1] === 100
+      ? `pure ${scene(levels[0][0])}`
+      : levels.map(([s, p]) => `${p}% ${scene(s)}`).join(' + ')
+  const from = `from ${scene(structure)}${perNote ? ' (on the next note)' : ''}`
+  const mul =
+    keep || mdf === 'JUMP_WITH_ALGORITHM'
+      ? from
+      : mdf === 'OCTAVE_STEPS'
+        ? 'MUL in octave steps, DT/FB like the levels'
+        : 'like the levels'
+  return `Levels ${lv} · MUL/DT/FB ${mul} · AL/RS/AM ${from}${keep ? ' · each note keeps what it struck' : ''}`
 }

@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio'
 import { bindAll, state, unbindAxis, updateParam, useParam } from './context'
 import Dropdown from './dropdown'
 import { useParamGate } from './fwTargetStore'
+import ModeDiagram from './mod-mode-diagram'
 import MorphMapView from './morph-map'
 import { MOD_MODE_HINT } from './utils/modModes'
 import { BINDING_IDS } from './utils/moduleIds'
@@ -66,6 +67,7 @@ const Modulation = () => {
                 onClick={() => unbindAxis(i)}
               />
             </div>
+            <ModeDiagram id={MODE_PARAMS[i]} />
           </div>
         ))}
         {/* keeps X/Y/Z on the Global grid's first three columns */}

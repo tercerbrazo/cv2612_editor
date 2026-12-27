@@ -8,7 +8,13 @@ import {
   SCENE_CUT,
   SCENE_MARK,
 } from '../src/utils/morphMap.gen.ts'
-import { AXIS_SPAN, axisX, morphMap } from '../src/utils/morphMap.ts'
+import {
+  AXIS_SPAN,
+  axisX,
+  morphMap,
+  positionText,
+  readAt,
+} from '../src/utils/morphMap.ts'
 import {
   MORPH_OPTS_FACTORY,
   MORPH_OPTS_FIELDS,
@@ -241,6 +247,100 @@ const FIELDS = Object.keys(MORPH_OPTS_FIELDS)
   ok(
     'morph map: marks, pure zones and structure cuts as the firmware lays them out',
   )
+}
+
+{
+  // the readout: what plays at a knob position, from the same map the lanes draw
+  const codeOf = (want) =>
+    MORPH_OPTS_VALID.find((c) =>
+      Object.entries(want).every(
+        ([f, v]) => valueNames(f)[fieldOf(c, f)] === v,
+      ),
+    )
+  const scenes = codeOf({
+    zone: 'NARROW',
+    al_switch: 'AS_YOU_TURN',
+    keep: 'OFF',
+    mdf: 'JUMP_WITH_ALGORITHM',
+  })
+  const glide = codeOf({
+    zone: 'NARROW',
+    al_switch: 'NEXT_NOTE',
+    keep: 'OFF',
+    mdf: 'GLIDE',
+  })
+  const sweep = codeOf({
+    zone: 'NONE',
+    keep: 'OFF',
+    mdf: 'GLIDE',
+    al_switch: 'AS_YOU_TURN',
+  })
+  assert.ok(
+    scenes !== undefined && glide !== undefined && sweep !== undefined,
+    'the three readout codes exist',
+  )
+  const m = morphMap(scenes)
+  const B = axisX(SCENE_MARK[1])
+  const C = axisX(SCENE_MARK[2])
+  assert.deepEqual(readAt(m, B).levels, [[1, 100]], 'on B: all B')
+  assert.deepEqual(
+    readAt(m, B + PLATEAU.NARROW).levels,
+    [[1, 100]],
+    'B pure zone edge: all B',
+  )
+  const lo = B + PLATEAU.NARROW
+  const hi = C - PLATEAU.NARROW
+  const quarter = Math.round(lo + (hi - lo) / 4)
+  const q = readAt(m, quarter).levels
+  assert.equal(
+    q.length,
+    2,
+    `a quarter past B's zone: two scenes, got ${JSON.stringify(q)}`,
+  )
+  assert.ok(
+    q[0][0] === 1 &&
+      q[1][0] === 2 &&
+      q[0][1] + q[1][1] === 100 &&
+      Math.abs(q[0][1] - 75) <= 2,
+    `a quarter past B's zone: ~75% B + 25% C, got ${JSON.stringify(q)}`,
+  )
+  assert.equal(
+    readAt(m, axisX(SCENE_CUT[1]) - 1).structure,
+    1,
+    'left of the B|C cut: B structure',
+  )
+  assert.equal(
+    readAt(m, axisX(SCENE_CUT[1])).structure,
+    2,
+    'on the B|C cut: C structure',
+  )
+  assert.deepEqual(readAt(m, 0).levels, [[0, 100]], 'left end: all A')
+  assert.deepEqual(readAt(m, AXIS_SPAN).levels, [[3, 100]], 'right end: all D')
+  assert.equal(readAt(m, AXIS_SPAN).structure, 3, 'right end: D structure')
+  assert.match(
+    positionText(scenes, B),
+    /^Levels pure B · MUL\/DT\/FB from B · AL\/RS\/AM from B$/,
+    'scenes on B',
+  )
+  assert.match(
+    positionText(glide, quarter),
+    /MUL\/DT\/FB like the levels · AL\/RS\/AM from B \(on the next note\)$/,
+    'glide, per note: MUL follows the levels, AL on the next note',
+  )
+  assert.match(
+    positionText(sweep, axisX(RELEASE_MARK[1]) + 1),
+    /^Levels \d+% B \+ \d+% C/,
+    'sweep: no pure zone past B',
+  )
+  for (const code of MORPH_OPTS_VALID)
+    for (let x = 0; x <= AXIS_SPAN; x++) {
+      const sum = readAt(morphMap(code), x).levels.reduce(
+        (t, [, p]) => t + p,
+        0,
+      )
+      assert.equal(sum, 100, `code ${code} at ${x}: the shares add to ${sum}`)
+    }
+  ok('morph readout: shares, structure and wording at a knob position')
 }
 
 console.log(`${passed} passed`)

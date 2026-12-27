@@ -582,84 +582,74 @@ p
       .morph-map
         flex: 1
         min-width: 0
-      // the knob's travel: x is the axis, y each scene's weight
-      .morph-map-plot
-        position: relative
-        padding: 11px 0 14px
-        > svg
-          display: block
-          width: 100%
-          height: 28px
-          overflow: visible
-          *
+      // the knob's travel: x is the axis, one lane per parameter family
+      .morph-map-lanes
+        display: grid
+        cursor: crosshair
+        &:focus-visible
+          outline: 1px solid $primary
+          outline-offset: 3px
+        grid-template-columns: max-content 1fr
+        column-gap: 8px
+        row-gap: 3px
+        align-items: center
+        .lane-label
+          font-size: 10px
+          line-height: 10px
+          color: $grey-73
+          text-align: right
+        .lane
+          position: relative
+          > svg
+            display: block
+            width: 100%
+            height: 10px
+          .thin
+            opacity: 0.55
+          .step
+            opacity: 0.8
+          .octave
+            stroke: $grey-20
+            stroke-width: 1
             vector-effect: non-scaling-stroke
-          .base
-            stroke: $grey-33
-          .scene
-            polygon
-              fill: rgba($primary, 0.12)
-            polyline
-              fill: none
-              stroke: $primary
-              stroke-width: 1.5
-              stroke-linejoin: round
-            &.s1 polygon, &.s3 polygon
-              fill: rgba($primary, 0.06)
+          .cursor
+            position: absolute
+            top: -3px
+            bottom: -3px
+            border-left: 1px solid $white
+            pointer-events: none
           .cut
-            stroke: $grey-80
-            stroke-dasharray: 2 2
+            position: absolute
+            top: -2px
+            bottom: -2px
+            border-left: 1px dashed $grey-80
             &.per-note
-              stroke: $grey-60
-              stroke-dasharray: 1 3
-        .mark, .note
+              border-left: 1px dotted $grey-60
+        .morph-map-axis
+          position: relative
+          height: 12px
+        .mark
           position: absolute
           transform: translateX(-50%)
           font-size: 10px
           line-height: 12px
           color: $grey-73
         .mark
-          bottom: 0
           &.m0
             transform: none
           &.m3
             transform: translateX(-100%)
-        .note
-          top: 0
       .note-icon
         width: 8px
         height: 10px
         fill: currentColor
         vertical-align: -1px
-      .morph-map-legend
-        display: flex
-        flex-wrap: wrap
-        gap: 2px 14px
-        margin: 2px 0 0
-        padding: 0
-        list-style: none
-        font-size: 10px
+      .morph-map-readout
+        min-height: 28px
+        margin: 4px 0 0
+        font-size: 11px
         line-height: 14px
         color: $grey-73
-        .strong
-          color: $grey-80
-        .sw
-          display: inline-block
-          width: 14px
-          margin-right: 4px
-          vertical-align: middle
-          &.pure
-            height: 2px
-            background: $primary
-          &.blend
-            height: 8px
-            background: linear-gradient(to right, transparent, rgba($primary, 0.45))
-            border-right: 1px solid $primary
-          &.cut
-            width: 0
-            height: 10px
-            border-left: 1px dashed $grey-80
-            &.per-note
-              border-left: 1px dotted $grey-60
     .morph-advanced
       margin: 4px 0 0 $label-w
       font-size: 0.75em
@@ -1423,3 +1413,47 @@ button.playing
     opacity: 0.4
   50%
     opacity: 1
+
+.mode-diagram
+  margin: 6px 0 0 $label-w
+  width: $control-w
+  .plot
+    position: relative
+    svg:not(.defs)
+      display: block
+      width: 100%
+      height: 10px
+    .thin
+      opacity: 0.55
+  .ramp
+    fill: $grey-33
+  .knob
+    position: absolute
+    top: -2px
+    bottom: -2px
+    border-left: 2px solid $white
+    transform: translateX(-1px)
+  .ends
+    position: relative
+    display: flex
+    justify-content: space-between
+    font-size: 10px
+    line-height: 12px
+    color: $grey-73
+    .knob-label
+      position: absolute
+      transform: translateX(-50%)
+      color: $grey-80
+  .caption
+    min-height: 24px
+    margin: 2px 0 0
+    font-size: 10px
+    line-height: 12px
+    color: $grey-73
+
+
+// gradient definitions only: drawn nowhere
+svg.defs
+  position: absolute
+  width: 0
+  height: 0
