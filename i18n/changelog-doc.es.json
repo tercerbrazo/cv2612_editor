@@ -163,5 +163,6 @@
  "Unreleased": "Sin publicar",
  "<b>Attenuverters on leaving config</b>: a trimmer you moved with the button held now glides to its position on release, in about 0.2 s, like the knob. It used to jump at once.": "<b>Atenuverters al salir de config</b>: un trimmer que moviste con el botón apretado ahora se desliza hasta su posición al soltar, en unos 0,2 s, como la perilla. Antes saltaba de golpe.",
  "Manual": "Manual",
+ "<b>Variant firmware</b>: <b>Read module</b> shows the stamp of a variant build (for example <code>v2.8-scene-p4</code>) instead of «present (no stamp)».": "<b>Firmware variante</b>: <b>Read module</b> muestra el sello de una compilación variante (por ejemplo <code>v2.8-scene-p4</code>) en vez de «present (no stamp)».",
  "<b>DAW clip</b>: each row of the patch and instrument libraries downloads a .mid file that loads that sound into the module whenever your DAW plays it.": "<b>Clip para el DAW</b>: cada fila de las bibliotecas de patches e instrumentos baja un .mid que carga ese sonido en el módulo cada vez que el DAW lo toca."
 }
