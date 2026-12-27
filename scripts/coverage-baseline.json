@@ -247,6 +247,11 @@
         "lines": 72,
         "missed": 0
       },
+      "src/utils/fwStamp.ts": {
+        "line": 100,
+        "lines": 17,
+        "missed": 0
+      },
       "src/utils/fwTarget.ts": {
         "line": 100,
         "lines": 47,
@@ -1233,6 +1238,11 @@
       "src/utils/fwProtocol.gen.ts": {
         "line": 100,
         "lines": 21,
+        "missed": 0
+      },
+      "src/utils/fwStamp.ts": {
+        "line": 100,
+        "lines": 14,
         "missed": 0
       },
       "src/utils/fwTarget.ts": {
