@@ -218,7 +218,9 @@ for (const bad of [
 console.log('ok - target resolution')
 
 // the version a flashed image carries: one stamp in the app section, else unknown
-const { imageVersion } = await import('../src/flasher/firmwareCatalog.ts')
+const { imageVersion, imageStamp, imageFromHex } = await import(
+  '../src/flasher/firmwareCatalog.ts'
+)
 const { FW_STAMP_PREFIX } = await import('../src/utils/firmwareVersion.gen.ts')
 const { BOOT_START } = await import('../src/utils/bootProtocol.gen.ts')
 const img = (...at) => {
@@ -241,6 +243,32 @@ eq(
   'a stamp in the boot section',
 )
 eq(imageVersion(img([100, `${FW_STAMP_PREFIX}2.3`])), null, 'no terminator')
+for (const [body, want] of [
+  ['2.8-scene', { version: 'v2.8', variant: '-scene' }],
+  ['2.8-scene-p8', { version: 'v2.8', variant: '-scene-p8' }],
+  ['2.8-scene-note-p4', { version: 'v2.8', variant: '-scene-note-p4' }],
+  ['2.8', { version: 'v2.8', variant: '' }],
+  ['2.8-', null],
+  ['2.8-Scene', null],
+])
+  eq(
+    imageStamp(img([100, `${FW_STAMP_PREFIX}${body}\0`])),
+    want,
+    `stamp ${body}`,
+  )
+// a variant build reads as its release line for every decision, its name kept apart
+const variantHex = imageFromHex(
+  readFileSync(
+    new URL('./fixtures/variant-stamp.hex', import.meta.url),
+    'utf8',
+  ),
+)
+eq(
+  imageStamp(variantHex),
+  { version: 'v2.8', variant: '-scene' },
+  'real variant image',
+)
+eq(imageVersion(variantHex), 'v2.8', 'real variant image: base version')
 console.log('ok - image version stamp')
 
 // CRC: a target without spread hashes the state as a module without spread

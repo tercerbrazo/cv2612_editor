@@ -27,6 +27,7 @@ import {
 import {
   ascii,
   concat,
+  firmwareFrames,
   frame,
   i16,
   keyPayload,
@@ -804,6 +805,24 @@ check('frame split across feed() calls buffers until complete', () => {
   assert.equal(r1.frames.length, 0)
   const r2 = d.feed(f.subarray(10))
   assert.equal(r2.frames.length, 1)
+})
+
+check("identity 'I': the firmware's own frame, a variant, and junk", () => {
+  const fw = firmwareFrames().filter(({ want }) => want.type === 'I')
+  assert.ok(fw.length > 0, 'the fixture carries identity frames')
+  for (const { want, bytes } of fw) {
+    const { frames } = new FrameDemux().feed(bytes)
+    assert.equal(frames.length, 1)
+    assert.equal(
+      frames[0].stamp.version + frames[0].stamp.variant,
+      `v${want.stamp}`,
+    )
+  }
+  const d = new FrameDemux()
+  assert.deepEqual(d.feed(frame('I', ascii('2.8-scene-p8'))).frames, [
+    { type: 'identity', stamp: { version: 'v2.8', variant: '-scene-p8' } },
+  ])
+  assert.deepEqual(d.feed(frame('I', ascii('2.8-Scene'))).frames, [])
 })
 
 console.log(`\n${passed} checks passed`)
