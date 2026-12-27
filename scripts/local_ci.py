@@ -3,7 +3,7 @@
 request's head merged into its base, as the hosted runner would.
 
   local_ci.py [--pr N | --head REF] [--base REF] [--out DIR] [--job NAME]... [--labels a,b]
-              [--env K=V]... [--comment] [--keep] [--plan]
+              [--env K=V]... [--comment] [--keep] [--plan] [--no-memory-cap]
 
 `run:` steps run as written; each `uses:` action maps to the local equivalent in ACTIONS below.
 An action, key, shell, expression or `pip install` this file cannot map is an error, never a skip.
@@ -13,7 +13,10 @@ Machine-specific paths come from the JSON file in $CV2612_LOCAL_CI_CONFIG (defau
    "cache": {"~/simavr-root": "/prebuilt/dir"}, every actions/cache path, to where it lives here
    "env": {"K": "V"},                          added to every step (e.g. C_INCLUDE_PATH)
    "lock": "/path/gate.lock",                  held for the whole run ($CV2612_GATE_LOCK overrides)
-   "queue": "/path/merge-queue.txt"}           with --front NAME: wait for the lock only in its first QUEUE_WAIT lines
+   "queue": "/path/merge-queue.txt",           with --front NAME: wait for the lock only in its first QUEUE_WAIT lines
+   "memory_max": "6G"}                         each run: step's systemd scope cap (MEMORY_DEFAULT), swap off
+Each checkout is its own clone borrowing the local clone's objects (--shared): nothing a step does to
+its .git (a shallow fetch, refs, config) reaches the clone it came from, which must not be shallow.
 Writes <out>/summary.txt, summary.json and one log per step; exits 1 if a step failed."""
 import argparse
 import fnmatch
@@ -42,6 +45,8 @@ QUEUE_WAIT = 2
 # the editor's browser scripts serve on these; each job gets free ones so concurrent gates never share
 PORT_ENV = ("BROWSER_TEST_PORT", "FUZZ_PORT")
 DEFAULT_CONFIG = "~/.config/cv2612/local-ci.json"
+MEMORY_DEFAULT = "6G"
+SYSTEMD_RUN = "systemd-run"
 
 WORKFLOW_KEYS = {"name", "on", "permissions", "env", "concurrency", "jobs"}
 JOB_KEYS = {"name", "runs-on", "env", "steps", "container", "timeout-minutes", "needs", "if",
@@ -407,25 +412,42 @@ class Run:
         self.args, self.config, self.results, self.notes = args, config, [], []
         self.out = pathlib.Path(args.out).resolve()
         self.repo = pathlib.Path(args.repo).resolve()
-        self.worktrees = []  # (repo, path) to remove at the end
+        self.clones = []  # removed at the end
 
-    def worktree(self, repo, path, rev):
-        sh("git", "-C", repo, "worktree", "add", "-q", "--detach", path, rev)
-        self.worktrees.append((repo, path))
+    def clone(self, src, path):
+        """A checkout's own repository: src's objects borrowed read-only, its origin's refs and url copied."""
+        if sh("git", "-C", src, "rev-parse", "--is-shallow-repository") != "false":
+            raise SystemExit(f"local_ci: {src} is a shallow repository; run `git -C {src} fetch --unshallow` first")
+        sh("git", "clone", "-q", "--shared", "--no-checkout", str(src), str(path))
+        self.clones.append(path)
+        sh("git", "-C", path, "fetch", "-q", "--prune", "--no-tags", str(src),
+           "+refs/remotes/origin/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*")
+        url = sh("git", "-C", src, "remote", "get-url", "origin", check=False)
+        if url:
+            sh("git", "-C", path, "remote", "set-url", "origin", url)
+        else:
+            sh("git", "-C", path, "remote", "remove", "origin")
+
+    def checkout(self, path, rev):
+        sh("git", "-C", path, "checkout", "-q", "--detach", rev)
+        for ref in sh("git", "-C", path, "for-each-ref", "--format=%(refname)", "refs/heads").split():
+            sh("git", "-C", path, "update-ref", "-d", ref)
 
     def cleanup(self):
-        for repo, path in reversed(self.worktrees):
-            subprocess.run(["git", "-C", repo, "worktree", "remove", "--force", path], capture_output=True)
-        for repo in {r for r, _ in self.worktrees}:
-            subprocess.run(["git", "-C", repo, "worktree", "prune"], capture_output=True)
+        for path in reversed(self.clones):
+            shutil.rmtree(path, ignore_errors=True)
 
     def merge(self):
         """The commit a pull_request run checks out: head merged into base."""
         a = self.args
-        self.head = sh("git", "-C", self.repo, "rev-parse", a.head + "^{commit}")
-        self.base = sh("git", "-C", self.repo, "rev-parse", a.base + "^{commit}")
-        path = self.out / "merge"
-        self.worktree(self.repo, path, self.base)
+        path = self.merged = self.out / "merge"
+        self.clone(self.repo, path)
+        if a.fetch:
+            sh("git", "-C", path, "fetch", "-q", "origin", *a.fetch)
+        where = path if a.fetch else self.repo
+        self.head = sh("git", "-C", where, "rev-parse", a.head + "^{commit}")
+        self.base = sh("git", "-C", where, "rev-parse", a.base + "^{commit}")
+        self.checkout(path, self.base)
         env = dict(os.environ, GIT_AUTHOR_NAME="local-ci", GIT_AUTHOR_EMAIL="local-ci@example.com",
                    GIT_COMMITTER_NAME="local-ci", GIT_COMMITTER_EMAIL="local-ci@example.com")
         r = subprocess.run(["git", "merge", "--no-ff", "--no-edit", "-q", self.head], cwd=path, env=env,
@@ -581,6 +603,7 @@ class Job:
             cmd = self.docker(env, cwd, shell + [str(script_file)])
         else:
             cmd = shell + [str(script_file)]
+        cmd = self.r.cap + cmd
         with open(log, "w") as f:
             f.write(f"$ {' '.join(shell)} <<'EOF'\n{script}\nEOF\n")
             f.flush()
@@ -592,10 +615,12 @@ class Job:
 
     def docker(self, env, cwd, cmd):
         common = sh("git", "-C", self.ws, "rev-parse", "--path-format=absolute", "--git-common-dir")
-        mounts = [self.dir, pathlib.Path(common)]
+        mounts = [self.dir, pathlib.Path(common)] + alternates(pathlib.Path(common) / "objects")
         passed = {k: v for k, v in env.items() if k not in os.environ or os.environ[k] != v}
         passed["HOME"] = str(self.home)
         args = ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-w", str(cwd)]
+        if self.r.cap:  # the scope caps the docker client, not the container
+            args += [f"--memory={self.r.args.memory_max}", f"--memory-swap={self.r.args.memory_max}"]
         for m in mounts:
             args += ["-v", f"{m}:{m}"]
         for k, v in passed.items():
@@ -633,23 +658,23 @@ class Job:
             repo = w.get("repository")
             dest = self.ws / w.get("path", ".")
             if not repo or repo == self.r.args.slug:
-                if dest == self.ws:
-                    self.r.worktree(self.r.repo, self.ws, self.r.sha)
-                else:
-                    self.r.worktree(self.r.repo, dest, w.get("ref") or self.r.sha)
-                msg.append(f"worktree of {self.r.repo.name} at {sh('git', '-C', dest, 'rev-parse', 'HEAD')} in {dest}")
+                ref = w.get("ref")
+                self.r.clone(self.r.merged, dest)
+                self.r.checkout(dest, self.r.sha if not ref else ref if re.fullmatch(r"[0-9a-f]{40}", ref) else f"origin/{ref}")
+                msg.append(f"clone of {self.r.repo.name} at {sh('git', '-C', dest, 'rev-parse', 'HEAD')} in {dest}")
             else:
                 local = self.r.config.get("repos", {}).get(repo)
                 if not local:
                     raise SystemExit(f"local_ci: {step_name(step)} checks out {repo}: add its clone to \"repos\" in the config")
                 local = os.path.expanduser(local)
                 ref = w.get("ref") or "main"
-                sh("git", "-C", local, "fetch", "-q", "origin")
+                self.r.clone(local, dest)
+                sh("git", "-C", dest, "fetch", "-q", "origin")
                 rev = ref if re.fullmatch(r"[0-9a-f]{40}", ref) else f"origin/{ref}"
-                self.r.worktree(local, dest, rev)
+                self.r.checkout(dest, rev)
                 sha = sh("git", "-C", dest, "rev-parse", "HEAD")
                 self.r.paired.append(f"{repo}@{ref} {sha}")
-                msg.append(f"worktree of {repo} {rev} = {sha} in {dest}")
+                msg.append(f"clone of {repo} {rev} = {sha} in {dest}")
         elif action == "actions/setup-node":
             have = sh("node", "--version").lstrip("v")
             want = w.get("node-version", "")
@@ -689,6 +714,34 @@ class Job:
                 rc = 1
         log.write_text(f"uses: {step['uses']} with {w}\n" + "\n".join(msg) + "\n")
         return rc, outputs
+
+
+def alternates(objects):
+    """Every object directory a clone borrows from, followed through chained --shared clones."""
+    out, todo = [], [objects]
+    while todo:
+        f = todo.pop() / "info" / "alternates"
+        for line in f.read_text().splitlines() if f.is_file() else []:
+            if line.strip() and not line.startswith("#"):
+                p = (f.parent.parent / line.strip()).resolve()
+                if p not in out:
+                    out.append(p)
+                    todo.append(p)
+    return out
+
+
+def memory_cap(limit, enabled=True):
+    """The prefix every run: step goes under: a user systemd scope capped at `limit`, swap off."""
+    if not enabled:
+        return []
+    if not re.fullmatch(r"\d+[KMGT]?", str(limit)):
+        raise SystemExit(f"local_ci: memory_max {limit!r}: expected bytes or a K/M/G/T size")
+    prefix = [SYSTEMD_RUN, "--user", "--scope", "-q", "-p", f"MemoryMax={limit}", "-p", "MemorySwapMax=0", "--"]
+    probe = shutil.which(SYSTEMD_RUN) and subprocess.run(prefix + ["true"], capture_output=True).returncode == 0
+    if not probe:
+        raise SystemExit(f"local_ci: `{SYSTEMD_RUN} --user --scope` cannot cap the steps' memory here; "
+                         "pass --no-memory-cap to run them uncapped")
+    return prefix
 
 
 def free_port():
@@ -750,13 +803,15 @@ def summary(run, args, started):
     lines = [f"head {run.head}  base {run.base}  merge {run.sha}"]
     lines += [f"paired {p}" for p in run.paired]
     lines += [f"{r['job']:14} {str(r['step'] or ''):>2} {r['status']:7} rc={r['rc']} {r['seconds']:7.1f}s  {r['name']}" for r in res]
+    lines.append(f"MEMORY {run.cap_note}")
     lines += [f"NOTE {n}" for n in run.notes]
     lines.append(f"{counts['ok']} ok, {counts['FAIL']} failed, {counts['skipped']} skipped, "
                  f"{len(res)} steps, {time.time() - started:.0f}s")
     text = "\n".join(lines) + "\n"
     (run.out / "summary.txt").write_text(text)
     (run.out / "summary.json").write_text(json.dumps({"head": run.head, "base": run.base, "merge": run.sha,
-                                                       "paired": run.paired, "notes": run.notes, "steps": res}, indent=1))
+                                                       "paired": run.paired, "memory_cap": run.cap_note,
+                                                       "notes": run.notes, "steps": res}, indent=1))
     return text, counts
 
 
@@ -773,8 +828,9 @@ def main(argv=None):
     p.add_argument("--env", action="append", default=[], help="K=V added to every step (repeatable)")
     p.add_argument("--comment", action="store_true", help="post the summary on the PR with gh")
     p.add_argument("--front", help="this gate's name in the config's merge queue (required with \"queue\")")
-    p.add_argument("--keep", action="store_true", help="keep the job worktrees")
+    p.add_argument("--keep", action="store_true", help="keep the job clones")
     p.add_argument("--plan", action="store_true", help="only map every step and print the plan")
+    p.add_argument("--no-memory-cap", action="store_true", help="run the steps without the systemd memory cap")
     a = p.parse_args(argv)
     if a.plan:
         for name, combo, _job, steps in plan(load(pathlib.Path(a.repo) / WORKFLOW)):
@@ -782,6 +838,8 @@ def main(argv=None):
                 print(f"{name}{combo or ''} {i + 1:2} {kind:24} {step_name(step)}")
         return 0
     config, cpath = load_config()
+    a.memory_max = str(config.get("memory_max", MEMORY_DEFAULT))
+    cap = memory_cap(a.memory_max, not a.no_memory_cap)
     a.env = dict(kv.split("=", 1) for kv in a.env)
     url = sh("git", "-C", a.repo, "remote", "get-url", "origin")
     a.slug = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", url).group(1)
@@ -789,13 +847,14 @@ def main(argv=None):
     if a.pr:
         pr = json.loads(sh("gh", "pr", "view", str(a.pr), "--repo", a.slug, "--json",
                            "headRefName,headRefOid,baseRefName,labels"))
-        sh("git", "-C", a.repo, "fetch", "-q", "origin", pr["headRefOid"], pr["baseRefName"])
+        a.fetch = [pr["headRefOid"], pr["baseRefName"]]
         a.head = a.head or pr["headRefOid"]
         a.head_ref = a.head_ref or pr["headRefName"]
         a.base_ref = pr["baseRefName"]
         a.base = a.base or f"origin/{pr['baseRefName']}"
         labels = labels if labels is not None else [l["name"] for l in pr["labels"]]
     else:
+        a.fetch = []
         a.head = a.head or "HEAD"
         a.head_ref = a.head_ref or sh("git", "-C", a.repo, "rev-parse", "--abbrev-ref", a.head)
         a.base = a.base or "origin/main"
@@ -806,7 +865,7 @@ def main(argv=None):
     pathlib.Path(a.out).mkdir(parents=True, exist_ok=True)
     if any(pathlib.Path(a.out).iterdir()):
         raise SystemExit(f"local_ci: {a.out} is not empty")
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit("local_ci: terminated"))  # so the worktrees go
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("local_ci: terminated"))  # so the clones go
     lock = os.environ.get(LOCK_ENV) or config.get("lock")
     lock_note = "no gate lock configured: concurrent gates may collide"
     if lock:
@@ -817,6 +876,9 @@ def main(argv=None):
         lock_note = f"gate lock {lock} {how}"
     run = Run(a, config)
     run.paired = []
+    run.cap = cap
+    run.cap_note = (f"every run: step under {SYSTEMD_RUN} --user --scope, MemoryMax={a.memory_max} MemorySwapMax=0"
+                    if cap else "NO memory cap (--no-memory-cap)")
     started = time.time()
     try:
         failed = run.run_all()
