@@ -179,6 +179,123 @@ def test_lock_waits_for_another_holder():
         check(how == "taken after waiting", f"the second in the queue waits for the lock ({how})")
 
 
+FAKE_SYSTEMD_RUN = """#!/bin/sh
+echo "$*" >> "$(dirname "$0")/calls.log"
+while [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"
+"""
+
+
+def fake_systemd(tmp):
+    """A systemd-run that logs its arguments and runs the command: the cap is checked where none exists."""
+    bin_dir = pathlib.Path(tmp, "fake-bin")
+    bin_dir.mkdir()
+    (bin_dir / "systemd-run").write_text(FAKE_SYSTEMD_RUN)
+    (bin_dir / "systemd-run").chmod(0o755)
+    return {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}, bin_dir / "calls.log"
+
+
+def test_memory_cap_refusal():
+    saved = lc.SYSTEMD_RUN
+    lc.SYSTEMD_RUN = "/nonexistent/systemd-run"
+    try:
+        lc.memory_cap("1G")
+        check(False, "no systemd-run: the runner refuses instead of running uncapped")
+    except SystemExit as e:
+        check("--no-memory-cap" in str(e), f"no systemd-run: the runner refuses, naming --no-memory-cap ({e})")
+    finally:
+        lc.SYSTEMD_RUN = saved
+    check(lc.memory_cap("1G", enabled=False) == [], "--no-memory-cap runs uncapped")
+    try:
+        lc.memory_cap("lots")
+        check(False, "a memory_max that is no size is refused")
+    except SystemExit:
+        check(True, "a memory_max that is no size is refused")
+
+
+def test_real_cap():
+    """Where systemd-run --user works, a capped step's own cgroup carries the limit and no swap."""
+    try:
+        prefix = lc.memory_cap("64M")
+    except SystemExit as e:
+        print(f"NOT CHECKED: the real cgroup limit ({e})")
+        return
+    r = subprocess.run(prefix + ["sh", "-c", 'cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup); '
+                                 'cat "$cg/memory.max" "$cg/memory.swap.max"'], capture_output=True, text=True)
+    check(r.stdout.split() == [str(64 << 20), "0"], f"a capped step's cgroup: memory.max 64M, swap 0 ({r.stdout.split()})")
+
+
+ISOLATION = """\
+on: pull_request
+jobs:
+  j:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git fetch -q --depth 1 origin main
+          test "$(git rev-parse --is-shallow-repository)" = true
+          git config local-ci.wrote yes
+          git update-ref refs/heads/job-wrote HEAD
+"""
+
+
+def repo_state(repo):
+    git = pathlib.Path(subprocess.check_output(["git", "-C", repo, "rev-parse", "--absolute-git-dir"], text=True).strip())
+    return {"shallow": subprocess.check_output(["git", "-C", repo, "rev-parse", "--is-shallow-repository"], text=True),
+            "refs": subprocess.check_output(["git", "-C", repo, "for-each-ref"], text=True),
+            "config": (git / "config").read_bytes(), "worktrees": sorted(os.listdir(git / "worktrees"))
+            if (git / "worktrees").is_dir() else [], "alternates": (git / "objects/info/alternates").exists()}
+
+
+def isolation_repo(tmp, workflow):
+    upstream, repo = pathlib.Path(tmp, "upstream.git"), pathlib.Path(tmp, "repo")
+    (repo / ".github/workflows").mkdir(parents=True)
+    (repo / lc.WORKFLOW).write_text(workflow)
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(upstream)], check=True)
+    for c in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "one"], ["commit", "-q", "--allow-empty", "-m", "two"],
+              ["remote", "add", "origin", str(upstream)], ["push", "-q", "origin", "main"], ["fetch", "-q", "origin"]):
+        subprocess.run(git + c, check=True)
+    return upstream, repo
+
+
+def run_runner(tmp, repo, out, *extra):
+    env, calls = fake_systemd(tmp)
+    pathlib.Path(tmp, "config.json").write_text("{}")
+    env = dict(os.environ, **env, CV2612_LOCAL_CI_CONFIG=str(pathlib.Path(tmp, "config.json")),
+               CV2612_GATE_LOCK=str(pathlib.Path(tmp, "gate.lock")))
+    return subprocess.run([sys.executable, str(RUNNER), "--repo", str(repo), "--head", "HEAD", "--base", "HEAD",
+                           "--out", str(out), *extra], env=env, capture_output=True, text=True)
+
+
+def test_source_untouched():
+    """A step's shallow fetch, refs and config stay in its job's clone; the clone it came from keeps its own."""
+    with tempfile.TemporaryDirectory(prefix="local-ci-iso-") as tmp:
+        upstream, repo = isolation_repo(tmp, ISOLATION)
+        before = repo_state(repo), repo_state(upstream)
+        r = run_runner(tmp, repo, pathlib.Path(tmp, "out"), "--keep")
+        print(r.stdout[-1500:] + r.stderr[-1500:])
+        ws = pathlib.Path(tmp, "out", "j", "ws")
+        ran = (ws / ".git/shallow").is_file() and "job-wrote" in subprocess.run(
+            ["git", "-C", str(ws), "for-each-ref"], capture_output=True, text=True).stdout
+        check(r.returncode == 0 and ran, f"the step made its own checkout shallow and wrote a ref (rc {r.returncode})")
+        after = repo_state(repo), repo_state(upstream)
+        for k in before[0]:
+            check(before[0][k] == after[0][k], f"the source clone's {k} is unchanged by the run")
+        check(before[1] == after[1], "the source's origin is unchanged by the run")
+
+
+def test_shallow_source_refused():
+    with tempfile.TemporaryDirectory(prefix="local-ci-shallow-") as tmp:
+        upstream, _repo = isolation_repo(tmp, ISOLATION)
+        shallow = pathlib.Path(tmp, "shallow")
+        subprocess.run(["git", "clone", "-q", "--depth", "1", upstream.as_uri(), str(shallow)], check=True)
+        r = run_runner(tmp, shallow, pathlib.Path(tmp, "out"))
+        check(r.returncode != 0 and "shallow" in r.stderr, f"a shallow source clone is refused ({r.returncode}: {r.stderr[-200:]})")
+
+
 def test_synthetic_run():
     with tempfile.TemporaryDirectory(prefix="local-ci-test-") as tmp:
         repo, out = pathlib.Path(tmp, "repo"), pathlib.Path(tmp, "out")
@@ -192,9 +309,10 @@ def test_synthetic_run():
             subprocess.run(git + c, check=True)
         lock = pathlib.Path(tmp, "gate.lock")
         # a caller's own ports (a gate exporting them) must not stand in for the runner's
-        env = dict(os.environ, **dict.fromkeys(lc.PORT_ENV, "1"),
+        fake, calls = fake_systemd(tmp)
+        env = dict(os.environ, **dict.fromkeys(lc.PORT_ENV, "1"), **fake,
                    CV2612_LOCAL_CI_CONFIG=str(pathlib.Path(tmp, "config.json")), CV2612_GATE_LOCK=str(lock))
-        pathlib.Path(tmp, "config.json").write_text("{}")
+        pathlib.Path(tmp, "config.json").write_text('{"memory_max": "1234M"}')
         held = open(lock, "a")
         fcntl.flock(held, fcntl.LOCK_EX)
         r = subprocess.run([sys.executable, str(RUNNER), "--repo", str(repo), "--head", "HEAD", "--base", "HEAD",
@@ -222,6 +340,13 @@ def test_synthetic_run():
         ports = re.findall(r"^ports (\d+) (\d+)$", four, re.M)
         check(len(ports) == 1 and len(set(ports[0])) == 2 and all(int(p) > 1024 for p in ports[0]),
               f"each job gets its own free BROWSER_TEST_PORT and FUZZ_PORT ({ports})")
+        ran = [s for s in res if s["status"] != "skipped" and "<<'EOF'" in pathlib.Path(s["log"]).read_text()]
+        capped = [c for c in calls.read_text().splitlines() if "step.sh" in c] if calls.is_file() else []
+        check(len(capped) == len(ran) > 0 and all("MemoryMax=1234M" in c and "MemorySwapMax=0" in c for c in capped),
+              f"every run: step goes through the capped scope ({len(capped)} capped, {len(ran)} ran)")
+        cap = json.loads((out / "summary.json").read_text()).get("memory_cap", "")
+        check("MemoryMax=1234M" in cap and "MemoryMax=1234M" in (out / "summary.txt").read_text(),
+              f"the summary reports the cap ({cap!r})")
         three = [s["status"] for s in res if s["job"] == "three"]
         check(three == ["FAIL"], f"a pip install of a package missing here fails ({three})")
         subprocess.run(["git", "-C", str(repo), "worktree", "prune"])
@@ -234,6 +359,10 @@ if __name__ == "__main__":
     test_refusals()
     test_expressions()
     test_lock_waits_for_another_holder()
+    test_memory_cap_refusal()
+    test_real_cap()
+    test_source_untouched()
+    test_shallow_source_refused()
     test_synthetic_run()
     if fails:
         sys.exit(f"test_local_ci: {len(fails)} failed")
