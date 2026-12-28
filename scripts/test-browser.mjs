@@ -810,12 +810,19 @@ ok(
     USER_ITEMS,
     'user: ☰ holds Manual and the outside links, no Monitor',
   )
-  for (const [t, href, target] of userItems.slice(1))
+  assert.deepEqual(
+    userItems.filter(([, href]) => href === null).map(([t]) => t),
+    ['Report a bug'],
+    '☰: Report a bug is the one item that opens a form in place, not a link',
+  )
+  for (const [t, href, target] of userItems
+    .slice(1)
+    .filter(([, href]) => href !== null))
     assert.ok(
-      /^https:\/\/github\.com\/tercerbrazo\/cv2612_(editor|fw)\b|changelog-doc|issues\/new/.test(
+      /^https:\/\/github\.com\/tercerbrazo\/cv2612_(editor|fw)\b|changelog-doc/.test(
         href,
       ) && target === '_blank',
-      `${t}: ${href} must open the release notes or the public editor repo in a new tab`,
+      `${t}: ${href} must open the release notes or a source repo in a new tab`,
     )
   // admin: ☰ is an APG menu button, Monitor last
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
@@ -3290,7 +3297,7 @@ ok(
       count('headers')
       const hr = R(h), text = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getClientRects() }
       if (Math.abs(hr.height - 56) > 0.5) bad.push('header is ' + hr.height.toFixed(1) + 'px tall, not 56')
-      const items = q('.logo, .admin-badge, a, .more-menu > button, .lang-switch', h).filter(shown)
+      const items = q('.brand, .admin-badge, nav.view-tabs a, .more-menu > button, .lang-switch', h).filter(shown)
       const c = items.map((e) => mid(e.tagName === 'A' ? text(e)[0] : R(e))), spread = Math.max(...c) - Math.min(...c)
       if (spread > TOL) bad.push('header: centres ' + spread.toFixed(1) + 'px apart: ' + items.map((e, i) => name(e) + '@' + c[i].toFixed(1)).join(' '))
       const nav = R(h.querySelector('nav.view-tabs')), off = nav.left + nav.width / 2 - (hr.left + hr.width / 2)
