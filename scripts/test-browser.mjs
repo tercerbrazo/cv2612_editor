@@ -6800,6 +6800,10 @@ ok(
     `[...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Firmware').nextElementSibling.querySelector('select').value`,
   )
   const flashBtn = `[...document.querySelectorAll('.flasher .actions button.primary')].find((b) => b.textContent === ${JSON.stringify(flashLabel('midi'))})`
+  // unknown module: the default stable asks first, a newer-layout beta being offered beside it
+  await js(
+    `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]').click()`,
+  )
   await until('Flash firmware enabled', () =>
     js(`${flashBtn} && !${flashBtn}.disabled || null`),
   )
