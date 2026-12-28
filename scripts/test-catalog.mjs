@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import {
   appOnly,
   bootloaderFromHex,
+  flashedTarget,
   imageFromHex,
   nextBuild,
   parseCatalog,
@@ -18,6 +19,7 @@ import {
   BOOT_START,
   BOOT_VERSION,
 } from '../src/utils/bootProtocol.gen.ts'
+import { FW_STAMP_PREFIX } from '../src/utils/firmwareVersion.gen.ts'
 
 let passed = 0
 const ok = (name) => {
@@ -175,6 +177,25 @@ const bootHex = pub(catalog.bootloader)
   assert.equal(nextBuild(parseCatalog(cat(entry, test))), test)
   assert.equal(nextBuild(parseCatalog(cat(entry))), null)
   ok('parseCatalog rejects malformed manifests')
+}
+
+{
+  const img = (stamp) => {
+    const mem = new Uint8Array(BOOT_START + 1024).fill(0xff)
+    if (stamp)
+      mem.set(new TextEncoder().encode(`${FW_STAMP_PREFIX}${stamp}\0`), 100)
+    return { mem, appBytes: BOOT_START, hasBootloader: false }
+  }
+  assert.equal(
+    flashedTarget(img('2.8'), { version: 'v2.8', next: true }),
+    'next',
+  )
+  assert.equal(flashedTarget(img('2.12'), { version: 'v2.8' }), 'v2.12')
+  assert.equal(flashedTarget(img(), { version: 'v2.6' }), 'v2.6')
+  assert.equal(flashedTarget(img(), null), null)
+  ok(
+    'a flash targets next for the test build, else its stamp, else the catalog',
+  )
 }
 
 {

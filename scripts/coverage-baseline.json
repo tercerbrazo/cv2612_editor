@@ -7,9 +7,9 @@
       "typescript": "6.0.2"
     },
     "total": {
-      "line": 98.26,
-      "lines": 8557,
-      "missed": 149
+      "line": 98.38,
+      "lines": 8749,
+      "missed": 142
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -49,12 +49,12 @@
       },
       "src/flasher/downgrade.ts": {
         "line": 100,
-        "lines": 43,
+        "lines": 54,
         "missed": 0
       },
       "src/flasher/firmwareCatalog.ts": {
-        "line": 95.93,
-        "lines": 123,
+        "line": 96.18,
+        "lines": 131,
         "missed": 5
       },
       "src/flasher/onModule.ts": {
@@ -74,7 +74,7 @@
       },
       "src/icon-paths.js": {
         "line": 100,
-        "lines": 17,
+        "lines": 18,
         "missed": 0
       },
       "src/midi-io.ts": {
@@ -119,7 +119,7 @@
       },
       "src/section-actions.ts": {
         "line": 100,
-        "lines": 47,
+        "lines": 51,
         "missed": 0
       },
       "src/tab-owner.ts": {
@@ -193,9 +193,9 @@
         "missed": 0
       },
       "src/utils/download.ts": {
-        "line": 53.33,
+        "line": 100,
         "lines": 15,
-        "missed": 7
+        "missed": 0
       },
       "src/utils/eepromLayout.gen.ts": {
         "line": 100,
@@ -238,9 +238,14 @@
         "missed": 0
       },
       "src/utils/fwFeatures.ts": {
-        "line": 99.34,
-        "lines": 152,
+        "line": 99.39,
+        "lines": 163,
         "missed": 1
+      },
+      "src/utils/fwGateText.ts": {
+        "line": 100,
+        "lines": 18,
+        "missed": 0
       },
       "src/utils/fwProtocol.gen.ts": {
         "line": 100,
@@ -249,7 +254,7 @@
       },
       "src/utils/fwTarget.ts": {
         "line": 100,
-        "lines": 47,
+        "lines": 50,
         "missed": 0
       },
       "src/utils/history.ts": {
@@ -269,7 +274,7 @@
       },
       "src/utils/lang.ts": {
         "line": 100,
-        "lines": 21,
+        "lines": 24,
         "missed": 0
       },
       "src/utils/lastCell.ts": {
@@ -309,7 +314,7 @@
       },
       "src/utils/moduleIds.ts": {
         "line": 100,
-        "lines": 16,
+        "lines": 17,
         "missed": 0
       },
       "src/utils/morphScenes.gen.ts": {
@@ -349,7 +354,7 @@
       },
       "src/utils/persist.ts": {
         "line": 100,
-        "lines": 300,
+        "lines": 301,
         "missed": 0
       },
       "src/utils/pitchModel.gen.ts": {
@@ -409,7 +414,7 @@
       },
       "src/utils/scenePresets.ts": {
         "line": 100,
-        "lines": 68,
+        "lines": 69,
         "missed": 0
       },
       "src/utils/settingsCC.ts": {
@@ -434,12 +439,12 @@
       },
       "src/utils/storage.ts": {
         "line": 100,
-        "lines": 73,
+        "lines": 74,
         "missed": 0
       },
       "src/utils/syncMessages.ts": {
-        "line": 98.44,
-        "lines": 128,
+        "line": 98.65,
+        "lines": 148,
         "missed": 2
       },
       "src/utils/unoLoader.ts": {
@@ -501,6 +506,7 @@
       "src/flasher/Panel.tsx",
       "src/flasher/SystemPage.tsx",
       "src/flasher/onModuleStore.ts",
+      "src/fw-gate-notice.tsx",
       "src/grip.tsx",
       "src/icons.tsx",
       "src/import-instruments.ts",

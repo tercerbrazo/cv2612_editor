@@ -124,7 +124,8 @@ const foreignIn = (doc, lang) =>
         const v = el.getAttribute(a)
         if (v && !el.closest(skip) && re.test(v)) out.push('@' + a + ': ' + v.slice(0, 80))
       }
-    if (/⚠/.test(d.body.innerText)) out.push('a ⚠ missing-name marker')
+    // the marker config-dial.js writes for an untranslated name; a ⚠ in prose is the firmware mark
+    if (d.querySelector('.missing-name')) out.push('a ⚠ missing-name marker')
     return { out: [...new Set(out)], words }
   })()`)
 
