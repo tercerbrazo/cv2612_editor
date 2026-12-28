@@ -40,11 +40,11 @@
   <h3>Módulo</h3>
   <ul class="prose">
     <li><b>Escritura más rápida al chip de sonido</b>: cargar un patch tarda unos 4 ms en vez de unos 60 ms, y con seis voces sonando mientras barrés una escena el módulo lee sus entradas unas cuatro veces más seguido.</li>
-    <li><b>SEQ y RAND con una tecla MIDI apretada</b>: un gate toca la nota de la tecla que tenés apretada (o que sostiene el pedal) en vez de C0 más el CV, como ya hacía MONO. El pedal de sustain ahora también anda en SEQ y RAND.</li>
+    <li><b>SEQ y RAND con una tecla MIDI apretada</b>: un gate toca la nota de la tecla que tenés apretada (o que sostiene el pedal) más el CV, en vez de C0 más el CV, como ya hacía MONO. El pedal de sustain ahora sostiene notas también en SEQ, y en RAND hasta la nota siguiente.</li>
     <li><b>Gate y MIDI juntos</b> en MONO, DUO, TRIO y CHORD: cuando baja el gate, una nota que todavía tenés apretada en el teclado o con el pedal sigue sonando.</li>
     <li><b>Un click en el botón ya no cambia el sonido</b>: la vista previa de la escena en config arranca recién cuando el toque pasa a ser sostenido.</li>
     <li><b>Mensajes de modo de canal MIDI</b>: Reset All Controllers (CC121) centra el pitch bend y levanta el pedal; los mensajes Omni y Mono/Poly (CC124–127) terminan las notas como All Notes Off (CC123).</li>
-    <li><b>Atenuverters al salir de config</b>: un trimmer que moviste con el botón apretado ahora se desliza hasta su posición al soltar, en unos 0,2 s, como la perilla. Antes saltaba de golpe.</li>
+    <li><b>Atenuverters al salir de config</b>: un eje cuyo trimmer moviste con el botón apretado conserva su valor al soltar, hasta que tocás ese trimmer; entonces se desliza hasta él (hasta unos 0,2 s, como la perilla) en vez de saltar.</li>
   </ul>
   <h3>Editor</h3>
   <ul class="prose">
@@ -55,7 +55,7 @@
   </ul>
   <h3>Manual</h3>
   <ul class="prose">
-    <li><b>Modos de juego</b>: qué toca GATE con una tecla MIDI apretada, y qué sueltan la bajada del gate y el note-off. <b>Actualizar el firmware</b>: la estable y la beta que ofrece el selector.</li>
+    <li><b>Play modes</b>: qué toca GATE con una tecla MIDI apretada, y qué sueltan la bajada del gate y el note-off. <b>Actualizar el firmware</b>: la estable y la beta que ofrece el selector.</li>
   </ul>
 </section>
 

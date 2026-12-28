@@ -40,11 +40,11 @@
   <h3>Module</h3>
   <ul class="prose">
     <li><b>Faster writes to the sound chip</b>: loading a patch takes about 4 ms instead of about 60 ms, and with six voices playing while you sweep a scene the module reads its inputs about four times as often.</li>
-    <li><b>SEQ and RAND with a MIDI key held</b>: a gate plays the note of the key you hold (or that the pedal sustains) instead of C0 plus the CV, as MONO already did. The sustain pedal now works in SEQ and RAND too.</li>
+    <li><b>SEQ and RAND with a MIDI key held</b>: a gate plays the note of the key you hold (or that the pedal sustains) plus the CV, instead of C0 plus the CV, as MONO already did. The sustain pedal now holds notes in SEQ too, and in RAND until the next note.</li>
     <li><b>Gate and MIDI together</b> in MONO, DUO, TRIO and CHORD: when the gate falls, a note you still hold on the keyboard or with the pedal keeps sounding.</li>
     <li><b>A click on the button no longer changes the sound</b>: the config scene preview starts only once the press is a hold.</li>
-    <li><b>MIDI channel mode messages</b>: Reset All Controllers (CC121) centres the pitch bend and lifts the pedal; the Omni and Mono/Poly messages (CC124–127) end the notes like All Notes Off (CC123).</li>
-    <li><b>Attenuverters on leaving config</b>: a trimmer you moved with the button held now glides to its position on release, in about 0.2 s, like the knob. It used to jump at once.</li>
+    <li><b>MIDI channel mode messages</b>: Reset All Controllers (CC121) centers the pitch bend and lifts the pedal; the Omni and Mono/Poly messages (CC124–127) end the notes like All Notes Off (CC123).</li>
+    <li><b>Attenuverters on leaving config</b>: an axis whose trimmer you moved with the button held keeps its value after you let go, until you touch that trimmer; then it glides to it (up to about 0.2 s, like the knob) instead of jumping.</li>
   </ul>
   <h3>Editor</h3>
   <ul class="prose">
