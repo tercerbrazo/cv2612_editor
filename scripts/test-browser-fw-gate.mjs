@@ -90,7 +90,7 @@ if (locked.disabled || !locked.cls.includes('fw-locked'))
 if (
   !locked.title.includes(`Needs module firmware ${PARAM_SINCE.sp}`) ||
   !locked.title.includes('not sent') ||
-  !locked.title.startsWith('Spread (CC 35): thickens the sound.')
+  !locked.title.startsWith('Spread: thickens the sound.')
 )
   failures.push(
     `stable target: spread does not say which firmware has it: ${locked.title}`,

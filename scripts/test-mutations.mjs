@@ -1454,22 +1454,22 @@ const MUTATIONS = [
   [
     'fw gate: a locked slider tooltip drops what the control does',
     'src/slider.tsx',
-    'data-title={gatedTitle(dataTitle ?? `${title} - ${ccHint}`, locked)}',
-    'data-title={locked ?? dataTitle ?? `${title} - ${ccHint}`}',
+    'data-title={gatedTitle(dataTitle ??',
+    'data-title={locked ?? gatedTitle(dataTitle ??',
     ['browser-fw-gate'],
   ],
   [
     'fw gate: a locked dropdown tooltip drops what the control does',
     'src/dropdown.tsx',
-    'data-title={gatedTitle(`${title} - ${ccHint}`, locked)}',
-    'data-title={locked ?? `${title} - ${ccHint}`}',
+    'data-title={gatedTitle(`',
+    'data-title={locked ?? gatedTitle(`',
     ['browser-fw-gate'],
   ],
   [
     'fw gate: the notice does not name the controls',
     'src/utils/fwGateText.ts',
-    '${listed(lacking.map(([id]) => nameOf(id)))} (marked ⚠)',
-    '${lacking.length} controls (marked ⚠)',
+    'lacking.map(([id]) => nameOf(id))',
+    'lacking.map(([id]) => id)',
     ['fw-gate'],
   ],
   [
@@ -1517,8 +1517,8 @@ const MUTATIONS = [
   [
     'fw gate: a locked control does not say why',
     'src/fwTargetStore.ts',
-    'locked ? `${what} ⚠ ${locked}` : what',
-    'what',
+    'locked ? `',
+    'false ? `',
     ['browser-fw-gate'],
   ],
   [

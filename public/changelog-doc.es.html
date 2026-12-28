@@ -14,6 +14,7 @@
   <p class="langs"><a href="changelog-doc.html" hreflang="en" lang="en">English</a> · <a href="changelog-doc.es.html" hreflang="es" lang="es">Español</a></p>
   <div class="part">Firmware</div>
   <ol>
+    <li><a href="#v2.9">v2.9 beta</a></li>
     <li><a href="#v2.8">v2.8 beta</a></li>
     <li><a href="#v2.7">v2.7 beta</a></li>
     <li><a href="#v2.6">v2.6 beta</a></li>
@@ -31,12 +32,25 @@
   <div>
     <span class="silk">Novedades</span>
     <h1>CV<span>2612</span></h1>
-    <p class="tag">Qué cambia en cada versión del firmware del módulo, del editor y del manual, de la más nueva a la más vieja; arriba, lo que ya está hecho y sale en la próxima. El firmware se actualiza desde la pestaña <b>System</b> del editor, por el jack MIDI IN.</p>
+    <p class="tag">Qué cambia en cada versión del firmware del módulo, del editor y del manual, de la más nueva a la más vieja; arriba, lo que ya está hecho y sale en la próxima. El firmware se actualiza desde la pestaña <b>System</b> del editor, por el jack MIDI IN. ¿Encontraste un bug? <a href="https://github.com/tercerbrazo/cv2612_editor/issues/new?template=bug.yml">Reportalo acá</a>.</p>
   </div>
 </section>
 
 <section id="unreleased">
   <h2>Sin publicar</h2>
+  <h3>Módulo</h3>
+  <ul class="prose">
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+  </ul>
+  <h3>Manual</h3>
+  <ul class="prose">
+  </ul>
+</section>
+
+<section id="v2.9">
+  <h2>v2.9 <span class="silk">64c06ca · 28/12/2026 · beta</span></h2>
   <h3>Módulo</h3>
   <ul class="prose">
     <li><b>Escritura más rápida al chip de sonido</b>: cargar un patch tarda unos 4 ms en vez de unos 60 ms, y con seis voces sonando mientras barrés una escena el módulo lee sus entradas unas cuatro veces más seguido.</li>
@@ -52,10 +66,17 @@
     <li><b>Firmware variante</b>: <b>Read module</b> muestra el sello de una compilación variante (por ejemplo <code>v2.8-scene-p4</code>) en vez de «present (no stamp)».</li>
     <li><b>Clip para el DAW</b>: cada fila de las bibliotecas de patches e instrumentos baja un .mid que carga ese sonido en el módulo cada vez que el DAW lo toca.</li>
     <li><b>Controles que tu firmware no tiene</b>: ya no aparecen en gris. Se ven y se mueven, llevan una marca ⚠ y un cartel arriba del editor nombra el firmware que los tiene. Sus cambios siguen sin mandarse hasta que elegís o grabás ese firmware en la página System.</li>
+    <li><b>Reportar un bug</b> junto al link del changelog en la página System: abre un formulario corto con tus versiones de firmware y editor ya completas.</li>
   </ul>
   <h3>Manual</h3>
   <ul class="prose">
     <li><b>Play modes</b>: qué toca GATE con una tecla MIDI apretada, y qué sueltan la bajada del gate y el note-off. <b>Actualizar el firmware</b>: la estable y la beta que ofrece el selector.</li>
+  </ul>
+  <h3>Al actualizar</h3>
+  <ul class="prose">
+    <li>Conservás patches, ajustes, asignaciones y calibración, también si venís de la estable v2.3; el spread arranca en 0 si venís de v2.6 o anterior.</li>
+    <li>Si volvés a v2.7 o v2.8, también se conservan. <b>Si volvés a v2.6 o anterior, incluida la estable v2.3, patches, ajustes y asignaciones vuelven a fábrica</b>; la calibración se conserva. El flasher te pide confirmarlo.</li>
+    <li>v2.9 es una beta: el selector de firmware de <b>System</b> se la ofrece a todos, marcada «beta», junto a la estable v2.3, que sigue siendo la estable hasta probar v2.9 en el módulo.</li>
   </ul>
 </section>
 
