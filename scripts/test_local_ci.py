@@ -6,6 +6,7 @@ import json
 import os
 import pathlib
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -142,6 +143,7 @@ jobs:
     strategy: {matrix: {n: [1, 2]}}
     steps:
       - run: echo "n=${{ matrix.n }}"
+      - run: echo "span $(date +%s.%N)"; sleep 1; echo "span $(date +%s.%N)"
   three:
     runs-on: ubuntu-24.04
     steps:
@@ -150,7 +152,78 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - run: echo "ports $BROWSER_TEST_PORT $FUZZ_PORT"
+  five:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: sleep 1; echo "done $(date +%s.%N)"
+  six:
+    runs-on: ubuntu-24.04
+    needs: five
+    steps:
+      - run: echo "began $(date +%s.%N)"
 """
+
+
+def test_parallel_jobs():
+    n, why = lc.parallel_jobs({}, "1T")
+    check(n == 1 and "2 gates" in why, f"more memory per step than RAM allows still runs one job ({n}, {why})")
+    ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    n, _ = lc.parallel_jobs({}, f"{ram // 8}")
+    check(n == 4, f"the default is RAM over two gates' worth of capped steps ({n}, want 4)")
+    check(lc.parallel_jobs({"parallel_jobs": 2}, "6G")[0] == 2, "the config's parallel_jobs wins")
+    try:
+        lc.parallel_jobs({"parallel_jobs": 0}, "6G")
+        check(False, "parallel_jobs 0 is refused")
+    except SystemExit:
+        check(True, "parallel_jobs 0 is refused")
+
+
+STOPPED = """\
+on: pull_request
+jobs:
+  a:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo $$ > "$PIDS/a"; exec sleep 60
+  b:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo $$ > "$PIDS/b"; exec sleep 60
+"""
+
+
+def test_stop_kills_steps():
+    with tempfile.TemporaryDirectory(prefix="local-ci-stop-") as tmp:
+        repo, out, pids = pathlib.Path(tmp, "repo"), pathlib.Path(tmp, "out"), pathlib.Path(tmp, "pids")
+        pids.mkdir()
+        (repo / ".github/workflows").mkdir(parents=True)
+        (repo / lc.WORKFLOW).write_text(STOPPED)
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        for c in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "stop"],
+                  ["remote", "add", "origin", "https://example.com/owner/repo.git"]):
+            subprocess.run(git + c, check=True)
+        pathlib.Path(tmp, "config.json").write_text('{"parallel_jobs": 2}')
+        env = dict(os.environ, CV2612_LOCAL_CI_CONFIG=str(pathlib.Path(tmp, "config.json")))
+        env.pop("CV2612_GATE_LOCK", None)
+        r = subprocess.Popen([sys.executable, str(RUNNER), "--repo", str(repo), "--head", "HEAD", "--base", "HEAD",
+                              "--out", str(out), "--no-memory-cap", "--env", f"PIDS={pids}"], env=env,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        end = time.time() + 30
+        while len(list(pids.iterdir())) < 2 and time.time() < end:
+            time.sleep(0.2)
+        steps = [int(f.read_text()) for f in pids.iterdir()]
+        r.terminate()
+        try:
+            r.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            r.kill()
+            check(False, "a terminated run exits while its jobs' steps are still running")
+        time.sleep(0.5)
+        alive = [p for p in steps if pathlib.Path(f"/proc/{p}").exists()
+                 and "zombie" not in pathlib.Path(f"/proc/{p}/status").read_text().lower()]
+        check(len(steps) == 2 and not alive, f"a terminated run kills the steps its jobs are running ({steps}, alive {alive})")
+        for p in alive:
+            os.kill(p, signal.SIGKILL)
 
 
 def test_lock_waits_for_another_holder():
@@ -312,7 +385,7 @@ def test_synthetic_run():
         fake, calls = fake_systemd(tmp)
         env = dict(os.environ, **dict.fromkeys(lc.PORT_ENV, "1"), **fake,
                    CV2612_LOCAL_CI_CONFIG=str(pathlib.Path(tmp, "config.json")), CV2612_GATE_LOCK=str(lock))
-        pathlib.Path(tmp, "config.json").write_text('{"memory_max": "1234M"}')
+        pathlib.Path(tmp, "config.json").write_text('{"memory_max": "1234M", "parallel_jobs": 4}')
         held = open(lock, "a")
         fcntl.flock(held, fcntl.LOCK_EX)
         r = subprocess.run([sys.executable, str(RUNNER), "--repo", str(repo), "--head", "HEAD", "--base", "HEAD",
@@ -330,7 +403,7 @@ def test_synthetic_run():
         check((ws / "cond.txt").exists() and not (ws / "never.txt").exists(), "if: reads a step's $GITHUB_OUTPUT")
         check(not (ws / "after_fail.txt").exists(), "a step after a failure is skipped")
         check((ws / "always.txt").exists(), "if: always() runs after a failure")
-        two = sorted((s["job"], s["status"]) for s in res if s["job"].startswith("two"))
+        two = sorted({(s["job"], s["status"]) for s in res if s["job"].startswith("two")})
         check(two == [("two-1", "ok"), ("two-2", "ok")], f"the matrix runs once per value ({two})")
         logs = "".join(pathlib.Path(s["log"]).read_text() for s in res if s["job"].startswith("two"))
         check("n=1" in logs and "n=2" in logs, "matrix values reach the step")
@@ -347,6 +420,19 @@ def test_synthetic_run():
         cap = json.loads((out / "summary.json").read_text()).get("memory_cap", "")
         check("MemoryMax=1234M" in cap and "MemoryMax=1234M" in (out / "summary.txt").read_text(),
               f"the summary reports the cap ({cap!r})")
+        log_of = lambda job: "".join(pathlib.Path(s["log"]).read_text() for s in res if s["job"] == job)  # noqa: E731
+        spans = [[float(t) for t in re.findall(r"^span ([\d.]+)$", log_of(j), re.M)] for j in ("two-1", "two-2")]
+        check(all(len(x) == 2 for x in spans) and max(x[0] for x in spans) < min(x[1] for x in spans),
+              f"jobs run side by side: the matrix's two 1 s steps overlap ({spans})")
+        done, began = re.findall(r"^done ([\d.]+)$", log_of("five"), re.M), re.findall(r"^began ([\d.]+)$", log_of("six"), re.M)
+        check(len(done) == len(began) == 1 and float(began[0]) >= float(done[0]),
+              f"a job starts after the job it needs ends ({done} {began})")
+        order = [s["job"] for s in res]
+        plan = ["one", "two-1", "two-2", "three", "four", "five", "six"]
+        check(order == sorted(order, key=plan.index) and set(order) == set(plan),
+              f"the summary lists the jobs in workflow order, whatever finished first ({order})")
+        check("up to 4 at a time" in json.loads((out / "summary.json").read_text()).get("jobs", ""),
+              "the summary reports how many jobs ran at a time")
         three = [s["status"] for s in res if s["job"] == "three"]
         check(three == ["FAIL"], f"a pip install of a package missing here fails ({three})")
         subprocess.run(["git", "-C", str(repo), "worktree", "prune"])
@@ -358,6 +444,8 @@ if __name__ == "__main__":
     test_port_names()
     test_refusals()
     test_expressions()
+    test_parallel_jobs()
+    test_stop_kills_steps()
     test_lock_waits_for_another_holder()
     test_memory_cap_refusal()
     test_real_cap()

@@ -14,11 +14,13 @@ Machine-specific paths come from the JSON file in $CV2612_LOCAL_CI_CONFIG (defau
    "env": {"K": "V"},                          added to every step (e.g. C_INCLUDE_PATH)
    "lock": "/path/gate.lock",                  held for the whole run ($CV2612_GATE_LOCK overrides)
    "queue": "/path/merge-queue.txt",           with --front NAME: wait for the lock only in its first QUEUE_WAIT lines
-   "memory_max": "6G"}                         each run: step's systemd scope cap (MEMORY_DEFAULT), swap off
+   "memory_max": "6G",                         each run: step's systemd scope cap (MEMORY_DEFAULT), swap off
+   "parallel_jobs": 3}                         jobs at a time (default: RAM / (2 x memory_max)); needs: still wait
 Each checkout is its own clone borrowing the local clone's objects (--shared): nothing a step does to
 its .git (a shallow fetch, refs, config) reaches the clone it came from, which must not be shallow.
 Writes <out>/summary.txt, summary.json and one log per step; exits 1 if a step failed."""
 import argparse
+import concurrent.futures
 import fnmatch
 import glob
 import hashlib
@@ -46,6 +48,7 @@ QUEUE_WAIT = 2
 PORT_ENV = ("BROWSER_TEST_PORT", "FUZZ_PORT")
 DEFAULT_CONFIG = "~/.config/cv2612/local-ci.json"
 MEMORY_DEFAULT = "6G"
+SIZE = {"": 1, "K": 1 << 10, "M": 1 << 20, "G": 1 << 30, "T": 1 << 40}
 SYSTEMD_RUN = "systemd-run"
 
 WORKFLOW_KEYS = {"name", "on", "permissions", "env", "concurrency", "jobs"}
@@ -413,6 +416,7 @@ class Run:
         self.out = pathlib.Path(args.out).resolve()
         self.repo = pathlib.Path(args.repo).resolve()
         self.clones = []  # removed at the end
+        self.procs, self.stopping, self.order = set(), False, {}
 
     def clone(self, src, path):
         """A checkout's own repository: src's objects borrowed read-only, its origin's refs and url copied."""
@@ -466,15 +470,37 @@ class Run:
                 "event": {"pull_request": pr}, "run_id": "0", "actor": "local-ci"}
 
     def run_all(self):
+        """Jobs run side by side as on the hosted runners, up to self.parallel; a job starts after its needs."""
         self.merge()
         wf = load(self.out / "merge" / WORKFLOW)
-        failed = False
-        for name, combo, job, steps in plan(wf):
-            if self.args.job and name not in self.args.job:
-                self.notes.append(f"job {name}: not selected (--job)")
-                continue
-            failed |= Job(self, wf, name, combo, job, steps).run()
-        return failed
+        pool = concurrent.futures.ThreadPoolExecutor(self.parallel)
+        futures = {}
+        try:
+            for name, combo, job, steps in plan(wf):
+                if self.args.job and name not in self.args.job:
+                    self.notes.append(f"job {name}: not selected (--job)")
+                    continue
+                j = Job(self, wf, name, combo, job, steps)
+                self.order[j.tag] = len(self.order)
+                needs = job.get("needs") or []
+                deps = [f for n in ([needs] if isinstance(needs, str) else needs) for f in futures.get(n, [])]
+                futures.setdefault(name, []).append(pool.submit(self.after, deps, j))
+            return any([f.result() for fs in futures.values() for f in fs])
+        except BaseException:
+            self.stop()
+            raise
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)
+
+    @staticmethod
+    def after(deps, job):
+        concurrent.futures.wait(deps)
+        return job.run()
+
+    def stop(self):
+        self.stopping = True
+        for p in list(self.procs):
+            p.kill()
 
 
 class Job:
@@ -536,6 +562,8 @@ class Job:
         deadline = time.time() + 60 * float(self.job.get("timeout-minutes", 360))
         failed = False
         for i, step, kind in self.steps:
+            if self.r.stopping:
+                return True
             senv = self.layer(dict(env, **self.extra_env()), step.get("env"))
             ctx = self.ctx(senv)
             if "if" in step and not condition(step["if"]).eval(ctx) or "if" not in step and not self.status["success"]:
@@ -607,7 +635,16 @@ class Job:
         with open(log, "w") as f:
             f.write(f"$ {' '.join(shell)} <<'EOF'\n{script}\nEOF\n")
             f.flush()
-            rc = subprocess.run(cmd, cwd=cwd, env=env, stdout=f, stderr=subprocess.STDOUT, timeout=limit).returncode
+            proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=f, stderr=subprocess.STDOUT)
+            self.r.procs.add(proc)
+            try:
+                rc = proc.wait(timeout=limit)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+                raise
+            finally:
+                self.r.procs.discard(proc)
         outputs = read_kv_file(files["GITHUB_OUTPUT"])
         self.added_env.update(read_kv_file(files["GITHUB_ENV"]))
         self.path_add = [p for p in files["GITHUB_PATH"].read_text().splitlines() if p] + self.path_add
@@ -744,6 +781,21 @@ def memory_cap(limit, enabled=True):
     return prefix
 
 
+def parallel_jobs(config, memory_max):
+    """(jobs at a time, why): the config's parallel_jobs, else RAM over two gates' worth of capped steps."""
+    if "parallel_jobs" in config:
+        n = int(config["parallel_jobs"])
+        if n < 1:
+            raise SystemExit(f"local_ci: parallel_jobs {n}: expected 1 or more")
+        return n, f"up to {n} at a time (config parallel_jobs)"
+    m = re.fullmatch(r"(\d+)([KMGT]?)", str(memory_max))
+    if not m:
+        raise SystemExit(f"local_ci: memory_max {memory_max!r}: expected bytes or a K/M/G/T size")
+    ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    n = max(1, ram // (2 * int(m[1]) * SIZE[m[2]]))
+    return n, f"up to {n} at a time ({ram >> 30} GiB RAM / (2 gates x {memory_max} per step))"
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -798,19 +850,20 @@ def load_config():
 
 
 def summary(run, args, started):
-    res = run.results
+    res = sorted(run.results, key=lambda r: (run.order.get(r["job"], -1), r["step"] or 0))
     counts = {s: sum(r["status"] == s for r in res) for s in ("ok", "FAIL", "skipped")}
     lines = [f"head {run.head}  base {run.base}  merge {run.sha}"]
     lines += [f"paired {p}" for p in run.paired]
     lines += [f"{r['job']:14} {str(r['step'] or ''):>2} {r['status']:7} rc={r['rc']} {r['seconds']:7.1f}s  {r['name']}" for r in res]
     lines.append(f"MEMORY {run.cap_note}")
+    lines.append(f"JOBS {run.parallel_note}")
     lines += [f"NOTE {n}" for n in run.notes]
     lines.append(f"{counts['ok']} ok, {counts['FAIL']} failed, {counts['skipped']} skipped, "
                  f"{len(res)} steps, {time.time() - started:.0f}s")
     text = "\n".join(lines) + "\n"
     (run.out / "summary.txt").write_text(text)
     (run.out / "summary.json").write_text(json.dumps({"head": run.head, "base": run.base, "merge": run.sha,
-                                                       "paired": run.paired, "memory_cap": run.cap_note,
+                                                       "paired": run.paired, "memory_cap": run.cap_note, "jobs": run.parallel_note,
                                                        "notes": run.notes, "steps": res}, indent=1))
     return text, counts
 
@@ -876,6 +929,7 @@ def main(argv=None):
         lock_note = f"gate lock {lock} {how}"
     run = Run(a, config)
     run.paired = []
+    run.parallel, run.parallel_note = parallel_jobs(config, a.memory_max)
     run.cap = cap
     run.cap_note = (f"every run: step under {SYSTEMD_RUN} --user --scope, MemoryMax={a.memory_max} MemorySwapMax=0"
                     if cap else "NO memory cap (--no-memory-cap)")
