@@ -3,8 +3,10 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { MORPH_PRESETS } from '../src/utils/morphOptions.gen.ts'
+import { PRESET_ARIA } from '../src/utils/morphOptions.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
-import { sleep, startBrowser, until } from './browser-harness.mjs'
+import { drainWire, sleep, startBrowser, until } from './browser-harness.mjs'
 
 const b = await startBrowser({
   port: Number(process.env.BROWSER_TEST_PORT) || 4624,
@@ -35,20 +37,13 @@ await until('the output picked', () =>
 )
 
 const wire = () => js('window.__all')
-const drained = async (from) => {
-  let last = -1
-  await until(
-    'the wire drained',
-    async () => {
-      await sleep(600)
-      const n = (await wire()).length
-      const still = n === last
-      last = n
-      return still || null
-    },
-    60000,
-  )
-  return (await wire()).slice(from)
+const drained = async (from, what) => {
+  await drainWire(js, 'window.__all.length', {
+    what,
+    sends: from !== null,
+    from: from ?? 0,
+  })
+  return (await wire()).slice(from ?? 0)
 }
 const saved = async () => {
   await sleep(1200)
@@ -75,9 +70,9 @@ const apply = async (name) => {
   })()`)
   assert.ok(ok, `the preset menu offers ${name}`)
   await sleep(200)
-  const from = (await drained(0)).length
+  const from = (await drained(null, `before ${name}`)).length
   await js(`document.querySelector('.modulation .preset button.apply').click()`)
-  return drained(from)
+  return drained(from, name)
 }
 
 const SHOTS = process.env.SHOTS_DIR
@@ -179,6 +174,35 @@ const PERF = {
   })
 }
 
+// morph config and binding presets share the settings: neither may overwrite the other
+{
+  const pickMorph = (id) =>
+    js(`(() => {
+      const s = document.querySelector('select[aria-label=${JSON.stringify(PRESET_ARIA)}]')
+      if (!s) return false
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(id)})
+      s.dispatchEvent(new Event('change', { bubbles: true }))
+      return true
+    })()`)
+  const mopt = async () =>
+    JSON.parse(
+      await js(
+        `localStorage.getItem(${JSON.stringify(STORAGE_KEY.lastState)})`,
+      ),
+    ).settings.mopt
+  const scenes = MORPH_PRESETS.find((p) => p.id === 'scenes-jump')
+  assert.ok(await pickMorph(scenes.id), 'the morph preset menu is on the page')
+  await drained(null, 'morph preset')
+  check('morph preset saved before a kit', await mopt(), scenes.code)
+  await apply('Plaits FM')
+  check('a kit keeps the morph preset', await mopt(), scenes.code)
+  const kit = await saved()
+  assert.ok(await pickMorph('sweep'), 'the morph preset menu is on the page')
+  await drained(null, 'morph preset back')
+  check('the morph preset leaves the kit alone', await saved(), kit)
+  check('morph preset changed back', await mopt(), 0)
+}
+
 const errors = [
   ...b.exceptions,
   ...b.console.filter((c) => c.startsWith('error')),
@@ -186,7 +210,7 @@ const errors = [
 if (errors.length) failures.push(`page errors: ${errors.join(' | ')}`)
 assert.deepEqual(failures, [], failures.join('\n'))
 console.log(
-  'ok - binding presets: the menu lists the seven; Performer clears, binds and sets the three modes on the wire and in the editor; Growl replaces only Z and takes the LFO off Y; no page errors',
+  'ok - binding presets: the menu lists the seven; Performer clears, binds and sets the three modes on the wire and in the editor; Growl replaces only Z and takes the LFO off Y; a kit keeps the morph preset and a morph preset keeps the kit; no page errors',
 )
 await b.close()
 process.exit(0)

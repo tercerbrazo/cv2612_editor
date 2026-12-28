@@ -29,6 +29,22 @@ const MUTATIONS = [
     'const reach = KNOB_REACH * (map.marks[2] - map.marks[1])',
     'const reach = 0',
     ['morph-options'],
+  ],
+  [
+    'binding preset: a kit resets the morph preset',
+    'src/context.tsx',
+    '  Object.assign(state.settings, plan.modes)\n',
+    '  Object.assign(state.settings, plan.modes, { mopt: 0 })\n',
+    ['browser-binding-presets'],
+  ],
+  [
+    'morph preset: changing it drops the bindings',
+    'src/modulation.tsx',
+    "if (code !== undefined && code !== value) updateParam('mopt', 0, code)",
+    "if (code !== undefined && code !== value) { updateParam('mopt', 0, code); state.bindings = [[], [], []] }",
+    ['browser-binding-presets'],
+  ],
+  [
     'binding preset: a kit adds to the old bindings instead of clearing them',
     'src/utils/bindingPresets.ts',
     '    bindingCcs.push(clearBindingsMessage())\n',
