@@ -223,8 +223,13 @@ const bootHex = pub(catalog.bootloader)
 }
 
 {
-  const fw = (id, dev) => ({ id, dev })
-  const ids = (list) => publicFirmwares(list).map((f) => f.id)
+  const fw = (version, dev, extra = {}) => ({
+    id: `${version}-abc1234`,
+    version,
+    dev,
+    ...extra,
+  })
+  const ids = (list) => publicFirmwares(list).map((f) => f.version)
   const b10 = fw('v2.10', true)
   const b9 = fw('v2.9', true)
   const s3 = fw('v2.3', false)
@@ -239,10 +244,42 @@ const bootHex = pub(catalog.bootloader)
     ['v2.3'],
     'a beta older than the stable is not offered',
   )
-  assert.deepEqual(ids([b9, b10]), ['v2.9'], 'no stable: the newest beta alone')
+  assert.deepEqual(ids([b9, s3]), ['v2.3', 'v2.9'])
+  assert.deepEqual(
+    ids([b10, b9]),
+    ['v2.10'],
+    'no stable: the newest beta alone',
+  )
   assert.deepEqual(ids([s3, s2]), ['v2.3'], 'no beta: the newest stable alone')
   assert.deepEqual(ids([]), [])
-  ok('public page: the newest stable, then the newest beta if newer')
+  const devBuild = { id: 'dev-abc1234', version: 'v2.11', dev: true }
+  assert.deepEqual(
+    ids([devBuild, b9, s3]),
+    ['v2.3', 'v2.9'],
+    'a dev-<sha> build is never public',
+  )
+  assert.deepEqual(
+    ids([fw('v2.11', true, { next: true }), b9, s3]),
+    ['v2.3', 'v2.9'],
+    'the test build is never public',
+  )
+  const order = (...firmwares) => ({
+    bootloader: 'b',
+    uno: 'u',
+    firmwares: firmwares.map((f) => ({
+      label: f.id,
+      file: 'f.hex',
+      bytes: 1,
+      autoEnter: true,
+      eepromMagic: 0x2616,
+      ...f,
+    })),
+  })
+  assert.throws(() => parseCatalog(order(s2, s3)), /not newest first/)
+  assert.doesNotThrow(() => parseCatalog(order(b9, b9, s3)))
+  ok(
+    'public page: the newest stable, then the newest beta if newer; releases only; the catalog is newest first',
+  )
 }
 
 {

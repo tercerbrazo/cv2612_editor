@@ -72,7 +72,7 @@ for (const f of catalog.firmwares) {
   if (f.dev) {
     assert.ok(
       s.heading.includes('beta'),
-      `${f.version} ships admin-only (dev) but its heading does not say beta: ${s.heading}`,
+      `${f.version} ships as a beta (dev) but its heading does not say beta: ${s.heading}`,
     )
     betas++
   }

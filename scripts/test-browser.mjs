@@ -3982,6 +3982,10 @@ ok(
   await unfold()
   await setSel('.system-midi select', 'out1')
   await setSel('select[aria-label="Bank position 1"]', 'sys_slap_bass')
+  // unknown module: the default stable asks first, a newer-layout beta being offered beside it
+  await js(
+    `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]').click()`,
+  )
   await until('Flash enabled', () =>
     js(`${button(flashLabel('midi'))}?.disabled === false || null`),
   )

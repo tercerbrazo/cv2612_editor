@@ -12,8 +12,8 @@ const MUTATIONS = [
   [
     'public page offers every beta',
     C,
-    'const beta = newestFirst.findIndex((f) => f.dev)',
-    'const beta = newestFirst.findIndex((f) => f.dev && false)',
+    'const beta = releases.findIndex((f) => f.dev)',
+    'const beta = releases.findIndex((f) => f.dev && false)',
   ],
   [
     'public page offers a beta older than the stable',
@@ -24,8 +24,20 @@ const MUTATIONS = [
   [
     'public page puts the beta first',
     C,
-    '  return [\n    ...(stable >= 0 ? [newestFirst[stable]] : []),\n    ...(beta >= 0 && (stable < 0 || beta < stable) ? [newestFirst[beta]] : []),\n  ]',
-    '  return [\n    ...(beta >= 0 && (stable < 0 || beta < stable) ? [newestFirst[beta]] : []),\n    ...(stable >= 0 ? [newestFirst[stable]] : []),\n  ]',
+    '    ...(stable >= 0 ? [releases[stable]] : []),\n    ...(beta >= 0 && (stable < 0 || beta < stable) ? [releases[beta]] : []),',
+    '    ...(beta >= 0 && (stable < 0 || beta < stable) ? [releases[beta]] : []),\n    ...(stable >= 0 ? [releases[stable]] : []),',
+  ],
+  [
+    'public page offers dev and test builds',
+    C,
+    'const releases = newestFirst.filter(isRelease)',
+    'const releases = newestFirst',
+  ],
+  [
+    'catalog order unchecked',
+    C,
+    'versionKey(c.firmwares[i].version) >\n      versionKey(c.firmwares[i - 1].version)',
+    'false',
   ],
   [
     'EESAVE never programmed for the erase',

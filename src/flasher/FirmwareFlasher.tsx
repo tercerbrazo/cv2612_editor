@@ -49,6 +49,7 @@ import {
   flashedTarget,
   type Image,
   imageFromHex,
+  isRelease,
   loadBootloader,
   loadCatalog,
   loadImage,
@@ -159,7 +160,7 @@ export default function FirmwareFlasher({
       .then(setCatalog)
       .catch((e) => setStatus({ kind: 'error', text: errorText(e) }))
   }, [])
-  // the newest release this path offers, unless the pick is still offered
+  // the first this page offers (public: the newest stable), unless the pick is still offered
   // biome-ignore lint/correctness/useExhaustiveDependencies: offer depends on admin and route
   useEffect(() => {
     const list = offer(catalog?.firmwares ?? [])
@@ -462,7 +463,8 @@ export default function FirmwareFlasher({
   const sourceInfo =
     source?.kind === 'file'
       ? `${source.image.appBytes} B from ${source.name}${source.image.hasBootloader ? ' · carries its own bootloader' : ''}`
-      : entry && `${entry.bytes} B${entry.dev ? ' · beta' : ''}`
+      : entry &&
+        `${entry.bytes} B${entry.dev ? (isRelease(entry) ? ' · beta' : ' · development build') : ''}`
 
   return (
     <Panel id="firmware" title="Flash firmware">
@@ -515,7 +517,7 @@ export default function FirmwareFlasher({
             {source?.kind === 'file' && <option value="">{source.name}</option>}
             {releases.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.dev ? `${f.label} · beta` : f.label}
+                {f.dev && isRelease(f) ? `${f.label} · beta` : f.label}
               </option>
             ))}
           </select>
