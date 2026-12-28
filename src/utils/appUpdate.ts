@@ -38,7 +38,7 @@ export function checkForUpdates(
 ): void {
   const check = () => {
     if (reg.installing || !online()) return
-    reg.update().catch(() => {})
+    reg.update().catch(() => undefined)
   }
   check()
   every(check, UPDATE_CHECK_MS)
