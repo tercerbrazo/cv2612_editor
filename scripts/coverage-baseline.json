@@ -157,6 +157,11 @@
         "lines": 39,
         "missed": 0
       },
+      "src/utils/bugReport.ts": {
+        "line": 100,
+        "lines": 6,
+        "missed": 0
+      },
       "src/utils/carriers.ts": {
         "line": 100,
         "lines": 13,
@@ -1149,6 +1154,11 @@
       "src/utils/bootProtocol.gen.ts": {
         "line": 100,
         "lines": 12,
+        "missed": 0
+      },
+      "src/utils/bugReport.ts": {
+        "line": 100,
+        "lines": 5,
         "missed": 0
       },
       "src/utils/carriers.ts": {
