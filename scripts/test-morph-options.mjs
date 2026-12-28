@@ -11,6 +11,8 @@ import {
 import {
   AXIS_SPAN,
   axisX,
+  KNOB_REACH,
+  knobExample,
   morphMap,
   positionText,
   readAt,
@@ -341,6 +343,41 @@ const FIELDS = Object.keys(MORPH_OPTS_FIELDS)
       assert.equal(sum, 100, `code ${code} at ${x}: the shares add to ${sum}`)
     }
   ok('morph readout: shares, structure and wording at a knob position')
+}
+
+{
+  for (const code of MORPH_OPTS_VALID) {
+    const m = morphMap(code)
+    const k = knobExample(m)
+    assert.ok(
+      !m.marks.includes(k.at),
+      `code ${code}: the example knob sits on a scene (${k.at})`,
+    )
+    const pure = readAt(m, k.at).levels.filter(([, p]) => p === 100)
+    assert.deepEqual(
+      pure,
+      [],
+      `code ${code}: the example knob is on a pure zone`,
+    )
+    assert.ok(
+      k.at > m.marks[1] && k.at < m.marks[2],
+      `code ${code}: the example knob is not between B and C (${k.at})`,
+    )
+    assert.ok(
+      k.from >= 0 && k.to <= AXIS_SPAN && k.from < k.at && k.at < k.to,
+      `code ${code}: the CV range ${k.from}..${k.to} does not hold the knob ${k.at} inside the axis`,
+    )
+  }
+  const m = morphMap(MORPH_OPTS_VALID[0])
+  const k = knobExample(m)
+  assert.equal(
+    k.to - k.at,
+    Math.min(KNOB_REACH * (m.marks[2] - m.marks[1]), AXIS_SPAN - k.at),
+    'the CV range reaches KNOB_REACH of the B-C gap, cut at the axis end',
+  )
+  ok(
+    'PATCH+CV drawing: the example knob is off every scene and pure zone, its CV range inside the axis',
+  )
 }
 
 console.log(`${passed} passed`)

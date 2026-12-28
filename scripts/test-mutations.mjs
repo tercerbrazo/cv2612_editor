@@ -17,6 +17,20 @@ const ROOT = new URL('../', import.meta.url).pathname
 // [name, file, text, replacement, suites that must catch it]
 const MUTATIONS = [
   [
+    'PATCH+CV drawing: the example knob back on scene B',
+    'src/utils/morphMap.ts',
+    'const at = (map.marks[1] + map.marks[2]) / 2',
+    'const at = map.marks[1]',
+    ['morph-options'],
+  ],
+  [
+    'PATCH+CV drawing: the CV range collapses onto the knob',
+    'src/utils/morphMap.ts',
+    'const reach = KNOB_REACH * (map.marks[2] - map.marks[1])',
+    'const reach = 0',
+    ['morph-options'],
+  ],
+  [
     'Spanish tutorial translates a mode name',
     'i18n/manual-doc.es.json',
     'trimmer Z al máximo · MORPH · todo lo demás',

@@ -2,11 +2,9 @@ import React from 'react'
 import { useParam } from './context'
 import { Lane, SceneGradient, SceneLetter } from './morph-map'
 import { MOD_MODE_NAMES } from './utils/modModes'
-import { AXIS_SPAN, morphMap } from './utils/morphMap'
+import { AXIS_SPAN, knobExample, morphMap } from './utils/morphMap'
 
 const H = 12
-// PATCH+CV's example knob spot: the drawing has no live knob, so it sits on B
-const KNOB_SCENE = 1
 
 const CAPTION: Record<(typeof MOD_MODE_NAMES)[number], string> = {
   'PATCH+CV': 'Moves the sound from where the PATCH knob is.',
@@ -19,7 +17,7 @@ const ModeDiagram = ({ id }: { id: SettingParam }) => {
   const mode = MOD_MODE_NAMES[useParam(id, 0).value] ?? 'PATCH+CV'
   const map = morphMap(useParam('mopt', 0).value)
   const gradient = `mode-fill-${React.useId().replace(/:/g, '')}`
-  const knob = map.marks[KNOB_SCENE]
+  const knob = knobExample(map)
   const pct = (x: number) => `${(x / AXIS_SPAN) * 100}%`
   return (
     <div
@@ -44,7 +42,17 @@ const ModeDiagram = ({ id }: { id: SettingParam }) => {
           </>
         )}
         {mode === 'PATCH+CV' && (
-          <i className="knob" style={{ left: pct(knob) }} />
+          <>
+            <i
+              className="cv-range"
+              title="what the CV sweeps, as wide as the trimmer is open"
+              style={{
+                left: pct(knob.from),
+                width: pct(knob.to - knob.from),
+              }}
+            />
+            <i className="knob" style={{ left: pct(knob.at) }} />
+          </>
         )}
       </div>
       <div className="ends">
@@ -57,7 +65,7 @@ const ModeDiagram = ({ id }: { id: SettingParam }) => {
           <>
             <SceneLetter scene={0} />
             {mode === 'PATCH+CV' && (
-              <span className="knob-label" style={{ left: pct(knob) }}>
+              <span className="knob-label" style={{ left: pct(knob.at) }}>
                 knob
               </span>
             )}

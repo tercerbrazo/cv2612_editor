@@ -44,6 +44,18 @@ export const morphMap = (code: number): MorphMap => {
   }
 }
 
+// PATCH+CV's drawing: an example knob midway B-C, off every pure zone, and what a CV with the trimmer open sweeps
+export const KNOB_REACH = 0.75
+export const knobExample = (map: MorphMap) => {
+  const at = (map.marks[1] + map.marks[2]) / 2
+  const reach = KNOB_REACH * (map.marks[2] - map.marks[1])
+  return {
+    at,
+    from: Math.max(0, at - reach),
+    to: Math.min(AXIS_SPAN, at + reach),
+  }
+}
+
 // scene s's LED colour as the editor paints it: the hue at full value (D, white at half on the LED, reads white)
 export const sceneColour = (s: number): string => {
   const c = SCENE_COLOURS[s]
