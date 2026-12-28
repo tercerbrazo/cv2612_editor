@@ -116,6 +116,7 @@ import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 import { coverageFile } from './suites.mjs'
 import { syxToFlash } from './syx-decode.mjs'
 import {
+  ascii,
   firmwareFrames,
   keyPayload,
   frame as telemetryFrame,
@@ -3456,8 +3457,20 @@ ok(
     ],
     'the fixture events the log lines below expect',
   )
-  for (const { bytes } of events)
-    await js(`window.__serial.feed(${JSON.stringify([...bytes])})`)
+  // identity frames (the firmware's, a variant, one off the grammar) ahead of the events in one chunk
+  const identity = [
+    ...firmwareFrames()
+      .filter(({ want }) => want.type === 'I')
+      .map(({ bytes }) => bytes),
+    telemetryFrame('I', ascii('2.8-scene-p4')),
+    telemetryFrame('I', ascii('2.8-Scene')),
+  ]
+  assert.ok(identity.length > 2, 'the fixture carries identity frames')
+  await js(
+    `window.__serial.feed(${JSON.stringify(
+      [...identity, ...events.map(({ bytes }) => bytes)].flatMap((b) => [...b]),
+    )})`,
+  )
   await until(
     'the restore event in the log',
     async () => (await logText()).includes('restored from EEPROM') || null,
@@ -3501,7 +3514,7 @@ ok(
     identifier: fake.identifier,
   })
   ok(
-    `monitor over a faked serial port: a v6 keyframe shows loop 1127/s, K 41, mods, tuning, TL, note 45 MONO and fw v2.5; two more jacks show; the firmware's ${events.length} encoded events log as text; Disconnect clears the panel`,
+    `monitor over a faked serial port: a v6 keyframe shows loop 1127/s, K 41, mods, tuning, TL, note 45 MONO and fw v2.5; two more jacks show; the firmware's ${events.length} encoded events log as text behind ${identity.length} identity frames; Disconnect clears the panel`,
   )
 }
 

@@ -3,4 +3,6 @@
 export const FW_VERSION_LATEST = 'v2.3' // newest release in releases/ outside version.BETA
 export const FW_VERSION_SOURCE = 'v2.8' // src/version.h
 export const HW_REVISION = '6.2 + mod-01/02'
-export const FW_STAMP_PREFIX = 'CV2612-FW v' // + 'X.Y' + NUL in the image
+export const FW_STAMP_PREFIX = 'CV2612-FW v' // + FW_STAMP_BODY + NUL in the image
+// groups: major, minor, variant ('' or '-name...'); tools/version.py STAMP_BODY
+export const FW_STAMP_BODY = "(\\d+)\\.(\\d+)((?:-[a-z0-9]+)*)"
