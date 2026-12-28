@@ -238,6 +238,13 @@ try {
     'System: two paths, MIDI by default, the button named after its route; ICSP shows the two memory options, the calibration line and its tools; no bootloader option',
   )
 
+  // public page, unknown module: the default stable asks first, because a newer-layout beta is offered too
+  const ack = `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]')`
+  assert.ok(
+    await js(`!!${ack}`),
+    'the stable asks before it may reset the memory',
+  )
+  await click(ack)
   // a Uno without the programmer sketch: refused, nothing touched; then loaded from the page
   await setRig({ unoFlash: null })
   await click(button(flashLabel('icsp')))

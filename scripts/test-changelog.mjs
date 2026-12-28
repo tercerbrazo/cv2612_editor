@@ -72,7 +72,7 @@ for (const f of catalog.firmwares) {
   if (f.dev) {
     assert.ok(
       s.heading.includes('beta'),
-      `${f.version} ships admin-only (dev) but its heading does not say beta: ${s.heading}`,
+      `${f.version} ships as a beta (dev) but its heading does not say beta: ${s.heading}`,
     )
     betas++
   }
@@ -94,3 +94,26 @@ assert.equal(
 console.log(
   `ok - changelog: package.json ${pkg.version}, ${ids.length} version sections, newest ${ids[0]}; all ${catalog.firmwares.length} catalog firmwares covered, ${shas} release commits match, ${betas} beta`,
 )
+
+// the bug link: the changelog and the System page point at the issue form, whose fields the link prefills
+{
+  const { BUG_FORM, BUG_PREFILL, bugReportUrl } = await import(
+    '../src/utils/bugReport.ts'
+  )
+  const template = new URL(BUG_FORM).searchParams.get('template')
+  const form = readFileSync(
+    new URL(`../.github/ISSUE_TEMPLATE/${template}`, import.meta.url),
+    'utf8',
+  )
+  const ids = [...form.matchAll(/^\s+id: (\S+)$/gm)].map((m) => m[1])
+  for (const f of BUG_PREFILL)
+    assert.ok(ids.includes(f), `the issue form has no field "${f}" to prefill`)
+  assert.ok(
+    html.includes(`href="${BUG_FORM}"`),
+    'the changelog links the issue form',
+  )
+  const url = new URL(bugReportUrl({ firmware: 'v2.9', editor: 'v2.9' }))
+  assert.equal(url.searchParams.get('firmware'), 'v2.9')
+  assert.equal(url.searchParams.get('template'), template)
+  console.log('ok - bug link and form agree')
+}

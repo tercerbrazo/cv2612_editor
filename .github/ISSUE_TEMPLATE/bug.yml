@@ -1,0 +1,46 @@
+name: Bug report
+description: Something the module or the editor does wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: One problem per report. If you can, say what you did step by step, so it can be repeated on another module.
+  - type: input
+    id: firmware
+    attributes:
+      label: Module firmware
+      description: As the System page shows it, for example v2.9.
+    validations:
+      required: true
+  - type: input
+    id: editor
+    attributes:
+      label: Editor version
+      description: Top right of the editor.
+  - type: input
+    id: module
+    attributes:
+      label: Module revision
+      description: Printed on the board, for example 6.2.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      placeholder: "1. ...\n2. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Recording, photo or patch file
+      description: Optional. Drag files here.

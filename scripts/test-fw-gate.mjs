@@ -227,38 +227,63 @@ assert.ok(!parseSavedTarget('{"v":1,"version":"next","from":"pick"}').problem)
 console.log('ok - target resolution')
 
 // the notice: one line naming the one firmware that has every control the target lacks
-const { gateNoticeText } = await import('../src/utils/fwGateText.ts')
+const { gateNoticeText, controlName } = await import(
+  '../src/utils/fwGateText.ts'
+)
+const up = (k) => k.toUpperCase()
 const at = (version) => ({ version, from: 'pick', unknown: false })
 const SINCE = { a: 'v2.4', b: 'v2.7', c: 'v2.0', d: 'next' }
 const released = { a: 'v2.4', b: 'v2.7', c: 'v2.0' }
 eq(
-  gateNoticeText(at('v2.7'), null, released),
+  gateNoticeText(at('v2.7'), null, released, up),
   null,
   'nothing lacking: no notice',
 )
-const relText = gateNoticeText(at('v2.3'), null, released)
+const relText = gateNoticeText(at('v2.3'), null, released, up)
 assert.ok(
-  relText.startsWith('2 controls marked ⚠ need module firmware v2.7 or newer;'),
+  relText.startsWith('A and B (marked ⚠) need module firmware v2.7 or newer;'),
   relText,
 )
 assert.ok(relText.includes('set for v2.3') && relText.includes('not sent'))
 assert.ok(
-  gateNoticeText(at('v2.8'), 'v2.8-morph-opts (dcce56b)', SINCE).startsWith(
-    '1 control marked ⚠ need module firmware v2.8-morph-opts (dcce56b);',
+  gateNoticeText(at('v2.8'), 'v2.8-morph-opts (dcce56b)', SINCE, up).startsWith(
+    'D (marked ⚠) needs module firmware v2.8-morph-opts (dcce56b);',
   ),
 )
 assert.ok(
-  gateNoticeText(at('v2.3'), null, SINCE).includes(
+  gateNoticeText(at('v2.3'), null, SINCE, up).includes(
     'need a firmware not released yet;',
   ),
 )
-eq(gateNoticeText(at('next'), null, SINCE), null, 'the test build lacks none')
-const lackingNow = Object.values(F.PARAM_SINCE).filter(
-  (s) => !F.knows('v2.0', s),
-).length
+eq(
+  gateNoticeText(at('next'), null, SINCE, up),
+  null,
+  'the test build lacks none',
+)
 assert.ok(
-  gateNoticeText(at('v2.0'), null)?.startsWith(`${lackingNow} control`),
-  'the real table counts every control a first release lacks',
+  gateNoticeText(at('v2.0'), null, SINCE, up).startsWith(
+    'A, B and D (marked ⚠)',
+  ),
+  'three or more names: commas, then "and"',
+)
+eq(
+  controlName('sp'),
+  'Spread',
+  'the unit in parentheses is not part of the name',
+)
+eq(
+  gateNoticeText(at('v2.3'), null)?.split(' (marked ⚠)')[0],
+  'Spread',
+  'the stable release lacks Spread, named as the editor shows it',
+)
+const lackingNow = Object.entries(F.PARAM_SINCE).filter(
+  ([, s]) => !F.knows('v2.0', s),
+)
+const firstText = gateNoticeText(at('v2.0'), null) ?? ''
+assert.ok(
+  lackingNow.length > 0 &&
+    lackingNow.every(([id]) => firstText.includes(controlName(id))),
+  `the real table names every control a first release lacks: ${firstText}`,
 )
 console.log('ok - gate notice text')
 
