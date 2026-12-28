@@ -227,6 +227,13 @@ const MUTATIONS = [
     ['changelog-tool'],
   ],
   [
+    'changelog guard: a release pull request has no line of its own',
+    'scripts/changelog.mjs',
+    'return [...unreleasedEntries(head), ...cut]',
+    'return [...unreleasedEntries(head)]',
+    ['changelog-tool'],
+  ],
+  [
     'changelog: a list item that does not parse is dropped',
     'scripts/changelog.mjs',
     '    if (parts[name].length !== count(list, /<li[\\s>]/g))\n',
@@ -257,8 +264,8 @@ const MUTATIONS = [
   [
     'changelog guard: a line already on the base counts as new',
     'scripts/changelog.mjs',
-    '    (e) => !before.has(e),\n',
-    '    (e) => e,\n',
+    '.filter((e) => !before.has(e))',
+    '.filter((e) => e)',
     ['changelog-tool'],
   ],
   [

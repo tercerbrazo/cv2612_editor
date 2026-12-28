@@ -43,6 +43,7 @@ import {
   YOUR_INSTRUMENTS,
 } from '../src/utils/categories.ts'
 import { encodeChannel } from '../src/utils/channelBytes.ts'
+import { FW_VERSION_LATEST } from '../src/utils/firmwareVersion.gen.ts'
 import { followMessage, releaseMessage } from '../src/utils/follow.ts'
 import {
   EVENT_INSTRUMENT,
@@ -1127,6 +1128,15 @@ ok(
     await js(`${select}.value`),
     stable.id,
     'the stable is the default',
+  )
+  const bug = await js(
+    `document.querySelector('[data-ui="bug-report"]')?.getAttribute('href') ?? null`,
+  )
+  const { bugReportUrl } = await import('../src/utils/bugReport.ts')
+  assert.equal(
+    bug,
+    bugReportUrl({ firmware: FW_VERSION_LATEST, editor: VERSION }),
+    'Report a bug opens the issue form with the target firmware and the editor version',
   )
   const link = `${select}.nextElementSibling?.querySelector('a.changelog')`
   for (const f of [beta, stable]) {

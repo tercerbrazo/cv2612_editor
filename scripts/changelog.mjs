@@ -82,11 +82,18 @@ export function parseChangelog(html) {
 export const unreleasedEntries = (doc) =>
   PARTS.flatMap((p) => doc.unreleased[p].map((e) => `${p}: ${e}`))
 
+// a release pull request moves the lines into the section it cuts: a section the base lacks counts too
 export function newEntries(baseHtml, headHtml) {
-  const before = new Set(unreleasedEntries(parseChangelog(baseHtml)))
-  return unreleasedEntries(parseChangelog(headHtml)).filter(
-    (e) => !before.has(e),
-  )
+  const base = parseChangelog(baseHtml)
+  const head = parseChangelog(headHtml)
+  const released = new Set(base.releases.map((r) => r.id))
+  const before = new Set(unreleasedEntries(base))
+  const cut = head.releases
+    .filter((r) => !released.has(r.id))
+    .flatMap((r) =>
+      Object.entries(r.parts).flatMap(([p, es]) => es.map((e) => `${p}: ${e}`)),
+    )
+  return [...unreleasedEntries(head), ...cut].filter((e) => !before.has(e))
 }
 
 // error: null when the change needs no line or has one, else why it fails
@@ -101,7 +108,7 @@ export function guard({ repo, baseHtml, headHtml, changed, noChangelog }) {
     added,
     error:
       `${facing.length} user-facing file(s) changed (${facing.slice(0, 5).join(', ')}) but no line was added under ` +
-      `"${UNRELEASED_TITLE}" in public${CHANGELOG_FILE}; add one, or label the pull request ${NO_CHANGELOG_LABEL}`,
+      `"${UNRELEASED_TITLE}" (or in the release it cuts) in public${CHANGELOG_FILE}; add one, or label the pull request ${NO_CHANGELOG_LABEL}`,
   }
 }
 
