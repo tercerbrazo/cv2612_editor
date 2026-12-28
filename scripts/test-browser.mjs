@@ -2998,14 +2998,17 @@ ok(
     seen[width] = r.texts
   }
   // every lab button and slider, at phone width (the last one laid out), without a page error
-  const used = await js(`(async () => {
-    let n = 0
-    for (const lab of document.querySelectorAll('.lab')) {
+  // one lab per page call: the whole page in one call outlasts the harness's 15 s on a loaded machine
+  let used = 0
+  const labs = await js(`document.querySelectorAll('.lab').length`)
+  for (let l = 0; l < labs; l++)
+    used += await js(`(async () => {
+      let n = 0
+      const lab = document.querySelectorAll('.lab')[${l}]
       for (const b of lab.querySelectorAll('button')) { if (b.closest('.lab-head')) continue; b.click(); n++; await new Promise(requestAnimationFrame) }
       for (const i of lab.querySelectorAll('input[type=range]')) { i.value = i.max; i.dispatchEvent(new Event('input', { bubbles: true })); i.value = i.min; i.dispatchEvent(new Event('input', { bubbles: true })); n++ }
-    }
-    return n
-  })()`)
+      return n
+    })()`)
   assert.ok(used >= 40, `only ${used} lab controls found`)
   const after = await layout()
   assert.deepEqual(
