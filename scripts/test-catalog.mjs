@@ -12,6 +12,7 @@ import {
   imageFromHex,
   nextBuild,
   parseCatalog,
+  publicFirmwares,
   withBootloader,
 } from '../src/flasher/firmwareCatalog.ts'
 import {
@@ -219,6 +220,29 @@ const bootHex = pub(catalog.bootloader)
   ok(
     'a flash targets next for the test build, else its stamp, else the catalog',
   )
+}
+
+{
+  const fw = (id, dev) => ({ id, dev })
+  const ids = (list) => publicFirmwares(list).map((f) => f.id)
+  const b10 = fw('v2.10', true)
+  const b9 = fw('v2.9', true)
+  const s3 = fw('v2.3', false)
+  const s2 = fw('v2.2', false)
+  assert.deepEqual(
+    ids([b10, b9, s3, s2]),
+    ['v2.3', 'v2.10'],
+    'newest stable first, then the newest beta',
+  )
+  assert.deepEqual(
+    ids([s3, b9, s2]),
+    ['v2.3'],
+    'a beta older than the stable is not offered',
+  )
+  assert.deepEqual(ids([b9, b10]), ['v2.9'], 'no stable: the newest beta alone')
+  assert.deepEqual(ids([s3, s2]), ['v2.3'], 'no beta: the newest stable alone')
+  assert.deepEqual(ids([]), [])
+  ok('public page: the newest stable, then the newest beta if newer')
 }
 
 {

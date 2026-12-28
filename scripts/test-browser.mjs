@@ -25,6 +25,7 @@ import { BANK_LR, readBank, withUserBank } from '../src/flasher/bank.ts'
 import {
   imageFromHex,
   parseCatalog,
+  publicFirmwares,
   versionKey,
 } from '../src/flasher/firmwareCatalog.ts'
 import { flashLabel } from '../src/flasher/routes.ts'
@@ -1099,20 +1100,36 @@ ok(
         'utf8',
       ),
     ),
-  ).firmwares.filter((f) => !f.dev && f.autoEnter)
+  ).firmwares.filter((f) => f.autoEnter)
+  const stable = releases.find((f) => !f.dev)
+  const beta = releases.find((f) => f.dev)
+  assert.ok(
+    stable && beta && releases.indexOf(beta) < releases.indexOf(stable),
+    'the catalog has a stable and a newer beta to offer',
+  )
   const select = `document.querySelector('.flasher.firmware select')`
   await cdp('Page.navigate', { url: `${ORIGIN}/system` })
   await until('the release select', () =>
     js(`(${select}?.options.length ?? 0) > 0 || null`),
   )
-  const offered = await js(`[...${select}.options].map((o) => o.value)`)
+  const offered = await js(
+    `[...${select}.options].map((o) => [o.value, o.textContent])`,
+  )
   assert.deepEqual(
     offered,
-    releases.map((f) => f.id),
-    'the public select offers every released firmware',
+    [
+      [stable.id, stable.label],
+      [beta.id, `${beta.label} · beta`],
+    ],
+    'the public select offers the newest stable, then the newest beta, marked',
+  )
+  assert.equal(
+    await js(`${select}.value`),
+    stable.id,
+    'the stable is the default',
   )
   const link = `${select}.nextElementSibling?.querySelector('a.changelog')`
-  for (const f of [...releases].reverse()) {
+  for (const f of [beta, stable]) {
     await js(
       `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(f.id)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
     )
@@ -4308,7 +4325,7 @@ ok(
   await pick(newer.id)
   assert.equal(await warnText(), null)
   assert.equal(await js(`${flashBtn}.disabled`), false)
-  // public page: only stable releases are offered, so a beta layout is no reason to ask
+  // public page: the newest stable is the default; with a newer-layout beta offered beside it, it warns too
   await reloaded(
     () => cdp('Page.navigate', { url: `${ORIGIN}/system` }),
     'the public System page',
@@ -4319,10 +4336,21 @@ ok(
     js(`(${select}?.options.length ?? 0) > 0 || null`),
   )
   await js('new Promise(requestAnimationFrame)')
-  assert.equal(await warnText(), null, 'public, unknown module: no warning')
+  const shown = publicFirmwares(all.filter((f) => f.autoEnter))
+  const shownTop = Math.max(...shown.map((f) => f.eepromMagic))
+  const shownFirst = shown
+    .filter((f) => f.eepromMagic === shownTop)
+    .sort((a, b) => versionKey(a.version) - versionKey(b.version))[0]
+  assert.equal(
+    await warnText(),
+    shown[0].eepromMagic < shownTop
+      ? `If the module runs ${shownFirst.version} or later, its patches, settings and bindings go back to factory with this firmware. Calibration is kept.`
+      : null,
+    'public, unknown module: judged against the two offered',
+  )
   await js('localStorage.clear()')
   ok(
-    `reset warning: ${older.label} over a module last flashed with ${newer.label} warns and sends nothing until ticked, then enters the bootloader; a loaded .hex warns whatever it holds, at the Flash button and at the send step; ICSP with Reset chosen does not ask; unknown module warns below ${first.version}'s layout on #admin, not on the public page`,
+    `reset warning: ${older.label} over a module last flashed with ${newer.label} warns and sends nothing until ticked, then enters the bootloader; a loaded .hex warns whatever it holds, at the Flash button and at the send step; ICSP with Reset chosen does not ask; unknown module warns below ${first.version}'s layout on #admin, and on the public page against the stable and beta it offers`,
   )
 }
 

@@ -140,6 +140,18 @@ export function parseCatalog(json: unknown): Catalog {
   return c
 }
 
+// what the public page offers, from a newest-first list: the newest stable, then the newest beta if it is newer
+export const publicFirmwares = (
+  newestFirst: FirmwareEntry[],
+): FirmwareEntry[] => {
+  const stable = newestFirst.findIndex((f) => !f.dev)
+  const beta = newestFirst.findIndex((f) => f.dev)
+  return [
+    ...(stable >= 0 ? [newestFirst[stable]] : []),
+    ...(beta >= 0 && (stable < 0 || beta < stable) ? [newestFirst[beta]] : []),
+  ]
+}
+
 export const nextBuild = (c: Catalog): FirmwareEntry | null =>
   c.firmwares.find((f) => f.next) ?? null
 

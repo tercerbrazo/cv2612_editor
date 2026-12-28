@@ -53,6 +53,7 @@ import {
   loadCatalog,
   loadImage,
   loadUnoSketch,
+  publicFirmwares,
   withBootloader,
 } from './firmwareCatalog'
 import InterfaceTest from './InterfaceTest'
@@ -122,8 +123,9 @@ export default function FirmwareFlasher({
   const [route, setRoute] = useState<Route>('midi')
   // over MIDI users only get releases that reach the bootloader by themselves: an older
   // one would be a downgrade that then needs the button at power-up
-  const offered = (f: FirmwareEntry) =>
-    admin || (!f.dev && (route === 'icsp' || f.autoEnter))
+  const reachable = (f: FirmwareEntry) => route === 'icsp' || f.autoEnter
+  const offer = (all: FirmwareEntry[]) =>
+    admin ? all : publicFirmwares(all.filter(reachable))
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [source, setSource] = useState<Source | null>(null)
   const [withBoot, setWithBoot] = useState(true)
@@ -158,9 +160,9 @@ export default function FirmwareFlasher({
       .catch((e) => setStatus({ kind: 'error', text: errorText(e) }))
   }, [])
   // the newest release this path offers, unless the pick is still offered
-  // biome-ignore lint/correctness/useExhaustiveDependencies: offered depends on admin and route
+  // biome-ignore lint/correctness/useExhaustiveDependencies: offer depends on admin and route
   useEffect(() => {
-    const list = (catalog?.firmwares ?? []).filter(offered)
+    const list = offer(catalog?.firmwares ?? [])
     setSource((s) =>
       s?.kind === 'file' || (s && list.some((f) => f.id === s.id))
         ? s
@@ -170,7 +172,7 @@ export default function FirmwareFlasher({
     )
   }, [catalog, route, admin])
 
-  const releases = (catalog?.firmwares ?? []).filter(offered)
+  const releases = offer(catalog?.firmwares ?? [])
   const entry: FirmwareEntry | undefined =
     source?.kind === 'release'
       ? releases.find((f) => f.id === source.id)
@@ -196,7 +198,7 @@ export default function FirmwareFlasher({
             telemetry: seen.version,
             lastFlash,
           }),
-          // unknown module: judged against what this page offers, so beta layouts stay admin-only
+          // unknown module: judged against what this page offers
           releases,
         )
       : null
@@ -460,7 +462,7 @@ export default function FirmwareFlasher({
   const sourceInfo =
     source?.kind === 'file'
       ? `${source.image.appBytes} B from ${source.name}${source.image.hasBootloader ? ' · carries its own bootloader' : ''}`
-      : entry && `${entry.bytes} B${entry.dev ? ' · development build' : ''}`
+      : entry && `${entry.bytes} B${entry.dev ? ' · beta' : ''}`
 
   return (
     <Panel id="firmware" title="Flash firmware">
@@ -513,7 +515,7 @@ export default function FirmwareFlasher({
             {source?.kind === 'file' && <option value="">{source.name}</option>}
             {releases.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.label}
+                {f.dev ? `${f.label} · beta` : f.label}
               </option>
             ))}
           </select>
