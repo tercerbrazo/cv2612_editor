@@ -37,6 +37,13 @@ MUTATIONS = [
     ("swap allowed under the cap", '"MemorySwapMax=0", "--"]', '"MemorySwapMax=infinity", "--"]'),
     ("no systemd-run, runs uncapped", "    if not probe:\n", "    if False:\n"),
     ("the cap left out of the summary", '    lines.append(f"MEMORY {run.cap_note}")\n', ""),
+    ("jobs one at a time", "pool = concurrent.futures.ThreadPoolExecutor(self.parallel)", "pool = concurrent.futures.ThreadPoolExecutor(1)"),
+    ("needs not waited for", "        concurrent.futures.wait(deps)\n", ""),
+    ("the summary in finishing order", 'res = sorted(run.results, key=lambda r: (run.order.get(r["job"], -1), r["step"] or 0))', "res = run.results"),
+    ("the config's parallel_jobs ignored", 'if "parallel_jobs" in config:', "if False:"),
+    ("the default ignores the memory cap", "ram // (2 * int(m[1]) * SIZE[m[2]])", "ram // (2 * int(m[1]))"),
+    ("parallel_jobs 0 accepted", "        if n < 1:\n", "        if False:\n"),
+    ("a stopped run leaves its steps running", "        for p in list(self.procs):\n            p.kill()\n", ""),
 ]
 
 
