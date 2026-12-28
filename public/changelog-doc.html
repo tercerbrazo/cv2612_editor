@@ -32,7 +32,7 @@
   <div>
     <span class="silk">Release notes</span>
     <h1>CV<span>2612</span></h1>
-    <p class="tag">What changes in each version of the module's firmware, the editor and the manual, newest first; at the top, what is already done and ships in the next one. The firmware is updated from the editor's <b>System</b> tab, through the MIDI IN jack. Found a bug? <a href="https://github.com/tercerbrazo/cv2612_editor/issues/new?template=bug.yml">Report it here</a>.</p>
+    <p class="tag">What changes in each version of the module's firmware, the editor and the manual, newest first; at the top, what is already done and ships in the next one. The firmware is updated from the editor's <b>System</b> tab, through the MIDI IN jack. Found a bug? <a href="/?bug">Report it here</a>.</p>
   </div>
 </section>
 
@@ -43,6 +43,11 @@
   </ul>
   <h3>Editor</h3>
   <ul class="prose">
+    <li>The editor looks for a new version every time it loads, Ctrl+Shift+R included, and every hour while it stays open; a forced reload used to leave the old version in charge offline, with only the firmwares it had stored.</li>
+    <li>Header: CV2612 in the module panel's own lettering beside the Tercer Brazo mark, with its version; the version still opens these notes.</li>
+    <li>A ☰ menu at the right of the header, for everyone: Manual, release notes, Report a bug and the source on GitHub (Monitor too with #admin). Manual leaves the header's right side.</li>
+    <li>Report a bug opens a short form inside the editor, with your module's firmware and the editor version filled in; no GitHub account needed. The link on the System page goes, and these notes' «Report it here» opens the same form.</li>
+    <li>Release notes: right after a release, the empty «Unreleased» section and empty groups no longer show.</li>
   </ul>
   <h3>Manual</h3>
   <ul class="prose">

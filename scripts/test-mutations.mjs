@@ -17,6 +17,20 @@ const ROOT = new URL('../', import.meta.url).pathname
 // [name, file, text, replacement, suites that must catch it]
 const MUTATIONS = [
   [
+    'update check: none on load, so a hard reload keeps the old worker',
+    'src/utils/appUpdate.ts',
+    '  check()\n  every(check, UPDATE_CHECK_MS)',
+    '  every(check, UPDATE_CHECK_MS)',
+    ['app-update'],
+  ],
+  [
+    'update check: a second update while one installs',
+    'src/utils/appUpdate.ts',
+    'if (reg.installing || !online()) return',
+    'if (!online()) return',
+    ['app-update'],
+  ],
+  [
     'Spanish tutorial translates a mode name',
     'i18n/manual-doc.es.json',
     'trimmer Z al máximo · MORPH · todo lo demás',

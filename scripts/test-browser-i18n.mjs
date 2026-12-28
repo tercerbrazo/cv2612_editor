@@ -314,6 +314,19 @@ for (const lang of ['es', 'en']) {
   )
   const n = await foreignIn('window', lang)
   assert.ok(n.words > 1000, `${lang} release notes: read only ${n.words} words`)
+  // right after a cut «Unreleased» is empty: no heading may stand over nothing
+  const bare = await js(`(() => {
+    for (const li of document.querySelectorAll('#unreleased li')) li.remove()
+    const shown = (e) => e.getClientRects().length > 0
+    return [...document.querySelectorAll('main h2, main h3')].filter(shown)
+      .filter((h) => !h.closest('section')?.querySelector('li') || (h.tagName === 'H3' && !h.nextElementSibling?.querySelector('li')))
+      .map((h) => h.textContent.trim())
+  })()`)
+  assert.deepEqual(
+    bare,
+    [],
+    `${lang} release notes: these headings show over an empty list`,
+  )
   problems.push(...n.out.map((t) => `${lang} release notes: ${t}`))
 }
 

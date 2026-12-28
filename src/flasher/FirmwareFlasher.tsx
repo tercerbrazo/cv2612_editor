@@ -1,13 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { snapshot, useSnapshot } from 'valtio'
 import { DEFAULT_BANK_IDS, state } from '../context'
-import { saveTarget, useFwTarget } from '../fwTargetStore'
+import { saveTarget } from '../fwTargetStore'
 import { langUi } from '../lang-switch'
 import MidiIO from '../midi-io'
 import { fwSeen } from '../monitor/fwSeen'
 import { holdReload } from '../utils/appUpdate'
 import { BOARD_BOD_MV } from '../utils/bootProtocol.gen.ts'
-import { bugReportUrl } from '../utils/bugReport'
 import { errorText } from '../utils/errorText'
 import { isTargetVersion } from '../utils/fwTarget'
 import {
@@ -41,7 +40,6 @@ import {
   UNO_BOOT_BAUD,
 } from '../utils/serialBridge'
 import { flashUno } from '../utils/unoLoader'
-import { VERSION } from '../utils/version.gen'
 import { BankError, bankIds, bankSummary, withUserBank } from './bank'
 import { moduleLayout, resetOf, resetText as resetTextOf } from './downgrade'
 import {
@@ -462,7 +460,6 @@ export default function FirmwareFlasher({
       return `Programmer sketch loaded (${r.pages} pages): the Uno is ready to program the module.`
     })
 
-  const target = useFwTarget()
   const sourceInfo =
     source?.kind === 'file'
       ? `${source.image.appBytes} B from ${source.name}${source.image.hasBootloader ? ' · carries its own bootloader' : ''}`
@@ -533,18 +530,6 @@ export default function FirmwareFlasher({
                 rel="noreferrer"
               >
                 Changelog
-              </a>
-              <a
-                className="changelog"
-                data-ui="bug-report"
-                href={bugReportUrl({
-                  firmware: target.version,
-                  editor: VERSION,
-                })}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Report a bug
               </a>
             </span>
           )}
