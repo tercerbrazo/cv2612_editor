@@ -14,6 +14,7 @@
   <p class="langs"><a href="changelog-doc.html" hreflang="en" lang="en">English</a> · <a href="changelog-doc.es.html" hreflang="es" lang="es">Español</a></p>
   <div class="part">Firmware</div>
   <ol>
+    <li><a href="#v2.9">v2.9 beta</a></li>
     <li><a href="#v2.8">v2.8 beta</a></li>
     <li><a href="#v2.7">v2.7 beta</a></li>
     <li><a href="#v2.6">v2.6 beta</a></li>
@@ -31,7 +32,7 @@
   <div>
     <span class="silk">Release notes</span>
     <h1>CV<span>2612</span></h1>
-    <p class="tag">What changes in each version of the module's firmware, the editor and the manual, newest first; at the top, what is already done and ships in the next one. The firmware is updated from the editor's <b>System</b> tab, through the MIDI IN jack.</p>
+    <p class="tag">What changes in each version of the module's firmware, the editor and the manual, newest first; at the top, what is already done and ships in the next one. The firmware is updated from the editor's <b>System</b> tab, through the MIDI IN jack. Found a bug? <a href="https://github.com/tercerbrazo/cv2612_editor/issues/new?template=bug.yml">Report it here</a>.</p>
   </div>
 </section>
 
@@ -39,16 +40,43 @@
   <h2>Unreleased</h2>
   <h3>Module</h3>
   <ul class="prose">
-    <li><b>Attenuverters on leaving config</b>: a trimmer you moved with the button held now glides to its position on release, in about 0.2 s, like the knob. It used to jump at once.</li>
   </ul>
   <h3>Editor</h3>
   <ul class="prose">
-    <li><b>Variant firmware</b>: <b>Read module</b> shows the stamp of a variant build (for example <code>v2.8-scene-p4</code>) instead of «present (no stamp)».</li>
-    <li><b>DAW clip</b>: each row of the patch and instrument libraries downloads a .mid file that loads that sound into the module whenever your DAW plays it.</li>
-    <li><b>Controls your firmware lacks</b> are no longer greyed out: you can see and move them, they are marked ⚠, and a notice over the editor names the firmware that has them. Their changes still are not sent until you pick or flash that firmware on the System page.</li>
   </ul>
   <h3>Manual</h3>
   <ul class="prose">
+  </ul>
+</section>
+
+<section id="v2.9">
+  <h2>v2.9 <span class="silk">64c06ca · 2026-12-28 · beta</span></h2>
+  <h3>Module</h3>
+  <ul class="prose">
+    <li><b>Faster writes to the sound chip</b>: loading a patch takes about 4 ms instead of about 60 ms, and with six voices playing while you sweep a scene the module reads its inputs about four times as often.</li>
+    <li><b>SEQ and RAND with a MIDI key held</b>: a gate plays the note of the key you hold (or that the pedal sustains) plus the CV, instead of C0 plus the CV, as MONO already did. The sustain pedal now holds notes in SEQ too, and in RAND until the next note.</li>
+    <li><b>Gate and MIDI together</b> in MONO, DUO, TRIO and CHORD: when the gate falls, a note you still hold on the keyboard or with the pedal keeps sounding.</li>
+    <li><b>A click on the button no longer changes the sound</b>: the config scene preview starts only once the press is a hold.</li>
+    <li><b>MIDI channel mode messages</b>: Reset All Controllers (CC121) centers the pitch bend and lifts the pedal; the Omni and Mono/Poly messages (CC124–127) end the notes like All Notes Off (CC123).</li>
+    <li><b>Attenuverters on leaving config</b>: an axis whose trimmer you moved with the button held keeps its value after you let go, until you touch that trimmer; then it glides to it (up to about 0.2 s, like the knob) instead of jumping.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul class="prose">
+    <li><b>Firmware picker</b> on the System page: it offers the newest stable version and, when there is a newer one, the newest beta, marked «beta». The stable one is picked by default; admin mode still lists every build.</li>
+    <li><b>Variant firmware</b>: <b>Read module</b> shows the stamp of a variant build (for example <code>v2.8-scene-p4</code>) instead of «present (no stamp)».</li>
+    <li><b>DAW clip</b>: each row of the patch and instrument libraries downloads a .mid file that loads that sound into the module whenever your DAW plays it.</li>
+    <li><b>Controls your firmware lacks</b> are no longer greyed out: you can see and move them, they are marked ⚠, and a notice over the editor names the firmware that has them. Their changes still are not sent until you pick or flash that firmware on the System page.</li>
+    <li><b>Report a bug</b> beside the changelog link on the System page: it opens a short form with your firmware and editor versions already filled in.</li>
+  </ul>
+  <h3>Manual</h3>
+  <ul class="prose">
+    <li><b>Play modes</b>: what GATE plays with a MIDI key held, and what the gate's fall and the note-off release. <b>Updating the firmware</b>: the stable and the beta the picker offers.</li>
+  </ul>
+  <h3>When updating</h3>
+  <ul class="prose">
+    <li>You keep patches, settings, bindings and calibration, also coming from the stable v2.3; spread starts at 0 if you come from v2.6 or earlier.</li>
+    <li>Going back to v2.7 or v2.8 keeps them too. <b>Going back to v2.6 or earlier, the stable v2.3 included, returns patches, settings and bindings to factory</b>; calibration is kept. The flasher asks you to confirm.</li>
+    <li>v2.9 is a beta: the firmware picker of <b>System</b> offers it to everyone, marked «beta», beside the stable v2.3, which stays the stable version until v2.9 is tested on the module.</li>
   </ul>
 </section>
 

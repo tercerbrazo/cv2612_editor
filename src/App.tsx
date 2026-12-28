@@ -56,7 +56,7 @@ const Settings = () => {
         <Dropdown id="pm" />
         <Slider
           id="sp"
-          dataTitle="Spread: voices on the same note detune up to ± this many cents (0 = off)"
+          dataTitle="Spread: thickens the sound. Voices on the same note detune against each other, the outer ones up to ± this many cents. Heard in MONO, DUO, TRIO, CHORD and SEQ chords; 0 = off."
         />
         <Dropdown id="rc" />
       </div>

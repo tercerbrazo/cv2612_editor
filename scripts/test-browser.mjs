@@ -25,6 +25,7 @@ import { BANK_LR, readBank, withUserBank } from '../src/flasher/bank.ts'
 import {
   imageFromHex,
   parseCatalog,
+  publicFirmwares,
   versionKey,
 } from '../src/flasher/firmwareCatalog.ts'
 import { flashLabel } from '../src/flasher/routes.ts'
@@ -1099,20 +1100,50 @@ ok(
         'utf8',
       ),
     ),
-  ).firmwares.filter((f) => !f.dev && f.autoEnter)
+  ).firmwares.filter((f) => f.autoEnter)
+  const stable = releases.find((f) => !f.dev)
+  const beta = releases.find((f) => f.dev)
+  assert.ok(
+    stable && beta && releases.indexOf(beta) < releases.indexOf(stable),
+    'the catalog has a stable and a newer beta to offer',
+  )
   const select = `document.querySelector('.flasher.firmware select')`
   await cdp('Page.navigate', { url: `${ORIGIN}/system` })
   await until('the release select', () =>
     js(`(${select}?.options.length ?? 0) > 0 || null`),
   )
-  const offered = await js(`[...${select}.options].map((o) => o.value)`)
+  const offered = await js(
+    `[...${select}.options].map((o) => [o.value, o.textContent])`,
+  )
   assert.deepEqual(
     offered,
-    releases.map((f) => f.id),
-    'the public select offers every released firmware',
+    [
+      [stable.id, stable.label],
+      [beta.id, `${beta.label} · beta`],
+    ],
+    'the public select offers the newest stable, then the newest beta, marked',
+  )
+  assert.equal(
+    await js(`${select}.value`),
+    stable.id,
+    'the stable is the default',
+  )
+  const bug = await js(
+    `document.querySelector('[data-ui="bug-report"]')?.getAttribute('href') ?? null`,
+  )
+  const { bugReportUrl } = await import('../src/utils/bugReport.ts')
+  assert.equal(
+    bug,
+    bugReportUrl({
+      firmware: await js(
+        `document.querySelector('[data-ui="fw-target"] select').value`,
+      ),
+      editor: VERSION,
+    }),
+    'Report a bug opens the issue form with the target firmware and the editor version',
   )
   const link = `${select}.nextElementSibling?.querySelector('a.changelog')`
-  for (const f of [...releases].reverse()) {
+  for (const f of [beta, stable]) {
     await js(
       `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(f.id)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
     )
@@ -2967,14 +2998,17 @@ ok(
     seen[width] = r.texts
   }
   // every lab button and slider, at phone width (the last one laid out), without a page error
-  const used = await js(`(async () => {
-    let n = 0
-    for (const lab of document.querySelectorAll('.lab')) {
+  // one lab per page call: the whole page in one call outlasts the harness's 15 s on a loaded machine
+  let used = 0
+  const labs = await js(`document.querySelectorAll('.lab').length`)
+  for (let l = 0; l < labs; l++)
+    used += await js(`(async () => {
+      let n = 0
+      const lab = document.querySelectorAll('.lab')[${l}]
       for (const b of lab.querySelectorAll('button')) { if (b.closest('.lab-head')) continue; b.click(); n++; await new Promise(requestAnimationFrame) }
       for (const i of lab.querySelectorAll('input[type=range]')) { i.value = i.max; i.dispatchEvent(new Event('input', { bubbles: true })); i.value = i.min; i.dispatchEvent(new Event('input', { bubbles: true })); n++ }
-    }
-    return n
-  })()`)
+      return n
+    })()`)
   assert.ok(used >= 40, `only ${used} lab controls found`)
   const after = await layout()
   assert.deepEqual(
@@ -3965,6 +3999,10 @@ ok(
   await unfold()
   await setSel('.system-midi select', 'out1')
   await setSel('select[aria-label="Bank position 1"]', 'sys_slap_bass')
+  // unknown module: the default stable asks first, a newer-layout beta being offered beside it
+  await js(
+    `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]').click()`,
+  )
   await until('Flash enabled', () =>
     js(`${button(flashLabel('midi'))}?.disabled === false || null`),
   )
@@ -4308,7 +4346,7 @@ ok(
   await pick(newer.id)
   assert.equal(await warnText(), null)
   assert.equal(await js(`${flashBtn}.disabled`), false)
-  // public page: only stable releases are offered, so a beta layout is no reason to ask
+  // public page: the newest stable is the default; with a newer-layout beta offered beside it, it warns too
   await reloaded(
     () => cdp('Page.navigate', { url: `${ORIGIN}/system` }),
     'the public System page',
@@ -4319,10 +4357,21 @@ ok(
     js(`(${select}?.options.length ?? 0) > 0 || null`),
   )
   await js('new Promise(requestAnimationFrame)')
-  assert.equal(await warnText(), null, 'public, unknown module: no warning')
+  const shown = publicFirmwares(all.filter((f) => f.autoEnter))
+  const shownTop = Math.max(...shown.map((f) => f.eepromMagic))
+  const shownFirst = shown
+    .filter((f) => f.eepromMagic === shownTop)
+    .sort((a, b) => versionKey(a.version) - versionKey(b.version))[0]
+  assert.equal(
+    await warnText(),
+    shown[0].eepromMagic < shownTop
+      ? `If the module runs ${shownFirst.version} or later, its patches, settings and bindings go back to factory with this firmware. Calibration is kept.`
+      : null,
+    'public, unknown module: judged against the two offered',
+  )
   await js('localStorage.clear()')
   ok(
-    `reset warning: ${older.label} over a module last flashed with ${newer.label} warns and sends nothing until ticked, then enters the bootloader; a loaded .hex warns whatever it holds, at the Flash button and at the send step; ICSP with Reset chosen does not ask; unknown module warns below ${first.version}'s layout on #admin, not on the public page`,
+    `reset warning: ${older.label} over a module last flashed with ${newer.label} warns and sends nothing until ticked, then enters the bootloader; a loaded .hex warns whatever it holds, at the Flash button and at the send step; ICSP with Reset chosen does not ask; unknown module warns below ${first.version}'s layout on #admin, and on the public page against the stable and beta it offers`,
   )
 }
 
@@ -6768,6 +6817,10 @@ ok(
     `[...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Firmware').nextElementSibling.querySelector('select').value`,
   )
   const flashBtn = `[...document.querySelectorAll('.flasher .actions button.primary')].find((b) => b.textContent === ${JSON.stringify(flashLabel('midi'))})`
+  // unknown module: the default stable asks first, a newer-layout beta being offered beside it
+  await js(
+    `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]').click()`,
+  )
   await until('Flash firmware enabled', () =>
     js(`${flashBtn} && !${flashBtn}.disabled || null`),
   )

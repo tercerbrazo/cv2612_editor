@@ -1,6 +1,6 @@
 import React from 'react'
 import { updateParam, useParam } from './context'
-import { useParamGate } from './fwTargetStore'
+import { gatedTitle, useParamGate } from './fwTargetStore'
 import { getParamMeta, getParamOptions } from './utils/paramsHelpers'
 
 type DropdownProps = {
@@ -26,9 +26,9 @@ const Dropdown = ({ id, hint, label = id }: DropdownProps) => {
   return (
     <div
       className={`dropdown ${locked ? 'fw-locked' : ''}`}
-      data-title={locked ?? `${title} - ${ccHint}`}
+      data-title={gatedTitle(`${title} - ${ccHint}`, locked)}
       data-param={id}
-      title={locked ? undefined : hint}
+      title={hint}
     >
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>{label}</label>

@@ -156,6 +156,25 @@ ok(
   }).error,
   'a line already on the base is not a new line',
 )
+{
+  const cutTwo = cutRelease(two, {
+    version: 'v9.1',
+    sha: 'abcdef1',
+    date: '01/02/2027',
+  })
+  const release = (baseHtml) =>
+    guard({
+      repo: 'editor',
+      baseHtml,
+      headHtml: cutTwo,
+      changed: ['src/App.tsx'],
+    })
+  ok(
+    !release(empty).error,
+    'a release that adds its lines straight into the section it cuts passes',
+  )
+  ok(release(two).error, "cutting the base's own lines adds none")
+}
 throws(() => g('hw', ['src/a'], two), /unknown repo/, 'an unknown repo fails')
 
 // the release cut
@@ -186,7 +205,7 @@ ok(
 ok(after.releases.length === real.releases.length + 1, 'no release lost')
 ok(
   cut.includes(
-    '<li><a href="#v9.1">v9.1 beta</a></li>\n    <li><a href="#v2.8">',
+    `<li><a href="#v9.1">v9.1 beta</a></li>\n    <li><a href="#${real.releases[0].id}">`,
   ),
   'the index lists the cut first',
 )

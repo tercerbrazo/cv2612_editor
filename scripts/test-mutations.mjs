@@ -227,6 +227,13 @@ const MUTATIONS = [
     ['changelog-tool'],
   ],
   [
+    'changelog guard: a release pull request has no line of its own',
+    'scripts/changelog.mjs',
+    'return [...unreleasedEntries(head), ...cut]',
+    'return [...unreleasedEntries(head)]',
+    ['changelog-tool'],
+  ],
+  [
     'changelog: a list item that does not parse is dropped',
     'scripts/changelog.mjs',
     '    if (parts[name].length !== count(list, /<li[\\s>]/g))\n',
@@ -257,8 +264,8 @@ const MUTATIONS = [
   [
     'changelog guard: a line already on the base counts as new',
     'scripts/changelog.mjs',
-    '    (e) => !before.has(e),\n',
-    '    (e) => e,\n',
+    '.filter((e) => !before.has(e))',
+    '.filter((e) => e)',
     ['changelog-tool'],
   ],
   [
@@ -1445,6 +1452,27 @@ const MUTATIONS = [
     ['browser-fw-gate'],
   ],
   [
+    'fw gate: a locked slider tooltip drops what the control does',
+    'src/slider.tsx',
+    'data-title={gatedTitle(dataTitle ??',
+    'data-title={locked ?? gatedTitle(dataTitle ??',
+    ['browser-fw-gate'],
+  ],
+  [
+    'fw gate: a locked dropdown tooltip drops what the control does',
+    'src/dropdown.tsx',
+    'data-title={gatedTitle(`',
+    'data-title={locked ?? gatedTitle(`',
+    ['browser-fw-gate'],
+  ],
+  [
+    'fw gate: the notice does not name the controls',
+    'src/utils/fwGateText.ts',
+    'lacking.map(([id]) => nameOf(id))',
+    'lacking.map(([id]) => id)',
+    ['fw-gate'],
+  ],
+  [
     'fw gate: no notice over the editor',
     'src/fw-gate-notice.tsx',
     '  if (!text) return null\n',
@@ -1487,10 +1515,10 @@ const MUTATIONS = [
     ['catalog'],
   ],
   [
-    'fw gate: a locked slider does not say why',
-    'src/slider.tsx',
-    'data-title={locked ?? dataTitle ??',
-    'data-title={dataTitle ??',
+    'fw gate: a locked control does not say why',
+    'src/fwTargetStore.ts',
+    'locked ? `',
+    'false ? `',
     ['browser-fw-gate'],
   ],
   [

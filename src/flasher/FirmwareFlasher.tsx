@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { snapshot, useSnapshot } from 'valtio'
 import { DEFAULT_BANK_IDS, state } from '../context'
-import { saveTarget } from '../fwTargetStore'
+import { saveTarget, useFwTarget } from '../fwTargetStore'
 import { langUi } from '../lang-switch'
 import MidiIO from '../midi-io'
 import { fwSeen } from '../monitor/fwSeen'
 import { holdReload } from '../utils/appUpdate'
 import { BOARD_BOD_MV } from '../utils/bootProtocol.gen.ts'
+import { bugReportUrl } from '../utils/bugReport'
 import { errorText } from '../utils/errorText'
 import { isTargetVersion } from '../utils/fwTarget'
 import {
@@ -40,6 +41,7 @@ import {
   UNO_BOOT_BAUD,
 } from '../utils/serialBridge'
 import { flashUno } from '../utils/unoLoader'
+import { VERSION } from '../utils/version.gen'
 import { BankError, bankIds, bankSummary, withUserBank } from './bank'
 import { moduleLayout, resetOf, resetText as resetTextOf } from './downgrade'
 import {
@@ -49,10 +51,12 @@ import {
   flashedTarget,
   type Image,
   imageFromHex,
+  isRelease,
   loadBootloader,
   loadCatalog,
   loadImage,
   loadUnoSketch,
+  publicFirmwares,
   withBootloader,
 } from './firmwareCatalog'
 import InterfaceTest from './InterfaceTest'
@@ -122,8 +126,9 @@ export default function FirmwareFlasher({
   const [route, setRoute] = useState<Route>('midi')
   // over MIDI users only get releases that reach the bootloader by themselves: an older
   // one would be a downgrade that then needs the button at power-up
-  const offered = (f: FirmwareEntry) =>
-    admin || (!f.dev && (route === 'icsp' || f.autoEnter))
+  const reachable = (f: FirmwareEntry) => route === 'icsp' || f.autoEnter
+  const offer = (all: FirmwareEntry[]) =>
+    admin ? all : publicFirmwares(all.filter(reachable))
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [source, setSource] = useState<Source | null>(null)
   const [withBoot, setWithBoot] = useState(true)
@@ -157,10 +162,10 @@ export default function FirmwareFlasher({
       .then(setCatalog)
       .catch((e) => setStatus({ kind: 'error', text: errorText(e) }))
   }, [])
-  // the newest release this path offers, unless the pick is still offered
-  // biome-ignore lint/correctness/useExhaustiveDependencies: offered depends on admin and route
+  // the first this page offers (public: the newest stable), unless the pick is still offered
+  // biome-ignore lint/correctness/useExhaustiveDependencies: offer depends on admin and route
   useEffect(() => {
-    const list = (catalog?.firmwares ?? []).filter(offered)
+    const list = offer(catalog?.firmwares ?? [])
     setSource((s) =>
       s?.kind === 'file' || (s && list.some((f) => f.id === s.id))
         ? s
@@ -170,7 +175,7 @@ export default function FirmwareFlasher({
     )
   }, [catalog, route, admin])
 
-  const releases = (catalog?.firmwares ?? []).filter(offered)
+  const releases = offer(catalog?.firmwares ?? [])
   const entry: FirmwareEntry | undefined =
     source?.kind === 'release'
       ? releases.find((f) => f.id === source.id)
@@ -196,7 +201,7 @@ export default function FirmwareFlasher({
             telemetry: seen.version,
             lastFlash,
           }),
-          // unknown module: judged against what this page offers, so beta layouts stay admin-only
+          // unknown module: judged against what this page offers
           releases,
         )
       : null
@@ -457,10 +462,12 @@ export default function FirmwareFlasher({
       return `Programmer sketch loaded (${r.pages} pages): the Uno is ready to program the module.`
     })
 
+  const target = useFwTarget()
   const sourceInfo =
     source?.kind === 'file'
       ? `${source.image.appBytes} B from ${source.name}${source.image.hasBootloader ? ' · carries its own bootloader' : ''}`
-      : entry && `${entry.bytes} B${entry.dev ? ' · development build' : ''}`
+      : entry &&
+        `${entry.bytes} B${entry.dev ? (isRelease(entry) ? ' · beta' : ' · development build') : ''}`
 
   return (
     <Panel id="firmware" title="Flash firmware">
@@ -513,7 +520,7 @@ export default function FirmwareFlasher({
             {source?.kind === 'file' && <option value="">{source.name}</option>}
             {releases.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.label}
+                {f.dev && isRelease(f) ? `${f.label} · beta` : f.label}
               </option>
             ))}
           </select>
@@ -526,6 +533,18 @@ export default function FirmwareFlasher({
                 rel="noreferrer"
               >
                 Changelog
+              </a>
+              <a
+                className="changelog"
+                data-ui="bug-report"
+                href={bugReportUrl({
+                  firmware: target.version,
+                  editor: VERSION,
+                })}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Report a bug
               </a>
             </span>
           )}

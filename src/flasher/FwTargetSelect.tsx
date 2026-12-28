@@ -5,7 +5,7 @@ import { errorText } from '../utils/errorText'
 import { isTargetVersion, TARGET_FROM_TEXT } from '../utils/fwTarget'
 import { type FirmwareEntry, loadCatalog, nextBuild } from './firmwareCatalog'
 
-// The firmware the editor speaks to: controls it lacks are disabled, their CCs not sent.
+// The firmware the editor speaks to: controls it lacks are marked ⚠, their CCs not sent.
 export default function FwTargetSelect({ admin }: { admin: boolean }) {
   const target = useFwTarget()
   const ui = useSnapshot(fwTargetUi)

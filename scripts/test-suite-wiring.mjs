@@ -32,6 +32,21 @@ assert.deepEqual(
   'a new test-browser-*.mjs left out of BROWSER_SUITES is not reported',
 )
 
+// every mutation script runs in CI: one left to `npm run` by hand guards nothing
+{
+  const ci = readFileSync(
+    new URL('../.github/workflows/ci.yml', import.meta.url),
+    'utf8',
+  )
+  const mutators = scripts.filter((f) => /^scripts\/mutate-.*\.mjs$/.test(f))
+  assert.ok(mutators.length > 0, 'no scripts/mutate-*.mjs found')
+  assert.deepEqual(
+    mutators.filter((f) => !ci.includes(`node ${f}`)),
+    [],
+    'mutation scripts no CI step runs',
+  )
+}
+
 for (const [name, , , file] of BROWSER_SUITES) {
   const src = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
   assert.ok(
