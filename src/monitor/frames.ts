@@ -225,12 +225,14 @@ import {
   TELEMETRY_DELTA_FIELDS,
   TELEMETRY_EVENT,
   TELEMETRY_EVENT_LEN,
+  TELEMETRY_IDENTITY,
   TELEMETRY_KEY,
   TELEMETRY_PATCH,
   TELEMETRY_SYNC,
   TELEMETRY_VER,
   TELEMETRY_VOICES,
 } from '../utils/fwProtocol.gen.ts'
+import { type FwStamp, parseStampBody } from '../utils/fwStamp.ts'
 import {
   CENTS_PER_COUNT,
   CV_NOTE_OFFSET,
@@ -301,7 +303,15 @@ export const pitchDevCents = (
   return Math.abs(dev) <= PITCH_REST_DEADBAND ? 0 : dev * CENTS_PER_COUNT
 }
 
-export type ParsedFrame = StateFrame | EventFrame | VoicesFrame | PatchFrame
+// the firmware's stamp, version and variant (fw 'I' frames; older firmware sends none)
+export type IdentityFrame = { type: 'identity'; stamp: FwStamp }
+
+export type ParsedFrame =
+  | StateFrame
+  | EventFrame
+  | VoicesFrame
+  | PatchFrame
+  | IdentityFrame
 
 type FeedResult = { frames: ParsedFrame[]; textLines: string[] }
 
@@ -367,6 +377,8 @@ const TYPE_DELTA = TELEMETRY_DELTA
 const TYPE_EVENT = TELEMETRY_EVENT
 const TYPE_VOICES = TELEMETRY_VOICES
 const TYPE_PATCH = TELEMETRY_PATCH
+const TYPE_IDENTITY = TELEMETRY_IDENTITY
+const IDENTITY_MAX_LEN = 32
 
 const readU16 = (b: Uint8Array, o: number): number => b[o] | (b[o + 1] << 8)
 
@@ -693,6 +705,8 @@ export class FrameDemux {
         return len === VOICES_LEN || len === VOICES_LEN_V2
       case TYPE_PATCH:
         return len === PATCH_LEN
+      case TYPE_IDENTITY:
+        return len > 0 && len <= IDENTITY_MAX_LEN
       default:
         return false
     }
@@ -757,6 +771,10 @@ export class FrameDemux {
       }
       case TYPE_EVENT:
         return { type: 'event', kind: p[0], value: p[1] }
+      case TYPE_IDENTITY: {
+        const stamp = parseStampBody(String.fromCharCode(...p))
+        return stamp ? { type: 'identity', stamp } : null
+      }
       case TYPE_VOICES: {
         const notes = Array.from(p.subarray(0, NUM_VOICES))
         const bits = p[NUM_VOICES]

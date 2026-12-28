@@ -443,8 +443,7 @@ export default function FirmwareFlasher({
         readModule(port, (ph, d, t) => progress(d, t, ph)),
       )
       setReport(r)
-      if (r.app !== null)
-        saveTarget(isTargetVersion(r.app) ? r.app : null, 'read')
+      if (r.app !== null) saveTarget(r.appStamp?.version ?? null, 'read')
       return 'Module read: see the report below. Nothing was written.'
     })
 

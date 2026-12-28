@@ -33,7 +33,7 @@ import {
   PREV_EEPROM_MAGIC,
 } from './eepromLayout.gen.ts'
 import { errorText } from './errorText.ts'
-import { FW_STAMP_PREFIX } from './firmwareVersion.gen.ts'
+import { type FwStamp, findFwStamps, stampLabel } from './fwStamp.ts'
 import { paceNow, paceSleep } from './pace.ts'
 
 interface FlashablePort {
@@ -684,13 +684,15 @@ export interface ModuleReport {
   eepromKept: boolean // EESAVE programmed: a chip erase keeps the EEPROM
   bootloader: string | null // 'v3', 'v1 (no stamp)' or null
   bootFuses: boolean // reset enters the boot section
-  app: string | null // 'v2.5', 'present (no stamp)' or null
+  app: string | null // 'v2.5', 'v2.8-scene-p8', 'present (no stamp)' or null
+  appStamp: FwStamp | null
   calibrated: boolean
   patchesValid: boolean // a global magic the current firmware loads without resetting
   magic: number // EEPROM_MAGIC as stored: the layout of the patches and settings
 }
 
-const STAMP_SCAN = 4 * PAGE // the stamp sits in .progmem, right after the vectors
+// the stamp sits in .progmem after the vectors and the PROGMEM tables; test-catalog checks every image
+export const STAMP_SCAN = 16 * PAGE
 
 const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const findStamp = (bytes: number[], prefix: string): string | null => {
@@ -719,7 +721,8 @@ export async function readModule(
     for (let a = 0; a < STAMP_SCAN; a += PAGE)
       head.push(...(await stk.readFlashPage(a >> 1, PAGE)))
     const bootVer = findStamp(boot, BOOT_STAMP_PREFIX)
-    const appVer = findStamp(head, FW_STAMP_PREFIX)
+    const appStamps = findFwStamps(String.fromCharCode(...head))
+    const appStamp = appStamps.length === 1 ? appStamps[0] : null
     const magic = u16(await stk.readEeprom(MAGIC_ADDRESS, 2))
     const calMagic = u16(await stk.readEeprom(CAL_MAGIC_ADDRESS, 2))
     return {
@@ -740,9 +743,10 @@ export async function readModule(
       app:
         head[0] === 0xff && head[1] === 0xff
           ? null
-          : appVer
-            ? `v${appVer}`
+          : appStamp
+            ? stampLabel(appStamp)
             : 'present (no stamp)',
+      appStamp,
       calibrated: calMagic === CAL_MAGIC,
       patchesValid: magic === EEPROM_MAGIC || magic === PREV_EEPROM_MAGIC,
       magic,
