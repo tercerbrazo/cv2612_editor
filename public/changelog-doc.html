@@ -39,16 +39,23 @@
   <h2>Unreleased</h2>
   <h3>Module</h3>
   <ul class="prose">
+    <li><b>Faster writes to the sound chip</b>: loading a patch takes about 4 ms instead of about 60 ms, and with six voices playing while you sweep a scene the module reads its inputs about four times as often.</li>
+    <li><b>SEQ and RAND with a MIDI key held</b>: a gate plays the note of the key you hold (or that the pedal sustains) instead of C0 plus the CV, as MONO already did. The sustain pedal now works in SEQ and RAND too.</li>
+    <li><b>Gate and MIDI together</b> in MONO, DUO, TRIO and CHORD: when the gate falls, a note you still hold on the keyboard or with the pedal keeps sounding.</li>
+    <li><b>A click on the button no longer changes the sound</b>: the config scene preview starts only once the press is a hold.</li>
+    <li><b>MIDI channel mode messages</b>: Reset All Controllers (CC121) centres the pitch bend and lifts the pedal; the Omni and Mono/Poly messages (CC124–127) end the notes like All Notes Off (CC123).</li>
     <li><b>Attenuverters on leaving config</b>: a trimmer you moved with the button held now glides to its position on release, in about 0.2 s, like the knob. It used to jump at once.</li>
   </ul>
   <h3>Editor</h3>
   <ul class="prose">
+    <li><b>Firmware picker</b> on the System page: it offers the newest stable version and, when there is a newer one, the newest beta, marked «beta». The stable one is picked by default; admin mode still lists every build.</li>
     <li><b>Variant firmware</b>: <b>Read module</b> shows the stamp of a variant build (for example <code>v2.8-scene-p4</code>) instead of «present (no stamp)».</li>
     <li><b>DAW clip</b>: each row of the patch and instrument libraries downloads a .mid file that loads that sound into the module whenever your DAW plays it.</li>
     <li><b>Controls your firmware lacks</b> are no longer greyed out: you can see and move them, they are marked ⚠, and a notice over the editor names the firmware that has them. Their changes still are not sent until you pick or flash that firmware on the System page.</li>
   </ul>
   <h3>Manual</h3>
   <ul class="prose">
+    <li><b>Play modes</b>: what GATE plays with a MIDI key held, and what the gate's fall and the note-off release. <b>Updating the firmware</b>: the stable and the beta the picker offers.</li>
   </ul>
 </section>
 
