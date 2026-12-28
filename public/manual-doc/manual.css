@@ -89,6 +89,8 @@ section { padding-block: var(--s7) var(--s2); border-top: 1px solid var(--line);
 section:first-of-type { border-top: 0; }
 h2, h3, h4, [id] { scroll-margin-top: 4rem; }
 .prose { line-height: 1.6; max-width: var(--measure); }
+/* release notes right after a cut: an empty group or «Unreleased» shows nothing (:has can't nest) */
+section > h3:has(+ ul.prose):not(:has(+ ul.prose > li)), ul.prose:not(:has(li)), section:has(> ul.prose):not(:has(li)) { display: none; }
 p { margin: 0 0 var(--flow); }
 /* every block in a section sits one --flow below the previous one */
 main section > * { margin-block: 0 var(--flow); }

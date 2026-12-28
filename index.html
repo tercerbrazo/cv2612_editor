@@ -9,6 +9,15 @@
     />
   </head>
   <body>
+    <!-- what Netlify reads at deploy to accept the editor's bug report (src/utils/bugReport.ts) -->
+    <form name="bug-report" data-netlify="true" netlify-honeypot="bot-field" hidden>
+      <input name="bot-field" />
+      <textarea name="what"></textarea>
+      <textarea name="steps"></textarea>
+      <input name="firmware" />
+      <input name="editor" />
+      <input name="contact" />
+    </form>
     <div id="app"></div>
     <script type="module" src="src/index.tsx"></script>
   </body>

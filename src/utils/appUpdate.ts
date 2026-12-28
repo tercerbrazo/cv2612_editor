@@ -24,3 +24,22 @@ export function reloadWhenIdle(reload: () => void, out: OutQueue): void {
   }
   go()
 }
+
+// on load and hourly: an open tab missed deploys for days, and Ctrl+Shift+R skips the worker
+// (register() with the same URL never updates it), leaving the old precache for offline use
+export const UPDATE_CHECK_MS = 60 * 60 * 1000
+
+type Registration = Pick<ServiceWorkerRegistration, 'update' | 'installing'>
+
+export function checkForUpdates(
+  reg: Registration,
+  online: () => boolean = () => navigator.onLine,
+  every: (f: () => void, ms: number) => unknown = setInterval,
+): void {
+  const check = () => {
+    if (reg.installing || !online()) return
+    reg.update().catch(() => {})
+  }
+  check()
+  every(check, UPDATE_CHECK_MS)
+}

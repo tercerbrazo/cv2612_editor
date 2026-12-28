@@ -2,7 +2,12 @@
  * Tests for the deferred reload on a new deploy (src/utils/appUpdate.ts).
  */
 import assert from 'node:assert/strict'
-import { holdReload, reloadWhenIdle } from '../src/utils/appUpdate.ts'
+import {
+  checkForUpdates,
+  holdReload,
+  reloadWhenIdle,
+  UPDATE_CHECK_MS,
+} from '../src/utils/appUpdate.ts'
 
 const IDLE = { outBusy: () => false, whenIdle: async () => undefined }
 let n = 0
@@ -95,6 +100,65 @@ const tick = () => new Promise((r) => setTimeout(r, 0))
   assert.equal(r, 1, 'reloads once both are done')
   n++
   console.log('ok - busy and flashing: the reload waits for both')
+}
+
+{
+  // an open tab asks for a new deploy every hour; not while one installs, not offline
+  const ticks = []
+  let updates = 0
+  let installing = null
+  let online = true
+  const reg = {
+    get installing() {
+      return installing
+    },
+    update: () => {
+      updates++
+      return Promise.resolve()
+    },
+  }
+  checkForUpdates(
+    reg,
+    () => online,
+    (f, ms) => ticks.push([f, ms]),
+  )
+  assert.deepEqual(
+    ticks.map(([, ms]) => ms),
+    [UPDATE_CHECK_MS],
+    'one timer, every UPDATE_CHECK_MS',
+  )
+  assert.equal(UPDATE_CHECK_MS, 3600000, 'the check runs hourly')
+  assert.equal(
+    updates,
+    1,
+    'on load: the tab asks for a new deploy at once (a hard reload skips the worker)',
+  )
+  const tickOnce = ticks[0][0]
+  tickOnce()
+  assert.equal(updates, 2, 'an hour on: it asks again')
+  installing = {}
+  tickOnce()
+  assert.equal(updates, 2, 'a worker already installing: no second update')
+  installing = null
+  online = false
+  tickOnce()
+  assert.equal(updates, 2, 'offline: no update request')
+  online = true
+  reg.update = () => {
+    updates++
+    return Promise.reject(new Error('network'))
+  }
+  tickOnce()
+  await tick()
+  assert.equal(
+    updates,
+    3,
+    'a failed check is swallowed and the next hour tries again',
+  )
+  n++
+  console.log(
+    'ok - hourly update check: skips while installing or offline, survives a failed check',
+  )
 }
 
 console.log(`\n${n} app-update checks passed`)

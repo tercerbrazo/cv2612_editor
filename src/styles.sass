@@ -1,4 +1,5 @@
 @use "sass:color"
+@use "sass:math"
 @use "theme" as *
 @use "controls" as *
 
@@ -833,6 +834,40 @@ svg.icon
   .modal-content
     background: $black
     padding: 10px
+  // the bug report: one column of labelled fields, actions on the right
+  .bug-report
+    width: 460px
+    padding: 16px 20px
+    h2
+      margin: 0 0 12px
+    form
+      display: flex
+      flex-direction: column
+      gap: 10px
+    label
+      display: flex
+      flex-direction: column
+      gap: 4px
+      color: $grey-60
+    textarea, input
+      box-sizing: border-box
+      width: 100%
+      padding: 6px
+      font: inherit
+      color: $white
+      background: $grey-16
+      border: 1px solid $grey-27
+    input[readonly]
+      color: $grey-60
+    .row
+      display: flex
+      gap: 10px
+      label
+        flex: 1
+    .actions
+      display: flex
+      justify-content: flex-end
+      gap: 10px
 
 // the Instrument and Patch libraries: one look
 #browser, #patch-library
@@ -953,6 +988,9 @@ svg.icon
 $header-h: 56px
 $header-gap: 24px
 $header-text: 20px
+$brand-h: 24px
+$name-h: 13px
+$brand-gap: 14px
 
 #app
   .app-header
@@ -963,24 +1001,43 @@ $header-text: 20px
     margin-bottom: 12px
     // opaque: past the body's box (the 1000px column on a phone) nothing else paints under it
     background: $black
+    // one gap on both sides: logo to name, ES|EN to ☰
     .header-start, .header-end
       display: flex
       align-items: center
       gap: 12px
     .header-end
       justify-content: flex-end
-      gap: $header-gap
       font-size: $header-text
-    .logo
+    // black panel artwork drawn in the theme's text white, not pure white
+    .logo, .app-name .name
       display: block
-      height: 28px
-      filter: invert(1)
+      height: $brand-h
+      filter: invert(1) brightness(math.div(color.lightness($white), 100%))
+    .app-name .name
+      height: $name-h
     .admin-badge
       margin: 0
       font-size: 11px
+    // lockup: maker's mark | product name, spaced tighter than the rest of the header
+    .brand
+      display: flex
+      align-items: center
+      gap: $brand-gap
+    .brand-rule
+      width: 1px
+      height: 18px
+      background: $grey-27
+    .app-name
+      display: flex
+      align-items: baseline
+      gap: 6px
     // dimmed like an inactive view tab (the header's a rule)
     .app-version
+      padding: 0
       font-size: 11px
+      line-height: 1
+      color: $grey-53
     nav.view-tabs
       display: flex
       gap: $header-gap
@@ -1043,6 +1100,7 @@ $header-text: 20px
       cursor: pointer
   .more-menu
     position: relative
+    display: flex
     > button
       width: $control-h
       height: $control-h
@@ -1054,6 +1112,15 @@ $header-text: 20px
       font-size: $header-text
       line-height: 1
       cursor: pointer
+      svg
+        display: block
+        width: 20px
+        height: 20px
+        margin: auto
+        fill: none
+        stroke: currentColor
+        stroke-width: 2
+        stroke-linecap: round
       &:hover, &[aria-expanded="true"], &.active
         color: $pure-white
     [role="menu"]
@@ -1070,8 +1137,20 @@ $header-text: 20px
       background: $black
       &[hidden]
         display: none
-      a
+      // links and buttons alike: one look for every item
+      [role="menuitem"]
         padding: 6px 12px
+        border: 0
+        background: none
+        font: inherit
+        line-height: 1.2
+        text-align: left
+        white-space: nowrap
+        text-decoration: none
+        color: $grey-60
+        cursor: pointer
+        &:hover, &:focus-visible
+          color: $pure-white
   // a tab that does not own the editor: shown, dimmed, not operable
   > [inert]
     opacity: 0.6
