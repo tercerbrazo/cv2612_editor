@@ -34,6 +34,24 @@ type Map = ReturnType<typeof morphMap>
 // one parameter family along the knob: glide = thin gradient with the pure zones tall; steps = the scene that holds
 // each stretch between cuts; octaves = glide with MUL's octave stairs
 // each scene's colour where its weight is whole, shading in between: the glide lanes' fill
+// the letter stays in the text grey (magenta on the dark surface is 4.27:1); its colour goes under it
+export const SceneLetter = ({
+  scene,
+  className = '',
+  style,
+}: {
+  scene: number
+  className?: string
+  style?: React.CSSProperties
+}) => (
+  <span
+    className={`scene-letter ${className}`}
+    style={{ ...style, borderBottomColor: sceneColour(scene) }}
+  >
+    {SCENES[scene]}
+  </span>
+)
+
 export const SceneGradient = ({ id, map }: { id: string; map: Map }) => (
   <svg className="defs" aria-hidden="true">
     <defs>
@@ -227,13 +245,12 @@ const MorphMapView = ({ code }: { code: number }) => {
         <span />
         <div className="morph-map-axis">
           {marks.map((x, s) => (
-            <span
+            <SceneLetter
               key={SCENES[s]}
+              scene={s}
               className={`mark m${s}`}
-              style={{ left: pct(x), color: sceneColour(s) }}
-            >
-              {SCENES[s]}
-            </span>
+              style={{ left: pct(x) }}
+            />
           ))}
         </div>
       </div>

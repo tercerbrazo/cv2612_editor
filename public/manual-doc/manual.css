@@ -161,6 +161,8 @@ td:empty::after { content: "—"; color: var(--muted); }
 /* the axis-mode table drops its ✓ columns on a phone: the CV column says the same in words */
 @media (max-width: 560px) { .modes-tbl :is(th, td):is(:nth-child(2), :nth-child(3)) { display: none; } }
 .tbl.fit table { min-width: 0; }
+/* a long control label may wrap where the box must fit a phone */
+.fits-phone .ui { white-space: normal; }
 @media (max-width: 560px) {
   .tbl.stack table, .tbl.stack tbody { display: block; min-width: 0; }
   .tbl.stack thead { display: none; }

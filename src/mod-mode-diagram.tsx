@@ -1,8 +1,8 @@
 import React from 'react'
 import { useParam } from './context'
-import { Lane, SceneGradient } from './morph-map'
+import { Lane, SceneGradient, SceneLetter } from './morph-map'
 import { MOD_MODE_NAMES } from './utils/modModes'
-import { AXIS_SPAN, morphMap, sceneColour } from './utils/morphMap'
+import { AXIS_SPAN, morphMap } from './utils/morphMap'
 
 const H = 12
 // PATCH+CV's example knob spot: the drawing has no live knob, so it sits on B
@@ -55,13 +55,13 @@ const ModeDiagram = ({ id }: { id: SettingParam }) => {
           </>
         ) : (
           <>
-            <span style={{ color: sceneColour(0) }}>A</span>
+            <SceneLetter scene={0} />
             {mode === 'PATCH+CV' && (
               <span className="knob-label" style={{ left: pct(knob) }}>
                 knob
               </span>
             )}
-            <span style={{ color: sceneColour(map.marks.length - 1) }}>D</span>
+            <SceneLetter scene={map.marks.length - 1} />
           </>
         )}
       </div>
