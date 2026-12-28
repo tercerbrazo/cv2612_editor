@@ -186,7 +186,7 @@ ok(
 ok(after.releases.length === real.releases.length + 1, 'no release lost')
 ok(
   cut.includes(
-    '<li><a href="#v9.1">v9.1 beta</a></li>\n    <li><a href="#v2.8">',
+    `<li><a href="#v9.1">v9.1 beta</a></li>\n    <li><a href="#${real.releases[0].id}">`,
   ),
   'the index lists the cut first',
 )
