@@ -1,5 +1,9 @@
 /* The tutorial wears the editor's look: dark ground, Inconsolata, square 1px boxes, selection inverted.
    Every colour derives from #theme-tokens (src/_theme.sass) or #fw-style; scripts/test-colours.mjs fails on a literal. */
+/* self-hosted so they work offline */
+@font-face { font-family: "Inconsolata"; src: url("/fonts/inconsolata-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Inconsolata"; src: url("/fonts/inconsolata-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Rubik"; src: url("/fonts/rubik-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 :root {
   --bg: var(--black);                                            /* --fg on it: 11.7:1 */
   --fg: var(--white);

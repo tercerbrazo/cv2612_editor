@@ -33,6 +33,7 @@ import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
 import { CELL_DRAG, TITLE } from '../src/section-actions.ts'
 import { SEND_SYNC } from '../src/send-cut.ts'
 import { USE_THIS_TAB } from '../src/tab-owner.ts'
+import { THEME } from '../src/theme.gen.ts'
 import { MANUAL_FILE } from '../src/use-hash-view.ts'
 import { readBankFile } from '../src/utils/bankFile.ts'
 import { BANK_MAGIC, BOOT_START } from '../src/utils/bootProtocol.gen.ts'
@@ -783,6 +784,23 @@ ok(
     await js(midi),
     { bar: ['MIDI Out', 'MIDI In', 'Speed', 'Module'], out: true, system: 1 },
     'the MIDI bar keeps its four fields with MIDI Out first, System its output row',
+  )
+  // the panel's lettering where the module's panel has it: section titles, X/Y/Z, voices and scenes, never bold
+  assert.deepEqual(
+    await js(`document.fonts.ready.then(() => {
+      const sel = ['nav.section-bar > span:first-child', '.modulation .axis label', '.instruments-matrix th > button.voice', '.instruments-matrix td.scene button']
+      return { loaded: document.fonts.check('16px Rubik'), looks: sel.map((s) => { const e = document.querySelector(s); if (!e) return s + ': missing'; const c = getComputedStyle(e); return s + ': ' + c.fontFamily.split(',')[0].replace(/"/g, '') + ' ' + c.fontWeight }) }
+    })`),
+    {
+      loaded: true,
+      looks: [
+        'nav.section-bar > span:first-child: Rubik 400',
+        '.modulation .axis label: Rubik 400',
+        '.instruments-matrix th > button.voice: Rubik 400',
+        '.instruments-matrix td.scene button: Rubik 400',
+      ],
+    },
+    'Rubik, self-hosted and at weight 400, letters the section titles, X/Y/Z, voices and scenes',
   )
   const USER_ITEMS = [
     'Manual',
@@ -3875,10 +3893,60 @@ ok(
     [],
     `the PWA does not precache, so /manual offline lacks: ${unCached}`,
   )
+  // whatever a stylesheet pulls by url() (the Rubik font) must be precached too, or offline it falls back
+  const cssFiles = [
+    ...readdirSync(join(outDir, 'assets'))
+      .filter((f) => f.endsWith('.css'))
+      .map((f) => join(outDir, 'assets', f)),
+    join(outDir, 'manual-doc', 'manual.css'),
+  ]
+  const pulled = [
+    ...new Set(
+      cssFiles.flatMap((f) =>
+        [...readFileSync(f, 'utf8').matchAll(/url\(["']?\/([^"')]+)/g)].map(
+          (m) => m[1],
+        ),
+      ),
+    ),
+  ]
+  assert.deepEqual(
+    [
+      'fonts/inconsolata-400.woff2',
+      'fonts/inconsolata-700.woff2',
+      'fonts/rubik-400.woff2',
+    ].filter((f) => !pulled.includes(f)),
+    [],
+    `the stylesheets do not pull every self-hosted font by url(): ${pulled}`,
+  )
+  // a stylesheet from another host is not precached: offline the page loses it
+  const remoteSheets = readdirSync(outDir)
+    .filter((f) => f.endsWith('.html'))
+    .flatMap((f) =>
+      [
+        ...readFileSync(join(outDir, f), 'utf8').matchAll(
+          /<link\b[^>]*href="(https?:[^"]+)"[^>]*>/g,
+        ),
+      ]
+        .filter((m) => /stylesheet|preconnect/.test(m[0]))
+        .map((m) => `${f}: ${m[1]}`),
+    )
+  assert.deepEqual(remoteSheets, [], 'pages load stylesheets from another host')
+  const unCachedCss = pulled.filter((f) => !sw.includes(`"${f}"`))
+  assert.deepEqual(
+    unCachedCss,
+    [],
+    `the PWA does not precache what the stylesheets pull: ${unCachedCss}`,
+  )
 
   await cdp('Page.navigate', { url: `${ORIGIN}/manual-doc.html` })
   await until('the tutorial labs', () =>
     js(`!!document.querySelector('#oplab #op-sliders input') || null`),
+  )
+  assert.ok(
+    await js(
+      `document.fonts.ready.then(() => document.fonts.check('16px Rubik') && [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Rubik' && f.status === 'loaded'))`,
+    ),
+    'the tutorial panel drawing letters in the self-hosted Rubik',
   )
   const consoleErrors = []
   ws.addEventListener('message', (m) => {
@@ -6077,10 +6145,16 @@ ok(
     [{ sid: 0, cid: 4 }],
     'Escape keeps the last cell clicked',
   )
-  // the edited cell's scene row is tinted and its scene letter and voice number lit, nothing else
+  // the edited cell's scene row is tinted and its scene letter and voice number lit (in the primary colour, not bold), nothing else
+  assert.match(THEME.primary, /^#[0-9a-f]{6}$/i, 'primary as #rrggbb')
+  const PRIMARY_RGB = `rgb(${THEME.primary
+    .slice(1)
+    .match(/../g)
+    .map((h) => Number.parseInt(h, 16))
+    .join(', ')})`
   const lit = () =>
     js(
-      `({ rows: [...document.querySelectorAll('.instruments-matrix tbody tr')].map((r) => r.classList.contains('current')), letter: [...document.querySelectorAll('.instruments-matrix td.scene')].map((td) => getComputedStyle(td).fontWeight === '700'), voices: [...document.querySelectorAll('.instruments-matrix thead th')].slice(1).map((th) => th.classList.contains('current')) })`,
+      `({ rows: [...document.querySelectorAll('.instruments-matrix tbody tr')].map((r) => r.classList.contains('current')), letter: [...document.querySelectorAll('.instruments-matrix td.scene button')].map((b) => getComputedStyle(b).color === '${PRIMARY_RGB}'), voices: [...document.querySelectorAll('.instruments-matrix thead button.voice')].map((b) => getComputedStyle(b).color === '${PRIMARY_RGB}') })`,
     )
   assert.deepEqual(
     await lit(),
