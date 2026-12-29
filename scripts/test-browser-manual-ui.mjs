@@ -47,6 +47,45 @@ assert.deepEqual(
 )
 const refs = rendered.en
 
+// a real mouse on every knob of the labs (the dial's is aria-hidden: no range on it): up and down turn it, a press or a sideways drag does not
+const KNOBS = `[...document.querySelectorAll('svg[role="slider"], #dial .knob')]`
+const knobs = await js(`${KNOBS}.map((k) => k.id || k.closest('[id]').id)`)
+assert.ok(knobs.length >= 10, `only ${knobs.length} knobs found: ${knobs}`)
+const mouse = (type, x, y) =>
+  cdp('Input.dispatchMouseEvent', {
+    type,
+    x,
+    y,
+    button: 'left',
+    buttons: type === 'mouseReleased' ? 0 : 1,
+    clickCount: 1,
+  })
+for (const [i, name] of knobs.entries()) {
+  const el = `${KNOBS}[${i}]`
+  const { x, y, min, max } = await js(
+    `(() => { const k = ${el}; k.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = k.getBoundingClientRect(); return { x: r.left + r.width * 0.62, y: r.top + r.height / 2, min: +(k.getAttribute('aria-valuemin') ?? -128), max: +(k.getAttribute('aria-valuemax') ?? 127) } })()`,
+  )
+  const at = () => js(`+${el}.getAttribute('aria-valuenow')`)
+  const start = await at()
+  await mouse('mousePressed', x, y)
+  assert.equal(await at(), start, `${name}: a press moved it`)
+  await mouse('mouseMoved', x + 40, y)
+  assert.equal(await at(), start, `${name}: a sideways drag moved it`)
+  await mouse('mouseMoved', x, y - 300)
+  assert.equal(await at(), max, `${name}: 300 px up must reach its end`)
+  await mouse('mouseMoved', x, y - 280)
+  const back = await at()
+  assert.ok(back < max, `${name}: turning back from the end did nothing`)
+  await mouse('mouseMoved', x, y + 20)
+  assert.equal(await at(), min, `${name}: 300 px down must reach its start`)
+  await mouse('mouseReleased', x, y + 20)
+  await mouse('mouseMoved', x, y - 50)
+  assert.equal(await at(), min, `${name}: it turns after the release`)
+}
+console.log(
+  `ok - ${knobs.length} lab knobs turn by dragging up and down: ${knobs.join(', ')}`,
+)
+
 const openLibrary = (opener, kits) =>
   `(() => { document.querySelector('[role=dialog] button[title="Close"]')?.click(); document.querySelector('button[title=${JSON.stringify(opener)}]').click(); ${kits ? `[...document.querySelectorAll('.browser-tabs a')].find((a) => a.textContent === 'Kits').click();` : ''} return true })()`
 const AREAS = {

@@ -1,6 +1,23 @@
-// a bipolar panel knob, -128..127 with 0 at 12 o'clock over ±PANEL_SWEEP: drag, wheel, arrows.
+// a bipolar panel knob, -128..127 with 0 at 12 o'clock over ±PANEL_SWEEP: drag up/down, wheel, arrows.
 // the pot's travel is not documented (RV09: 280 or 300 degrees by series): the panel drawing's ±120
 export const PANEL_SWEEP = 120
+// mouse travel from one end of a knob to the other
+const DRAG_PX = 200
+// Up turns the knob clockwise, down back, from where it is: a press alone moves nothing.
+// Past an end the extra travel is dropped, so turning back answers at once.
+export function dragUpDown(svg, get, set, [min, max]) {
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return
+    svg.setPointerCapture(e.pointerId)
+    let y = e.clientY, v = get()
+    svg.onpointermove = (ev) => {
+      v = Math.max(min, Math.min(max, v + ((y - ev.clientY) * (max - min)) / DRAG_PX))
+      y = ev.clientY
+      set(v)
+    }
+    svg.onpointerup = svg.onpointercancel = () => { svg.onpointermove = null }
+  })
+}
 // opts.scenes: colours of A..D, drawn at opts.sceneAt (-128..127, where the morph puts them; PATCH knob); opts.ends: [left, right] colours;
 // opts.hw: the PATCH knob over the plain tick scale; without scenes or hw, a trimmer
 function bipolarKnob(svg, onChange, opts = {}) {
@@ -29,17 +46,7 @@ function bipolarKnob(svg, onChange, opts = {}) {
     svg.setAttribute('aria-valuenow', val)
   }
   function set(v) { val = Math.max(-128, Math.min(127, Math.round(v))); draw(); onChange(val) }
-  svg.addEventListener('pointerdown', (e) => {
-    svg.setPointerCapture(e.pointerId)
-    const move = (ev) => {
-      const r = svg.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2
-      let d = (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI + 90
-      if (d > 180) d -= 360
-      set((Math.max(-SWEEP, Math.min(SWEEP, d)) / SWEEP) * 127.5 - 0.5)
-    }
-    move(e); svg.onpointermove = move
-    svg.onpointerup = svg.onpointercancel = () => { svg.onpointermove = null }
-  })
+  dragUpDown(svg, () => val, set, [-128, 127])
   svg.addEventListener('wheel', (e) => { e.preventDefault(); set(val + (e.deltaY < 0 ? 4 : -4)) }, { passive: false })
   svg.addEventListener('keydown', (e) => {
     const st = { ArrowRight: 2, ArrowUp: 2, ArrowLeft: -2, ArrowDown: -2, PageUp: 16, PageDown: -16 }[e.key]
