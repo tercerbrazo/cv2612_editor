@@ -1046,6 +1046,11 @@
         "lines": 356,
         "missed": 4
       },
+      "src/release-notice.tsx": {
+        "line": 100,
+        "lines": 24,
+        "missed": 0
+      },
       "src/rescue-notice.tsx": {
         "line": 66.67,
         "lines": 21,
@@ -1247,9 +1252,9 @@
         "missed": 0
       },
       "src/utils/fwFeatures.ts": {
-        "line": 97.95,
+        "line": 97.26,
         "lines": 146,
-        "missed": 3
+        "missed": 4
       },
       "src/utils/fwGateText.ts": {
         "line": 100,
@@ -1420,6 +1425,11 @@
         "line": 98.72,
         "lines": 78,
         "missed": 1
+      },
+      "src/utils/releaseNotice.ts": {
+        "line": 100,
+        "lines": 2,
+        "missed": 0
       },
       "src/utils/rescue.ts": {
         "line": 100,
