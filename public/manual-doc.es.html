@@ -235,8 +235,8 @@
 
 <section id="module">
   <h2><span class="silk num"></span>El CV2612</h2>
-  <p class="lede prose">Un microcontrolador lee tus <a class="g" href="#g-cv">CV</a>, tu MIDI y las perillas, y maneja el YM2612.</p>
-<div class="diagram"><svg viewBox="0 0 760 226" style="width:100%;max-width:760px;height:auto" role="img" aria-label="Diagrama de bloques: entradas al microcontrolador, al YM2612, a las salidas">
+  <p class="lede prose">Un microcontrolador lee tus <a class="g" href="#g-cv">CV</a>, tu MIDI y las perillas, y maneja el YM2612; una etapa de amplificación lleva los dos canales del chip a <b>OUT 1</b> y <b>OUT 2</b>.</p>
+<div class="diagram"><svg viewBox="0 0 760 226" style="width:100%;max-width:760px;height:auto" role="img" aria-label="Diagrama de bloques: entradas al microcontrolador, al YM2612, y por el amplificador a las salidas">
     <g font-family="var(--f-body)" font-size="13" fill="var(--ink)">
       <g font-family="var(--f-mono)" font-size="12">
         <rect x="10" y="14" width="150" height="30" rx="4" fill="var(--panel)" stroke="var(--rule)"/><text x="85" y="34" text-anchor="middle">V/OCT · GATE</text>
@@ -251,11 +251,14 @@
       <rect x="265" y="64" width="170" height="90" rx="6" fill="var(--ink)"/>
       <text x="350" y="100" text-anchor="middle" fill="var(--paper)" font-weight="700">Microcontrolador</text>
       <text x="350" y="120" text-anchor="middle" fill="var(--paper)" font-size="12">play modes · morph · LED</text>
-      <path d="M435 109H475" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
-      <rect x="478" y="64" width="130" height="90" rx="6" fill="var(--brand)"/>
-      <text x="543" y="100" text-anchor="middle" fill="var(--pure-white)" font-weight="700">YM2612</text>
-      <text x="543" y="120" text-anchor="middle" fill="var(--pure-white)" font-size="12">6 voces × 4 op.</text>
-      <path d="M608 94H700" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/><path d="M608 124H700" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
+      <path d="M435 109H459" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
+      <rect x="462" y="64" width="124" height="90" rx="6" fill="var(--brand)"/>
+      <text x="524" y="100" text-anchor="middle" fill="var(--pure-white)" font-weight="700">YM2612</text>
+      <text x="524" y="120" text-anchor="middle" fill="var(--pure-white)" font-size="12">6 voces × 4 op.</text>
+      <path d="M586 94H609" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/><path d="M586 124H609" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
+      <rect x="612" y="64" width="64" height="90" rx="6" fill="var(--ink)"/>
+      <text x="644" y="113" text-anchor="middle" fill="var(--paper)" font-weight="700">Amp</text>
+      <path d="M676 94H702" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/><path d="M676 124H702" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
       <text x="706" y="98" font-family="var(--f-mono)" font-size="12">OUT 1</text><text x="706" y="128" font-family="var(--f-mono)" font-size="12">OUT 2</text>
     </g></svg></div>
   <figure class="diagram concepts">
