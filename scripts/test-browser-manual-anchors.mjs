@@ -71,6 +71,14 @@ for (const path of [LEGACY_DOCS_PATH, `${LEGACY_DOCS_PATH}/`]) {
     ),
   )
 }
+// a title here is drawn as a tooltip over the whole page
+assert.deepEqual(
+  await js(
+    `(({ title, dataset, ariaLabel }) => [title, dataset.title ?? '', ariaLabel])(document.querySelector('iframe.manual-frame'))`,
+  ),
+  ['', '', 'Docs'],
+  'the docs frame has a name but no tooltip',
+)
 assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
   `ok - ${checked} tutorial section links on ${SCREENS.length} screens land on their heading`,

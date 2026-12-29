@@ -348,10 +348,11 @@ const App = () => {
         </section>
       </div>
       {activeView === 'manual' && (
+        // biome-ignore lint/a11y/useIframeTitle: TooltipLayer would show a title over the whole page; aria-label names it
         <iframe
           ref={manualFrame}
           className="manual-frame"
-          title="Docs"
+          aria-label="Docs"
           src={manualSrc}
         />
       )}
