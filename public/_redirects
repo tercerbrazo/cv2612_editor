@@ -4,3 +4,5 @@
 /system/  /index.html  200!
 /manual   /index.html  200!
 /manual/  /index.html  200!
+/docs     /index.html  200!
+/docs/    /index.html  200!

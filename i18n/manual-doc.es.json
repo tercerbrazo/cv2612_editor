@@ -75,7 +75,7 @@
  "<a href=\"#glossary\">Glossary</a>": "<a href=\"#glossary\">Glosario</a>",
  "<a href=\"#reading\">Further reading</a>": "<a href=\"#reading\">Para leer más</a>",
  "Tutorial under construction: some sections may be incomplete or change.": "Tutorial en construcción: puede tener secciones incompletas o cambiar.",
- "<img class=\"logo\" src=\"logo.svg\" alt=\"Tercer Brazo\">\n    <span class=\"silk\">Tutorial · Manual <span data-fw=\"version\"></span></span>": "<img class=\"logo\" src=\"logo.svg\" alt=\"Tercer Brazo\">\n    <span class=\"silk\">Tutorial · Manual <span data-fw=\"version\"></span></span>",
+ "<img class=\"logo\" src=\"logo.svg\" alt=\"Tercer Brazo\">\n    <span class=\"silk\">Tutorial · Docs <span data-fw=\"version\"></span></span>": "<img class=\"logo\" src=\"logo.svg\" alt=\"Tercer Brazo\">\n    <span class=\"silk\">Tutorial · Docs <span data-fw=\"version\"></span></span>",
  "A 6-voice, 4-operator FM synthesizer for Eurorack, built on the chip of the Sega Mega Drive / Genesis. Four scenes you blend with one knob, CV, <a class=\"g\" href=\"#g-gate\">gate</a> and MIDI.": "Sintetizador FM de 6 voces y 4 operadores para Eurorack, con el chip de la Sega Mega Drive / Genesis. Cuatro escenas que se funden con una perilla, CV, <a class=\"g\" href=\"#g-gate\">gate</a> y MIDI.",
  "Width": "Ancho",
  "Depth": "Profundidad",

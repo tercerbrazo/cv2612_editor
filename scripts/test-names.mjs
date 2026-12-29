@@ -50,7 +50,7 @@ assert.deepEqual(
   'the editor menu lists the modes in the tutorial lab order',
 )
 const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
-const helpAnchor = app.match(/MANUAL_PATH\}#([\w-]+)/)?.[1]
+const helpAnchor = app.match(/DOCS_PATH\}#([\w-]+)/)?.[1]
 assert.ok(helpAnchor, 'the Modulation ? links to a tutorial section')
 assert.ok(
   manual.includes(`id="${helpAnchor}"`),

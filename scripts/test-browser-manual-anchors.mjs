@@ -1,6 +1,10 @@
 // A link to a tutorial section opens with that section's heading at the top, not screens short of it.
 import assert from 'node:assert/strict'
-import { MANUAL_FILE } from '../src/use-hash-view.ts'
+import {
+  DOCS_PATH,
+  LEGACY_DOCS_PATH,
+  MANUAL_FILE,
+} from '../src/use-hash-view.ts'
 import { sleep, startBrowser, until } from './browser-harness.mjs'
 
 const b = await startBrowser({
@@ -58,6 +62,15 @@ assert.deepEqual(
   [],
   `sections that land off their heading:\n${off.join('\n')}`,
 )
+// links shared before the rename: the section opens and the URL turns into the new one
+for (const path of [LEGACY_DOCS_PATH, `${LEGACY_DOCS_PATH}/`]) {
+  await cdp('Page.navigate', { url: `${b.origin}${path}#mod` })
+  await until(`${path}#mod opening the docs at #mod`, () =>
+    js(
+      `(location.pathname + location.hash === ${JSON.stringify(`${DOCS_PATH}#mod`)} && document.querySelector('iframe.manual-frame')?.contentWindow.location.hash === '#mod') || null`,
+    ),
+  )
+}
 assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
   `ok - ${checked} tutorial section links on ${SCREENS.length} screens land on their heading`,

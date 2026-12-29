@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MANUAL_FILE, MANUAL_PATH } from '../src/use-hash-view.ts'
+import { DOCS_PATH, MANUAL_FILE } from '../src/use-hash-view.ts'
 import {
   changelogUrl,
   DEFAULT_LANG,
@@ -184,7 +184,7 @@ const problems = []
 const played = {}
 
 // a fresh profile in a Spanish browser gets English
-await cdp('Page.navigate', { url: `${b.origin}${MANUAL_PATH}${SECTION}` })
+await cdp('Page.navigate', { url: `${b.origin}${DOCS_PATH}${SECTION}` })
 await until('the editor', () =>
   js(`!!document.querySelector('.app-header') || null`),
 )
@@ -212,7 +212,7 @@ assert.equal(await saved(), null, 'the default is not written as a choice')
 
 for (const lang of ['es', 'en']) {
   // a click on the other language: the tutorial reloads at the same section
-  await cdp('Page.navigate', { url: `${b.origin}${MANUAL_PATH}${SECTION}` })
+  await cdp('Page.navigate', { url: `${b.origin}${DOCS_PATH}${SECTION}` })
   await tutorialIn(OTHER[lang], SECTION)
   await js(
     `document.querySelector('.lang-switch input[value="${lang}"]').click()`,
@@ -274,7 +274,7 @@ for (const lang of ['es', 'en']) {
       deviceScaleFactor: 1,
       mobile: false,
     })
-    for (const tab of ['/', MANUAL_PATH, '/system']) {
+    for (const tab of ['/', DOCS_PATH, '/system']) {
       await cdp('Page.navigate', { url: `${b.origin}${tab}` })
       await until(`${tab} at ${width}`, () =>
         js(`!!document.querySelector('.lang-switch') || null`),
@@ -289,7 +289,7 @@ for (const lang of ['es', 'en']) {
         3000,
       ).catch(() => overflow())
       problems.push(...over.map((o) => `${lang} ${tab} ${width}px: ${o}`))
-      if (width === 1400 && tab === MANUAL_PATH) {
+      if (width === 1400 && tab === DOCS_PATH) {
         await tutorialIn(lang)
         await shot(`header-${lang}`)
       }
@@ -331,7 +331,7 @@ for (const lang of ['es', 'en']) {
 }
 
 // the keyboard: one tab stop, the arrows move the choice and save it
-await cdp('Page.navigate', { url: `${b.origin}${MANUAL_PATH}` })
+await cdp('Page.navigate', { url: `${b.origin}${DOCS_PATH}` })
 await until('the switch', () => switchState())
 await js(`document.querySelector('.lang-switch input:checked').focus()`)
 for (const [k, code, want] of [

@@ -1,9 +1,9 @@
 // Shareable sections: a 🔗 on every heading copies the link; the editor around the iframe mirrors the hash.
 import { tr } from './lang.js'
 (() => {
-  const MANUAL_ROUTE = '/manual'
+  const DOCS_ROUTE = '/docs'
   const inEditor = window.parent !== window
-  const linkTo = (id) => `${(inEditor ? window.parent : window).location.origin}${MANUAL_ROUTE}#${id}`
+  const linkTo = (id) => `${(inEditor ? window.parent : window).location.origin}${DOCS_ROUTE}#${id}`
   const toast = (msg) => {
     const el = Object.assign(document.createElement('div'), { className: 'anchor-toast', role: 'status', textContent: msg })
     document.body.append(el)

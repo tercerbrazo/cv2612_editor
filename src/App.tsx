@@ -25,13 +25,14 @@ import { inertIf, TabNotice, useReadOnly } from './tab-notice'
 import { TooltipLayer } from './tooltip'
 import {
   ADMIN_HASH,
+  DOCS_PATH,
   isManualPage,
   isSystemPage,
   MANUAL_FILE,
-  MANUAL_PATH,
   manualSectionUrl,
   SYSTEM_PATH,
   takeLegacyAdminTab,
+  takeLegacyDocsPath,
   useAdmin,
 } from './use-hash-view'
 import { BUG_QUERY, EDITOR_REPO, FIRMWARE_REPO } from './utils/bugReport'
@@ -46,6 +47,7 @@ const SystemPage = lazy(() => import('./flasher/SystemPage'))
 
 // before the first render: old #programmer / #monitor links land on #admin
 const LEGACY_TAB = takeLegacyAdminTab()
+takeLegacyDocsPath()
 
 // the brand mark from the panel drawing; the tutorial uses the same file
 const LOGO_FILE = '/logo.svg'
@@ -96,7 +98,7 @@ const Settings = () => {
 const TAB_LABEL = {
   editor: 'Editor',
   system: 'System',
-  manual: 'Manual',
+  manual: 'Docs',
   monitor: 'Monitor',
 } as const
 type Tab = keyof typeof TAB_LABEL
@@ -104,13 +106,13 @@ type Tab = keyof typeof TAB_LABEL
 const TAB_PATH: Partial<Record<Tab, string>> = {
   editor: '/',
   system: SYSTEM_PATH,
-  manual: MANUAL_PATH,
+  manual: DOCS_PATH,
 }
 
 // the tutorial section the URL names, if the URL is the tutorial's
 const manualAt = () =>
   isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''
-// logo left, work areas centred, ES|EN and the ☰ menu right (Manual in it; Monitor too for admin)
+// logo left, work areas centred, ES|EN and the ☰ menu right (Docs in it; Monitor too for admin)
 const BugReportHost = () => {
   const { open } = useSnapshot(bugUi)
   if (!open) return null
@@ -215,7 +217,7 @@ const Header = ({
     </header>
   )
 }
-// centred in the header; Manual and Monitor sit on its right
+// centred in the header; Docs and Monitor are in the ☰ menu
 const AREAS: Tab[] = ['editor', 'system']
 
 const App = () => {
@@ -247,7 +249,7 @@ const App = () => {
       )
       if (url) history.replaceState(null, '', url)
     }
-    // a section link pasted while already on /manual is a same-document hash change: pass it in
+    // a section link pasted while already on /docs is a same-document hash change: pass it in
     const onHash = () => {
       const frame = manualFrame.current?.contentWindow
       if (
@@ -288,7 +290,7 @@ const App = () => {
   const openManualAt = (section: string) => {
     setManualSrc(docFile(MANUAL_FILE, lang) + section)
     open('manual')
-    history.replaceState(null, '', MANUAL_PATH + section)
+    history.replaceState(null, '', DOCS_PATH + section)
   }
 
   return (
@@ -324,7 +326,7 @@ const App = () => {
             Modulation
             <a
               className="help"
-              href={`${MANUAL_PATH}#mod`}
+              href={`${DOCS_PATH}#mod`}
               onClick={(ev) => {
                 ev.preventDefault()
                 openManualAt('#mod')
@@ -349,7 +351,7 @@ const App = () => {
         <iframe
           ref={manualFrame}
           className="manual-frame"
-          title="Manual"
+          title="Docs"
           src={manualSrc}
         />
       )}

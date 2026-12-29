@@ -15,7 +15,7 @@ Edge: firmware updates need MIDI SysEx access, and the ISP flasher needs Web Ser
 |---|---|
 | `/` | Patch editor: module settings and X/Y/Z bindings, four patches × six voices, operators, envelopes, LFO, sequencer. Instrument library with ▶ preview on an emulated YM2612, MIDI In to play the edited instrument from a keyboard, import of `.dmp`, `.tfi`, `.vgi` and `.fui`, export, share links |
 | `/system` | Firmware update over MIDI (SysEx bootloader) or ISP, calibration, and the instrument bank that the config-mode dial selects |
-| `/manual` | The tutorial, with interactive FM labs |
+| `/docs` | The tutorial, with interactive FM labs |
 | `#admin` | Monitor: live telemetry and the calibration wizard, for bench work |
 
 The editor keeps its state in the browser (`localStorage`); share links carry one instrument.
@@ -63,7 +63,7 @@ locally. `yarn check:netlify` builds `HEAD` the same way; run it before pushing.
 - **Emulator**: `src/audio/opn2.wasm` (Nuked OPN2) renders the instrument ▶ preview through
   `src/audio/opn2Core.ts`; `src/audio/ym2612.js` holds the envelope model, resampler and loudness
   meter that the editor and the tutorial share.
-- **Tutorial** (`/manual`): plain JS and CSS under `public/manual-doc/`, loaded by
+- **Tutorial** (`/docs`; the old `/manual` still opens it): plain JS and CSS under `public/manual-doc/`, loaded by
   `public/manual-doc.html` without Vite. It gets copies of the chip engine from
   `scripts/gen-manual-engine.mjs`; its `#fw-data` block (modes, chords, scales, LED timings) and
   `#theme-tokens` styles are written by the firmware repo's `gen_manual_data.py --inject`.

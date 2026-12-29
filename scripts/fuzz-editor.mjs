@@ -986,7 +986,7 @@ async function session(seed) {
       2,
       'tab',
       async () => {
-        const t = pick(['System', 'Manual', 'Editor', 'Editor'])
+        const t = pick(['System', 'Docs', 'Editor', 'Editor'])
         const tab = `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(t)})`
         await js(watchClick(tab))
         const ok = await click(tab)

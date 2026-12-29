@@ -750,11 +750,11 @@ ok(
   const pairs = hex.length === 3 ? [...hex].map((c) => c + c) : hex.match(/../g)
   const BRIGHT = `rgb(${pairs.map((h) => Number.parseInt(h, 16)).join(', ')})`
   const boxes = new Map()
-  for (const view of ['System', 'Manual', 'Editor']) {
+  for (const view of ['System', 'Docs', 'Editor']) {
     await toView(view)
     const h = await header()
     assert.deepEqual(h.current, [view], `${view}: aria-current on it alone`)
-    const tab = h.looks.find((l) => l.name !== view && l.name !== 'Manual')
+    const tab = h.looks.find((l) => l.name !== view && l.name !== 'Docs')
     for (const l of h.looks) {
       const active = l.name === view
       assert.equal(
@@ -803,7 +803,7 @@ ok(
     'Rubik, self-hosted and at weight 400, letters the section titles, X/Y/Z, voices and scenes',
   )
   const USER_ITEMS = [
-    'Manual',
+    'Docs',
     'Release notes',
     'Report a bug',
     'Editor source on GitHub',
@@ -999,7 +999,7 @@ ok(
   await toView('Editor')
   await js(`location.hash = ''`)
   ok(
-    'header: Editor | System centred, bold, bright and underlined only when active, aria-current follows the view, Manual in ☰, no MIDI control in it; the MIDI bar and System output row stay put; ☰ for everyone with Manual, release notes, bug report and the public repo, Monitor in it for admin only, a menu button (↓, End, Escape, Enter); ES|EN within 70px then ☰ last, no overlap at 1400 and 1100 px',
+    'header: Editor | System centred, bold, bright and underlined only when active, aria-current follows the view, Docs in ☰, no MIDI control in it; the MIDI bar and System output row stay put; ☰ for everyone with Docs, release notes, bug report and the public repo, Monitor in it for admin only, a menu button (↓, End, Escape, Enter); ES|EN within 70px then ☰ last, no overlap at 1400 and 1100 px',
   )
 }
 
@@ -2054,7 +2054,7 @@ ok(
     await js(`window.__stayed === true`),
     'the ? does not reload the page',
   )
-  assert.equal(await js(`location.pathname + location.hash`), '/manual#mod')
+  assert.equal(await js(`location.pathname + location.hash`), '/docs#mod')
   const frameHash = `document.querySelector('iframe.manual-frame').contentWindow.location.hash`
   await js(`location.hash = '#feedback'`)
   await until('a pasted section reaching the tutorial', () =>
@@ -2062,7 +2062,7 @@ ok(
   )
   await js(`${frameHash} = '#algoritmos'`)
   await until('the section the tutorial reports, in the URL', () =>
-    js(`location.pathname + location.hash === '/manual#algoritmos' || null`),
+    js(`location.pathname + location.hash === '/docs#algoritmos' || null`),
   ).catch(async (e) => {
     const at = await js(`[location.pathname + location.hash, ${frameHash}]`)
     throw new Error(`${e.message}; editor at ${at[0]}, tutorial at ${at[1]}`)
@@ -2075,7 +2075,7 @@ ok(
   )
   assert.equal(await js(activeView), 'System', '#programmer opens System')
   ok(
-    'on /manual a pasted section scrolls the tutorial and its section lands in the URL; #programmer becomes #admin on System',
+    'on /docs a pasted section scrolls the tutorial and its section lands in the URL; #programmer becomes #admin on System',
   )
   await js(`location.hash = ''`)
   await toView('Editor')
@@ -3891,7 +3891,7 @@ ok(
   assert.deepEqual(
     unCached,
     [],
-    `the PWA does not precache, so /manual offline lacks: ${unCached}`,
+    `the PWA does not precache, so /docs offline lacks: ${unCached}`,
   )
   // whatever a stylesheet pulls by url() (the Rubik font) must be precached too, or offline it falls back
   const cssFiles = [
@@ -6462,7 +6462,7 @@ ok(
     [TITLE.liveOn],
     'Live switched on: the notice says what it does',
   )
-  for (const name of ['System', 'Manual', 'Editor']) {
+  for (const name of ['System', 'Docs', 'Editor']) {
     await toTab(name)
     await js('window.scrollTo(0, document.documentElement.scrollHeight)')
     await settle(`${name} scrolled`)
@@ -6922,7 +6922,7 @@ ok(
   await pick(2, 1)
   await settle('a pick with Live off')
   assert.equal((await sent()).length, 1, 'Live switched off sends nothing')
-  for (const name of ['System', 'Manual', 'Editor']) {
+  for (const name of ['System', 'Docs', 'Editor']) {
     await toTab(name)
     assert.equal(await badge(), null, `Live off: no LIVE badge on ${name}`)
   }
@@ -7762,10 +7762,10 @@ ok(
       },
     ],
     [
-      'Manual',
+      'Docs',
       async () => {
         await fresh()
-        await toView('Manual')
+        await toView('Docs')
         // sections parse before the labs' modules run and fill their buttons: wait for load
         await until('the tutorial, its labs running', () =>
           js(tutorialLoaded()),
@@ -7853,7 +7853,7 @@ ok(
       await size(900)
       await reach()
       await sleep(300)
-      const tutorial = name === 'Manual'
+      const tutorial = name === 'Docs'
       if (tutorial)
         await js(
           `(() => { const f = document.querySelector('iframe'); f.style.height = f.contentDocument.documentElement.scrollHeight + 'px' })()`,
