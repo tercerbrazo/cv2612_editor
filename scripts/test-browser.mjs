@@ -103,6 +103,7 @@ import {
   selectOption,
   servesBuild,
 } from './browser-harness.mjs'
+import { defaultAsks, publicOffer, shippedCatalog } from './catalog-expect.mjs'
 import { FACTORY_JSON, FACTORY_SOUNDS } from './factory-bank.mjs'
 import {
   randomFurnace,
@@ -454,6 +455,19 @@ const js = async (expression) => {
       `page threw: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`,
     )
   return r.result.value
+}
+// the reset tick on the default image: present exactly when the shipped catalog says it asks
+const ACK = `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]')`
+const ackIfAsked = async (route) => {
+  const asks = defaultAsks(route)
+  assert.equal(
+    await js(`!!${ACK}`),
+    asks,
+    asks
+      ? 'the default stable asks before it may reset the memory'
+      : 'the default stable asks to reset with no newer layout offered',
+  )
+  if (asks) await js(`${ACK}.click()`)
 }
 // the scroll event lands a frame later and closes any tooltip, so let it pass before pointing
 // null unless the element is laid out and on top at its centre: a hidden one would get a click at 0,0
@@ -1178,20 +1192,8 @@ ok(
 
 // System > Flash firmware: beside the release select, a link to that release's changelog section
 {
-  const releases = parseCatalog(
-    JSON.parse(
-      readFileSync(
-        new URL('../public/firmware/manifest.json', import.meta.url),
-        'utf8',
-      ),
-    ),
-  ).firmwares.filter((f) => f.autoEnter)
-  const stable = releases.find((f) => !f.dev)
-  const beta = releases.find((f) => f.dev)
-  assert.ok(
-    stable && beta && releases.indexOf(beta) < releases.indexOf(stable),
-    'the catalog has a stable and a newer beta to offer',
-  )
+  const wantOffer = publicOffer('midi')
+  const releases = shippedCatalog().firmwares.filter((f) => f.autoEnter)
   const select = `document.querySelector('.flasher.firmware select')`
   await cdp('Page.navigate', { url: `${ORIGIN}/system` })
   await until('the release select', () =>
@@ -1202,15 +1204,12 @@ ok(
   )
   assert.deepEqual(
     offered,
-    [
-      [stable.id, stable.label],
-      [beta.id, `${beta.label} · beta`],
-    ],
-    'the public select offers the newest stable, then the newest beta, marked',
+    wantOffer.map((f) => [f.id, f.dev ? `${f.label} · beta` : f.label]),
+    'the public select offers the newest stable, then the newest beta if newer, marked',
   )
   assert.equal(
     await js(`${select}.value`),
-    stable.id,
+    wantOffer[0].id,
     'the stable is the default',
   )
   // Report a bug (☰): a form in the editor, the module firmware prefilled, posted to Netlify
@@ -1286,7 +1285,8 @@ ok(
     js(`!document.querySelector('.bug-report') || null`),
   )
   const link = `${select}.nextElementSibling?.querySelector('a.changelog')`
-  for (const f of [beta, stable]) {
+  // each offered release, the default last so the page ends as it started
+  for (const f of [...wantOffer].reverse()) {
     await js(
       `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(f.id)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
     )
@@ -2737,7 +2737,7 @@ ok(
         `Object.values(JSON.parse(localStorage.getItem(${SK.lastState})).library).find((e) => e.name === ${JSON.stringify(name)})?.id ?? null`,
       )
     const notice = () =>
-      js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+      js(`document.querySelector('.say-notice')?.textContent ?? ''`)
     const openAdd = async (i) => {
       await click(`${SLOT(i)}.querySelector('button.add')`)
       await until(`the popup on position ${i + 1}`, () =>
@@ -4192,10 +4192,8 @@ ok(
   await unfold()
   await setSel('.system-midi select', 'out1')
   await setSel('select[aria-label="Bank position 1"]', 'sys_slap_bass')
-  // unknown module: the default stable asks first, a newer-layout beta being offered beside it
-  await js(
-    `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]').click()`,
-  )
+  // unknown module: the default stable asks first only if a newer-layout beta is offered beside it
+  await ackIfAsked('midi')
   await until('Flash enabled', () =>
     js(`${button(flashLabel('midi'))}?.disabled === false || null`),
   )
@@ -4655,7 +4653,7 @@ ok(
   )
   const text = await until('the link notice', () =>
     js(
-      `[...document.querySelectorAll('.share-notice')].map((e) => e.textContent).join(' ') || null`,
+      `[...document.querySelectorAll('.say-notice')].map((e) => e.textContent).join(' ') || null`,
     ),
   )
   assert.match(
@@ -4726,7 +4724,7 @@ ok(
   await currentAction(PATCH_LIB, 'share link')
   const patchLink = await copied(2)
   assert.match(
-    await js(`document.querySelector('.share-notice')?.textContent ?? ''`),
+    await js(`document.querySelector('.say-notice')?.textContent ?? ''`),
     /Link copied: patch /,
   )
   const source = state1.patches[state1.pid]
@@ -4808,7 +4806,7 @@ ok(
       js(`window.__copied.length >= ${n} ? window.__copied[${n - 1}] : null`),
     )
   const noticeText = () =>
-    js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+    js(`document.querySelector('.say-notice')?.textContent ?? ''`)
   const gridCell = (sid, cid) =>
     `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
   const letter = (sid) =>
@@ -4959,7 +4957,7 @@ ok(
   )
   assert.match(await noticeText(), /^Pasted into scene C of /)
   assert.ok(
-    await js(`!!document.querySelector('.share-notice .card-action')`),
+    await js(`!!document.querySelector('.say-notice .card-action')`),
     'the notice offers Undo',
   )
 
@@ -4985,10 +4983,10 @@ ok(
   // the notice's Undo button does the same
   await openCard()
   await pasteInto(2)
-  await click(`document.querySelector('.share-notice .card-action')`)
+  await click(`document.querySelector('.say-notice .card-action')`)
   await backToBase('Undo restores scene C')
   assert.equal(
-    await js(`!!document.querySelector('.share-notice .card-action')`),
+    await js(`!!document.querySelector('.say-notice .card-action')`),
     false,
     'Undo is gone once used',
   )
@@ -5881,10 +5879,10 @@ ok(
   // broken files: the page says which file and why, and nothing changes
   const notice = () =>
     js(
-      `(() => { const n = document.querySelector('.share-notice'); return n && [n.classList.contains('error'), n.querySelector('span').textContent] })()`,
+      `(() => { const n = document.querySelector('.say-notice'); return n && [n.classList.contains('error'), n.querySelector('span').textContent] })()`,
     )
   const dismiss = () =>
-    js(`document.querySelector('.share-notice button')?.click()`)
+    js(`document.querySelector('.say-notice button')?.click()`)
   const broken = (name, text) => {
     const path = join(work, name)
     writeFileSync(path, text)
@@ -6444,7 +6442,7 @@ ok(
   // switching on says what Live does, once; a LIVE badge stays on every tab while it holds W
   const notices = () =>
     js(
-      `[...document.querySelectorAll('.share-notice span')].map((s) => s.textContent)`,
+      `[...document.querySelectorAll('.say-notice span')].map((s) => s.textContent)`,
     )
   const badge = () =>
     js(
@@ -6937,7 +6935,7 @@ ok(
     [TITLE.liveOn],
     'Live on again: the notice again',
   )
-  await click(`document.querySelector('.share-notice button')`)
+  await click(`document.querySelector('.say-notice button')`)
   await until('the notice closed by ×', async () =>
     (await notices()).length === 0 ? true : null,
   )
@@ -7053,10 +7051,8 @@ ok(
     `[...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Firmware').nextElementSibling.querySelector('select').value`,
   )
   const flashBtn = `[...document.querySelectorAll('.flasher .actions button.primary')].find((b) => b.textContent === ${JSON.stringify(flashLabel('midi'))})`
-  // unknown module: the default stable asks first, a newer-layout beta being offered beside it
-  await js(
-    `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]').click()`,
-  )
+  // unknown module: the default stable asks first only if a newer-layout beta is offered beside it
+  await ackIfAsked('midi')
   await until('Flash firmware enabled', () =>
     js(`${flashBtn} && !${flashBtn}.disabled || null`),
   )
@@ -7143,10 +7139,10 @@ ok(
       )
     const notice = () =>
       js(
-        `(() => { const n = document.querySelector('.share-notice'); return n && [n.classList.contains('error'), n.querySelector('span').textContent] })()`,
+        `(() => { const n = document.querySelector('.say-notice'); return n && [n.classList.contains('error'), n.querySelector('span').textContent] })()`,
       )
     const dismiss = () =>
-      js(`document.querySelector('.share-notice button')?.click()`)
+      js(`document.querySelector('.say-notice button')?.click()`)
     await click(
       `[...document.querySelectorAll('.flasher button.primary')].find((b) => b.textContent === 'Yes')`,
     )
@@ -7799,7 +7795,7 @@ ok(
           `document.querySelector('.scene-card button[aria-label="Paste into scene C"]').click()`,
         )
         await until('the Undo notice', () =>
-          js(`!!document.querySelector('.share-notice .card-action') || null`),
+          js(`!!document.querySelector('.say-notice .card-action') || null`),
         )
       },
     ],
@@ -7809,7 +7805,7 @@ ok(
         await open(null)
         await cdp('Page.navigate', { url: link('p=1.AAAA') })
         await until('the error notice', () =>
-          js(`!!document.querySelector('.share-notice.error') || null`),
+          js(`!!document.querySelector('.say-notice.error') || null`),
         )
       },
     ],
@@ -8401,7 +8397,7 @@ const openPage = async () => {
   // each open card by its own class: a scene card is also a patch card and an instrument card
   const CARDS = `[...document.querySelectorAll('.modal-content.instrument-card')].map((c) => '.' + [...c.classList].at(-1))`
   const notice = () =>
-    js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+    js(`document.querySelector('.say-notice')?.textContent ?? ''`)
   const BROWSE = `document.querySelector('button[title="${TITLE.browse}"]')`
   const pasteIn = async (text) => {
     await click(BROWSE)
@@ -8453,9 +8449,9 @@ const openPage = async () => {
     `document.querySelector('.scene-card button[aria-label="Paste into scene C"]')`,
   )
   await until('the paste notice with Undo', () =>
-    js(`!!document.querySelector('.share-notice .card-action') || null`),
+    js(`!!document.querySelector('.say-notice .card-action') || null`),
   )
-  await click(`document.querySelector('.share-notice .card-action')`)
+  await click(`document.querySelector('.say-notice .card-action')`)
   await until(
     'the scene back',
     async () => /^Undid: paste into scene C/.test(await notice()) || null,
@@ -9313,7 +9309,7 @@ const openPage = async () => {
   assert.ok(kit && band, 'fixture: Drum Kit and Band are in the preset file')
   const saved = () => js(`JSON.parse(localStorage.getItem(${SK.lastState}))`)
   const noticeText = () =>
-    js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+    js(`document.querySelector('.say-notice')?.textContent ?? ''`)
   const gridCell = (sid, cid) =>
     `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
   const setTl = (v) =>
@@ -9560,7 +9556,7 @@ const openPage = async () => {
 
   // Undo puts C back, the unsaved edit included, and tells the module
   await js('window.__sent = []')
-  await click(`document.querySelector('#browser .share-notice .card-action')`)
+  await click(`document.querySelector('#browser .say-notice .card-action')`)
   const undone = await until('C restored', async () => {
     const s = await saved()
     return JSON.stringify(s.patches[s.pid]) ===
@@ -9758,7 +9754,7 @@ const openPage = async () => {
   })
   const saved = () => js(`JSON.parse(localStorage.getItem(${SK.lastState}))`)
   const notice = () =>
-    js(`document.querySelector('.share-notice')?.textContent ?? ''`)
+    js(`document.querySelector('.say-notice')?.textContent ?? ''`)
   const gridCell = (sid, cid) =>
     `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
   const tlInput = `document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]`
