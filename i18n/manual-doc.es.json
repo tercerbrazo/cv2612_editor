@@ -50,7 +50,7 @@
  "The envelopes of the four operators": "Las envolventes de los cuatro operadores",
  "CV2612 Docs": "CV2612 Docs",
  "<a href=\"manual-doc.html\" hreflang=\"en\" lang=\"en\">English</a> · <a href=\"manual-doc.es.html\" hreflang=\"es\" lang=\"es\">Español</a>": "<a href=\"manual-doc.html\" hreflang=\"en\" lang=\"en\">English</a> · <a href=\"manual-doc.es.html\" hreflang=\"es\" lang=\"es\">Español</a>",
- "<a href=\"#top\">Cover</a>": "<a href=\"#top\">Portada</a>",
+ "<a href=\"#top\">Overview</a>": "<a href=\"#top\">Vista general</a>",
  "Understand": "Entender",
  "<a href=\"#fm\">What is FM synthesis?</a>": "<a href=\"#fm\">¿Qué es la síntesis FM?</a>",
  "<a href=\"#chip\">The YM2612 chip</a>": "<a href=\"#chip\">El chip YM2612</a>",
