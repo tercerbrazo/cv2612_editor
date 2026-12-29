@@ -55,15 +55,23 @@ export function saveTarget(
   fwTargetUi.problem = null
 }
 
-// a control of `id` is live only if the target knows it; else it says which firmware does
 // a locked control's tooltip: what it does, then why it is not sent
 export const gatedTitle = (what: string, locked: string | null): string =>
   locked ? `${what} ⚠ ${locked}` : what
 
-export function useParamGate(id: Param): string | null {
+// a control of `id` is live only if the target knows it; else it says which firmware does
+export const useParamGate = (id: Param): string | null =>
+  useSinceGate([PARAM_SINCE[id]])
+
+// a control that sends several things is live only if the target knows all of them
+export function useSinceGate(sinces: readonly Since[]): string | null {
   const target = useFwTarget()
-  const since = PARAM_SINCE[id] as Since
-  if (knows(target.version, since)) return null
+  const unknown = sinces.filter((s) => !knows(target.version, s))
+  // the newest of them: a release older than it would still lack something
+  const since = unknown.find(
+    (s) => s === 'next' || unknown.every((u) => u !== 'next' && knows(s, u)),
+  )
+  if (since === undefined) return null
   const needs =
     since === 'next'
       ? 'Needs a firmware not released yet'

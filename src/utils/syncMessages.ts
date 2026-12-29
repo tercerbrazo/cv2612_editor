@@ -150,10 +150,15 @@ const patchMessages = (patch: SoundPatch, prev?: SoundPatch): CcMessage[] => {
   return out
 }
 
+const bindMessage = (axis: BindingId, bi: number): CcMessage =>
+  cmd(BINDING_CMDS[axis], PARAM_INDEX_HI + bi)
+const unbindMessage = (axis: BindingId, bi: number): CcMessage =>
+  cmd(BINDING_CMDS[axis], bi)
+
 // binds only: the module adds them to whatever it holds, so CLEAR_BINDINGS goes first
 const bindingMessages = (bindings: State['bindings']): CcMessage[] =>
   bindings.flatMap((list, index) =>
-    list.map((bi) => cmd(BINDING_CMDS[index], PARAM_INDEX_HI + bi)),
+    list.map((bi) => bindMessage(index as BindingId, bi)),
   )
 
 const settingMessage = (id: SettingParam, val: number): CcMessage =>
@@ -191,6 +196,7 @@ const buildSyncMessages = (state: State): CcMessage[] => [
 export type { CcMessage, SoundPatch }
 export {
   bindingMessages,
+  bindMessage,
   buildStateMessages,
   buildSyncMessages,
   clearBindingsMessage,
@@ -201,4 +207,5 @@ export {
   seqStepMessage,
   settingMessage,
   settingsMessages,
+  unbindMessage,
 }

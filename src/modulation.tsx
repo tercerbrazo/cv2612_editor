@@ -1,10 +1,22 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
-import { bindAll, state, unbindAxis, updateParam, useParam } from './context'
+import {
+  applyBindingPreset,
+  bindAll,
+  state,
+  unbindAxis,
+  updateParam,
+  useParam,
+} from './context'
 import Dropdown from './dropdown'
-import { useParamGate } from './fwTargetStore'
+import { useParamGate, useSinceGate } from './fwTargetStore'
 import ModeDiagram from './mod-mode-diagram'
 import MorphMapView from './morph-map'
+import {
+  BINDING_PRESETS,
+  BINDING_PRESETS_SINCE,
+  type BindingPreset,
+} from './utils/bindingPresets'
 import { MOD_MODE_HINT } from './utils/modModes'
 import { BINDING_IDS } from './utils/moduleIds'
 import {
@@ -28,6 +40,63 @@ import { MORPH_PRESETS } from './utils/morphOptions.gen'
 import { XButton } from './x-button'
 
 const MODE_PARAMS = ['mmx', 'mmy', 'mmz'] as const satisfies SettingParam[]
+
+const replaces = (p: BindingPreset) =>
+  p.kit
+    ? 'Replaces the bindings and modes of X, Y and Z'
+    : `Replaces what ${Object.keys(p.axes).join(', ').toUpperCase()} drives and its mode`
+const GROUPS = [
+  ['X, Y and Z', true],
+  ['One axis', false],
+] as const
+
+// pick a preset, then apply: one deliberate step, the same as binding by hand
+const BindingPresets = () => {
+  const [pick, setPick] = React.useState(0)
+  const locked = useSinceGate(BINDING_PRESETS_SINCE)
+  const preset = BINDING_PRESETS[pick]
+  return (
+    <div className="col axis preset">
+      <div
+        className={`dropdown ${locked ? 'fw-locked' : ''}`}
+        data-title={locked ?? 'Binding presets'}
+        title={locked ? undefined : preset.hint}
+      >
+        {/* biome-ignore lint/a11y/noLabelWithoutControl: empty, keeps the select under the X/Y/Z ones; the button names it */}
+        <label />
+        <select
+          aria-label="Binding preset"
+          value={pick}
+          disabled={!!locked}
+          onChange={(ev) => setPick(Number(ev.target.value))}
+        >
+          {GROUPS.map(([label, kit]) => (
+            <optgroup key={label} label={label}>
+              {BINDING_PRESETS.map((p, i) =>
+                p.kit === kit ? (
+                  <option key={p.name} value={i} title={p.hint}>
+                    {p.name}
+                  </option>
+                ) : null,
+              )}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      <div className="bind-row">
+        <button
+          type="button"
+          className="apply"
+          disabled={!!locked}
+          title={`${preset.name}: ${replaces(preset)}. SAVE STATE keeps it in the module.`}
+          onClick={() => applyBindingPreset(preset)}
+        >
+          apply preset
+        </button>
+      </div>
+    </div>
+  )
+}
 // X/Y/Z: each axis's mode, and a button to bind parameters to it showing how many it drives
 const Modulation = () => {
   const snap = useSnapshot(state)
@@ -70,8 +139,7 @@ const Modulation = () => {
             <ModeDiagram id={MODE_PARAMS[i]} />
           </div>
         ))}
-        {/* keeps X/Y/Z on the Global grid's first three columns */}
-        <div className="col" />
+        <BindingPresets />
       </div>
       {learning !== undefined && (
         <p className="learn-hint">
