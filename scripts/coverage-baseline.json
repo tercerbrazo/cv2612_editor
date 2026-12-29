@@ -583,7 +583,7 @@
     "total": {
       "line": 89.92,
       "lines": 14817,
-      "missed": 1493
+      "missed": 1492
     },
     "files": {
       "src/App.tsx": {
@@ -654,6 +654,11 @@
       "src/bank-files.ts": {
         "line": 100,
         "lines": 34,
+        "missed": 0
+      },
+      "src/bug-report.tsx": {
+        "line": 100,
+        "lines": 82,
         "missed": 0
       },
       "src/card-actions.tsx": {

@@ -17,6 +17,13 @@ const ROOT = new URL('../', import.meta.url).pathname
 // [name, file, text, replacement, suites that must catch it]
 const MUTATIONS = [
   [
+    'bug report: a server error reads as sent',
+    'src/utils/bugReport.ts',
+    'if (!res.ok) throw',
+    'if (false) throw',
+    ['bug-report'],
+  ],
+  [
     'update check: none on load, so a hard reload keeps the old worker',
     'src/utils/appUpdate.ts',
     '  check()\n  every(check, UPDATE_CHECK_MS)',
