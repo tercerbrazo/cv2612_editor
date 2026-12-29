@@ -26,6 +26,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -86,6 +87,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -146,6 +148,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -206,6 +209,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -266,6 +270,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -326,6 +331,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -387,6 +393,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -448,6 +455,7 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
@@ -510,9 +518,79 @@
     "MOD_X_CC": 2,
     "MOD_Y_CC": 3,
     "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
     "PEDAL_CC": 64,
     "ALL_SOUND_OFF_CC": 120,
     "ALL_NOTES_OFF_CC": 123
+   },
+   "settingCcs": [
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    34,
+    35
+   ],
+   "commandCcs": [
+    101,
+    102,
+    103,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116
+   ]
+  },
+  "v2.9": {
+   "settingsChannel": 14,
+   "paramCcOffset": 9,
+   "params": [
+    "LFO",
+    "LR",
+    "AL",
+    "FB",
+    "AMS",
+    "FMS",
+    "AR",
+    "D1",
+    "SL",
+    "D2",
+    "RR",
+    "TL",
+    "MUL",
+    "DET",
+    "RS",
+    "AM"
+   ],
+   "performance": {
+    "MOD_W_CC": 1,
+    "MOD_X_CC": 2,
+    "MOD_Y_CC": 3,
+    "MOD_Z_CC": 4,
+    "GLOBAL_LFO_CC": 5,
+    "PEDAL_CC": 64,
+    "ALL_SOUND_OFF_CC": 120,
+    "ALL_NOTES_OFF_CC": 123,
+    "RESET_ALL_CONTROLLERS_CC": 121,
+    "LOCAL_CONTROL_CC": 122,
+    "OMNI_OFF_CC": 124,
+    "OMNI_ON_CC": 125,
+    "MONO_ON_CC": 126,
+    "POLY_ON_CC": 127
    },
    "settingCcs": [
     20,
@@ -604,9 +682,16 @@
    "MOD_X_CC": 2,
    "MOD_Y_CC": 3,
    "MOD_Z_CC": 4,
+   "GLOBAL_LFO_CC": 5,
    "PEDAL_CC": 64,
    "ALL_SOUND_OFF_CC": 120,
-   "ALL_NOTES_OFF_CC": 123
+   "ALL_NOTES_OFF_CC": 123,
+   "RESET_ALL_CONTROLLERS_CC": 121,
+   "LOCAL_CONTROL_CC": 122,
+   "OMNI_OFF_CC": 124,
+   "OMNI_ON_CC": 125,
+   "MONO_ON_CC": 126,
+   "POLY_ON_CC": 127
   }
  }
 }

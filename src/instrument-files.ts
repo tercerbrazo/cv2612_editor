@@ -5,6 +5,10 @@ import { importInstrumentFiles } from './import-instruments'
 import { downloadBlob, fileName } from './utils/download'
 import { libraryDmpFiles } from './utils/libraryFiles'
 import { INSTRUMENT_FILE_ACCEPT } from './utils/readInstrumentFile'
+import {
+  downloadRecallClip,
+  instrumentRecallMessages,
+} from './utils/recallClip'
 import { writeDmp } from './utils/writeDmp'
 
 export const importInstruments = () => {
@@ -27,6 +31,9 @@ export const exportInstrument = (inst: Instrument, name: string) =>
     }),
     `${fileName(name, 'instrument')}.dmp`,
   )
+
+export const exportInstrumentRecall = (inst: Instrument, name: string) =>
+  downloadRecallClip(instrumentRecallMessages(inst), name, 'instrument')
 
 export const exportLibrary = async () => {
   const zipWriter = new zip.ZipWriter(new BlobWriter('application/zip'))

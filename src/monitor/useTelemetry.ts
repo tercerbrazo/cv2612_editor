@@ -262,6 +262,10 @@ export const useTelemetry = () => {
       latestVoicesRef.current = f
       return
     }
+    if (f.type === 'identity') {
+      fwSeen.variant = f.stamp.variant
+      return
+    }
     if (f.type === 'patch') {
       // rotating channel_t snapshot: feeds the "Live patch" panel only
       patchChRef.current[f.channel] = { f, rt }

@@ -359,6 +359,22 @@ ok(
   ok(
     `Read module: in use -> ${m.app} + bootloader ${m.bootloader}, calibrated, brown-out off until flashed; virgin -> empty, 1 MHz, not calibrated`,
   )
+  // a test build reads with its variant, and its release line for the target
+  const variant = imageFromHex(
+    readFileSync(
+      new URL('./fixtures/variant-stamp.hex', import.meta.url),
+      'utf8',
+    ),
+  )
+  const t = START['in use, EESAVE off']()
+  await t.port.open({ baudRate: 38400 })
+  await flashFirmware(t.port, withBootloader(variant, BOOT).mem, noop, 'keep')
+  await t.port.close()
+  await t.port.open({ baudRate: 38400 })
+  const mt = await readModule(t.port, noop)
+  assert.equal(mt.app, 'v2.8-scene')
+  assert.deepEqual(mt.appStamp, { version: 'v2.8', variant: '-scene' })
+  ok(`Read module: a variant build -> ${mt.app}`)
 }
 
 // the Uno: a blank one does not answer as a programmer; loading the sketch fixes that

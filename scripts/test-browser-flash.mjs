@@ -238,6 +238,13 @@ try {
     'System: two paths, MIDI by default, the button named after its route; ICSP shows the two memory options, the calibration line and its tools; no bootloader option',
   )
 
+  // public page, unknown module: the default stable asks first, because a newer-layout beta is offered too
+  const ack = `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]')`
+  assert.ok(
+    await js(`!!${ack}`),
+    'the stable asks before it may reset the memory',
+  )
+  await click(ack)
   // a Uno without the programmer sketch: refused, nothing touched; then loaded from the page
   await setRig({ unoFlash: null })
   await click(button(flashLabel('icsp')))
@@ -457,11 +464,11 @@ try {
     async () => /Flashing over ICSP/.test(await status()) || null,
   )
   await js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'Editor').click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === 'Editor').click()`,
   )
   await js(`new Promise((r) => setTimeout(r, 1500))`)
   await js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent.trim() === 'System').click()`,
+    `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === 'System').click()`,
   )
   s = await done('the flash after the tab switch', 120000)
   assert.match(s, /✅ Firmware flashed/)

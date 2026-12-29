@@ -1,9 +1,13 @@
 // Which firmware the editor speaks to: the module has no MIDI out, so this is the best evidence at hand.
-import { FW_FIRST, type TargetVersion } from './fwFeatures.ts'
+import {
+  FW_FIRST,
+  isUnreleasedTarget,
+  type TargetVersion,
+} from './fwFeatures.ts'
 
 const VERSION_RE = /^v\d+\.\d+$/
 export const isTargetVersion = (v: unknown): v is TargetVersion =>
-  v === 'main' || (typeof v === 'string' && VERSION_RE.test(v))
+  isUnreleasedTarget(v) || (typeof v === 'string' && VERSION_RE.test(v))
 
 // kept in this browser; version null: an image without a version stamp
 export type SavedTarget = {
@@ -24,9 +28,9 @@ export function resolveTarget(
   saved: SavedTarget | null,
   stable: TargetVersion,
 ): Target {
-  // a main build reports the last release's number: the bench pick has to outrank it
-  if (saved?.version === 'main')
-    return { version: 'main', from: saved.from, unknown: false }
+  // an unreleased build reports the last release's number: picking or flashing it has to outrank that
+  if (saved && isUnreleasedTarget(saved.version))
+    return { version: saved.version, from: saved.from, unknown: false }
   if (typeof telemetry === 'string' && VERSION_RE.test(telemetry))
     return {
       version: telemetry as TargetVersion,

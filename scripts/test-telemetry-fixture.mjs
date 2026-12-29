@@ -30,6 +30,13 @@ const expected = (want) => {
       return { type: 'event', kind: want.kind, value: want.value }
     case 'P':
       return { type: 'patch', channel: want.channel, ch: want.ch }
+    case 'I': {
+      const [, major, minor, variant] = /^(\d+)\.(\d+)(.*)$/.exec(want.stamp)
+      return {
+        type: 'identity',
+        stamp: { version: `v${major}.${minor}`, variant },
+      }
+    }
   }
   throw new Error(`fixture frame type ${want.type}`)
 }
@@ -107,7 +114,7 @@ assert.equal(
   'an event kind the editor does not know logs as its number',
 )
 const types = [...new Set(fixture.frames.map((f) => f.type))].sort().join('')
-assert.equal(types, 'DEKPV', 'the fixture exercises every frame type')
+assert.equal(types, 'DEIKPV', 'the fixture exercises every frame type')
 console.log(
   `ok - ${fixture.frames.length} firmware-encoded frames (${types}) decode to what the firmware meant, whole and byte by byte; ${events.length} events log as text`,
 )

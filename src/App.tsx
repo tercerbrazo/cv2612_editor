@@ -1,14 +1,18 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { useSnapshot } from 'valtio'
+import { proxy, useSnapshot } from 'valtio'
+import { BugReportDialog } from './bug-report'
 import Channel from './channel'
 import { state } from './context'
 import Dropdown from './dropdown'
 import { PlayModeEnum } from './enums'
+import { FwGateNotice } from './fw-gate-notice'
 import { HelpLink, OpenManual } from './help-link'
 import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
+import { LangSwitch, langUi } from './lang-switch'
 import Midi from './midi'
 import Modulation from './modulation'
+import { MoreMenu } from './more-menu'
 import Patch, { LiveBadge } from './patch'
 import PatchCard from './patch-card'
 import { RescueNotice } from './rescue-notice'
@@ -31,6 +35,9 @@ import {
   takeLegacyAdminTab,
   useAdmin,
 } from './use-hash-view'
+import { BUG_QUERY, EDITOR_REPO, FIRMWARE_REPO } from './utils/bugReport'
+import { changelogUrl, docFile } from './utils/lang'
+import { VERSION } from './utils/version.gen'
 import { keyScope, viewUi } from './view-keys'
 import './styles.sass'
 
@@ -43,34 +50,13 @@ const LEGACY_TAB = takeLegacyAdminTab()
 
 // the brand mark from the panel drawing; the tutorial uses the same file
 const LOGO_FILE = '/logo.svg'
-
-const Header = ({ admin }: { admin: boolean }) => {
-  return (
-    <div className="two-cols">
-      <div className="col">
-        <img
-          alt=""
-          style={{ filter: 'invert(1)', margin: '19px 0' }}
-          src={LOGO_FILE}
-          height="42px"
-        />
-      </div>
-      <div className="col">
-        <h3 style={{ textAlign: 'right' }}>
-          CV2612 Editor
-          {admin && (
-            <span
-              className="admin-badge"
-              title="workshop tools: remove #admin from the URL to leave"
-            >
-              ADMIN
-            </span>
-          )}
-        </h3>
-      </div>
-    </div>
-  )
-}
+// /?bug (the release notes' link) opens the bug report on load
+const bugUi = proxy({
+  open: new URLSearchParams(location.search).has(BUG_QUERY),
+})
+// the panel's own CV2612 lettering, cut from the manual's panel drawing
+const NAME_FILE = '/cv2612-name.svg'
+const APP_NAME = 'CV2612'
 
 // on the operators' four columns: notes in, pitch, pitch shaping, levels
 const Settings = () => {
@@ -80,7 +66,7 @@ const Settings = () => {
         <Dropdown id="pm" />
         <Slider
           id="sp"
-          dataTitle="Spread: voices on the same note detune up to ± this many cents (0 = off)"
+          dataTitle="Spread: thickens the sound. Voices on the same note detune against each other, the outer ones up to ± this many cents. Heard in MONO, DUO, TRIO, CHORD and SEQ chords; 0 = off."
         />
         <Dropdown id="rc" />
       </div>
@@ -111,7 +97,7 @@ const Settings = () => {
 const TAB_LABEL = {
   editor: 'Editor',
   system: 'System',
-  manual: 'Tutorial',
+  manual: 'Manual',
   monitor: 'Monitor',
 } as const
 type Tab = keyof typeof TAB_LABEL
@@ -121,6 +107,117 @@ const TAB_PATH: Partial<Record<Tab, string>> = {
   system: SYSTEM_PATH,
   manual: MANUAL_PATH,
 }
+
+// the tutorial section the URL names, if the URL is the tutorial's
+const manualAt = () =>
+  isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''
+// logo left, work areas centred, ES|EN and the ☰ menu right (Manual in it; Monitor too for admin)
+const BugReportHost = () => {
+  const { open } = useSnapshot(bugUi)
+  if (!open) return null
+  const close = () => {
+    bugUi.open = false
+    const url = new URL(location.href)
+    url.searchParams.delete(BUG_QUERY)
+    history.replaceState(history.state, '', url)
+  }
+  return <BugReportDialog onClose={close} />
+}
+
+const Header = ({
+  admin,
+  active,
+  open,
+}: {
+  admin: boolean
+  active: Tab
+  open: (v: Tab) => void
+}) => {
+  const { lang } = useSnapshot(langUi)
+  const away = (href: string, label: string) => (
+    <a
+      href={href}
+      key={label}
+      role="menuitem"
+      tabIndex={-1}
+      target="_blank"
+      rel="noreferrer"
+    >
+      {label}
+    </a>
+  )
+  const link = (v: Tab, menuItem = false) => (
+    <a
+      href={TAB_PATH[v] ?? ADMIN_HASH}
+      key={v}
+      data-view={v}
+      role={menuItem ? 'menuitem' : undefined}
+      tabIndex={menuItem ? -1 : undefined}
+      className={active === v ? 'active' : undefined}
+      aria-current={active === v ? 'page' : undefined}
+      onClick={(ev) => {
+        ev.preventDefault()
+        open(v)
+      }}
+    >
+      {TAB_LABEL[v]}
+    </a>
+  )
+  return (
+    <header className="app-header">
+      <div className="header-start">
+        <span className="brand">
+          <img className="logo" alt="Tercer Brazo" src={LOGO_FILE} />
+          <span className="brand-rule" aria-hidden="true" />
+          <span className="app-name">
+            <img className="name" alt={APP_NAME} src={NAME_FILE} />
+            <a
+              className="app-version"
+              href={changelogUrl(undefined, lang)}
+              target="_blank"
+              rel="noreferrer"
+              title="What changed in each version"
+            >
+              {VERSION}
+            </a>
+          </span>
+        </span>
+        {admin && (
+          <span
+            className="admin-badge"
+            title="workshop tools: remove #admin from the URL to leave"
+          >
+            ADMIN
+          </span>
+        )}
+      </div>
+      <nav className="view-tabs" aria-label="Work areas">
+        {AREAS.map((v) => link(v))}
+      </nav>
+      <div className="header-end">
+        <LangSwitch />
+        <MoreMenu label="Menu" active={active === 'monitor'}>
+          {link('manual', true)}
+          {away(changelogUrl(undefined, lang), 'Release notes')}
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            data-ui="bug-report"
+            onClick={() => (bugUi.open = true)}
+          >
+            Report a bug
+          </button>
+          {away(EDITOR_REPO, 'Editor source on GitHub')}
+          {away(FIRMWARE_REPO, 'Firmware source on GitHub')}
+          {admin && link('monitor', true)}
+        </MoreMenu>
+      </div>
+    </header>
+  )
+}
+// centred in the header; Manual and Monitor sit on its right
+const AREAS: Tab[] = ['editor', 'system']
 
 const App = () => {
   const snap = useSnapshot(state)
@@ -133,10 +230,14 @@ const App = () => {
   useEffect(openSharedLinkOnce, [])
   // fixed at load: a src that followed the URL would reload the manual on every section change
   const manualFrame = useRef<HTMLIFrameElement>(null)
+  const { lang } = useSnapshot(langUi)
   const [manualSrc, setManualSrc] = useState(
-    () =>
-      `${MANUAL_FILE}${isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''}`,
+    () => `${docFile(MANUAL_FILE, lang)}${manualAt()}`,
   )
+  // another language reloads the tutorial at the section it shows
+  useEffect(() => {
+    setManualSrc(`${docFile(MANUAL_FILE, lang)}${manualAt()}`)
+  }, [lang])
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== location.origin) return
@@ -165,10 +266,9 @@ const App = () => {
     }
   }, [])
 
-  // one tab bar everywhere: Editor | System | Tutorial, plus the Monitor in admin mode
   const tabs: Tab[] = admin
-    ? ['editor', 'system', 'manual', 'monitor']
-    : ['editor', 'system', 'manual']
+    ? [...AREAS, 'manual', 'monitor']
+    : [...AREAS, 'manual']
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   viewUi.shown = activeView
   // System mounts on first visit and then stays: a flash runs on past a tab switch
@@ -187,14 +287,15 @@ const App = () => {
   }
   // in-app link to a tutorial section: the frame mounts with the tab, so it starts there, no reload
   const openManualAt = (section: string) => {
-    setManualSrc(MANUAL_FILE + section)
+    setManualSrc(docFile(MANUAL_FILE, lang) + section)
     open('manual')
     history.replaceState(null, '', MANUAL_PATH + section)
   }
 
   return (
     <OpenManual.Provider value={openManualAt}>
-      <Header admin={admin} />
+      <Header admin={admin} active={activeView} open={open} />
+      <BugReportHost />
       <LiveBadge toEditor={() => open('editor')} />
       <RescueNotice />
       <StorageNotice />
@@ -205,26 +306,12 @@ const App = () => {
       <InstrumentCard />
       <PatchCard />
       <SceneCard />
-      <nav className="view-tabs">
-        {tabs.map((v) => (
-          <a
-            href={TAB_PATH[v] ?? ADMIN_HASH}
-            key={v}
-            className={activeView === v ? 'active' : ''}
-            onClick={(ev) => {
-              ev.preventDefault()
-              open(v)
-            }}
-          >
-            {TAB_LABEL[v]}
-          </a>
-        ))}
-      </nav>
       <div
         style={{ display: activeView === 'editor' ? undefined : 'none' }}
         {...keyScope('editor')}
         {...inertIf(readOnly)}
       >
+        <FwGateNotice />
         <section className="panel midi-panel" {...keyScope('settings')}>
           <Midi />
         </section>
@@ -259,7 +346,7 @@ const App = () => {
         <iframe
           ref={manualFrame}
           className="manual-frame"
-          title="Tutorial"
+          title="Manual"
           src={manualSrc}
         />
       )}

@@ -8,8 +8,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import {
   appOnly,
   bootloaderFromHex,
+  flashedTarget,
   imageFromHex,
+  nextBuild,
   parseCatalog,
+  publicFirmwares,
   withBootloader,
 } from '../src/flasher/firmwareCatalog.ts'
 import {
@@ -17,6 +20,9 @@ import {
   BOOT_START,
   BOOT_VERSION,
 } from '../src/utils/bootProtocol.gen.ts'
+import { FW_STAMP_PREFIX } from '../src/utils/firmwareVersion.gen.ts'
+import { findFwStamps } from '../src/utils/fwStamp.ts'
+import { STAMP_SCAN } from '../src/utils/ispFlasher.ts'
 
 let passed = 0
 const ok = (name) => {
@@ -32,6 +38,27 @@ const hexLine = (addr, bytes) => {
 }
 
 const catalog = parseCatalog(JSON.parse(pub('manifest.json')))
+
+// Read module scans STAMP_SCAN bytes: every shipped image and the variant fixture stamp inside them
+{
+  const fixture = new URL('./fixtures/variant-stamp.hex', import.meta.url)
+  const images = [
+    ...catalog.firmwares.map((f) => [f.file, pub(f.file)]),
+    ['variant-stamp.hex', readFileSync(fixture, 'utf8')],
+  ]
+  for (const [name, hex] of images) {
+    const head = imageFromHex(hex).mem.subarray(0, STAMP_SCAN)
+    const text = new TextDecoder('latin1').decode(head)
+    assert.equal(
+      findFwStamps(text).length,
+      1,
+      `${name}: no stamp in the first ${STAMP_SCAN} B`,
+    )
+  }
+  ok(
+    `${images.length} images stamp within the ${STAMP_SCAN} B Read module scans`,
+  )
+}
 const bootHex = pub(catalog.bootloader)
 
 {
@@ -161,7 +188,98 @@ const bootHex = pub(catalog.bootloader)
     /invalid or empty/,
     'a manifest without the Uno sketch',
   )
+  const cat = (...firmwares) => ({ bootloader: 'b', uno: 'u', firmwares })
+  assert.throws(
+    () => parseCatalog(cat({ ...entry, next: 'yes' })),
+    /invalid catalog entry/,
+  )
+  assert.throws(
+    () => parseCatalog(cat({ ...entry, next: true }, { ...entry, next: true })),
+    /more than one next build/,
+  )
+  const test = { ...entry, id: 'dev-abc', next: true }
+  assert.equal(nextBuild(parseCatalog(cat(entry, test))), test)
+  assert.equal(nextBuild(parseCatalog(cat(entry))), null)
   ok('parseCatalog rejects malformed manifests')
+}
+
+{
+  const img = (stamp) => {
+    const mem = new Uint8Array(BOOT_START + 1024).fill(0xff)
+    if (stamp)
+      mem.set(new TextEncoder().encode(`${FW_STAMP_PREFIX}${stamp}\0`), 100)
+    return { mem, appBytes: BOOT_START, hasBootloader: false }
+  }
+  assert.equal(
+    flashedTarget(img('2.8'), { version: 'v2.8', next: true }),
+    'next',
+  )
+  assert.equal(flashedTarget(img('2.12'), { version: 'v2.8' }), 'v2.12')
+  assert.equal(flashedTarget(img(), { version: 'v2.6' }), 'v2.6')
+  assert.equal(flashedTarget(img(), null), null)
+  ok(
+    'a flash targets next for the test build, else its stamp, else the catalog',
+  )
+}
+
+{
+  const fw = (version, dev, extra = {}) => ({
+    id: `${version}-abc1234`,
+    version,
+    dev,
+    ...extra,
+  })
+  const ids = (list) => publicFirmwares(list).map((f) => f.version)
+  const b10 = fw('v2.10', true)
+  const b9 = fw('v2.9', true)
+  const s3 = fw('v2.3', false)
+  const s2 = fw('v2.2', false)
+  assert.deepEqual(
+    ids([b10, b9, s3, s2]),
+    ['v2.3', 'v2.10'],
+    'newest stable first, then the newest beta',
+  )
+  assert.deepEqual(
+    ids([s3, b9, s2]),
+    ['v2.3'],
+    'a beta older than the stable is not offered',
+  )
+  assert.deepEqual(ids([b9, s3]), ['v2.3', 'v2.9'])
+  assert.deepEqual(
+    ids([b10, b9]),
+    ['v2.10'],
+    'no stable: the newest beta alone',
+  )
+  assert.deepEqual(ids([s3, s2]), ['v2.3'], 'no beta: the newest stable alone')
+  assert.deepEqual(ids([]), [])
+  const devBuild = { id: 'dev-abc1234', version: 'v2.11', dev: true }
+  assert.deepEqual(
+    ids([devBuild, b9, s3]),
+    ['v2.3', 'v2.9'],
+    'a dev-<sha> build is never public',
+  )
+  assert.deepEqual(
+    ids([fw('v2.11', true, { next: true }), b9, s3]),
+    ['v2.3', 'v2.9'],
+    'the test build is never public',
+  )
+  const order = (...firmwares) => ({
+    bootloader: 'b',
+    uno: 'u',
+    firmwares: firmwares.map((f) => ({
+      label: f.id,
+      file: 'f.hex',
+      bytes: 1,
+      autoEnter: true,
+      eepromMagic: 0x2616,
+      ...f,
+    })),
+  })
+  assert.throws(() => parseCatalog(order(s2, s3)), /not newest first/)
+  assert.doesNotThrow(() => parseCatalog(order(b9, b9, s3)))
+  ok(
+    'public page: the newest stable, then the newest beta if newer; releases only; the catalog is newest first',
+  )
 }
 
 {

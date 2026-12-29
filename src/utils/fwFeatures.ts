@@ -6,6 +6,7 @@ import {
   ALL_SOUND_OFF_CC,
   CHANNELS_COUNT,
   DEFAULT_SETTINGS,
+  GLOBAL_LFO_CC,
   MOD_X_CC,
   MOD_Y_CC,
   MOD_Z_CC,
@@ -29,8 +30,12 @@ import { COMMANDS_CHANNEL } from './settingsCC.ts'
 export type FwVersion = `v${number}.${number}`
 // in firmware main, in no release yet: off for every target until a release names it
 export type Since = FwVersion | 'next'
-// 'main': a build of firmware main (bench, admin only), which knows everything here
-export type TargetVersion = FwVersion | 'main'
+// unreleased builds, which know everything here: 'main' (bench, admin only), 'next' (the catalog's test build)
+export const UNRELEASED_TARGETS = ['main', 'next'] as const
+export type UnreleasedTarget = (typeof UNRELEASED_TARGETS)[number]
+export type TargetVersion = FwVersion | UnreleasedTarget
+export const isUnreleasedTarget = (v: unknown): v is UnreleasedTarget =>
+  (UNRELEASED_TARGETS as readonly unknown[]).includes(v)
 
 // the first release; a module whose image carries no version stamp is taken as this one
 export const FW_FIRST: FwVersion = 'v2.0'
@@ -90,9 +95,17 @@ export const PERFORMANCE_SINCE = {
   MOD_X_CC: [MOD_X_CC, 'v2.0'],
   MOD_Y_CC: [MOD_Y_CC, 'v2.0'],
   MOD_Z_CC: [MOD_Z_CC, 'v2.0'],
+  GLOBAL_LFO_CC: [GLOBAL_LFO_CC, 'v2.0'],
   PEDAL_CC: [PEDAL_CC, 'v2.0'],
   ALL_SOUND_OFF_CC: [ALL_SOUND_OFF_CC, 'v2.0'],
   ALL_NOTES_OFF_CC: [ALL_NOTES_OFF_CC, 'v2.0'],
+  // no generated constant yet: test-fw-gate pins each number to the firmware source
+  RESET_ALL_CONTROLLERS_CC: [121, 'v2.9'],
+  LOCAL_CONTROL_CC: [122, 'v2.9'],
+  OMNI_OFF_CC: [124, 'v2.9'],
+  OMNI_ON_CC: [125, 'v2.9'],
+  MONO_ON_CC: [126, 'v2.9'],
+  POLY_ON_CC: [127, 'v2.9'],
 } as const satisfies Record<string, readonly [number, Since]>
 
 const VERSION_RE = /^v(\d+)\.(\d+)$/
@@ -103,7 +116,7 @@ const versionOrder = (v: FwVersion): number => {
 }
 
 export const knows = (target: TargetVersion, since: Since): boolean =>
-  target === 'main' ||
+  isUnreleasedTarget(target) ||
   (since !== 'next' && versionOrder(since) <= versionOrder(target))
 
 export type CcSource =

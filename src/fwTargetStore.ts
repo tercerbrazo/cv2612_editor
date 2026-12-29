@@ -56,6 +56,10 @@ export function saveTarget(
 }
 
 // a control of `id` is live only if the target knows it; else it says which firmware does
+// a locked control's tooltip: what it does, then why it is not sent
+export const gatedTitle = (what: string, locked: string | null): string =>
+  locked ? `${what} ⚠ ${locked}` : what
+
 export function useParamGate(id: Param): string | null {
   const target = useFwTarget()
   const since = PARAM_SINCE[id] as Since
@@ -64,5 +68,5 @@ export function useParamGate(id: Param): string | null {
     since === 'next'
       ? 'Needs a firmware not released yet'
       : `Needs module firmware ${since} or newer`
-  return `${needs}; the editor is set for ${target.version} (${TARGET_FROM_TEXT[target.from]}). Change it on the System page.`
+  return `${needs}; not sent while the editor is set for ${target.version}, ${TARGET_FROM_TEXT[target.from]}. Change it on the System page.`
 }

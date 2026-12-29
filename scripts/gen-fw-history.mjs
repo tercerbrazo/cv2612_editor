@@ -38,15 +38,26 @@ const constant = (text, name) => {
   return Number(m[1])
 }
 
-const PERFORMANCE = [
-  'MOD_W_CC',
-  'MOD_X_CC',
-  'MOD_Y_CC',
-  'MOD_Z_CC',
-  'PEDAL_CC',
-  'ALL_SOUND_OFF_CC',
-  'ALL_NOTES_OFF_CC',
-]
+// every CC the firmware names (`constexpr uint8_t *_CC`); a *_CC written any other way is refused, not skipped
+const performance = (text) => {
+  const found = Object.fromEntries(
+    [...text.matchAll(/constexpr uint8_t ([A-Z][A-Z0-9_]*_CC) = (\d+);/g)].map(
+      (m) => [m[1], Number(m[2])],
+    ),
+  )
+  const named = new Set(
+    [
+      ...text.matchAll(
+        /\b([A-Z][A-Z0-9_]*_CC)\s*=(?!=)|#define\s+([A-Z][A-Z0-9_]*_CC)\b/g,
+      ),
+    ].map((m) => m[1] ?? m[2]),
+  )
+  if (named.size !== Object.keys(found).length)
+    throw new Error(
+      `${named.size} *_CC definitions, ${Object.keys(found).length} read as constexpr uint8_t: ${[...named]}`,
+    )
+  return found
+}
 
 const read = (ref) => {
   const h = headers(ref)
@@ -61,11 +72,7 @@ const read = (ref) => {
       ),
     ),
     params: Object.keys(members(params)),
-    performance: Object.fromEntries(
-      PERFORMANCE.filter((n) =>
-        new RegExp(`constexpr uint8_t ${n} = `).test(h),
-      ).map((n) => [n, constant(h, n)]),
-    ),
+    performance: performance(h),
   }
 }
 

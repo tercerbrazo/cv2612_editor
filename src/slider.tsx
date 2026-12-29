@@ -11,7 +11,7 @@ import {
   useBinding,
   useParam,
 } from './context'
-import { useParamGate } from './fwTargetStore'
+import { gatedTitle, useParamGate } from './fwTargetStore'
 import { displayParam } from './utils/paramDisplay'
 import { getParamMeta } from './utils/paramsHelpers'
 
@@ -80,7 +80,7 @@ const Slider = ({
     <div
       className={className}
       onClick={onClick}
-      data-title={locked ?? dataTitle ?? `${title} - ${ccHint}`}
+      data-title={gatedTitle(dataTitle ?? `${title} - ${ccHint}`, locked)}
       data-param={id}
     >
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
@@ -94,8 +94,6 @@ const Slider = ({
         min={min}
         max={max}
         value={value}
-        disabled={!!locked}
-        aria-disabled={!!locked}
         onChange={onChange}
         onPointerDown={onPointerDown}
         onPointerUp={commitMixed}

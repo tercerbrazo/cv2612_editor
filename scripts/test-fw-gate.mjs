@@ -119,6 +119,14 @@ for (const id of Object.keys(F.PARAM_SINCE).filter(
     `${id} is newer than ${F.FW_FIRST}: give the CRC projection its neutral value first`,
   )
 }
+// both ways: a CC the firmware names and the registry lacks would go out untagged
+for (const [tag, r] of [...releases, ['main', history.main]])
+  for (const name of Object.keys(r.performance))
+    eq(
+      name in F.PERFORMANCE_SINCE,
+      true,
+      `${tag} handles ${name} (CC ${r.performance[name]}): tag it in PERFORMANCE_SINCE (fwFeatures.ts)`,
+    )
 for (const [name, [cc, since]] of Object.entries(F.PERFORMANCE_SINCE)) {
   eq(history.main.performance[name], cc, `performance ${name} on main`)
   eq(
@@ -207,10 +215,82 @@ for (const bad of [
     parseSavedTarget(bad).problem,
     `unreadable saved target ${bad} says so`,
   )
+eq(
+  resolveTarget('v2.5', { v: 1, version: 'next', from: 'flash' }, 'v2.3')
+    .version,
+  'next',
+  'a flashed test build outranks the release number it reports',
+)
+assert.ok(F.knows('next', 'next') && F.knows('next', 'v2.8'))
+assert.ok(!F.knows('v2.8', 'next'), 'a release lacks what is not released')
+assert.ok(!parseSavedTarget('{"v":1,"version":"next","from":"pick"}').problem)
 console.log('ok - target resolution')
 
+// the notice: one line naming the one firmware that has every control the target lacks
+const { gateNoticeText, controlName } = await import(
+  '../src/utils/fwGateText.ts'
+)
+const up = (k) => k.toUpperCase()
+const at = (version) => ({ version, from: 'pick', unknown: false })
+const SINCE = { a: 'v2.4', b: 'v2.7', c: 'v2.0', d: 'next' }
+const released = { a: 'v2.4', b: 'v2.7', c: 'v2.0' }
+eq(
+  gateNoticeText(at('v2.7'), null, released, up),
+  null,
+  'nothing lacking: no notice',
+)
+const relText = gateNoticeText(at('v2.3'), null, released, up)
+assert.ok(
+  relText.startsWith('A and B (marked ⚠) need module firmware v2.7 or newer;'),
+  relText,
+)
+assert.ok(relText.includes('set for v2.3') && relText.includes('not sent'))
+assert.ok(
+  gateNoticeText(at('v2.8'), 'v2.8-morph-opts (dcce56b)', SINCE, up).startsWith(
+    'D (marked ⚠) needs module firmware v2.8-morph-opts (dcce56b);',
+  ),
+)
+assert.ok(
+  gateNoticeText(at('v2.3'), null, SINCE, up).includes(
+    'need a firmware not released yet;',
+  ),
+)
+eq(
+  gateNoticeText(at('next'), null, SINCE, up),
+  null,
+  'the test build lacks none',
+)
+assert.ok(
+  gateNoticeText(at('v2.0'), null, SINCE, up).startsWith(
+    'A, B and D (marked ⚠)',
+  ),
+  'three or more names: commas, then "and"',
+)
+eq(
+  controlName('sp'),
+  'Spread',
+  'the unit in parentheses is not part of the name',
+)
+eq(
+  gateNoticeText(at('v2.3'), null)?.split(' (marked ⚠)')[0],
+  'Spread',
+  'the stable release lacks Spread, named as the editor shows it',
+)
+const lackingNow = Object.entries(F.PARAM_SINCE).filter(
+  ([, s]) => !F.knows('v2.0', s),
+)
+const firstText = gateNoticeText(at('v2.0'), null) ?? ''
+assert.ok(
+  lackingNow.length > 0 &&
+    lackingNow.every(([id]) => firstText.includes(controlName(id))),
+  `the real table names every control a first release lacks: ${firstText}`,
+)
+console.log('ok - gate notice text')
+
 // the version a flashed image carries: one stamp in the app section, else unknown
-const { imageVersion } = await import('../src/flasher/firmwareCatalog.ts')
+const { imageVersion, imageStamp, imageFromHex, flashedTarget } = await import(
+  '../src/flasher/firmwareCatalog.ts'
+)
 const { FW_STAMP_PREFIX } = await import('../src/utils/firmwareVersion.gen.ts')
 const { BOOT_START } = await import('../src/utils/bootProtocol.gen.ts')
 const img = (...at) => {
@@ -220,6 +300,15 @@ const img = (...at) => {
 }
 eq(imageVersion(img([100, `${FW_STAMP_PREFIX}2.12\0`])), 'v2.12', 'stamped')
 eq(imageVersion(img()), null, 'no stamp')
+const stamped = img([100, `${FW_STAMP_PREFIX}2.8-morph-opts\0`])
+eq(
+  flashedTarget(stamped, { version: 'v2.8', next: true }),
+  'next',
+  'test build',
+)
+eq(flashedTarget(stamped, { version: 'v2.8' }), 'v2.8', 'the stamp')
+eq(flashedTarget(img(), { version: 'v2.6' }), 'v2.6', 'no stamp: the catalog')
+eq(flashedTarget(img(), null), null, 'a file without a stamp')
 eq(
   imageVersion(
     img([100, `${FW_STAMP_PREFIX}2.3\0`], [900, `${FW_STAMP_PREFIX}2.8\0`]),
@@ -233,6 +322,32 @@ eq(
   'a stamp in the boot section',
 )
 eq(imageVersion(img([100, `${FW_STAMP_PREFIX}2.3`])), null, 'no terminator')
+for (const [body, want] of [
+  ['2.8-scene', { version: 'v2.8', variant: '-scene' }],
+  ['2.8-scene-p8', { version: 'v2.8', variant: '-scene-p8' }],
+  ['2.8-scene-note-p4', { version: 'v2.8', variant: '-scene-note-p4' }],
+  ['2.8', { version: 'v2.8', variant: '' }],
+  ['2.8-', null],
+  ['2.8-Scene', null],
+])
+  eq(
+    imageStamp(img([100, `${FW_STAMP_PREFIX}${body}\0`])),
+    want,
+    `stamp ${body}`,
+  )
+// a variant build reads as its release line for every decision, its name kept apart
+const variantHex = imageFromHex(
+  readFileSync(
+    new URL('./fixtures/variant-stamp.hex', import.meta.url),
+    'utf8',
+  ),
+)
+eq(
+  imageStamp(variantHex),
+  { version: 'v2.8', variant: '-scene' },
+  'real variant image',
+)
+eq(imageVersion(variantHex), 'v2.8', 'real variant image: base version')
 console.log('ok - image version stamp')
 
 // CRC: a target without spread hashes the state as a module without spread

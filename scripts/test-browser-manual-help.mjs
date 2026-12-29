@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { MANUAL_HELP } from '../src/manual-help.ts'
 import { ADMIN_HASH, MANUAL_FILE, MANUAL_PATH } from '../src/use-hash-view.ts'
+import { docFile } from '../src/utils/lang.ts'
 import {
   CARD_FALLBACK,
   CARD_TEXT,
@@ -38,9 +39,14 @@ const PAGES = [
   { tab: 'Monitor', titles: ['nav.monitor-bar'] },
 ]
 
+// any view link in the header, Monitor included: it sits in the ☰ menu
 const openTab = async (tab) => {
-  await js(
-    `[...document.querySelectorAll('nav.view-tabs a')].find((a) => a.textContent === ${JSON.stringify(tab)}).click()`,
+  const link = `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(tab)})`
+  if (await js(`!!${link}.closest('[role="menu"][hidden]')`))
+    await js(`document.querySelector('.more-menu > button').click()`)
+  await js(`${link}.click()`)
+  await until(`the ${tab} view`, () =>
+    js(`${link}.classList.contains('active') || null`),
   )
   await sleep(300)
 }
@@ -423,35 +429,37 @@ await closed('the Instrument card')
 }
 assert.deepEqual(missed, [], `help cards that miss:\n${missed.join('\n')}`)
 
-// an English tutorial page gives an English card: a fresh page, so nothing of the Spanish one is kept
+// ES|EN picks the tutorial page the card reads: with ES, the Spanish page's own words and title
 {
-  const english = served.replace(/(<html\b[^>]*\slang=")[a-z]+/, '$1en')
-  assert.notEqual(english, served, 'the served page has no <html lang> to swap')
-  await js('window.__old = true')
-  await cdp('Page.reload')
-  await until('the editor again', () =>
-    js(
-      `(!window.__old && document.querySelector('button.help[data-help="patch"]') !== null) || null`,
-    ),
+  const esFile = docFile(MANUAL_FILE, 'es')
+  const spanish = await (await fetch(b.origin + esFile)).text()
+  const id = MANUAL_HELP.patch.anchor.slice(1)
+  assert.equal(manualLang(spanish), 'es', `${esFile} names its language es`)
+  assert.notEqual(
+    manualExcerpt(spanish, id),
+    manualExcerpt(served, id),
+    'the two pages say the Patch part in different words, or this check proves nothing',
   )
-  await js(`(() => {
-    const page = ${JSON.stringify(english)}
-    const real = window.fetch
-    window.fetch = (u, o) => String(u).includes(${JSON.stringify(MANUAL_FILE)})
-      ? Promise.resolve(new Response(page, { status: 200 }))
-      : real(u, o)
-  })()`)
+  await js(`document.querySelector('.lang-switch input[value="es"]').click()`)
   const at = await iconAt('patch')
   await press(at.x, at.y)
-  const c = await opened('the Patch card from an English page')
-  const en = CARD_TEXT.en
+  const c = await opened('the Patch card with ES picked')
+  const es = CARD_TEXT.es
   assert.deepEqual(
-    [c.lang, c.open, c.close, c.label?.split(':')[0]],
-    ['en', en.open, en.close, en.help],
-    'an English tutorial page: the card in English',
+    [c.lang, c.excerpt, c.title, c.open, c.close, c.label?.split(':')[0]],
+    [
+      'es',
+      manualExcerpt(spanish, id),
+      manualHeading(spanish, id),
+      es.open,
+      es.close,
+      es.help,
+    ],
+    `ES picked: the card reads ${esFile}, in Spanish`,
   )
   await pressEsc()
-  await closed('the English card')
+  await closed('the Spanish card')
+  await js(`document.querySelector('.lang-switch input[value="en"]').click()`)
 }
 
 // a phone: a tap opens and closes the card, which fits the screen with its button in reach, and
@@ -502,7 +510,7 @@ for (const width of PHONES) {
 assert.deepEqual(phone, [], `help cards on a phone:\n${phone.join('\n')}`)
 assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
-  `ok - ${seen.size} section titles on ${PAGES.length} pages carry their help marker; ${shown} cards show the tutorial's own lines, titled and worded in the page's language (${lang}; an English page in en), close on Esc, a second press and outside, and open it on their part; ${tapped} taps at ${PHONES.join(' and ')} px fit the screen`,
+  `ok - ${seen.size} section titles on ${PAGES.length} pages carry their help marker; ${shown} cards show the tutorial's own lines, titled and worded in the page's language (${lang}; ES reads the Spanish page), close on Esc, a second press and outside, and open it on their part; ${tapped} taps at ${PHONES.join(' and ')} px fit the screen`,
 )
 await b.close()
 process.exit(0)

@@ -9,6 +9,7 @@ import React, {
 import { createPortal } from 'react-dom'
 import { usePopupEscape } from './escape'
 import { Icon } from './icons'
+import { useDocFile } from './lang-switch'
 import { type HelpTopic, helpAnchor, MANUAL_HELP } from './manual-help'
 import { Dialog } from './modal'
 import { MANUAL_FILE, MANUAL_PATH } from './use-hash-view'
@@ -27,16 +28,19 @@ export const OpenManual = createContext<((section: string) => void) | null>(
   null,
 )
 
-let manualPage: Promise<string> | null = null
-const readManual = () => {
-  manualPage ??= fetch(MANUAL_FILE).then((r) => {
-    if (!r.ok) throw new Error(`${MANUAL_FILE}: ${r.status}`)
-    return r.text()
-  })
-  manualPage.catch(() => {
-    manualPage = null
-  })
-  return manualPage
+// one read per language; a failed read is dropped so the next open tries again
+const manualPages = new Map<string, Promise<string>>()
+const readManual = (file: string) => {
+  let page = manualPages.get(file)
+  if (!page) {
+    page = fetch(file).then((r) => {
+      if (!r.ok) throw new Error(`${file}: ${r.status}`)
+      return r.text()
+    })
+    manualPages.set(file, page)
+    page.catch(() => manualPages.delete(file))
+  }
+  return page
 }
 
 const EDGE = 8
@@ -61,20 +65,21 @@ const HelpPopover = ({
   onClose: () => void
 }) => {
   const openManualAt = useContext(OpenManual)
+  const manualFile = useDocFile(MANUAL_FILE)
   const [read, setRead] = useState<Card | null | undefined>()
   const card = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
   usePopupEscape(onClose)
   useEffect(() => {
     let live = true
-    readManual().then(
+    readManual(manualFile).then(
       (html) => live && setRead(readCard(html, anchor.slice(1))),
       () => live && setRead(null),
     )
     return () => {
       live = false
     }
-  }, [anchor])
+  }, [anchor, manualFile])
   useEffect(() => {
     // the icon's own press toggles it, from its click
     const out = (ev: Event) => {
