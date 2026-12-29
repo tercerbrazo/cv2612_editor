@@ -191,10 +191,15 @@ const load = (dir) => {
 }
 
 const pct = (hit, n) => (n ? Math.round((10000 * hit) / n) / 100 : 100)
+// the total is always derived from the files, never stored: a hand-edited one drifted from them
+const sumFiles = (fs) => {
+  const v = Object.values(fs)
+  const n = v.reduce((a, f) => a + f.lines, 0)
+  const missed = v.reduce((a, f) => a + f.missed, 0)
+  return { line: pct(n - missed, n), lines: n, missed }
+}
 const summary = () => {
   const out = {}
-  let hit = 0
-  let n = 0
   for (const [path, f] of [...files].sort()) {
     const v = [...f.lines.values()]
     const h = v.filter(Boolean).length
@@ -203,10 +208,8 @@ const summary = () => {
       lines: v.length,
       missed: v.length - h,
     }
-    hit += h
-    n += v.length
   }
-  return { total: { line: pct(hit, n), lines: n, missed: n - hit }, files: out }
+  return { total: sumFiles(out), files: out }
 }
 const allSources = () =>
   readdirSync(new URL('src/', ROOT), { recursive: true })
@@ -316,7 +319,7 @@ if (args.includes('--report')) process.exit(0)
 
 const base = JSON.parse(readFileSync(BASELINE, 'utf8'))
 if (args.includes('--update')) {
-  base[suite] = { toolchain, total, files: measured, notLoaded }
+  base[suite] = { toolchain, files: measured, notLoaded }
   writeJson(BASELINE, base)
   console.log(`wrote scripts/coverage-baseline.json (${suite})`)
   process.exit(0)
@@ -325,6 +328,10 @@ const was = base[suite]
 assert.ok(
   was,
   `scripts/coverage-baseline.json has no ${suite} entry: run with --update`,
+)
+assert.ok(
+  !('total' in was),
+  `scripts/coverage-baseline.json ${suite}.total: the total is derived from its files; delete it and rerun with --update`,
 )
 const bad = []
 const up = []
@@ -344,7 +351,7 @@ const cmp = (key, cur, old) => {
   else if (cur.missed < old.missed)
     up.push(`${key}: ${old.missed} -> ${cur.missed} lines uncovered`)
 }
-cmp('TOTAL', total, was.total)
+cmp('TOTAL', total, sumFiles(was.files))
 for (const k of new Set([...Object.keys(measured), ...Object.keys(was.files)]))
   cmp(k, measured[k], was.files[k])
 for (const u of up) console.log(`  above baseline: ${u}`)
