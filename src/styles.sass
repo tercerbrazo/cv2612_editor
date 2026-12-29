@@ -45,6 +45,14 @@ html
   &::-webkit-scrollbar  /* WebKit */
     width: 0
 
+// the panel's lettering, self-hosted so it works offline
+@font-face
+  font-family: 'Rubik'
+  src: url('/fonts/rubik-400.woff2') format('woff2')
+  font-weight: 400
+  font-display: swap
+$font-panel: 'Rubik', 'Helvetica Neue', Arial, sans-serif
+
 body
   font-family: 'Inconsolata', monospace
   font-size: 20px
@@ -280,7 +288,7 @@ p
       border-bottom: 1px solid $grey-27 !important
       border-radius: 6px 6px 0 0
       > span:first-child
-        font-weight: bold
+        font-family: $font-panel
         color: $pure-white
         margin-right: 8px
     .instruments
@@ -514,7 +522,7 @@ p
         &.#{$axis}
           label
             color: $c
-            font-weight: bold
+            font-family: $font-panel
           a.bind
             &:hover, &.active
               background: $c
@@ -713,6 +721,8 @@ p
       background: none
       color: inherit
       font: inherit
+      font-family: $font-panel
+      font-weight: normal
       cursor: pointer
     td,th
       text-align: center
@@ -731,7 +741,6 @@ p
       background: color.change($primary, $alpha: 0.08)
     tr.current td.scene, th.current > button.voice
       color: $primary
-      font-weight: bold
     // the scene the module plays: a breathing ▶ beside its letter, as a playing clip in a DAW
     td.scene
       position: relative

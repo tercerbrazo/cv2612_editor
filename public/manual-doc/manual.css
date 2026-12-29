@@ -1,5 +1,6 @@
 /* The tutorial wears the editor's look: dark ground, Inconsolata, square 1px boxes, selection inverted.
    Every colour derives from #theme-tokens (src/_theme.sass) or #fw-style; scripts/test-colours.mjs fails on a literal. */
+@font-face { font-family: "Rubik"; src: url("/fonts/rubik-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }  /* self-hosted: works offline */
 :root {
   --bg: var(--black);                                            /* --fg on it: 11.7:1 */
   --fg: var(--white);

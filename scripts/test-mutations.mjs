@@ -17,6 +17,20 @@ const ROOT = new URL('../', import.meta.url).pathname
 // [name, file, text, replacement, suites that must catch it]
 const MUTATIONS = [
   [
+    'the Rubik font left out of the precache, so offline it falls back',
+    'vite.config.mts',
+    'hex,json,wasm,woff2}',
+    'hex,json,wasm}',
+    ['browser'],
+  ],
+  [
+    'the voice numbers bold again',
+    'src/styles.sass',
+    '      font-family: $font-panel\n      font-weight: normal',
+    '      font-family: $font-panel',
+    ['browser'],
+  ],
+  [
     'update check: none on load, so a hard reload keeps the old worker',
     'src/utils/appUpdate.ts',
     '  check()\n  every(check, UPDATE_CHECK_MS)',
