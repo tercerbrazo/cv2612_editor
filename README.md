@@ -15,7 +15,7 @@ Edge: firmware updates need MIDI SysEx access, and the ISP flasher needs Web Ser
 |---|---|
 | `/` | Patch editor: module settings and X/Y/Z bindings, four patches × six voices, operators, envelopes, LFO, sequencer. Instrument library with ▶ preview on an emulated YM2612, MIDI In to play the edited instrument from a keyboard, import of `.dmp`, `.tfi`, `.vgi` and `.fui`, export, share links |
 | `/system` | Firmware update over MIDI (SysEx bootloader) or ISP, calibration, and the instrument bank that the config-mode dial selects |
-| `/docs` | The tutorial, with interactive FM labs |
+| `/docs` | The docs, with interactive FM labs |
 | `#admin` | Monitor: live telemetry and the calibration wizard, for bench work |
 
 The editor keeps its state in the browser (`localStorage`); share links carry one instrument.

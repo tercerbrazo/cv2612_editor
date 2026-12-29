@@ -331,7 +331,7 @@ const App = () => {
                 ev.preventDefault()
                 openManualAt('#mod')
               }}
-              title="How X, Y and Z modulate, in the tutorial"
+              title="How X, Y and Z modulate, in the docs"
             >
               ?
             </a>

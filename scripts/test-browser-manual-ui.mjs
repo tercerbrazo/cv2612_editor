@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ICON_PATH } from '../src/icon-paths.js'
 import { TITLE } from '../src/section-actions.ts'
-import { MANUAL_FILE } from '../src/use-hash-view.ts'
+import { DOCS_PATH, MANUAL_FILE } from '../src/use-hash-view.ts'
 import { docFile, LANGS } from '../src/utils/lang.ts'
 import { startBrowser, until } from './browser-harness.mjs'
 
@@ -85,6 +85,34 @@ for (const [i, name] of knobs.entries()) {
 console.log(
   `ok - ${knobs.length} lab knobs turn by dragging up and down: ${knobs.join(', ')}`,
 )
+
+// inside the editor every link within the page carries the docs' address, and a click stays in the page
+await cdp('Page.navigate', { url: `${b.origin}${DOCS_PATH}` })
+const FRAME = `document.querySelector('iframe.manual-frame')`
+await until('the docs inside the editor, links rewritten', () =>
+  js(
+    `${FRAME}?.contentDocument.querySelector('nav.toc a[href="${DOCS_PATH}#chip"]') ? true : null`,
+  ),
+)
+assert.deepEqual(
+  await js(
+    `[...${FRAME}.contentDocument.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).filter((h) => h.startsWith('#'))`,
+  ),
+  [],
+  "links that show the embedded file's name",
+)
+await js(`window.__stayed = true`)
+for (const id of ['chip', 'config']) {
+  await js(
+    `${FRAME}.contentDocument.querySelector('nav.toc a[href="${DOCS_PATH}#${id}"]').click()`,
+  )
+  await until(`the side panel's link to #${id}`, () =>
+    js(
+      `(window.__stayed && location.pathname + location.hash === '${DOCS_PATH}#${id}' && ${FRAME}.contentWindow.location.hash === '#${id}' && Math.abs(${FRAME}.contentDocument.getElementById('${id}').getBoundingClientRect().top) < 200) || null`,
+    ),
+  )
+}
+console.log("ok - the docs' links read /docs and move within the page")
 
 const openLibrary = (opener, kits) =>
   `(() => { document.querySelector('[role=dialog] button[title="Close"]')?.click(); document.querySelector('button[title=${JSON.stringify(opener)}]').click(); ${kits ? `[...document.querySelectorAll('.browser-tabs a')].find((a) => a.textContent === 'Kits').click();` : ''} return true })()`
