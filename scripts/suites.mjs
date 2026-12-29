@@ -63,6 +63,7 @@ export const SUITES = [
   ['fw-contract', 'node', TS, 'scripts/test-fw-contract.mjs'],
   ['fw-gate', 'node', TS, 'scripts/test-fw-gate.mjs'],
   ['app-update', 'node', 'scripts/test-app-update.mjs'],
+  ['bug-report', 'node', 'scripts/test-bug-report.mjs'],
   ['midi-access', 'node', TS, 'scripts/test-midi-access.mjs'],
   ['storage', 'node', TS, 'scripts/test-storage.mjs'],
   ['categories', 'node', TS, 'scripts/test-categories.mjs'],

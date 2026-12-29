@@ -37,6 +37,7 @@ export const THEME = {
   grey40: '#666',
   grey47: '#777',
   grey53: '#888',
+  grey54: '#8a8a8a',
   grey60: '#999',
   grey73: '#bbb',
   grey80: '#ccc',

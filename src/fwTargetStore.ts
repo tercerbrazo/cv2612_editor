@@ -55,6 +55,10 @@ export function saveTarget(
   fwTargetUi.problem = null
 }
 
+// a locked control's tooltip: what it does, then why it is not sent
+export const gatedTitle = (what: string, locked: string | null): string =>
+  locked ? `${what} ⚠ ${locked}` : what
+
 // a control of `id` is live only if the target knows it; else it says which firmware does
 export const useParamGate = (id: Param): string | null =>
   useSinceGate([PARAM_SINCE[id]])

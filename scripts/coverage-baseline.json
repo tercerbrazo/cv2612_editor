@@ -6,11 +6,6 @@
       "rollup": "4.71.0",
       "typescript": "6.0.2"
     },
-    "total": {
-      "line": 98.4,
-      "lines": 8901,
-      "missed": 142
-    },
     "files": {
       "src/audio/opn2Core.ts": {
         "line": 100,
@@ -157,6 +152,11 @@
         "lines": 39,
         "missed": 0
       },
+      "src/utils/bugReport.ts": {
+        "line": 100,
+        "lines": 6,
+        "missed": 0
+      },
       "src/utils/carriers.ts": {
         "line": 100,
         "lines": 13,
@@ -241,6 +241,11 @@
         "line": 99.38,
         "lines": 161,
         "missed": 1
+      },
+      "src/utils/fwGateText.ts": {
+        "line": 100,
+        "lines": 18,
+        "missed": 0
       },
       "src/utils/fwProtocol.gen.ts": {
         "line": 100,
@@ -516,6 +521,7 @@
       "src/flasher/Panel.tsx",
       "src/flasher/SystemPage.tsx",
       "src/flasher/onModuleStore.ts",
+      "src/fw-gate-notice.tsx",
       "src/grip.tsx",
       "src/icons.tsx",
       "src/import-instruments.ts",
@@ -578,11 +584,6 @@
       "vite": "8.4.4",
       "rollup": "4.71.0",
       "typescript": "6.0.2"
-    },
-    "total": {
-      "line": 90.07,
-      "lines": 14984,
-      "missed": 1488
     },
     "files": {
       "src/App.tsx": {
@@ -653,6 +654,11 @@
       "src/bank-files.ts": {
         "line": 100,
         "lines": 34,
+        "missed": 0
+      },
+      "src/bug-report.tsx": {
+        "line": 100,
+        "lines": 82,
         "missed": 0
       },
       "src/card-actions.tsx": {
@@ -819,6 +825,11 @@
         "line": 100,
         "lines": 3,
         "missed": 0
+      },
+      "src/fw-gate-notice.tsx": {
+        "line": 93.75,
+        "lines": 16,
+        "missed": 1
       },
       "src/fwTargetStore.ts": {
         "line": 100,
@@ -1150,6 +1161,11 @@
         "lines": 12,
         "missed": 0
       },
+      "src/utils/bugReport.ts": {
+        "line": 100,
+        "lines": 5,
+        "missed": 0
+      },
       "src/utils/carriers.ts": {
         "line": 100,
         "lines": 12,
@@ -1243,6 +1259,11 @@
       "src/utils/fwFeatures.ts": {
         "line": 100,
         "lines": 144,
+        "missed": 0
+      },
+      "src/utils/fwGateText.ts": {
+        "line": 100,
+        "lines": 17,
         "missed": 0
       },
       "src/utils/fwProtocol.gen.ts": {

@@ -129,23 +129,35 @@ const foreignIn = (doc, lang) =>
     return { out: [...new Set(out)], words }
   })()`)
 
-// every control of the labs that only changes what they show, so their texts all get drawn; a lab per call
+// a range's values per page call: each redraws the lab, a whole FM sweep takes over 15 s on a loaded machine
+const SWEEP_CHUNK = 16
+// every control of the labs that only changes what they show, so their texts all get drawn; one control per call,
+// so a slow machine waits on one control, not on a whole lab
 const playLabs = async (doc) => {
-  const n = await js(`${doc}.document.querySelectorAll('.lab').length`)
+  const labs = await js(
+    `[...${doc}.document.querySelectorAll('.lab')].map((l) => [l.querySelectorAll('button:not([disabled])').length, l.querySelectorAll('input[type=range]').length])`,
+  )
   const played = []
-  for (let i = 0; i < n; i++)
-    played.push(
+  for (const [i, [buttons, ranges]] of labs.entries()) {
+    const lab = `${doc}.document.querySelectorAll('.lab')[${i}]`
+    for (let b = 0; b < buttons; b++)
       await js(`(async () => {
-        const lab = ${doc}.document.querySelectorAll('.lab')[${i}]
-        let n = 0
-        for (const btn of lab.querySelectorAll('button:not([disabled])')) { btn.click(); n++; await new Promise((r) => setTimeout(r, 30)) }
-        for (const r of lab.querySelectorAll('input[type=range]')) {
-          for (let v = +r.min; v <= +r.max; v += +r.step || 1) { r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })) }
-          n++
-        }
-        return n
-      })()`),
-    )
+        ${lab}.querySelectorAll('button:not([disabled])')[${b}]?.click()
+        await new Promise((r) => setTimeout(r, 30))
+      })()`)
+    for (let r = 0; r < ranges; r++) {
+      const input = `${lab}.querySelectorAll('input[type=range]')[${r}]`
+      const steps = await js(
+        `Math.floor((+${input}.max - +${input}.min) / (+${input}.step || 1)) + 1`,
+      )
+      for (let k = 0; k < steps; k += SWEEP_CHUNK)
+        await js(`(() => {
+          const r = ${input}
+          for (let k = ${k}; k < ${Math.min(k + SWEEP_CHUNK, steps)}; k++) { r.value = +r.min + k * (+r.step || 1); r.dispatchEvent(new Event('input', { bubbles: true })) }
+        })()`)
+    }
+    played.push(buttons + ranges)
+  }
   return played
 }
 const factsAndChart = (doc) =>
@@ -302,6 +314,19 @@ for (const lang of ['es', 'en']) {
   )
   const n = await foreignIn('window', lang)
   assert.ok(n.words > 1000, `${lang} release notes: read only ${n.words} words`)
+  // right after a cut «Unreleased» is empty: no heading may stand over nothing
+  const bare = await js(`(() => {
+    for (const li of document.querySelectorAll('#unreleased li')) li.remove()
+    const shown = (e) => e.getClientRects().length > 0
+    return [...document.querySelectorAll('main h2, main h3')].filter(shown)
+      .filter((h) => !h.closest('section')?.querySelector('li') || (h.tagName === 'H3' && !h.nextElementSibling?.querySelector('li')))
+      .map((h) => h.textContent.trim())
+  })()`)
+  assert.deepEqual(
+    bare,
+    [],
+    `${lang} release notes: these headings show over an empty list`,
+  )
   problems.push(...n.out.map((t) => `${lang} release notes: ${t}`))
 }
 

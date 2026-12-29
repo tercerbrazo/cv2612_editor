@@ -10,6 +10,36 @@ const F = 'src/utils/ispFlasher.ts'
 const C = 'src/flasher/firmwareCatalog.ts'
 const MUTATIONS = [
   [
+    'public page offers every beta',
+    C,
+    'const beta = releases.findIndex((f) => f.dev)',
+    'const beta = releases.findIndex((f) => f.dev && false)',
+  ],
+  [
+    'public page offers a beta older than the stable',
+    C,
+    '(stable < 0 || beta < stable)',
+    '(stable < 0 || beta !== stable)',
+  ],
+  [
+    'public page puts the beta first',
+    C,
+    '    ...(stable >= 0 ? [releases[stable]] : []),\n    ...(beta >= 0 && (stable < 0 || beta < stable) ? [releases[beta]] : []),',
+    '    ...(beta >= 0 && (stable < 0 || beta < stable) ? [releases[beta]] : []),\n    ...(stable >= 0 ? [releases[stable]] : []),',
+  ],
+  [
+    'public page offers dev and test builds',
+    C,
+    'const releases = newestFirst.filter(isRelease)',
+    'const releases = newestFirst',
+  ],
+  [
+    'catalog order unchecked',
+    C,
+    'versionKey(c.firmwares[i].version) >\n      versionKey(c.firmwares[i - 1].version)',
+    'false',
+  ],
+  [
     'EESAVE never programmed for the erase',
     F,
     "await setHfuse(hfuseBefore & ~BOARD_HFUSE_EESAVE, 'hfuse (EESAVE)')",

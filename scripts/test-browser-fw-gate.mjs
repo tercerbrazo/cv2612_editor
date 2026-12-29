@@ -91,7 +91,8 @@ if (locked.disabled || !locked.cls.includes('fw-locked'))
   )
 if (
   !locked.title.includes(`Needs module firmware ${PARAM_SINCE.sp}`) ||
-  !locked.title.includes('not sent')
+  !locked.title.includes('not sent') ||
+  !locked.title.startsWith('Spread: thickens the sound.')
 )
   failures.push(
     `stable target: spread does not say which firmware has it: ${locked.title}`,
@@ -179,7 +180,8 @@ const pmLocked = await js(
 if (
   pmLocked.disabled ||
   !pmLocked.cls.includes('fw-locked') ||
-  !pmLocked.title.includes(`Needs module firmware ${PARAM_SINCE.pm}`)
+  !pmLocked.title.includes(`Needs module firmware ${PARAM_SINCE.pm}`) ||
+  !pmLocked.title.startsWith('Play Mode')
 )
   failures.push(`target v1.9: play mode not locked ${JSON.stringify(pmLocked)}`)
 
