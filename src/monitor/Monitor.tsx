@@ -15,6 +15,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react'
 import { MidiCommands } from '../enums'
+import { HelpLink } from '../help-link'
 import MidiIO from '../midi-io'
 import { THEME } from '../theme.gen'
 import { BRIDGE_BAUD, getSerial } from '../utils/serialBridge'
@@ -86,6 +87,7 @@ const Monitor = ({ visible }: { visible: boolean }) => {
   return (
     <div className="monitor" style={{ display: visible ? undefined : 'none' }}>
       <nav className="monitor-bar">
+        <HelpLink topic="monitor" />
         {conn === 'connected' ? (
           <button type="button" onClick={disconnect}>
             Disconnect

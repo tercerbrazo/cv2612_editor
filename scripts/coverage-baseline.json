@@ -9,7 +9,7 @@
     "total": {
       "line": 98.38,
       "lines": 8749,
-      "missed": 142
+      "missed": 148
     },
     "files": {
       "src/audio/opn2Core.ts": {
@@ -75,6 +75,11 @@
       "src/icon-paths.js": {
         "line": 100,
         "lines": 18,
+        "missed": 0
+      },
+      "src/manual-help.ts": {
+        "line": 100,
+        "lines": 34,
         "missed": 0
       },
       "src/midi-io.ts": {
@@ -302,6 +307,11 @@
         "lines": 5,
         "missed": 0
       },
+      "src/utils/manualExcerpt.ts": {
+        "line": 94.55,
+        "lines": 110,
+        "missed": 6
+      },
       "src/utils/midiCommands.gen.ts": {
         "line": 100,
         "lines": 2,
@@ -518,6 +528,7 @@
       "src/flasher/onModuleStore.ts",
       "src/fw-gate-notice.tsx",
       "src/grip.tsx",
+      "src/help-link.tsx",
       "src/icons.tsx",
       "src/import-instruments.ts",
       "src/index.tsx",
@@ -583,7 +594,7 @@
     "total": {
       "line": 89.92,
       "lines": 14817,
-      "missed": 1493
+      "missed": 1494
     },
     "files": {
       "src/App.tsx": {
@@ -836,6 +847,11 @@
         "lines": 27,
         "missed": 0
       },
+      "src/help-link.tsx": {
+        "line": 100,
+        "lines": 145,
+        "missed": 0
+      },
       "src/icon-paths.js": {
         "line": 100,
         "lines": 18,
@@ -889,6 +905,11 @@
       "src/library-ui.ts": {
         "line": 100,
         "lines": 8,
+        "missed": 0
+      },
+      "src/manual-help.ts": {
+        "line": 100,
+        "lines": 34,
         "missed": 0
       },
       "src/midi-field.tsx": {
@@ -1309,6 +1330,11 @@
       "src/utils/localDate.ts": {
         "line": 80,
         "lines": 5,
+        "missed": 1
+      },
+      "src/utils/manualExcerpt.ts": {
+        "line": 99.08,
+        "lines": 109,
         "missed": 1
       },
       "src/utils/midiCommands.gen.ts": {

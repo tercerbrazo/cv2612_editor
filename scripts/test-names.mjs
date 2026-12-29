@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { flashLabel, ROUTE_LABEL } from '../src/flasher/routes.ts'
+import { MANUAL_HELP } from '../src/manual-help.ts'
 import { initialSettings } from '../src/utils/defaultSettings.ts'
 import { MOD_MODE_MENU, MOD_MODE_NAMES } from '../src/utils/modModes.ts'
 import { manualSources } from './manual-sources.mjs'
@@ -49,12 +50,10 @@ assert.deepEqual(
   MOD_MODE_MENU.map((v) => MOD_MODE_NAMES[v]),
   'the editor menu lists the modes in the tutorial lab order',
 )
-const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
-const helpAnchor = app.match(/MANUAL_PATH\}#([\w-]+)/)?.[1]
-assert.ok(helpAnchor, 'the Modulation ? links to a tutorial section')
+const helpAnchor = MANUAL_HELP.modulation.anchor.slice(1)
 assert.ok(
   manual.includes(`id="${helpAnchor}"`),
-  `the tutorial has the #${helpAnchor} section the Modulation ? points at`,
+  `the tutorial has the #${helpAnchor} section the Modulation help points at`,
 )
 
 const RETIRED =

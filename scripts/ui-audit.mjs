@@ -30,6 +30,12 @@ export const ALLOW = {
       'a voice number heading the patch grid, a double-click target',
     'button.grip': 'a drag handle beside the sound name',
     '.op-reset': "the × in an operator's header row",
+    'button.help':
+      'a help icon after a section title; under a coarse pointer it takes 44 px',
+  },
+  // a title's decoration, not one of a row of controls
+  notInRow: {
+    'button.help': 'a help icon after a section title, sized to the text',
   },
   overflow: {},
   contrast: {
@@ -105,7 +111,10 @@ export function auditPage({ allow, fontScale, controlH, overlays }) {
   const buttons = allButtons.filter((b) => !covered(b))
   const byParent = new Map()
   for (const b of buttons) {
-    const k = b.parentElement
+    // a row of its own
+    const alone = allowed(b, allow.notInRow)
+    if (alone) allowedHits.push({ check: 1, el: name(b), why: alone })
+    const k = alone ? b : b.parentElement
     if (!byParent.has(k)) byParent.set(k, [])
     byParent.get(k).push(b)
   }

@@ -79,6 +79,7 @@ export const SUITES = [
   ['manual-panel', 'node', 'scripts/test-manual-panel.mjs'],
   ['manual-facts', 'node', 'scripts/test-manual-facts.mjs'],
   ['manual-coverage', 'node', TS, 'scripts/test-manual-coverage.mjs'],
+  ['manual-help', 'node', TS, 'scripts/test-manual-help.mjs'],
   ['manual-ui-refs', 'node', 'scripts/test-manual-ui-refs.mjs'],
   ['manual-questions', 'node', 'scripts/test-manual-questions.mjs'],
   ['docs-es', 'node', 'scripts/gen-docs-es.mjs', '--check'],
@@ -116,6 +117,7 @@ export const BROWSER_SUITES = [
   ['browser-axis-mark', 'node', TS, 'scripts/test-browser-axis-mark.mjs'],
   ['browser-i18n', 'node', TS, 'scripts/test-browser-i18n.mjs'],
   ['browser-fw-gate', 'node', TS, 'scripts/test-browser-fw-gate.mjs'],
+  ['browser-manual-help', 'node', TS, 'scripts/test-browser-manual-help.mjs'],
 ]
 
 // a browser suite outside BROWSER_SUITES runs, if at all, outside the coverage run

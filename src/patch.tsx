@@ -14,6 +14,7 @@ import {
 } from './context'
 import { hasMidiOutput, useMidiOutId } from './flasher/MidiOutputSelect'
 import { carriesCell, dragFrom, Grip } from './grip'
+import { HelpLink } from './help-link'
 import { Action } from './icons'
 import { Browser } from './instrument-browser'
 import { libraryUi } from './library-ui'
@@ -129,7 +130,10 @@ const NavBar = () => {
 
   return (
     <nav className="section-bar">
-      <span>Patch</span>
+      <span>
+        Patch
+        <HelpLink topic="patch" />
+      </span>
       <select aria-label="patch" onChange={handlePatchChange} value={snap.pid}>
         {Object.values(snap.patches).map((p) => (
           <option key={p.id} value={p.id}>

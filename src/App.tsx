@@ -6,6 +6,7 @@ import { state } from './context'
 import Dropdown from './dropdown'
 import { PlayModeEnum } from './enums'
 import { FwGateNotice } from './fw-gate-notice'
+import { HelpLink, OpenManual } from './help-link'
 import InstrumentBar from './instrument-bar'
 import InstrumentCard from './instrument-card'
 import { LangSwitch, langUi } from './lang-switch'
@@ -292,7 +293,7 @@ const App = () => {
   }
 
   return (
-    <>
+    <OpenManual.Provider value={openManualAt}>
       <Header admin={admin} active={activeView} open={open} />
       <BugReportHost />
       <LiveBadge toEditor={() => open('editor')} />
@@ -316,23 +317,19 @@ const App = () => {
         </section>
         <section className="panel module" {...keyScope('settings')}>
           <nav className="section-bar">
-            <span>Module</span>
+            <span>
+              Module
+              <HelpLink topic="module" />
+            </span>
           </nav>
-          <h4 className="subhead">Global</h4>
+          <h4 className="subhead">
+            Global
+            <HelpLink topic="global" />
+          </h4>
           <Settings />
           <h4 className="subhead">
             Modulation
-            <a
-              className="help"
-              href={`${MANUAL_PATH}#mod`}
-              onClick={(ev) => {
-                ev.preventDefault()
-                openManualAt('#mod')
-              }}
-              title="How X, Y and Z modulate, in the tutorial"
-            >
-              ?
-            </a>
+            <HelpLink topic="modulation" />
           </h4>
           <Modulation />
           {snap.settings.pm === PlayModeEnum.SEQ && <Sequencer />}
@@ -370,7 +367,7 @@ const App = () => {
           <Monitor visible={activeView === 'monitor'} />
         </Suspense>
       )}
-    </>
+    </OpenManual.Provider>
   )
 }
 

@@ -1,5 +1,6 @@
 import React from 'react'
 import Diagnostics from '../diagnostics/Diagnostics'
+import { HelpLink } from '../help-link'
 import BankPanel from './BankPanel'
 import CalibrationPanel from './CalibrationPanel'
 import EditorDataPanel from './EditorDataPanel'
@@ -13,7 +14,10 @@ export default function SystemPage({ admin }: { admin: boolean }) {
   return (
     <div className="system-page">
       <div className="system-midi">
-        <span className="label">MIDI output</span>
+        <span className="label">
+          MIDI output
+          <HelpLink topic="system-midi" />
+        </span>
         <MidiOutputSelect />
         <span className="info">
           into the module's MIDI IN; used by everything on this page

@@ -60,7 +60,12 @@ const Midi = () => {
 
   return (
     <nav className="midi">
-      <MidiField caption="MIDI Out" led={midiOutActivity} warn={noOut}>
+      <MidiField
+        caption="MIDI Out"
+        help="midi-out"
+        led={midiOutActivity}
+        warn={noOut}
+      >
         <select
           className={noOut ? 'out no-out' : 'out'}
           value={midiOutId}
@@ -77,7 +82,7 @@ const Midi = () => {
         </select>
       </MidiField>
       <MidiIn />
-      <MidiField caption="Speed">
+      <MidiField caption="Speed" help="speed">
         <select
           className="speed"
           value={speed}
@@ -90,7 +95,7 @@ const Midi = () => {
           ))}
         </select>
       </MidiField>
-      <MidiField caption="Module">
+      <MidiField caption="Module" help="module-state">
         <div className="actions">
           <a
             href="/"

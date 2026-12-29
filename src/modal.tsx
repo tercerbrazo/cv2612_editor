@@ -34,7 +34,9 @@ function inertAround(root: HTMLElement | undefined) {
   }
 }
 
-const enter = (box: HTMLElement) => (stopsIn(box)[0] ?? box).focus()
+// a popover's box sits at the end of <body>: focusing it must not scroll the page there
+const enter = (box: HTMLElement) =>
+  (stopsIn(box)[0] ?? box).focus({ preventScroll: true })
 
 if (typeof document !== 'undefined')
   document.addEventListener('focusin', (e) => {
@@ -48,6 +50,7 @@ export const Dialog = ({
   className,
   backdrop = 'modal',
   boxRef,
+  modal = true,
   children,
 }: {
   label: string
@@ -55,6 +58,8 @@ export const Dialog = ({
   // the full-screen layer's class; null for a popover with no backdrop
   backdrop?: string | null
   boxRef?: React.MutableRefObject<HTMLDivElement | null>
+  // false: the page stays live (a popover), and focus goes back only if it is still inside
+  modal?: boolean
   children: React.ReactNode
 }) => {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -65,6 +70,17 @@ export const Dialog = ({
   useLayoutEffect(() => {
     const box = ref.current
     if (!box) return
+    if (!modal) {
+      enter(box)
+      return () => {
+        const back = opener.current
+        const at = document.activeElement
+        const stayed =
+          !at || at === document.body || box.contains(at) || !at.isConnected
+        if (stayed && back instanceof HTMLElement && back.isConnected)
+          back.focus()
+      }
+    }
     const entry = { root: rootRef.current ?? box, box }
     open.push(entry)
     inertAround(entry.root)
@@ -80,9 +96,9 @@ export const Dialog = ({
       )
         back.focus()
     }
-  }, [])
+  }, [modal])
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return
+    if (!modal || e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return
     const stops = stopsIn(e.currentTarget)
     const at = stops.indexOf(document.activeElement as HTMLElement)
     const next = nextStop(stops.length, at, e.shiftKey)
@@ -98,6 +114,7 @@ export const Dialog = ({
       className={className}
       role="dialog"
       aria-modal="true"
+      {...(!modal && { 'aria-modal': undefined })}
       aria-label={label}
       tabIndex={-1}
       onKeyDown={onKeyDown}
