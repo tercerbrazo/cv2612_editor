@@ -72,7 +72,7 @@ for (const f of catalog.firmwares) {
   if (f.dev) {
     assert.ok(
       s.heading.includes('beta'),
-      `${f.version} ships admin-only (dev) but its heading does not say beta: ${s.heading}`,
+      `${f.version} ships as a beta (dev) but its heading does not say beta: ${s.heading}`,
     )
     betas++
   }
@@ -94,3 +94,42 @@ assert.equal(
 console.log(
   `ok - changelog: package.json ${pkg.version}, ${ids.length} version sections, newest ${ids[0]}; all ${catalog.firmwares.length} catalog firmwares covered, ${shas} release commits match, ${betas} beta`,
 )
+
+// the bug link: the release notes open the editor's own form, the one Netlify detects in index.html
+{
+  const { BUG_FIELDS, BUG_FORM_NAME, BUG_HONEYPOT, BUG_LINK } = await import(
+    '../src/utils/bugReport.ts'
+  )
+  assert.ok(
+    html.includes(`href="${BUG_LINK}"`),
+    `the release notes must link the bug report at ${BUG_LINK}`,
+  )
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  const forms = [
+    ...index.matchAll(/<form name="([^"]+)"([^>]*)>([\s\S]*?)<\/form>/g),
+  ]
+  const form = forms.find((f) => f[1] === BUG_FORM_NAME)
+  assert.ok(
+    form,
+    `index.html has no static <form name="${BUG_FORM_NAME}"> for Netlify to detect`,
+  )
+  assert.match(
+    form[2],
+    /data-netlify="true"/,
+    'the static bug form must carry data-netlify="true"',
+  )
+  assert.match(
+    form[2],
+    new RegExp(`netlify-honeypot="${BUG_HONEYPOT}"`),
+    'the static bug form must name its honeypot',
+  )
+  const names = [...form[3].matchAll(/name="([^"]+)"/g)].map((m) => m[1]).sort()
+  assert.deepEqual(
+    names,
+    [BUG_HONEYPOT, ...BUG_FIELDS].sort(),
+    "index.html's static bug form and BUG_FIELDS must list the same fields: Netlify drops any field it did not detect",
+  )
+  console.log(
+    `ok - bug link ${BUG_LINK} and the ${BUG_FIELDS.length}-field Netlify form agree`,
+  )
+}

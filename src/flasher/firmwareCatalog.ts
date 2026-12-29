@@ -135,9 +135,34 @@ export function parseCatalog(json: unknown): Catalog {
       (f.next !== undefined && typeof f.next !== 'boolean')
     )
       throw new Error(`invalid catalog entry: ${JSON.stringify(f)}`)
+  for (let i = 1; i < c.firmwares.length; i++)
+    if (
+      versionKey(c.firmwares[i].version) >
+      versionKey(c.firmwares[i - 1].version)
+    )
+      throw new Error(
+        `firmware catalog not newest first: ${c.firmwares[i].id} after ${c.firmwares[i - 1].id}`,
+      )
   if (c.firmwares.filter((f) => f.next).length > 1)
     throw new Error('firmware catalog names more than one next build')
   return c
+}
+
+// a released image (id vX.Y-<sha>), not a dev-<sha> build nor the catalog's test build
+export const isRelease = (f: FirmwareEntry): boolean =>
+  !f.next && f.id.startsWith(`${f.version}-`)
+
+// what the public page offers, from a newest-first list: the newest stable, then the newest beta if it is newer
+export const publicFirmwares = (
+  newestFirst: FirmwareEntry[],
+): FirmwareEntry[] => {
+  const releases = newestFirst.filter(isRelease)
+  const stable = releases.findIndex((f) => !f.dev)
+  const beta = releases.findIndex((f) => f.dev)
+  return [
+    ...(stable >= 0 ? [releases[stable]] : []),
+    ...(beta >= 0 && (stable < 0 || beta < stable) ? [releases[beta]] : []),
+  ]
 }
 
 export const nextBuild = (c: Catalog): FirmwareEntry | null =>

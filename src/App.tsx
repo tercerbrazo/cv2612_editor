@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { useSnapshot } from 'valtio'
+import { proxy, useSnapshot } from 'valtio'
+import { BugReportDialog } from './bug-report'
 import Channel from './channel'
 import { state } from './context'
 import Dropdown from './dropdown'
@@ -33,6 +34,7 @@ import {
   takeLegacyAdminTab,
   useAdmin,
 } from './use-hash-view'
+import { BUG_QUERY, EDITOR_REPO, FIRMWARE_REPO } from './utils/bugReport'
 import { changelogUrl, docFile } from './utils/lang'
 import { VERSION } from './utils/version.gen'
 import { keyScope, viewUi } from './view-keys'
@@ -47,6 +49,13 @@ const LEGACY_TAB = takeLegacyAdminTab()
 
 // the brand mark from the panel drawing; the tutorial uses the same file
 const LOGO_FILE = '/logo.svg'
+// /?bug (the release notes' link) opens the bug report on load
+const bugUi = proxy({
+  open: new URLSearchParams(location.search).has(BUG_QUERY),
+})
+// the panel's own CV2612 lettering, cut from the manual's panel drawing
+const NAME_FILE = '/cv2612-name.svg'
+const APP_NAME = 'CV2612'
 
 // on the operators' four columns: notes in, pitch, pitch shaping, levels
 const Settings = () => {
@@ -56,7 +65,7 @@ const Settings = () => {
         <Dropdown id="pm" />
         <Slider
           id="sp"
-          dataTitle="Spread: voices on the same note detune up to ± this many cents (0 = off)"
+          dataTitle="Spread: thickens the sound. Voices on the same note detune against each other, the outer ones up to ± this many cents. Heard in MONO, DUO, TRIO, CHORD and SEQ chords; 0 = off."
         />
         <Dropdown id="rc" />
       </div>
@@ -101,7 +110,19 @@ const TAB_PATH: Partial<Record<Tab, string>> = {
 // the tutorial section the URL names, if the URL is the tutorial's
 const manualAt = () =>
   isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''
-// logo left, work areas centred, Manual and the ⋯ menu (Monitor, admin only) right
+// logo left, work areas centred, ES|EN and the ☰ menu right (Manual in it; Monitor too for admin)
+const BugReportHost = () => {
+  const { open } = useSnapshot(bugUi)
+  if (!open) return null
+  const close = () => {
+    bugUi.open = false
+    const url = new URL(location.href)
+    url.searchParams.delete(BUG_QUERY)
+    history.replaceState(history.state, '', url)
+  }
+  return <BugReportDialog onClose={close} />
+}
+
 const Header = ({
   admin,
   active,
@@ -112,6 +133,18 @@ const Header = ({
   open: (v: Tab) => void
 }) => {
   const { lang } = useSnapshot(langUi)
+  const away = (href: string, label: string) => (
+    <a
+      href={href}
+      key={label}
+      role="menuitem"
+      tabIndex={-1}
+      target="_blank"
+      rel="noreferrer"
+    >
+      {label}
+    </a>
+  )
   const link = (v: Tab, menuItem = false) => (
     <a
       href={TAB_PATH[v] ?? ADMIN_HASH}
@@ -132,16 +165,22 @@ const Header = ({
   return (
     <header className="app-header">
       <div className="header-start">
-        <img className="logo" alt="CV2612 Editor" src={LOGO_FILE} />
-        <a
-          className="app-version"
-          href={changelogUrl(undefined, lang)}
-          target="_blank"
-          rel="noreferrer"
-          title="What changed in each version"
-        >
-          {VERSION}
-        </a>
+        <span className="brand">
+          <img className="logo" alt="Tercer Brazo" src={LOGO_FILE} />
+          <span className="brand-rule" aria-hidden="true" />
+          <span className="app-name">
+            <img className="name" alt={APP_NAME} src={NAME_FILE} />
+            <a
+              className="app-version"
+              href={changelogUrl(undefined, lang)}
+              target="_blank"
+              rel="noreferrer"
+              title="What changed in each version"
+            >
+              {VERSION}
+            </a>
+          </span>
+        </span>
         {admin && (
           <span
             className="admin-badge"
@@ -155,13 +194,23 @@ const Header = ({
         {AREAS.map((v) => link(v))}
       </nav>
       <div className="header-end">
-        {link('manual')}
-        {admin && (
-          <MoreMenu label="More" active={active === 'monitor'}>
-            {link('monitor', true)}
-          </MoreMenu>
-        )}
         <LangSwitch />
+        <MoreMenu label="Menu" active={active === 'monitor'}>
+          {link('manual', true)}
+          {away(changelogUrl(undefined, lang), 'Release notes')}
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            data-ui="bug-report"
+            onClick={() => (bugUi.open = true)}
+          >
+            Report a bug
+          </button>
+          {away(EDITOR_REPO, 'Editor source on GitHub')}
+          {away(FIRMWARE_REPO, 'Firmware source on GitHub')}
+          {admin && link('monitor', true)}
+        </MoreMenu>
       </div>
     </header>
   )
@@ -245,6 +294,7 @@ const App = () => {
   return (
     <>
       <Header admin={admin} active={activeView} open={open} />
+      <BugReportHost />
       <LiveBadge toEditor={() => open('editor')} />
       <RescueNotice />
       <StorageNotice />

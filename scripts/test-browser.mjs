@@ -25,6 +25,7 @@ import { BANK_LR, readBank, withUserBank } from '../src/flasher/bank.ts'
 import {
   imageFromHex,
   parseCatalog,
+  publicFirmwares,
   versionKey,
 } from '../src/flasher/firmwareCatalog.ts'
 import { flashLabel } from '../src/flasher/routes.ts'
@@ -116,6 +117,7 @@ import { MANUAL_DIR, manualSources } from './manual-sources.mjs'
 import { coverageFile } from './suites.mjs'
 import { syxToFlash } from './syx-decode.mjs'
 import {
+  ascii,
   firmwareFrames,
   keyPayload,
   frame as telemetryFrame,
@@ -588,7 +590,7 @@ const tutorialLoaded = (hash = '') =>
   `(() => { const w = document.querySelector('iframe.manual-frame')?.contentWindow; return (w?.location.pathname === ${JSON.stringify(MANUAL_FILE)} && w.location.hash === ${JSON.stringify(hash)} && w.document.readyState === 'complete') || null })()`
 const toView = async (name) => {
   const tab = `[...document.querySelectorAll('.app-header a[data-view]')].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`
-  // Monitor sits in the ⋯ menu: open it the way a user does
+  // Monitor sits in the ☰ menu: open it the way a user does
   if (await js(`!!${tab}.closest('[role="menu"][hidden]')`)) {
     await click(`document.querySelector('.more-menu > button')`)
     await until(`the menu holding ${name}`, () =>
@@ -710,7 +712,7 @@ ok(
   `${sweepEditor.n} editor, ${sweepBrowser.n} instrument-browser and ${sweepSystem.n} System controls readable under the pointer (>= ${MIN_CONTRAST}:1)`,
 )
 
-// the header: Editor and System centred, the active one bright and bold; Manual and, for admin, ⋯ › Monitor
+// the header: Editor and System centred, the active one bright and bold; ES|EN and ☰ right, Manual in ☰, Monitor too for admin
 {
   await open(null)
   const header = () =>
@@ -736,8 +738,12 @@ ok(
   const first = await header()
   assert.equal(first.landmark, 'Work areas', 'the areas are a named nav')
   assert.deepEqual(first.areas, ['Editor', 'System'], 'centred areas')
-  assert.deepEqual(first.end, ['Manual'], 'right side: Manual')
-  assert.equal(first.menu, false, 'no ⋯ without admin: nothing to hold')
+  assert.deepEqual(
+    first.end,
+    [],
+    'right side: no loose links, Manual lives in ☰',
+  )
+  assert.equal(first.menu, true, 'the ☰ menu is there without admin too')
   assert.equal(first.selects, 0, 'no MIDI control in the header')
   const hex = readTheme()['pure-white'].slice(1)
   const pairs = hex.length === 3 ? [...hex].map((c) => c + c) : hex.match(/../g)
@@ -778,9 +784,49 @@ ok(
     { bar: ['MIDI Out', 'MIDI In', 'Speed', 'Module'], out: true, system: 1 },
     'the MIDI bar keeps its four fields with MIDI Out first, System its output row',
   )
-  // admin: ⋯ is an APG menu button holding Monitor alone
+  const USER_ITEMS = [
+    'Manual',
+    'Release notes',
+    'Report a bug',
+    'Editor source on GitHub',
+    'Firmware source on GitHub',
+  ]
+  const items = () =>
+    js(
+      `[...document.querySelectorAll('.more-menu [role="menuitem"]')].map((i) => [i.textContent.trim(), i.getAttribute('href'), i.target])`,
+    )
+  const userItems = await items()
+  const looks = await js(
+    `[...document.querySelectorAll('.more-menu [role="menuitem"]')].map((i) => { const c = getComputedStyle(i); return [i.textContent.trim(), [c.fontFamily, c.fontSize, c.color, c.padding, c.backgroundColor, c.borderTopWidth, c.textAlign].join(' | ')] })`,
+  )
+  for (const [t, look] of looks)
+    assert.equal(
+      look,
+      looks[0][1],
+      `☰: ${t} looks unlike ${looks[0][0]}: every item, link or button, one look`,
+    )
+  assert.deepEqual(
+    userItems.map(([t]) => t),
+    USER_ITEMS,
+    'user: ☰ holds Manual and the outside links, no Monitor',
+  )
+  assert.deepEqual(
+    userItems.filter(([, href]) => href === null).map(([t]) => t),
+    ['Report a bug'],
+    '☰: Report a bug is the one item that opens a form in place, not a link',
+  )
+  for (const [t, href, target] of userItems
+    .slice(1)
+    .filter(([, href]) => href !== null))
+    assert.ok(
+      /^https:\/\/github\.com\/tercerbrazo\/cv2612_(editor|fw)\b|changelog-doc/.test(
+        href,
+      ) && target === '_blank',
+      `${t}: ${href} must open the release notes or a source repo in a new tab`,
+    )
+  // admin: ☰ is an APG menu button, Monitor last
   await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
-  await until('the ⋯ menu', () =>
+  await until('the ☰ menu', () =>
     js(`!!document.querySelector('.more-menu > button') || null`),
   )
   const menu = () =>
@@ -807,13 +853,13 @@ ok(
       expanded: 'false',
       role: 'menu',
       hidden: true,
-      items: ['Monitor'],
+      items: [...USER_ITEMS, 'Monitor'],
     },
-    'admin: a closed menu button holding Monitor',
+    'admin: a closed menu button, Monitor after the user items',
   )
   await js(`document.querySelector('.more-menu > button').focus()`)
   await key('ArrowDown', 40)
-  await until('↓ opens the menu on Monitor', () =>
+  await until('↓ opens the menu on its first item', () =>
     js(`document.activeElement?.getAttribute('role') === 'menuitem' || null`),
   )
   assert.equal((await menu()).expanded, 'true', '↓ expands the button')
@@ -822,11 +868,15 @@ ok(
   assert.deepEqual(
     [closed.expanded, closed.hidden, closed.focus],
     ['false', true, 'button'],
-    'Escape closes the menu and gives focus back to ⋯',
+    'Escape closes the menu and gives focus back to ☰',
   )
   await key('Enter', 13)
   await until('Enter opens the menu', () =>
     js(`document.activeElement?.getAttribute('role') === 'menuitem' || null`),
+  )
+  await key('End', 35)
+  await until('End moves to Monitor', () =>
+    js(`document.activeElement?.textContent.trim() === 'Monitor' || null`),
   )
   await key('Enter', 13)
   await until('Enter on Monitor opens it', () =>
@@ -866,11 +916,16 @@ ok(
     `new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`,
   )
   assert.deepEqual(
-    [await js(`!!document.querySelector('.more-menu')`), errors.slice(before)],
+    [
+      await js(
+        `[...document.querySelectorAll('.more-menu [role="menuitem"]')].some((i) => i.textContent.trim() === 'Monitor')`,
+      ),
+      errors.slice(before),
+    ],
     [false, []],
-    'leaving admin while ↓ opens ⋯: the menu goes and its pending focus throws nothing',
+    'leaving admin while ↓ opens ☰: Monitor leaves the menu and its pending focus throws nothing',
   )
-  // the ES/EN switch closes the right side, after Manual and ⋯, inside the 70px the header leaves it
+  // right side: the ES/EN switch (at most 70px), then ☰ last
   const SLOT_W = 70
   const room = `(() => {
     const h = document.querySelector('.app-header'), R = (e) => e.getBoundingClientRect()
@@ -883,8 +938,9 @@ ok(
       for (const b of items.slice(i + 1)) { const o = R(b); if (r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom) bad.push(name(a) + ' overlaps ' + name(b)) }
     }
     if (Math.abs(nav.left + nav.width / 2 - (hr.left + hr.width / 2)) > 1) bad.push('the areas leave the centre')
-    const sw = h.querySelector('.header-end > .lang-switch')
-    if (sw !== h.querySelector('.header-end').lastElementChild) bad.push('the language switch is not last on the right')
+    const sw = h.querySelector('.header-end > .lang-switch'), end = h.querySelector('.header-end')
+    if (end.lastElementChild !== h.querySelector('.header-end > .more-menu')) bad.push('☰ is not last on the right')
+    if (sw?.nextElementSibling !== end.lastElementChild) bad.push('the language switch is not just before ☰')
     return { bad, n: items.length, fits: !!sw && R(sw).width <= ${SLOT_W} }
   })()`
   for (const width of [1400, 1100])
@@ -897,22 +953,35 @@ ok(
       })
       if (admin) {
         await cdp('Page.navigate', { url: `${ORIGIN}/#admin` })
-        await until('the ⋯ menu', () =>
+        await until('the ☰ menu', () =>
           js(`!!document.querySelector('.more-menu > button') || null`),
         )
       } else await open()
       assert.deepEqual(
         await js(room),
-        { bad: [], n: admin ? 7 : 5, fits: true },
-        `${admin ? 'admin' : 'user'} header at ${width}px: the ES/EN switch, at most ${SLOT_W}px, after Manual${admin ? ' and ⋯' : ''} must fit without overlap`,
+        { bad: [], n: admin ? 6 : 5, fits: true },
+        `${admin ? 'admin' : 'user'} header at ${width}px: the ES/EN switch (at most ${SLOT_W}px) and ☰ must fit without overlap`,
       )
     }
+  // the release notes' «Report it here» lands on /?bug: the form opens, and closing it drops the query
+  await cdp('Page.navigate', { url: `${ORIGIN}/?bug` })
+  await until('/?bug opens the bug report', () =>
+    js(`!!document.querySelector('.bug-report form') || null`),
+  )
+  await click(
+    `[...document.querySelectorAll('.bug-report button')].find((b) => b.textContent === 'Cancel')`,
+  )
+  await until('Cancel closes it and drops ?bug', () =>
+    js(
+      `(!document.querySelector('.bug-report') && location.search === '') || null`,
+    ),
+  )
   await cdp('Emulation.clearDeviceMetricsOverride')
   await open()
   await toView('Editor')
   await js(`location.hash = ''`)
   ok(
-    'header: Editor | System centred, bold, bright and underlined only when active, Manual at their size, aria-current follows the view, Manual right, no MIDI control in it; the MIDI bar and System output row stay put; ⋯ only for admin, a menu button (↓, Escape, Enter) holding Monitor; the ES/EN switch last, within 70px, no overlap at 1400 and 1100 px',
+    'header: Editor | System centred, bold, bright and underlined only when active, aria-current follows the view, Manual in ☰, no MIDI control in it; the MIDI bar and System output row stay put; ☰ for everyone with Manual, release notes, bug report and the public repo, Monitor in it for admin only, a menu button (↓, End, Escape, Enter); ES|EN within 70px then ☰ last, no overlap at 1400 and 1100 px',
   )
 }
 
@@ -1098,20 +1167,108 @@ ok(
         'utf8',
       ),
     ),
-  ).firmwares.filter((f) => !f.dev && f.autoEnter)
+  ).firmwares.filter((f) => f.autoEnter)
+  const stable = releases.find((f) => !f.dev)
+  const beta = releases.find((f) => f.dev)
+  assert.ok(
+    stable && beta && releases.indexOf(beta) < releases.indexOf(stable),
+    'the catalog has a stable and a newer beta to offer',
+  )
   const select = `document.querySelector('.flasher.firmware select')`
   await cdp('Page.navigate', { url: `${ORIGIN}/system` })
   await until('the release select', () =>
     js(`(${select}?.options.length ?? 0) > 0 || null`),
   )
-  const offered = await js(`[...${select}.options].map((o) => o.value)`)
+  const offered = await js(
+    `[...${select}.options].map((o) => [o.value, o.textContent])`,
+  )
   assert.deepEqual(
     offered,
-    releases.map((f) => f.id),
-    'the public select offers every released firmware',
+    [
+      [stable.id, stable.label],
+      [beta.id, `${beta.label} · beta`],
+    ],
+    'the public select offers the newest stable, then the newest beta, marked',
+  )
+  assert.equal(
+    await js(`${select}.value`),
+    stable.id,
+    'the stable is the default',
+  )
+  // Report a bug (☰): a form in the editor, the module firmware prefilled, posted to Netlify
+  const { bugReportBody } = await import('../src/utils/bugReport.ts')
+  await js(`(() => {
+    window.__bugPosts = []
+    window.__bugAnswers = [404, 200]
+    const real = window.fetch
+    window.fetch = (url, init) => {
+      if (init?.method === 'POST' && url === '/') { window.__bugPosts.push(init.body); return Promise.resolve(new Response('', { status: window.__bugAnswers.shift() })) }
+      return real(url, init)
+    }
+  })()`)
+  const firmware = await js(
+    `document.querySelector('[data-ui="fw-target"] select').value`,
+  )
+  await click(`document.querySelector('.more-menu > button')`)
+  await click(`document.querySelector('[data-ui="bug-report"]')`)
+  await until('the bug report form', () =>
+    js(`!!document.querySelector('.bug-report form') || null`),
+  )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('.bug-report input')].slice(0, 2).map((i) => i.value)`,
+    ),
+    [firmware, VERSION],
+    'the bug form opens with the module firmware picked on System and the editor version',
+  )
+  await js(`(() => {
+    const t = document.querySelector('.bug-report textarea')
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'no sound')
+    t.dispatchEvent(new Event('input', { bubbles: true }))
+    document.querySelector('.bug-report form').requestSubmit()
+  })()`)
+  await until('the failed send', () =>
+    js(
+      `document.querySelector('.bug-report [role="alert"]')?.textContent || null`,
+    ),
+  )
+  assert.deepEqual(
+    await js(
+      `[document.querySelector('.bug-report [role="alert"]').textContent, document.querySelector('.bug-report textarea').value, !!document.querySelector('.bug-report [role="status"]')]`,
+    ),
+    [
+      'Not sent: the server answered 404. Try again in a moment.',
+      'no sound',
+      false,
+    ],
+    'a 404 says not sent, keeps what was typed and never reads as sent',
+  )
+  await js(`document.querySelector('.bug-report form').requestSubmit()`)
+  await until('the report is sent', () =>
+    js(
+      `document.querySelector('.bug-report [role="status"]')?.textContent || null`,
+    ),
+  )
+  const posted = bugReportBody({
+    what: 'no sound',
+    steps: '',
+    firmware,
+    editor: VERSION,
+    contact: '',
+  })
+  assert.deepEqual(
+    await js('window.__bugPosts'),
+    [posted, posted],
+    'Send posts the Netlify form, every field by its BUG_FIELDS name; the retry after a 404 posts it again',
+  )
+  await click(
+    `[...document.querySelectorAll('.bug-report button')].find((b) => b.textContent === 'Close')`,
+  )
+  await until('the bug report closes', () =>
+    js(`!document.querySelector('.bug-report') || null`),
   )
   const link = `${select}.nextElementSibling?.querySelector('a.changelog')`
-  for (const f of [...releases].reverse()) {
+  for (const f of [beta, stable]) {
     await js(
       `(() => { const s = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(f.id)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
     )
@@ -2966,14 +3123,17 @@ ok(
     seen[width] = r.texts
   }
   // every lab button and slider, at phone width (the last one laid out), without a page error
-  const used = await js(`(async () => {
-    let n = 0
-    for (const lab of document.querySelectorAll('.lab')) {
+  // one lab per page call: the whole page in one call outlasts the harness's 15 s on a loaded machine
+  let used = 0
+  const labs = await js(`document.querySelectorAll('.lab').length`)
+  for (let l = 0; l < labs; l++)
+    used += await js(`(async () => {
+      let n = 0
+      const lab = document.querySelectorAll('.lab')[${l}]
       for (const b of lab.querySelectorAll('button')) { if (b.closest('.lab-head')) continue; b.click(); n++; await new Promise(requestAnimationFrame) }
       for (const i of lab.querySelectorAll('input[type=range]')) { i.value = i.max; i.dispatchEvent(new Event('input', { bubbles: true })); i.value = i.min; i.dispatchEvent(new Event('input', { bubbles: true })); n++ }
-    }
-    return n
-  })()`)
+      return n
+    })()`)
   assert.ok(used >= 40, `only ${used} lab controls found`)
   const after = await layout()
   assert.deepEqual(
@@ -3154,7 +3314,7 @@ ok(
       count('headers')
       const hr = R(h), text = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getClientRects() }
       if (Math.abs(hr.height - 56) > 0.5) bad.push('header is ' + hr.height.toFixed(1) + 'px tall, not 56')
-      const items = q('.logo, .admin-badge, a, .more-menu > button, .lang-switch', h).filter(shown)
+      const items = q('.brand, .admin-badge, nav.view-tabs a, .more-menu > button, .lang-switch', h).filter(shown)
       const c = items.map((e) => mid(e.tagName === 'A' ? text(e)[0] : R(e))), spread = Math.max(...c) - Math.min(...c)
       if (spread > TOL) bad.push('header: centres ' + spread.toFixed(1) + 'px apart: ' + items.map((e, i) => name(e) + '@' + c[i].toFixed(1)).join(' '))
       const nav = R(h.querySelector('nav.view-tabs')), off = nav.left + nav.width / 2 - (hr.left + hr.width / 2)
@@ -3456,8 +3616,20 @@ ok(
     ],
     'the fixture events the log lines below expect',
   )
-  for (const { bytes } of events)
-    await js(`window.__serial.feed(${JSON.stringify([...bytes])})`)
+  // identity frames (the firmware's, a variant, one off the grammar) ahead of the events in one chunk
+  const identity = [
+    ...firmwareFrames()
+      .filter(({ want }) => want.type === 'I')
+      .map(({ bytes }) => bytes),
+    telemetryFrame('I', ascii('2.8-scene-p4')),
+    telemetryFrame('I', ascii('2.8-Scene')),
+  ]
+  assert.ok(identity.length > 2, 'the fixture carries identity frames')
+  await js(
+    `window.__serial.feed(${JSON.stringify(
+      [...identity, ...events.map(({ bytes }) => bytes)].flatMap((b) => [...b]),
+    )})`,
+  )
   await until(
     'the restore event in the log',
     async () => (await logText()).includes('restored from EEPROM') || null,
@@ -3516,7 +3688,7 @@ ok(
     identifier: fake.identifier,
   })
   ok(
-    `monitor over a faked serial port: a v6 keyframe shows loop 1127/s, K 41, mods, tuning, TL, note 45 MONO and fw v2.5; two more jacks show; the firmware's ${events.length} encoded events log as text; Disconnect clears the panel`,
+    `monitor over a faked serial port: a v6 keyframe shows loop 1127/s, K 41, mods, tuning, TL, note 45 MONO and fw v2.5; two more jacks show; the firmware's ${events.length} encoded events log as text behind ${identity.length} identity frames; Disconnect clears the panel`,
   )
 }
 
@@ -3967,6 +4139,10 @@ ok(
   await unfold()
   await setSel('.system-midi select', 'out1')
   await setSel('select[aria-label="Bank position 1"]', 'sys_slap_bass')
+  // unknown module: the default stable asks first, a newer-layout beta being offered beside it
+  await js(
+    `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]').click()`,
+  )
   await until('Flash enabled', () =>
     js(`${button(flashLabel('midi'))}?.disabled === false || null`),
   )
@@ -4310,7 +4486,7 @@ ok(
   await pick(newer.id)
   assert.equal(await warnText(), null)
   assert.equal(await js(`${flashBtn}.disabled`), false)
-  // public page: only stable releases are offered, so a beta layout is no reason to ask
+  // public page: the newest stable is the default; with a newer-layout beta offered beside it, it warns too
   await reloaded(
     () => cdp('Page.navigate', { url: `${ORIGIN}/system` }),
     'the public System page',
@@ -4321,10 +4497,58 @@ ok(
     js(`(${select}?.options.length ?? 0) > 0 || null`),
   )
   await js('new Promise(requestAnimationFrame)')
-  assert.equal(await warnText(), null, 'public, unknown module: no warning')
+  const shown = publicFirmwares(all.filter((f) => f.autoEnter))
+  const shownTop = Math.max(...shown.map((f) => f.eepromMagic))
+  const shownFirst = shown
+    .filter((f) => f.eepromMagic === shownTop)
+    .sort((a, b) => versionKey(a.version) - versionKey(b.version))[0]
+  assert.equal(
+    await warnText(),
+    shown[0].eepromMagic < shownTop
+      ? `If the module runs ${shownFirst.version} or later, its patches, settings and bindings go back to factory with this firmware. Calibration is kept.`
+      : null,
+    'public, unknown module: judged against the two offered',
+  )
+  // offline: one online visit must be enough to flash any public firmware with no network
+  const offered = ['manifest.json', ...shown.map((f) => f.file)]
+  await until('the service worker has precached what the flasher offers', () =>
+    js(`(async () => {
+      if (!navigator.serviceWorker.controller) return null
+      const urls = (await Promise.all((await caches.keys()).map(async (n) => (await (await caches.open(n)).keys()).map((r) => new URL(r.url).pathname)))).flat()
+      return ${JSON.stringify(offered)}.every((f) => urls.includes('/firmware/' + f)) || null
+    })()`),
+  )
+  await cdp('Network.enable')
+  await cdp('Network.emulateNetworkConditions', {
+    offline: true,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  })
+  const offline =
+    await js(`Promise.all(${JSON.stringify([...offered, '__not-precached.hex'])}.map(async (f) => {
+    try { const r = await fetch('/firmware/' + f, { cache: 'no-store' }); return [f, r.status, (await r.text()).length] }
+    catch (e) { return [f, 'network error', 0] }
+  }))`)
+  await cdp('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  })
+  assert.deepEqual(
+    offline.at(-1),
+    ['__not-precached.hex', 'network error', 0],
+    'offline emulation must cut the network (a file the worker does not hold fails), or the check below proves nothing',
+  )
+  for (const [f, status, size] of offline.slice(0, -1))
+    assert.ok(
+      status === 200 && size > 0,
+      `offline, the flasher gets ${f}: ${status}, ${size} bytes: it must come from the precache`,
+    )
   await js('localStorage.clear()')
   ok(
-    `reset warning: ${older.label} over a module last flashed with ${newer.label} warns and sends nothing until ticked, then enters the bootloader; a loaded .hex warns whatever it holds, at the Flash button and at the send step; ICSP with Reset chosen does not ask; unknown module warns below ${first.version}'s layout on #admin, not on the public page`,
+    `reset warning: ${older.label} over a module last flashed with ${newer.label} warns and sends nothing until ticked, then enters the bootloader; a loaded .hex warns whatever it holds, at the Flash button and at the send step; ICSP with Reset chosen does not ask; unknown module warns below ${first.version}'s layout on #admin, and on the public page against the stable and beta it offers; offline, the catalog and both offered images come from the precache`,
   )
 }
 
@@ -6770,6 +6994,10 @@ ok(
     `[...document.querySelectorAll('.flasher .grid .label')].find((l) => l.textContent === 'Firmware').nextElementSibling.querySelector('select').value`,
   )
   const flashBtn = `[...document.querySelectorAll('.flasher .actions button.primary')].find((b) => b.textContent === ${JSON.stringify(flashLabel('midi'))})`
+  // unknown module: the default stable asks first, a newer-layout beta being offered beside it
+  await js(
+    `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]').click()`,
+  )
   await until('Flash firmware enabled', () =>
     js(`${flashBtn} && !${flashBtn}.disabled || null`),
   )

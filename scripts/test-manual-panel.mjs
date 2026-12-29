@@ -1,5 +1,6 @@
 // The panel list: each control reads its normal use first and, on its last line, its use with the button held.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { manualSources } from './manual-sources.mjs'
 
 const { html, styles } = manualSources()
@@ -91,6 +92,22 @@ assert.ok(
   /font-family="var\(--f-panel\)"/.test(drawing),
   'the panel drawing must letter with --f-panel',
 )
+// the editor header's CV2612 is the panel's own lettering: every glyph cut from this drawing
+const name = readFileSync(
+  new URL('../public/cv2612-name.svg', import.meta.url),
+  'utf8',
+)
+const glyphs = [...name.matchAll(/ d="([^"]+)"/g)].map((m) => m[1])
+assert.equal(
+  glyphs.length,
+  'CV2612'.length,
+  'cv2612-name.svg must hold one path per letter of CV2612',
+)
+for (const d of glyphs)
+  assert.ok(
+    drawing.includes(` d="${d}"`),
+    `cv2612-name.svg has a glyph the panel drawing does not: ${d.slice(0, 40)}`,
+  )
 assert.equal(
   (html.match(/data:image\/png;base64/g) ?? []).length,
   0,
