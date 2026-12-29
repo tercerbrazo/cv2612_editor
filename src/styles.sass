@@ -392,6 +392,15 @@ p
       font-size: 0.7em
       z-index: 1
       color: $amber
+  .morph-options .fw-mark
+    margin-left: 6px
+    color: $amber
+  // a morph option another one fixes: disabled, its note says which
+  .morph-row.fixed
+    label, select
+      opacity: 0.4
+    select
+      cursor: not-allowed
 
   // operator role tag (carrier = TL is volume, mod = TL is timbre)
   .op-role
@@ -548,7 +557,129 @@ p
       margin: 6px 0 0
       font-size: 0.75em
       color: $grey-73
+  // Morph: its own subsection; the preset sits in the controls' column, what it sets beside it
+  .morph-options
+    border: 0
+    margin: 0
+    padding: 0
+    min-width: 0
+    .morph-preset-row
+      display: flex
+      align-items: flex-start
+      gap: 16px
+      margin: 2px 0 2px $label-w
+      // level with the plot's curves, under the ♪ row; fits the longest preset name, so the plot never shifts
+      > select
+        flex: none
+        width: 38ch
+        padding: 0 6px
+        height: $control-h
+        margin: 12px 0 0
+        border: 0
+        outline: none
+        font-size: 14px
+        text-align: center
+      // to the grid's right edge, like the controls above
+      .morph-map
+        flex: 1
+        min-width: 0
+      // the knob's travel: x is the axis, one lane per parameter family
+      .morph-map-lanes
+        display: grid
+        cursor: crosshair
+        &:focus-visible
+          outline: 1px solid $primary
+          outline-offset: 3px
+        grid-template-columns: max-content 1fr
+        column-gap: 8px
+        row-gap: 3px
+        align-items: center
+        .lane-label
+          font-size: 11px
+          line-height: 12px
+          color: $grey-73
+          text-align: right
+        .lane
+          position: relative
+          > svg
+            display: block
+            width: 100%
+            height: 10px
+          .thin
+            opacity: 0.55
+          .step
+            opacity: 0.8
+          .octave
+            stroke: $grey-20
+            stroke-width: 1
+            vector-effect: non-scaling-stroke
+          .cursor
+            position: absolute
+            top: -3px
+            bottom: -3px
+            border-left: 1px solid $white
+            pointer-events: none
+          .cut
+            position: absolute
+            top: -2px
+            bottom: -2px
+            border-left: 1px dashed $grey-80
+            &.per-note
+              border-left: 1px dotted $grey-60
+        .morph-map-axis
+          position: relative
+          height: 12px
+        .mark
+          position: absolute
+          transform: translateX(-50%)
+          font-size: 11px
+          line-height: 12px
+          color: $grey-73
+        .mark
+          &.m0
+            transform: none
+          &.m3
+            transform: translateX(-100%)
+      .note-icon
+        width: 8px
+        height: 10px
+        fill: currentColor
+        vertical-align: -1px
+      .morph-map-readout
+        min-height: 28px
+        margin: 4px 0 0
+        font-size: 11px
+        line-height: 14px
+        color: $grey-73
+    .morph-advanced
+      margin: 4px 0 0 $label-w
+      font-size: 0.75em
+      summary
+        cursor: pointer
+        color: $grey-73
+      .morph-help
+        margin: 4px 0 8px
+        color: $grey-73
+      // name above, then the menu in the controls' column and its help beside it
+      .morph-row
+        display: grid
+        grid-template-columns: $control-w 1fr
+        align-items: center
+        gap: 2px 12px
+        margin: 0 0 8px
+        label
+          grid-column: 1 / -1
+          color: $grey-80
+        select
+          height: $control-h
+          font: inherit
+        .info
+          color: $grey-73
 
+  // keyboard focus on the panels' menus and fields: their resets drop the outline
+  .panel select:focus-visible, .panel input:focus-visible
+    outline: 2px solid $primary
+    outline-offset: 2px
   // equal columns; the gaps come out of their width, never on top of it
   .two-cols, .four-cols
     display: flex
@@ -1361,3 +1492,57 @@ button.playing
     opacity: 0.4
   50%
     opacity: 1
+
+.mode-diagram
+  margin: 6px 0 0 $label-w
+  width: $control-w
+  .plot
+    position: relative
+    svg:not(.defs)
+      display: block
+      width: 100%
+      height: 10px
+    .thin
+      opacity: 0.55
+  .ramp
+    fill: $grey-33
+  .cv-range
+    position: absolute
+    top: 2px
+    bottom: 2px
+    border: 1px solid $grey-80
+    border-radius: 2px
+    background: color.change($white, $alpha: 0.12)
+  .knob
+    position: absolute
+    top: -2px
+    bottom: -2px
+    border-left: 2px solid $white
+    transform: translateX(-1px)
+  .ends
+    position: relative
+    display: flex
+    justify-content: space-between
+    font-size: 11px
+    line-height: 13px
+    color: $grey-73
+    .knob-label
+      position: absolute
+      transform: translateX(-50%)
+      color: $grey-80
+  .caption
+    min-height: 24px
+    margin: 2px 0 0
+    font-size: 11px
+    line-height: 13px
+    color: $grey-73
+
+
+// gradient definitions only: drawn nowhere
+.scene-letter
+  border-bottom: 2px solid transparent
+
+svg.defs
+  position: absolute
+  width: 0
+  height: 0

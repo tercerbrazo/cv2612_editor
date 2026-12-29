@@ -1,5 +1,6 @@
 // Relations between two runs instead of known answers: round trips, invariants under
 // export/import, an independent decoder of the sync stream, and chip symmetries.
+
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as Y from '../src/audio/ym2612.js'
@@ -13,6 +14,7 @@ import { ALL_CATEGORIES } from '../src/utils/categories.ts'
 import { calculate_crc32 } from '../src/utils/checksum.ts'
 import { DEFAULT_BANK } from '../src/utils/defaultBank.gen.ts'
 import { heardDetune } from '../src/utils/detune.ts'
+import { MORPH_OPTS_VALID } from '../src/utils/morphOptions.gen.ts'
 import { copyName, freeName } from '../src/utils/names.ts'
 import {
   getParamBindingIndex,
@@ -361,6 +363,7 @@ const PROTOCOL = {
     32: 'mmz',
     34: 'qz',
     35: 'sp',
+    41: 'mopt',
   },
   // the settings table: [min, max], and whether a value outside is clamped or refused
   settingRange: {
@@ -379,6 +382,8 @@ const PROTOCOL = {
     mmz: [0, 2, 'refused'],
     qz: [0, 7, 'clamped'],
     sp: [0, 31, 'clamped'],
+    // the morph options byte: the firmware's valid codes, not a range
+    mopt: [0, 74, 'refused', MORPH_OPTS_VALID],
   },
 }
 // the editor offers bend up to two octaves on purpose; the module takes more
@@ -528,7 +533,8 @@ function decodeSync(msgs) {
     if (options.length && k !== 'rc')
       assert.deepEqual(
         options,
-        Array.from({ length: max - min + 1 }, (_, i) => min + i),
+        PROTOCOL.settingRange[k][3] ??
+          Array.from({ length: max - min + 1 }, (_, i) => min + i),
         `${k}: the menu is not ${min}..${max}`,
       )
   }
@@ -546,9 +552,9 @@ function decodeSync(msgs) {
     const r = restoreState(saved, factory, { settings: defaults })
     assert.ok(r.ok, r.reason)
     for (const k of SETTINGS) {
-      const [min, max, how] = PROTOCOL.settingRange[k]
+      const [min, max, how, only] = PROTOCOL.settingRange[k]
       const v = saved.settings[k]
-      const inside = v >= min && v <= max
+      const inside = only ? only.includes(v) : v >= min && v <= max
       const module = inside
         ? v
         : how === 'refused'

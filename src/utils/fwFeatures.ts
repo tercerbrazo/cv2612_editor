@@ -56,6 +56,7 @@ export const PARAM_SINCE = {
   mmz: 'v2.0',
   qz: 'v2.0',
   sp: 'v2.7',
+  mopt: 'next',
   lr: 'v2.0',
   lfo: 'v2.0',
   al: 'v2.0',

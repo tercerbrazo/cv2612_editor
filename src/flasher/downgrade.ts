@@ -1,6 +1,9 @@
 // A firmware keeps the patches, settings and bindings stored under its own EEPROM magic or the one
 // it migrates; under any other it loads the factory ones. Calibration has its own magic and stays.
-import { EEPROM_MAGIC, PREV_EEPROM_MAGIC } from '../utils/eepromLayout.gen.ts'
+import {
+  EEPROM_MAGIC,
+  MAGICS_LOADED_IN_PLACE,
+} from '../utils/eepromLayout.gen.ts'
 import { type FirmwareEntry, versionKey } from './firmwareCatalog.ts'
 
 // what the module's layout is known from, freshest first
@@ -19,10 +22,10 @@ export type Reset =
   | { kind: 'unknown'; since: string }
   | { kind: 'unknown-image' }
 
-// the one migration the editor has the firmware's word for: its source's
+// the migrations the editor has the firmware's word for: its source's
 const keeps = (imageMagic: number, moduleMagic: number): boolean =>
   moduleMagic === imageMagic ||
-  (imageMagic === EEPROM_MAGIC && moduleMagic === PREV_EEPROM_MAGIC)
+  (imageMagic === EEPROM_MAGIC && MAGICS_LOADED_IN_PLACE.includes(moduleMagic))
 
 export function moduleLayout(
   catalog: readonly FirmwareEntry[],

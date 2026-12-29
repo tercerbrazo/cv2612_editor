@@ -10,7 +10,12 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
-import { drainWire } from './browser-harness.mjs'
+import {
+  drainWire,
+  FW_MAIN_TARGET,
+  selectOption,
+  until,
+} from './browser-harness.mjs'
 
 const [chrome, url, outdir] = process.argv.slice(2)
 if (!chrome || !url || !outdir) {
@@ -89,6 +94,8 @@ const js = async (e) => {
 await cdp('Runtime.enable')
 await cdp('Page.enable')
 // the bytes outlive a reload in sessionStorage; unplug/plug fire the access's statechange
+// the module under test runs this tree's firmware: nothing newer than the stable release is held back
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FW_MAIN_TARGET })
 await cdp('Page.addScriptToEvaluateOnNewDocument', {
   source: `(() => {
   window.confirm = () => true
@@ -174,10 +181,8 @@ const key = async (k, modifiers = 0) => {
     })
 }
 const press = (sel) => js(`${sel}.click()`)
-const select = (sel, v) =>
-  js(
-    `(() => { const s = ${sel}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(String(v))}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-  )
+// waits for the option: the MIDI list fills after the page answers requestMIDIAccess
+const select = (sel, v) => selectOption(js, sel, v)
 const q = (s) => `document.querySelector(${JSON.stringify(s)})`
 const SYNC = q('a[title="Sync MIDI"]')
 const VERIFY = q('a[title="Verify State Checksum"]')
@@ -216,9 +221,13 @@ const step = async (label, action) => {
     throw new Error(`${label}: Live is on with a MIDI Out and no letter is lit`)
   lines.push(`C ${s < 0 ? '-' : 'ABCD'[s]} ${label}`)
 }
+// back once the saved MIDI Out reconnects: until then the page has no MIDI Out light to drain on
 const reload = async () => {
   await cdp('Page.reload')
   await ready()
+  await until('MIDI Out back after the reload', () =>
+    js(`!!document.querySelector('.midi-panel i') || null`),
+  )
 }
 
 const steps = async () => {

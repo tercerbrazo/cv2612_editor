@@ -8,8 +8,10 @@ import { moduleLayout, resetOf, resetText } from '../src/flasher/downgrade.ts'
 import { parseCatalog } from '../src/flasher/firmwareCatalog.ts'
 import {
   EEPROM_MAGIC,
-  PREV_EEPROM_MAGIC,
+  MAGICS_LOADED_IN_PLACE,
 } from '../src/utils/eepromLayout.gen.ts'
+
+const MIGRATED = MAGICS_LOADED_IN_PLACE.filter((m) => m !== EEPROM_MAGIC)
 
 let passed = 0
 const ok = (name) => {
@@ -54,14 +56,17 @@ const seen = (o) => Object.assign({}, NOTHING_SEEN, o)
     [V26, 0x2615],
     [V27, 0x2616],
     [V28, 0x2616],
-    [V27, 0x2615],
   ]) {
     const d = resetOf(img.eepromMagic, { magic, seenAs: 'x' }, CAT)
     assert.deepEqual(d, { kind: 'none' }, `${img.version} over ${magic}`)
     assert.equal(resetText(d), null)
   }
+  for (const old of MIGRATED)
+    assert.deepEqual(resetOf(EEPROM_MAGIC, { magic: old, seenAs: 'x' }, CAT), {
+      kind: 'none',
+    })
   ok(
-    'same layout (v2.6 over 0x2615, v2.7/v2.8 over 0x2616) or an upgrade: no warning',
+    'same layout (v2.6 over 0x2615, v2.7/v2.8 over 0x2616) or an upgrade the source migrates: no warning',
   )
 }
 {
@@ -109,21 +114,28 @@ const seen = (o) => Object.assign({}, NOTHING_SEEN, o)
 }
 {
   assert.ok(
-    PREV_EEPROM_MAGIC < EEPROM_MAGIC,
-    'the firmware source migrates an older layout',
+    MIGRATED.length >= 2 &&
+      MAGICS_LOADED_IN_PLACE.includes(EEPROM_MAGIC) &&
+      MIGRATED.every((m) => m < EEPROM_MAGIC),
+    `the firmware source migrates older layouts: ${MAGICS_LOADED_IN_PLACE}`,
   )
   const seenAs = 'runs an old one'
-  assert.deepEqual(
-    resetOf(EEPROM_MAGIC, { magic: PREV_EEPROM_MAGIC, seenAs }, CAT),
-    { kind: 'none' },
-    'the migration the firmware source declares keeps the memory',
-  )
-  // layouts the editor has no migration for, either side of the declared one
+  for (const old of MIGRATED)
+    assert.deepEqual(
+      resetOf(EEPROM_MAGIC, { magic: old, seenAs }, CAT),
+      { kind: 'none' },
+      `the migration from ${old} the firmware source declares keeps the memory`,
+    )
+  const unlisted = (m) => !MAGICS_LOADED_IN_PLACE.includes(m)
+  const below = Math.min(...MIGRATED) - 1
+  const gap = MIGRATED.map((m) => m + 1).find(unlisted)
+  // layouts the editor has no migration for: below, between and above the declared ones
   for (const [image, module] of [
-    [EEPROM_MAGIC, PREV_EEPROM_MAGIC - 1],
+    [EEPROM_MAGIC, below],
+    ...(gap ? [[EEPROM_MAGIC, gap]] : []),
     [EEPROM_MAGIC + 1, EEPROM_MAGIC],
-    [EEPROM_MAGIC + 1, PREV_EEPROM_MAGIC],
-    [PREV_EEPROM_MAGIC, PREV_EEPROM_MAGIC - 1],
+    ...MIGRATED.map((m) => [EEPROM_MAGIC + 1, m]),
+    ...MIGRATED.map((m) => [m, below]),
   ]) {
     const d = resetOf(image, { magic: module, seenAs }, CAT)
     assert.deepEqual(

@@ -23,6 +23,27 @@
       "eepromMagic": 9750
     },
     {
+      "id": "dev-dcce56b-morph-opts",
+      "version": "v2.8",
+      "label": "v2.8 morph options (dcce56b)",
+      "file": "cv2612-v2.8-morph-opts-p4-p8-dcce56b.hex",
+      "bytes": 27636,
+      "autoEnter": true,
+      "dev": true,
+      "eepromMagic": 9755,
+      "next": true
+    },
+    {
+      "id": "dev-ac1800d-main",
+      "version": "v2.8",
+      "label": "v2.8 main, no morph options (ac1800d)",
+      "file": "cv2612-v2.8-main-ac1800d.hex",
+      "bytes": 24288,
+      "autoEnter": true,
+      "dev": true,
+      "eepromMagic": 9750
+    },
+    {
       "id": "v2.7-5b29585",
       "version": "v2.7",
       "label": "v2.7 (5b29585)",

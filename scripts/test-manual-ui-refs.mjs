@@ -3,6 +3,12 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { ICON_PATH } from '../src/icon-paths.js'
+import {
+  ADVANCED_LABEL,
+  CUSTOM_LABEL,
+  OPTION,
+  PRESET_LABEL,
+} from '../src/utils/morphOptions.ts'
 import { sourceFile, spanishFile } from './gen-docs-es.mjs'
 
 // labels built from a template in src/: label → why it is not a literal (printed on every run)
@@ -11,6 +17,16 @@ const TEMPLATED = {
   'Flash over MIDI': 'flasher/routes.ts: Flash over <ROUTE_LABEL>',
   'Flash over ICSP': 'flasher/routes.ts: Flash over <ROUTE_LABEL>',
 }
+// the morph menu's labels as the editor prints them: a quote in a data-labels="morph-options" region must be one exactly
+const MORPH_LABELS = new Set([
+  ...Object.values(PRESET_LABEL),
+  CUSTOM_LABEL,
+  ADVANCED_LABEL,
+  ...Object.values(OPTION).flatMap((o) => [
+    o.label,
+    ...Object.values(o.values),
+  ]),
+])
 // a button glyph printed as text stands for a control without saying which one
 const GLYPHS = ['🔗', '✎', '⧉', '✚', '↶']
 
@@ -96,10 +112,43 @@ function check(file) {
     [],
     `TEMPLATED lists labels the tutorial no longer prints: ${stale}`,
   )
+  const regions = [
+    ...prose.matchAll(
+      /<([a-z]+)\b[^>]*\sdata-labels="morph-options"[^>]*>([\s\S]*?)<\/\1>/g,
+    ),
+  ].map((m) =>
+    [...m[2].matchAll(/<span class="ui">([^<]*)<\/span>/g)].map((q) =>
+      decode(q[1]),
+    ),
+  )
+  assert.ok(regions.length > 0, 'no data-labels="morph-options" region')
+  assert.equal(
+    regions.length,
+    (prose.match(/\sdata-labels="/g) ?? []).length,
+    'a data-labels region is not read as one: another value, or an element nested in its own kind',
+  )
+  assert.deepEqual(
+    regions.map((q) => q.length).filter((n) => n === 0),
+    [],
+    'a data-labels="morph-options" region quotes no menu label',
+  )
+  const morphQuotes = regions.flat()
+  const foreign = morphQuotes.filter((l) => !MORPH_LABELS.has(l))
+  assert.deepEqual(
+    foreign,
+    [],
+    `morph menu quotes that morphOptions.ts does not print: ${foreign.join(' | ')}`,
+  )
+  const elsewhere = labels.filter((l) => MORPH_LABELS.has(l)).length
+  assert.equal(
+    morphQuotes.length,
+    elsewhere,
+    `${elsewhere} morph menu labels quoted on the page, ${morphQuotes.length} inside data-labels="morph-options" regions`,
+  )
   for (const [l, why] of Object.entries(TEMPLATED))
     console.log(`  templated: ${l}: ${why}`)
   console.log(
-    `ok - ${file.split('/').pop()} UI references: ${ctls.length} marked controls, ${labels.length} other labels (${distinct.length} distinct, ${distinct.length - Object.keys(TEMPLATED).length} found in src/, ${Object.keys(TEMPLATED).length} templated), no bare button glyphs`,
+    `ok - ${file.split('/').pop()} UI references: ${ctls.length} marked controls, ${labels.length} other labels (${distinct.length} distinct, ${distinct.length - Object.keys(TEMPLATED).length} found in src/, ${Object.keys(TEMPLATED).length} templated), no bare button glyphs; ${morphQuotes.length} morph menu quotes in ${regions.length} regions, each a label of morphOptions.ts`,
   )
   return { ctls, labels }
 }

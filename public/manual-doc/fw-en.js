@@ -74,6 +74,10 @@ export const FW_EN = {
     "Spread: voices on the same note fan out up to ±N cents (0 off, maximum 31)",
   "0-31 (se recorta)":
     "0-31 (clipped)",
+  "Opciones de morph, un byte: zona, cambio de algoritmo, conservar, MUL/DT/FB (ver la sección Morph)":
+    "Morph options, one byte: zone, algorithm switch, keep, MUL/DT/FB (see the Morph section)",
+  "0-74 (sólo los códigos que arma la sección Morph; otro valor se ignora)":
+    "0-74 (only the codes the Morph section builds; other values are ignored)",
   "LFO de la escena":
     "Scene LFO",
   "Salidas OUT 1 / OUT 2 (escribe las cuatro escenas a la vez)":

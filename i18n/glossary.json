@@ -637,6 +637,48 @@
    "en": "Recipes",
    "es": "Recetas",
    "reason": "section title"
+  },
+  {
+   "term": "estructura",
+   "rule": "translate",
+   "en": "structure",
+   "es": "estructura|estructuras",
+   "reason": "morph term: algorithm, multiplier, detune and feedback, what cannot slide"
+  },
+  {
+   "term": "zona pura",
+   "rule": "translate",
+   "en": "pure zone",
+   "es": "zona pura|zonas puras",
+   "reason": "morph option: the stretch around a scene mark that plays it unblended"
+  },
+  {
+   "term": "barrido",
+   "rule": "translate",
+   "en": "sweep",
+   "es": "barrido",
+   "reason": "the classic morph preset; also the LED's colour sweep, sweep in both"
+  },
+  {
+   "term": "gradual",
+   "rule": "translate",
+   "en": "glide",
+   "es": "gradual",
+   "reason": "morph presets and MUL/DT/FB value; portamento is not glide here: the editor calls it portamento"
+  },
+  {
+   "term": "preset de morph",
+   "rule": "translate",
+   "en": "morph preset",
+   "es": "preset de morph|presets de morph",
+   "reason": "named set of morph options"
+  },
+  {
+   "term": "Personalizado",
+   "rule": "translate",
+   "en": "Custom",
+   "es": "personalizado",
+   "reason": "the morph menu when no preset matches"
   }
  ]
 }

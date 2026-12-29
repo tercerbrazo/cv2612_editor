@@ -1,9 +1,30 @@
 import React from 'react'
 import { useSnapshot } from 'valtio'
-import { bindAll, state, unbindAxis } from './context'
+import { bindAll, state, unbindAxis, updateParam, useParam } from './context'
 import Dropdown from './dropdown'
+import { useParamGate } from './fwTargetStore'
+import ModeDiagram from './mod-mode-diagram'
+import MorphMapView from './morph-map'
 import { MOD_MODE_HINT } from './utils/modModes'
 import { BINDING_IDS } from './utils/moduleIds'
+import {
+  ADVANCED_LABEL,
+  CUSTOM_LABEL,
+  fieldOf,
+  fixedBy,
+  fixedValueLabel,
+  OPTION,
+  OPTION_ROWS,
+  PRESET_ARIA,
+  PRESET_LABEL,
+  presetOf,
+  STRUCTURE_HELP,
+  setByText,
+  setField,
+  valueLabel,
+  valueNames,
+} from './utils/morphOptions'
+import { MORPH_PRESETS } from './utils/morphOptions.gen'
 import { XButton } from './x-button'
 
 const MODE_PARAMS = ['mmx', 'mmy', 'mmz'] as const satisfies SettingParam[]
@@ -46,6 +67,7 @@ const Modulation = () => {
                 onClick={() => unbindAxis(i)}
               />
             </div>
+            <ModeDiagram id={MODE_PARAMS[i]} />
           </div>
         ))}
         {/* keeps X/Y/Z on the Global grid's first three columns */}
@@ -58,6 +80,101 @@ const Modulation = () => {
         </p>
       )}
     </div>
+  )
+}
+
+// The morph options byte: a preset, or Custom; Advanced sets each option, greying a row another one fixes
+export const MorphOptions = ({ help }: { help: React.ReactNode }) => {
+  const { value, ccHint } = useParam('mopt', 0)
+  const locked = useParamGate('mopt')
+  const preset = presetOf(value)
+  const send = (code: number | undefined) => {
+    if (code !== undefined && code !== value) updateParam('mopt', 0, code)
+  }
+  return (
+    <fieldset
+      className={`morph-options ${locked ? 'fw-locked' : ''}`}
+      data-param="mopt"
+      data-title={locked ?? `Morph - ${ccHint}`}
+      aria-labelledby="morph-head"
+    >
+      <h4 className="subhead" id="morph-head">
+        Morph
+        {locked && (
+          <span
+            className="fw-mark"
+            role="img"
+            aria-label={locked}
+            title={locked}
+          >
+            ⚠
+          </span>
+        )}
+        {help}
+      </h4>
+      <div className="morph-preset-row">
+        <select
+          aria-label={PRESET_ARIA}
+          value={preset ?? 'custom'}
+          onChange={(ev) =>
+            send(MORPH_PRESETS.find((p) => p.id === ev.target.value)?.code)
+          }
+        >
+          {MORPH_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {PRESET_LABEL[p.id]}
+            </option>
+          ))}
+          {!preset && (
+            <option value="custom" disabled>
+              {CUSTOM_LABEL}
+            </option>
+          )}
+        </select>
+        <MorphMapView code={value} />
+      </div>
+      <details className="morph-advanced">
+        <summary>{ADVANCED_LABEL}</summary>
+        <p className="morph-help">{STRUCTURE_HELP}</p>
+        {OPTION_ROWS.map((f) => {
+          const by = fixedBy(value, f)
+          return (
+            <div
+              className={`morph-row ${by ? 'fixed' : ''}`}
+              key={f}
+              data-option={f}
+            >
+              {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
+              <label>{OPTION[f].label}</label>
+              <select
+                aria-label={OPTION[f].label}
+                value={by ? 'fixed' : fieldOf(value, f)}
+                disabled={!!by}
+                onChange={(ev) =>
+                  send(setField(value, f, parseInt(ev.target.value, 10)))
+                }
+              >
+                {by && (
+                  <option value="fixed">{fixedValueLabel(value, by)}</option>
+                )}
+                {valueNames(f).map((name, v) => (
+                  <option
+                    key={name}
+                    value={v}
+                    disabled={setField(value, f, v) === undefined}
+                  >
+                    {valueLabel(f, v)}
+                  </option>
+                ))}
+              </select>
+              <small className="info">
+                {by ? setByText(value, by) : OPTION[f].help}
+              </small>
+            </div>
+          )
+        })}
+      </details>
+    </fieldset>
   )
 }
 

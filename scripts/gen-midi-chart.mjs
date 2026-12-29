@@ -33,6 +33,7 @@ import {
   SEQ_STEP_SLOTS,
 } from '../src/utils/fwProtocol.gen.ts'
 import { MOD_MODE_NAMES } from '../src/utils/modModes.ts'
+import { MORPH_OPTS_VALID } from '../src/utils/morphOptions.gen.ts'
 import { MOD_W_CC } from '../src/utils/morphScenes.gen.ts'
 import {
   ENUM_SETTINGS,
@@ -132,6 +133,7 @@ const NAMES = {
   mmz: `Modulation mode Z (${listed(MOD_MODE_NAMES, ' / ')})`,
   qz: `Quantize (0 off / 1 chromatic / 2-${QUANTIZE_MAX} scales)`,
   sp: `Spread: voices on the same note detune up to ±N cents (0 off, max ${SPREAD_MAX})`,
+  mopt: 'Morph options, one byte: zone, algorithm switch, keep, MUL/DT/FB (see the Morph section)',
   lfo: 'LFO (scene)',
   lr: 'Stereo routing L/R (⚠ writes ALL FOUR scenes at once)',
   al: 'Algorithm',
@@ -166,6 +168,7 @@ const NAMES_ES = {
   mmz: `Modo del eje Z (${listed(MOD_MODE_NAMES, ' · ')})`,
   qz: `Cuantizador (0 apagado · 1 cromático · 2-${QUANTIZE_MAX} escalas)`,
   sp: `Spread: las voces en la misma nota se abren hasta ±N cents (0 apagado, máximo ${SPREAD_MAX})`,
+  mopt: 'Opciones de morph, un byte: zona, cambio de algoritmo, conservar, MUL/DT/FB (ver la sección Morph)',
   lfo: 'LFO de la escena',
   lr: 'Salidas OUT 1 / OUT 2 (escribe las cuatro escenas a la vez)',
   al: 'Algoritmo',
@@ -269,6 +272,14 @@ const MODULE_RANGE = {
   stp: [0, SEQ_STEPS_MAX],
   qz: [0, QUANTIZE_MAX],
   sp: [0, SPREAD_MAX],
+  mopt: [0, Math.max(...MORPH_OPTS_VALID)],
+}
+// settings whose valid values are not the whole range
+const SPARSE = {
+  mopt: [
+    'only the codes the Morph section builds',
+    'sólo los códigos que arma la sección Morph',
+  ],
 }
 const settingRange = (id) => {
   const [min, max] = MODULE_RANGE[id] ?? [0, MIDI_DATA_MAX]
@@ -288,7 +299,7 @@ const settingRange = (id) => {
       : ['clamped', 'se recorta']
   const steps =
     id === 'stp' ? ['steps played = value+1', 'pasos = valor + 1'] : null
-  const notes = [steps, out].filter(Boolean)
+  const notes = [steps, SPARSE[id], out].filter(Boolean)
   const say = (k) =>
     `${min}-${max}${notes.length ? ` (${notes.map((n) => n[k]).join('; ')})` : ''}`
   return { range: say(0), rangeEs: say(1) }

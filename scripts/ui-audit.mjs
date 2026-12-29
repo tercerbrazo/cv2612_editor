@@ -426,6 +426,10 @@ export function recountPage() {
     for (let e = el; e; e = e.parentElement) {
       const s = getComputedStyle(e)
       if (s.display === 'none' || s.contentVisibility === 'hidden') return false
+      // a closed <details> hides all but its summary, with no style on any ancestor
+      const p = e.parentElement
+      if (p?.tagName === 'DETAILS' && !p.open && e.tagName !== 'SUMMARY')
+        return false
     }
     return cs.visibility === 'visible'
   }

@@ -10,6 +10,8 @@ import {
 import { FW_VERSION_LATEST } from '../src/utils/firmwareVersion.gen.ts'
 import { PARAM_SINCE } from '../src/utils/fwFeatures.ts'
 import { gateNoticeText } from '../src/utils/fwGateText.ts'
+import { MORPH_PRESETS } from '../src/utils/morphOptions.gen.ts'
+import { CUSTOM_LABEL, setField } from '../src/utils/morphOptions.ts'
 import {
   SETTING_PARAM_MIDI_CC,
   SETTINGS_CHANNEL,
@@ -183,14 +185,147 @@ if (
 )
   failures.push(`target v1.9: play mode not locked ${JSON.stringify(pmLocked)}`)
 
+// the morph menu: marked and unsent on a release without it; on main a preset sends its code on CC 41,
+// and an option no preset has reads Custom, with the timing rows it fixes disabled
+const MORPH = `${0xb0 | SETTINGS_CHANNEL}:${SETTING_PARAM_MIDI_CC.MORPH_OPTIONS}`
+const morph = `document.querySelector('.morph-options')`
+const morphSent = async (sel, v, sends = true) => {
+  await js('window.__all = []')
+  await js(
+    `(() => { const s = ${sel}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${v}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
+  await drainWire(js, 'window.__all.length', {
+    what: `morph ${v}`,
+    sends,
+  })
+  return (await js('window.__all'))
+    .filter((m) => `${m[0]}:${m[1]}` === MORPH)
+    .map((m) => m[2])
+}
+const morphLocked = await js(
+  `${morph}.classList.contains('fw-locked') && !${morph}.querySelector('select').disabled`,
+)
+if (!morphLocked)
+  failures.push('target v1.9: the morph menu is not marked, or is disabled')
+const unsent = await morphSent(
+  `${morph}.querySelector('select')`,
+  MORPH_PRESETS[1].id,
+  false,
+)
+if (unsent.length)
+  failures.push(`target v1.9: the morph menu sent ${JSON.stringify(unsent)}`)
+await js(
+  `localStorage.setItem(${JSON.stringify(STORAGE_KEY.fwTarget)}, JSON.stringify({ v: 1, version: 'main', from: 'pick' }))`,
+)
+await js('window.__old = true')
+await cdp('Page.reload')
+await until(
+  'the editor on main',
+  () =>
+    js(
+      `(!window.__old && !!document.querySelector('.morph-options:not(.fw-locked)')) || null`,
+    ),
+  30000,
+)
+const preset = MORPH_PRESETS.find((p) => p.id === 'glide-struct-note')
+const presetSent = await morphSent(
+  `${morph}.querySelector('select')`,
+  preset.id,
+)
+if (presetSent.at(-1) !== preset.code)
+  failures.push(
+    `main: preset ${preset.id} sent ${JSON.stringify(presetSent)}, want ${preset.code}`,
+  )
+const rows = `[...${morph}.querySelectorAll('.morph-row.fixed')].map((r) => r.dataset.option)`
+const before = await js(rows)
+if (before.join() !== 'velocity')
+  failures.push(
+    `main: keep off greys ${before.join(' | ')}, want velocity alone`,
+  )
+const keep = `${morph}.querySelector('.morph-row[data-option="keep"] select')`
+const keepSent = await morphSent(keep, '1')
+const keepCode = setField(preset.code, 'keep', 1)
+const after = await js(
+  `({ shown: ${morph}.querySelector('select').selectedOptions[0].text, locked: ${rows} })`,
+)
+if (
+  keepSent.at(-1) !== keepCode ||
+  after.shown !== CUSTOM_LABEL ||
+  after.locked.join() !== 'al_switch,mdf'
+)
+  failures.push(
+    `main: keep on sent ${JSON.stringify(keepSent)} (want ${keepCode}), shows ${after.shown}, greys ${after.locked.join(' | ')}`,
+  )
+const velSent = await morphSent(
+  `${morph}.querySelector('.morph-row[data-option="velocity"] select')`,
+  '1',
+)
+if (velSent.at(-1) !== setField(keepCode, 'velocity', 1))
+  failures.push(
+    `main: velocity on sent ${JSON.stringify(velSent)}, want ${setField(keepCode, 'velocity', 1)}`,
+  )
+// the catalog's test build: listed under its label, and picking it makes the morph menu live
+const testBuild = nextBuild(
+  parseCatalog(
+    JSON.parse(
+      readFileSync(
+        new URL('../public/firmware/manifest.json', import.meta.url),
+      ),
+    ),
+  ),
+)
+if (!testBuild) failures.push('fixture: the catalog has no next build')
+else {
+  await pickTarget('next')
+  const live = await js(
+    `({ label: [...document.querySelectorAll('[data-ui="fw-target"] option')].find((o) => o.value === 'next')?.text, marked: ${morph}.classList.contains('fw-locked'), notice: document.querySelector('.fw-gate-notice')?.textContent ?? null })`,
+  )
+  if (
+    live.label !== `${testBuild.label} (test build)` ||
+    live.marked ||
+    live.notice !== null
+  )
+    failures.push(`target next: ${JSON.stringify(live)}`)
+  await js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.fwTarget)}, JSON.stringify({ v: 1, version: 'main', from: 'pick' }))`,
+  )
+}
+// no release list (offline, a bad deploy): the picker says so and keeps the version it has
+await cdp('Network.enable')
+await cdp('Network.setBlockedURLs', { urls: ['*/firmware/manifest.json'] })
+await js('window.__old = true')
+await cdp('Page.reload')
+await until(
+  'the editor after reload',
+  () =>
+    js('(!window.__old && !!document.querySelector(".app-header")) || null'),
+  30000,
+)
+await tab('System')
+const offline = await until(
+  'the release list error',
+  () =>
+    js(
+      `(() => { const t = document.querySelector('[data-ui="fw-target"] .info')?.textContent ?? ''; return t.includes('Release list unavailable') ? { t, v: document.querySelector('[data-ui="fw-target"] select').value } : null })()`,
+    ),
+  15000,
+).catch((e) => ({ t: String(e), v: null }))
+if (!offline.t.includes('Release list unavailable') || offline.v !== 'main')
+  failures.push(
+    `no release list: says ${JSON.stringify(offline.t)}, keeps ${offline.v} (want main)`,
+  )
+await cdp('Network.setBlockedURLs', { urls: [] })
+const blockedErrors = (c) =>
+  c.includes('manifest.json') || c.includes('ERR_BLOCKED_BY_CLIENT')
+
 const errors = [
   ...b.exceptions,
-  ...b.console.filter((c) => c.startsWith('error')),
+  ...b.console.filter((c) => c.startsWith('error') && !blockedErrors(c)),
 ]
 if (errors.length) failures.push(`page errors: ${errors.join(' | ')}`)
 assert.deepEqual(failures, [], failures.join('\n'))
 console.log(
-  `ok - fw gate: spread editable, marked and unsent on ${FW_VERSION_LATEST}, says ${PARAM_SINCE.sp}; notice as the table and catalog write it; picked ${PARAM_SINCE.sp} it sends; ${newest}: its notice, if any; back, marked with its value; no page errors`,
+  `ok - fw gate: spread editable, marked and unsent on ${FW_VERSION_LATEST}, says ${PARAM_SINCE.sp}; notice as the table and catalog write it; picked ${PARAM_SINCE.sp} it sends; ${newest}: its notice, if any; back, marked with its value; morph marked and unsent on v1.9, on main a preset sends its code and keep reads Custom with the timing rows fixed, velocity greyed until keep and then sent; the menu reads Spanish with the help language; the test build is listed and makes it live; no release list says so and keeps main; no page errors`,
 )
 await b.close()
 process.exit(0)

@@ -643,7 +643,8 @@
    "MODULATION_MODE_Y": 31,
    "MODULATION_MODE_Z": 32,
    "QUANTIZE": 34,
-   "SPREAD": 35
+   "SPREAD": 35,
+   "MORPH_OPTIONS": 41
   },
   "commands": {
    "BIND_X": 101,

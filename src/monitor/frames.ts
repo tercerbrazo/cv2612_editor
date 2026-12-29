@@ -39,6 +39,8 @@
  *       voice's FINAL pitch in CV counts (8 counts/semitone, 96/octave,
  *       A4 = 440Hz at cv = 456), i.e. MIDI note + analog CV + tuning +
  *       transpose + bend + play-mode intervals, per voice.
+ *   'M' 0x4D morph (len = 24) — right after each 'V' while the morph setting
+ *       is a strike mode: i8 X, Y, Z, W ×6, the position each voice renders.
  *   'P' 0x50 patch (len = 27) — u8 channel (0..5) followed by the module's
  *       26-byte channel_t verbatim (the same byte layout the editor encodes
  *       for the CRC32 sync check, see src/utils/checksum.ts):
@@ -156,6 +158,11 @@ export type VoicesFrame = {
   cvs?: number[] // v2 frames only: 6 entries, final pitch CV per voice
 }
 
+export type MorphFrame = {
+  type: 'morph'
+  pos: number[][] // 6 entries, [x, y, z, w] -128..127: where each voice renders
+}
+
 // one decoded YM2612 operator (fields named as in the editor's patch model)
 type PatchOp = {
   mul: number // multiplier 0..15
@@ -227,6 +234,8 @@ import {
   TELEMETRY_EVENT_LEN,
   TELEMETRY_IDENTITY,
   TELEMETRY_KEY,
+  TELEMETRY_MORPH,
+  TELEMETRY_MORPH_LEN,
   TELEMETRY_PATCH,
   TELEMETRY_SYNC,
   TELEMETRY_VER,
@@ -310,6 +319,7 @@ export type ParsedFrame =
   | StateFrame
   | EventFrame
   | VoicesFrame
+  | MorphFrame
   | PatchFrame
   | IdentityFrame
 
@@ -377,6 +387,7 @@ const TYPE_DELTA = TELEMETRY_DELTA
 const TYPE_EVENT = TELEMETRY_EVENT
 const TYPE_VOICES = TELEMETRY_VOICES
 const TYPE_PATCH = TELEMETRY_PATCH
+const TYPE_MORPH = TELEMETRY_MORPH
 const TYPE_IDENTITY = TELEMETRY_IDENTITY
 const IDENTITY_MAX_LEN = 32
 
@@ -705,6 +716,8 @@ export class FrameDemux {
         return len === VOICES_LEN || len === VOICES_LEN_V2
       case TYPE_PATCH:
         return len === PATCH_LEN
+      case TYPE_MORPH:
+        return len === TELEMETRY_MORPH_LEN
       case TYPE_IDENTITY:
         return len > 0 && len <= IDENTITY_MAX_LEN
       default:
@@ -783,6 +796,14 @@ export class FrameDemux {
         // v2: 6× u16 LE final pitch CV after the gate bitmask
         const cvs = notes.map((_, i) => readU16(p, VOICES_LEN + i * 2))
         return { type: 'voices', notes, gates, cvs }
+      }
+      case TYPE_MORPH: {
+        const axes = TELEMETRY_MORPH_LEN / NUM_VOICES
+        const signed = Array.from(p, (b) => (b << 24) >> 24)
+        const pos: number[][] = []
+        for (let v = 0; v < NUM_VOICES; v++)
+          pos.push(signed.slice(v * axes, (v + 1) * axes))
+        return { type: 'morph', pos }
       }
       case TYPE_PATCH: {
         const channel = p[0]
