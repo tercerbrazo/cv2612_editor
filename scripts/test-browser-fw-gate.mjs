@@ -8,7 +8,7 @@ import {
   versionKey,
 } from '../src/flasher/firmwareCatalog.ts'
 import { FW_VERSION_LATEST } from '../src/utils/firmwareVersion.gen.ts'
-import { PARAM_SINCE } from '../src/utils/fwFeatures.ts'
+import { knows, PARAM_SINCE } from '../src/utils/fwFeatures.ts'
 import { gateNoticeText } from '../src/utils/fwGateText.ts'
 import {
   SETTING_PARAM_MIDI_CC,
@@ -75,17 +75,33 @@ const pickTarget = async (v) => {
   await tab('Editor')
 }
 
-// nothing flashed or picked: the latest stable, which lacks spread
-if (PARAM_SINCE.sp === FW_VERSION_LATEST)
+// nothing flashed or picked: the latest stable; then the newest release without spread, picked
+const CATALOG = parseCatalog(
+  JSON.parse(
+    readFileSync(new URL('../public/firmware/manifest.json', import.meta.url)),
+  ),
+)
+const OLD = CATALOG.firmwares
+  .map((f) => f.version)
+  .sort((a, b) => versionKey(b) - versionKey(a))
+  .find((v) => !knows(v, PARAM_SINCE.sp))
+if (!OLD) failures.push('fixture: no release in the catalog lacks spread')
+await tab('System')
+const byDefault = await until('the release list', () =>
+  js(`document.querySelector('[data-ui="fw-target"] select')?.value ?? null`),
+)
+if (byDefault !== FW_VERSION_LATEST)
   failures.push(
-    `fixture: spread must be newer than the stable ${FW_VERSION_LATEST}`,
+    `nothing picked: the target is ${byDefault}, not the latest stable ${FW_VERSION_LATEST}`,
   )
+await tab('Editor')
+await pickTarget(OLD)
 const locked = await js(
   `({ disabled: ${spread}.querySelector('input').disabled, cls: ${spread}.className, title: ${spread}.dataset.title })`,
 )
 if (locked.disabled || !locked.cls.includes('fw-locked'))
   failures.push(
-    `stable target: spread disabled or unmarked ${JSON.stringify(locked)}`,
+    `${OLD} target: spread disabled or unmarked ${JSON.stringify(locked)}`,
   )
 if (
   !locked.title.includes(`Needs module firmware ${PARAM_SINCE.sp}`) ||
@@ -93,39 +109,30 @@ if (
   !locked.title.startsWith('Spread: thickens the sound.')
 )
   failures.push(
-    `stable target: spread does not say which firmware has it: ${locked.title}`,
+    `${OLD} target: spread does not say which firmware has it: ${locked.title}`,
   )
 const pm = await js(
   `document.querySelector('[data-param="pm"] select').disabled`,
 )
-if (pm) failures.push('stable target: play mode disabled, every release has it')
+if (pm) failures.push(`${OLD} target: play mode disabled, every release has it`)
 const lockedSent = await dragSpread(9, false)
 if (lockedSent.length)
-  failures.push(`stable target: spread sent ${JSON.stringify(lockedSent)}`)
+  failures.push(`${OLD} target: spread sent ${JSON.stringify(lockedSent)}`)
 if ((await js(`${spread}.querySelector('input').value`)) !== '9')
-  failures.push('stable target: spread not editable')
+  failures.push(`${OLD} target: spread not editable`)
 // the notice as the real table and catalog write it: controls only a test build has count too
 const released = Object.values(PARAM_SINCE).filter((s) => s !== 'next')
 const newest = released.sort((a, b) => versionKey(b) - versionKey(a))[0]
-const nextLabel =
-  nextBuild(
-    parseCatalog(
-      JSON.parse(
-        readFileSync(
-          new URL('../public/firmware/manifest.json', import.meta.url),
-        ),
-      ),
-    ),
-  )?.label ?? null
+const nextLabel = nextBuild(CATALOG)?.label ?? null
 const expected = (version, from) =>
   gateNoticeText({ version, from, unknown: false }, nextLabel)
 const notice = () =>
   js(`document.querySelector('.fw-gate-notice')?.textContent ?? null`)
 const said = await notice()
-const stableText = expected(FW_VERSION_LATEST, 'stable')
+const stableText = expected(OLD, 'pick')
 if (stableText === null || said !== stableText)
   failures.push(
-    `stable target: notice ${JSON.stringify(said)}, expected ${JSON.stringify(stableText)}`,
+    `${OLD} target: notice ${JSON.stringify(said)}, expected ${JSON.stringify(stableText)}`,
   )
 
 // a firmware that has it: enabled, and its CC goes out
@@ -148,13 +155,13 @@ if (newestSaid !== expected(newest, 'pick'))
   )
 
 // back to one that lacks it: marked again, the value kept
-await pickTarget(FW_VERSION_LATEST)
+await pickTarget(OLD)
 const back = await js(
   `({ cls: ${spread}.className, value: ${spread}.querySelector('input').value })`,
 )
 if (!back.cls.includes('fw-locked') || back.value !== '11')
   failures.push(
-    `back to ${FW_VERSION_LATEST}: ${JSON.stringify(back)} (marked, value kept at 11)`,
+    `back to ${OLD}: ${JSON.stringify(back)} (marked, value kept at 11)`,
   )
 
 // older than every release (no stamp would be the first): even a first-release dropdown is marked
@@ -190,7 +197,7 @@ const errors = [
 if (errors.length) failures.push(`page errors: ${errors.join(' | ')}`)
 assert.deepEqual(failures, [], failures.join('\n'))
 console.log(
-  `ok - fw gate: spread editable, marked and unsent on ${FW_VERSION_LATEST}, says ${PARAM_SINCE.sp}; notice as the table and catalog write it; picked ${PARAM_SINCE.sp} it sends; ${newest}: its notice, if any; back, marked with its value; no page errors`,
+  `ok - fw gate: spread editable, marked and unsent on ${OLD} (default ${FW_VERSION_LATEST}), says ${PARAM_SINCE.sp}; notice as the table and catalog write it; picked ${PARAM_SINCE.sp} it sends; ${newest}: its notice, if any; back, marked with its value; no page errors`,
 )
 await b.close()
 process.exit(0)

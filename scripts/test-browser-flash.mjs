@@ -24,6 +24,7 @@ import { parseIntelHex } from '../src/utils/ispFlasher.ts'
 import { defaultBankIds, factoryLibrary } from '../src/utils/persist.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
 import { FW_MAIN_TARGET, startBrowser, until } from './browser-harness.mjs'
+import { defaultAsks } from './catalog-expect.mjs'
 import { FACTORY_JSON } from './factory-bank.mjs'
 import { makeFakeUno, powerUp } from './fake-isp-chip.mjs'
 
@@ -238,13 +239,17 @@ try {
     'System: two paths, MIDI by default, the button named after its route; ICSP shows the two memory options, the calibration line and its tools; no bootloader option',
   )
 
-  // public page, unknown module: the default stable asks first, because a newer-layout beta is offered too
+  // public page, unknown module: the default stable asks first only if a newer-layout beta is offered too
   const ack = `document.querySelector('[data-ui="flash-downgrade"] input[type=checkbox]')`
-  assert.ok(
+  const asks = defaultAsks('icsp')
+  assert.equal(
     await js(`!!${ack}`),
-    'the stable asks before it may reset the memory',
+    asks,
+    asks
+      ? 'the stable asks before it may reset the memory'
+      : 'the stable asks to reset with no newer layout offered',
   )
-  await click(ack)
+  if (asks) await click(ack)
   // a Uno without the programmer sketch: refused, nothing touched; then loaded from the page
   await setRig({ unoFlash: null })
   await click(button(flashLabel('icsp')))

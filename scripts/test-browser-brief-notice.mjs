@@ -28,7 +28,7 @@ const doc = () =>
   )
 const notice = (within = 'document') =>
   js(
-    `[...${within}.querySelectorAll('.share-notice')].map((n) => n.textContent).find((t) => /^(Undid|Redid)/.test(t)) ?? null`,
+    `[...${within}.querySelectorAll('.say-notice')].map((n) => n.textContent).find((t) => /^(Undid|Redid)/.test(t)) ?? null`,
   )
 const key = async (k) => {
   for (const type of ['keyDown', 'keyUp'])

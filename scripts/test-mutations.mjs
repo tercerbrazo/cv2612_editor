@@ -31,6 +31,20 @@ const MUTATIONS = [
     ['browser'],
   ],
   [
+    'release notice: shown again after it was dismissed',
+    'src/release-notice.tsx',
+    'if (seen === FW_VERSION_LATEST) return null',
+    'if (false) return null',
+    ['browser-release-notice'],
+  ],
+  [
+    'release notice: Update leaves it unrecorded',
+    'src/release-notice.tsx',
+    '          done()\n          toSystem()',
+    '          toSystem()',
+    ['browser-release-notice'],
+  ],
+  [
     'the voice numbers bold again',
     'src/styles.sass',
     '      font-family: $font-panel\n      font-weight: normal',
