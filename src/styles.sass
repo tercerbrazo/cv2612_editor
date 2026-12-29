@@ -45,12 +45,13 @@ html
   &::-webkit-scrollbar  /* WebKit */
     width: 0
 
-// the panel's lettering, self-hosted so it works offline
-@font-face
-  font-family: 'Rubik'
-  src: url('/fonts/rubik-400.woff2') format('woff2')
-  font-weight: 400
-  font-display: swap
+// self-hosted so they work offline: a fallback mono is wider and overflows the bars
+@each $family, $file, $weight in ('Inconsolata', 'inconsolata-400', 400), ('Inconsolata', 'inconsolata-700', 700), ('Rubik', 'rubik-400', 400)
+  @font-face
+    font-family: $family
+    src: url('/fonts/#{$file}.woff2') format('woff2')
+    font-weight: $weight
+    font-display: swap
 $font-panel: 'Rubik', 'Helvetica Neue', Arial, sans-serif
 
 body

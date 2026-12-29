@@ -3909,10 +3909,28 @@ ok(
       ),
     ),
   ]
-  assert.ok(
-    pulled.includes('fonts/rubik-400.woff2'),
-    `the stylesheets pull no fonts/rubik-400.woff2 by url(): ${pulled}`,
+  assert.deepEqual(
+    [
+      'fonts/inconsolata-400.woff2',
+      'fonts/inconsolata-700.woff2',
+      'fonts/rubik-400.woff2',
+    ].filter((f) => !pulled.includes(f)),
+    [],
+    `the stylesheets do not pull every self-hosted font by url(): ${pulled}`,
   )
+  // a stylesheet from another host is not precached: offline the page loses it
+  const remoteSheets = readdirSync(outDir)
+    .filter((f) => f.endsWith('.html'))
+    .flatMap((f) =>
+      [
+        ...readFileSync(join(outDir, f), 'utf8').matchAll(
+          /<link\b[^>]*href="(https?:[^"]+)"[^>]*>/g,
+        ),
+      ]
+        .filter((m) => /stylesheet|preconnect/.test(m[0]))
+        .map((m) => `${f}: ${m[1]}`),
+    )
+  assert.deepEqual(remoteSheets, [], 'pages load stylesheets from another host')
   const unCachedCss = pulled.filter((f) => !sw.includes(`"${f}"`))
   assert.deepEqual(
     unCachedCss,

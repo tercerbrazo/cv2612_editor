@@ -17,6 +17,13 @@ const ROOT = new URL('../', import.meta.url).pathname
 // [name, file, text, replacement, suites that must catch it]
 const MUTATIONS = [
   [
+    'Inconsolata from Google Fonts again, gone offline',
+    'index.html',
+    '<title>CV2612 EDITOR</title>\n',
+    '<title>CV2612 EDITOR</title>\n    <link href="https://fonts.googleapis.com/css?family=Inconsolata:400,700" rel="stylesheet" />\n',
+    ['browser'],
+  ],
+  [
     'the Rubik font left out of the precache, so offline it falls back',
     'vite.config.mts',
     'hex,json,wasm,woff2}',
