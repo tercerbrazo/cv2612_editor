@@ -103,6 +103,15 @@ def test_expressions():
     check(lc.Expr("github.a || github.b").eval(ctx) == "x", "|| takes the first truthy operand")
     check(lc.Expr("steps.s.outputs.v == 'true'").eval(ctx) is True, "string == ignores case")
     check(lc.Expr("github.missing.deeper").eval(ctx) is None, "a missing property is null")
+    ctx["github"]["labels"] = [{"name": "bug"}, {"name": "no-changelog"}]
+    ctx["github"]["teams"] = {"x": {"slug": "a"}, "y": {"slug": "b"}}
+    check(lc.Expr("github.labels.*.name").eval(ctx) == ["bug", "no-changelog"],
+          "the .* filter maps a property over an array (labels.*.name)")
+    check(lc.Expr("github.teams.*.slug").eval(ctx) == ["a", "b"], "the .* filter maps over an object's values")
+    check(lc.Expr("contains(github.labels.*.name, 'no-changelog')").eval(ctx) is True,
+          "contains() finds a label through the .* filter, as the changelog guard asks")
+    check(lc.Expr("contains(github.labels.*.name, 'wontfix')").eval(ctx) is False, "and misses one that is not there")
+    check(lc.Expr("github.missing.*.name").eval(ctx) == [], "the .* filter over nothing is an empty array")
     check(lc.condition("steps.s.outputs.v != 'true'").eval(ctx) is False, "if: != evaluates")
     ctx["status"].update(success=False, failure=True)
     check(lc.condition("github.b").eval(ctx) is False, "an if: without a status function is wrapped in success()")
