@@ -1217,9 +1217,10 @@ ok(
   const { bugReportBody } = await import('../src/utils/bugReport.ts')
   await js(`(() => {
     window.__bugPosts = []
+    window.__bugAnswers = [404, 200]
     const real = window.fetch
     window.fetch = (url, init) => {
-      if (init?.method === 'POST' && url === '/') { window.__bugPosts.push(init.body); return Promise.resolve(new Response('', { status: 200 })) }
+      if (init?.method === 'POST' && url === '/') { window.__bugPosts.push(init.body); return Promise.resolve(new Response('', { status: window.__bugAnswers.shift() })) }
       return real(url, init)
     }
   })()`)
@@ -1244,23 +1245,39 @@ ok(
     t.dispatchEvent(new Event('input', { bubbles: true }))
     document.querySelector('.bug-report form').requestSubmit()
   })()`)
+  await until('the failed send', () =>
+    js(
+      `document.querySelector('.bug-report [role="alert"]')?.textContent || null`,
+    ),
+  )
+  assert.deepEqual(
+    await js(
+      `[document.querySelector('.bug-report [role="alert"]').textContent, document.querySelector('.bug-report textarea').value, !!document.querySelector('.bug-report [role="status"]')]`,
+    ),
+    [
+      'Not sent: the server answered 404. Try again in a moment.',
+      'no sound',
+      false,
+    ],
+    'a 404 says not sent, keeps what was typed and never reads as sent',
+  )
+  await js(`document.querySelector('.bug-report form').requestSubmit()`)
   await until('the report is sent', () =>
     js(
       `document.querySelector('.bug-report [role="status"]')?.textContent || null`,
     ),
   )
+  const posted = bugReportBody({
+    what: 'no sound',
+    steps: '',
+    firmware,
+    editor: VERSION,
+    contact: '',
+  })
   assert.deepEqual(
     await js('window.__bugPosts'),
-    [
-      bugReportBody({
-        what: 'no sound',
-        steps: '',
-        firmware,
-        editor: VERSION,
-        contact: '',
-      }),
-    ],
-    'Send posts the Netlify form once, every field by its BUG_FIELDS name',
+    [posted, posted],
+    'Send posts the Netlify form, every field by its BUG_FIELDS name; the retry after a 404 posts it again',
   )
   await click(
     `[...document.querySelectorAll('.bug-report button')].find((b) => b.textContent === 'Close')`,

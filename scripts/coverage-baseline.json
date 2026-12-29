@@ -6,11 +6,6 @@
       "rollup": "4.71.0",
       "typescript": "6.0.2"
     },
-    "total": {
-      "line": 98.38,
-      "lines": 8749,
-      "missed": 142
-    },
     "files": {
       "src/audio/opn2Core.ts": {
         "line": 100,
@@ -580,11 +575,6 @@
       "rollup": "4.71.0",
       "typescript": "6.0.2"
     },
-    "total": {
-      "line": 89.92,
-      "lines": 14817,
-      "missed": 1493
-    },
     "files": {
       "src/App.tsx": {
         "line": 98.73,
@@ -654,6 +644,11 @@
       "src/bank-files.ts": {
         "line": 100,
         "lines": 34,
+        "missed": 0
+      },
+      "src/bug-report.tsx": {
+        "line": 100,
+        "lines": 82,
         "missed": 0
       },
       "src/card-actions.tsx": {
