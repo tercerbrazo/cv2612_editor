@@ -16,6 +16,7 @@ MUTATIONS = [
     ("the job's env ignored", 'env = self.layer(env, self.job.get("env"))', "env = env"),
     ("an unknown uses: skipped", "raise Unsupported(f\"{where}: uses {step['uses']!r} has no local equivalent\")", "continue"),
     ("an unknown key accepted", "extra = set(d) - allowed", "extra = set()"),
+    ("the .* object filter read as a missing property", 'if p == "*":', 'if False:'),
     ("an unknown context accepted", 'raise Unsupported(f"expression {self.src!r}: unknown context {val!r}")', "pass"),
     ("if: ignored", 'if "if" in step and not condition(step["if"]).eval(ctx) or', "if False or"),
     ("steps after a failure still run", 'or "if" not in step and not self.status["success"]:', "or False:"),

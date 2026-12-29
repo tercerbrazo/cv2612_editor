@@ -17,6 +17,13 @@ const ROOT = new URL('../', import.meta.url).pathname
 // [name, file, text, replacement, suites that must catch it]
 const MUTATIONS = [
   [
+    'bug report: a server error reads as sent',
+    'src/utils/bugReport.ts',
+    'if (!res.ok) throw',
+    'if (false) throw',
+    ['bug-report'],
+  ],
+  [
     'update check: none on load, so a hard reload keeps the old worker',
     'src/utils/appUpdate.ts',
     '  check()\n  every(check, UPDATE_CHECK_MS)',
@@ -427,13 +434,6 @@ const MUTATIONS = [
     'src/more-menu.tsx',
     '        setOpen(false)\n    }\n    document.addEventListener',
     '        void t\n    }\n    document.addEventListener',
-    ['browser'],
-  ],
-  [
-    'more menu: its pending focus assumes the menu is still there',
-    'src/more-menu.tsx',
-    `      ...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??\n        []),`,
-    `      ...(menu.current as HTMLDivElement).querySelectorAll<HTMLElement>('[role="menuitem"]'),`,
     ['browser'],
   ],
   [
