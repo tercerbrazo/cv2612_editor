@@ -20,11 +20,12 @@ export const MoreMenu = ({
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const id = useId()
-  const items = () =>
-    [
-      ...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
-        []),
-    ] as HTMLElement[]
+  // the menu stays mounted (hidden when shut), so its ref is always set here
+  const items = () => [
+    ...(menu.current as HTMLDivElement).querySelectorAll<HTMLElement>(
+      '[role="menuitem"]',
+    ),
+  ]
   const focusItem = (i: number) => {
     const all = items()
     all[(i + all.length) % all.length]?.focus()

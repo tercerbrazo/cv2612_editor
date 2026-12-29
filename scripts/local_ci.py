@@ -213,9 +213,16 @@ class Expr:
             path = node[1]
             if path[0] == "steps" and len(path) > 1 and path[1] not in ctx["steps"]:
                 raise Unsupported(f"expression {self.src!r}: no earlier step has id {path[1]!r}")
-            cur = ctx[path[0]]
+            cur, mapped = ctx[path[0]], False
             for p in path[1:]:
-                cur = cur.get(p) if isinstance(cur, dict) else None
+                # GitHub's object filter: x.*.y is the list of every element's y
+                if p == "*":
+                    cur = list(cur.values()) if isinstance(cur, dict) else cur if isinstance(cur, list) else []
+                    mapped = True
+                elif mapped:
+                    cur = [e.get(p) if isinstance(e, dict) else None for e in cur]
+                else:
+                    cur = cur.get(p) if isinstance(cur, dict) else None
             return cur
         name, args = node[1], [self.eval(ctx, a) for a in node[2]]
         if name in ("always", "success", "failure", "cancelled"):
