@@ -9,7 +9,7 @@
       "file": "cv2612-v2.9-64c06ca.hex",
       "bytes": 24320,
       "autoEnter": true,
-      "dev": true,
+      "dev": false,
       "eepromMagic": 9750
     },
     {

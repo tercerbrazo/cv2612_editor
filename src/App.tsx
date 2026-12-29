@@ -14,6 +14,7 @@ import Modulation from './modulation'
 import { MoreMenu } from './more-menu'
 import Patch, { LiveBadge } from './patch'
 import PatchCard from './patch-card'
+import { ReleaseNotice } from './release-notice'
 import { RescueNotice } from './rescue-notice'
 import SceneCard from './scene-card'
 import { SendCutNotice } from './send-cut-notice'
@@ -296,6 +297,7 @@ const App = () => {
       <Header admin={admin} active={activeView} open={open} />
       <BugReportHost />
       <LiveBadge toEditor={() => open('editor')} />
+      <ReleaseNotice toSystem={() => open('system')} />
       <RescueNotice />
       <StorageNotice />
       <TabNotice />
