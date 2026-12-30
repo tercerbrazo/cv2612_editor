@@ -395,12 +395,14 @@ const wire = async (target) => {
   return sent.map(([s, cc]) => `${s & 15}:${cc}`)
 }
 const k = ([ch, cc]) => `${ch}:${cc}`
+// nothing saved: the latest stable, whichever it is
+const byDefault = await wire(null)
 eq(
-  FW_VERSION_LATEST,
-  'v2.3',
-  'fixture: the latest stable lacks spread and RELEASE_W',
+  await wire(FW_VERSION_LATEST),
+  byDefault,
+  'nothing saved: sends as the latest stable',
 )
-eq(await wire(null), [k(PM)], 'stable default: spread and RELEASE_W held back')
+eq(await wire('v2.3'), [k(PM)], 'v2.3: spread and RELEASE_W held back')
 eq(fwTargetUi.dropped, 2, 'and counted')
 eq(await wire('v2.5'), [k(RELEASE), k(PM)], 'v2.5: RELEASE_W, no spread')
 eq(await wire('v2.7'), [k(SPREAD), k(RELEASE), k(PM)], 'v2.7: all')

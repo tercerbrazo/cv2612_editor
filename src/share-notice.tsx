@@ -317,7 +317,10 @@ export const ShareNotice = ({
   const libraryOpen = snap.browserOn || lib.patchOn
   if (!ui.text || (libraryOpen && editorShown) !== inBrowser) return null
   return (
-    <div className={`share-notice${ui.error ? ' error' : ''}`} role="status">
+    <div
+      className={`share-notice say-notice${ui.error ? ' error' : ''}`}
+      role="status"
+    >
       <span>{ui.text}</span>
       {ui.offersUndo && undo.undo > 0 && (
         <button

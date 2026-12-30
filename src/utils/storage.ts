@@ -13,6 +13,8 @@ const KEYS = {
   onModule: ['cv2612.onModule', 'owner'],
   // the module's firmware as last flashed, read or picked here: what the editor may send it
   fwTarget: ['cv2612.fwTarget', 'shared'],
+  // the newest stable firmware this browser was told about
+  fwReleaseSeen: ['cv2612.fwReleaseSeen', 'shared'],
   live: ['cv2612.follow', 'owner'], // its first name: a saved choice carries over
   lastCell: ['cv2612.lastCell', 'owner'],
   speedPreset: ['speedPreset', 'shared'],
