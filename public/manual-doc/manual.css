@@ -89,9 +89,9 @@ main svg { fill: var(--fg); }
 @media (min-width: 861px) { nav.toc .toc-fold > summary { display: none; } }
 
 main { min-width: 0; padding-block: var(--s6) 6rem; }
-section { padding-block: var(--s7) var(--s2); border-top: 1px solid var(--line); scroll-margin-top: 4rem; }
+section { padding-block: var(--s7) var(--s2); border-top: 1px solid var(--line); scroll-margin-top: 2rem; }
 section:first-of-type { border-top: 0; }
-h2, h3, h4, [id] { scroll-margin-top: 4rem; }
+h2, h3, h4, [id] { scroll-margin-top: 2rem; }
 .prose { line-height: 1.6; max-width: var(--measure); }
 /* release notes right after a cut: an empty group or «Unreleased» shows nothing (:has can't nest) */
 section > h3:has(+ ul.prose):not(:has(+ ul.prose > li)), ul.prose:not(:has(li)), section:has(> ul.prose):not(:has(li)) { display: none; }
@@ -373,7 +373,7 @@ h2 .silk.num { vertical-align: 0.35em; margin-right: var(--s3); }
 .concepts svg { width: 100%; height: auto; max-width: 860px; display: block; }
 .concepts a { color: inherit; }
 .glossary { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s5); max-width: 52rem; }
-.glossary dt { font: 700 var(--step-0) var(--f-mono); scroll-margin-top: 4rem; }
+.glossary dt { font: 700 var(--step-0) var(--f-mono); scroll-margin-top: 2rem; }
 .glossary dd { margin: 0; font-family: var(--f-body); line-height: 1.6; }
 .glossary dt:target, .glossary dt:target + dd { background: var(--raise); }
 a.g { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
