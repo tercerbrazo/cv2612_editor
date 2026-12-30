@@ -26,13 +26,14 @@ import { inertIf, TabNotice, useReadOnly } from './tab-notice'
 import { TooltipLayer } from './tooltip'
 import {
   ADMIN_HASH,
+  DOCS_PATH,
   isManualPage,
   isSystemPage,
   MANUAL_FILE,
-  MANUAL_PATH,
   manualSectionUrl,
   SYSTEM_PATH,
   takeLegacyAdminTab,
+  takeLegacyDocsPath,
   useAdmin,
 } from './use-hash-view'
 import { BUG_QUERY, EDITOR_REPO, FIRMWARE_REPO } from './utils/bugReport'
@@ -47,6 +48,7 @@ const SystemPage = lazy(() => import('./flasher/SystemPage'))
 
 // before the first render: old #programmer / #monitor links land on #admin
 const LEGACY_TAB = takeLegacyAdminTab()
+takeLegacyDocsPath()
 
 // the brand mark from the panel drawing; the tutorial uses the same file
 const LOGO_FILE = '/logo.svg'
@@ -97,7 +99,7 @@ const Settings = () => {
 const TAB_LABEL = {
   editor: 'Editor',
   system: 'System',
-  manual: 'Manual',
+  manual: 'Docs',
   monitor: 'Monitor',
 } as const
 type Tab = keyof typeof TAB_LABEL
@@ -105,13 +107,13 @@ type Tab = keyof typeof TAB_LABEL
 const TAB_PATH: Partial<Record<Tab, string>> = {
   editor: '/',
   system: SYSTEM_PATH,
-  manual: MANUAL_PATH,
+  manual: DOCS_PATH,
 }
 
 // the tutorial section the URL names, if the URL is the tutorial's
 const manualAt = () =>
   isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''
-// logo left, work areas centred, ES|EN and the ☰ menu right (Manual in it; Monitor too for admin)
+// logo left, work areas centred, ES|EN and the ☰ menu right (Monitor in it, for admin)
 const BugReportHost = () => {
   const { open } = useSnapshot(bugUi)
   if (!open) return null
@@ -197,7 +199,6 @@ const Header = ({
       <div className="header-end">
         <LangSwitch />
         <MoreMenu label="Menu" active={active === 'monitor'}>
-          {link('manual', true)}
           {away(changelogUrl(undefined, lang), 'Release notes')}
           <button
             type="button"
@@ -216,8 +217,8 @@ const Header = ({
     </header>
   )
 }
-// centred in the header; Manual and Monitor sit on its right
-const AREAS: Tab[] = ['editor', 'system']
+// centred in the header; Monitor is in the ☰ menu
+const AREAS: Tab[] = ['editor', 'system', 'manual']
 
 const App = () => {
   const snap = useSnapshot(state)
@@ -248,7 +249,7 @@ const App = () => {
       )
       if (url) history.replaceState(null, '', url)
     }
-    // a section link pasted while already on /manual is a same-document hash change: pass it in
+    // a section link pasted while already on /docs is a same-document hash change: pass it in
     const onHash = () => {
       const frame = manualFrame.current?.contentWindow
       if (
@@ -266,9 +267,7 @@ const App = () => {
     }
   }, [])
 
-  const tabs: Tab[] = admin
-    ? [...AREAS, 'manual', 'monitor']
-    : [...AREAS, 'manual']
+  const tabs: Tab[] = admin ? [...AREAS, 'monitor'] : AREAS
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   viewUi.shown = activeView
   // System mounts on first visit and then stays: a flash runs on past a tab switch
@@ -289,7 +288,7 @@ const App = () => {
   const openManualAt = (section: string) => {
     setManualSrc(docFile(MANUAL_FILE, lang) + section)
     open('manual')
-    history.replaceState(null, '', MANUAL_PATH + section)
+    history.replaceState(null, '', DOCS_PATH + section)
   }
 
   return (
@@ -326,12 +325,12 @@ const App = () => {
             Modulation
             <a
               className="help"
-              href={`${MANUAL_PATH}#mod`}
+              href={`${DOCS_PATH}#mod`}
               onClick={(ev) => {
                 ev.preventDefault()
                 openManualAt('#mod')
               }}
-              title="How X, Y and Z modulate, in the tutorial"
+              title="How X, Y and Z modulate, in the docs"
             >
               ?
             </a>
@@ -348,10 +347,11 @@ const App = () => {
         </section>
       </div>
       {activeView === 'manual' && (
+        // biome-ignore lint/a11y/useIframeTitle: TooltipLayer would show a title over the whole page; aria-label names it
         <iframe
           ref={manualFrame}
           className="manual-frame"
-          title="Manual"
+          aria-label="Docs"
           src={manualSrc}
         />
       )}

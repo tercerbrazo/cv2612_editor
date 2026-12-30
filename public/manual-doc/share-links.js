@@ -1,9 +1,9 @@
 // Shareable sections: a 🔗 on every heading copies the link; the editor around the iframe mirrors the hash.
 import { tr } from './lang.js'
 (() => {
-  const MANUAL_ROUTE = '/manual'
+  const DOCS_ROUTE = '/docs'
   const inEditor = window.parent !== window
-  const linkTo = (id) => `${(inEditor ? window.parent : window).location.origin}${MANUAL_ROUTE}#${id}`
+  const linkTo = (id) => `${(inEditor ? window.parent : window).location.origin}${DOCS_ROUTE}#${id}`
   const toast = (msg) => {
     const el = Object.assign(document.createElement('div'), { className: 'anchor-toast', role: 'status', textContent: msg })
     document.body.append(el)
@@ -27,6 +27,18 @@ import { tr } from './lang.js'
       }
     })
     h.append(a)
+  }
+  // inside the editor a link shows, copies and opens in a new tab as the docs' own address, not this file's
+  if (inEditor) {
+    for (const a of document.querySelectorAll('a[href^="#"]')) a.setAttribute('href', DOCS_ROUTE + a.getAttribute('href')) // the panel's pins are SVG links: their .href is read-only
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest?.(`a[href^="${DOCS_ROUTE}#"]`)
+      if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      const hash = a.getAttribute('href').slice(DOCS_ROUTE.length)
+      if (location.hash === hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+      else location.hash = hash
+    })
   }
   const tellEditor = () => inEditor && window.parent.postMessage({ manualSection: location.hash }, location.origin)
   window.addEventListener('hashchange', tellEditor)

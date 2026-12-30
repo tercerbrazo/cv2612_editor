@@ -243,7 +243,7 @@ const MUTATIONS = [
   [
     'an editor string without its Spanish',
     'src/utils/lang.ts',
-    "    es: 'Idioma del tutorial y de las novedades; el editor sigue en inglés',\n",
+    "    es: 'Idioma de los docs y de las novedades; el editor sigue en inglés',\n",
     '',
     ['typecheck'],
   ],

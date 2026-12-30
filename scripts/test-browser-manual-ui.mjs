@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ICON_PATH } from '../src/icon-paths.js'
 import { TITLE } from '../src/section-actions.ts'
-import { MANUAL_FILE } from '../src/use-hash-view.ts'
+import { DOCS_PATH, MANUAL_FILE } from '../src/use-hash-view.ts'
 import { docFile, LANGS } from '../src/utils/lang.ts'
 import { startBrowser, until } from './browser-harness.mjs'
 
@@ -46,6 +46,73 @@ assert.deepEqual(
   'the Spanish tutorial names other controls than the English one',
 )
 const refs = rendered.en
+
+// a real mouse on every knob of the labs (the dial's is aria-hidden: no range on it): up and down turn it, a press or a sideways drag does not
+const KNOBS = `[...document.querySelectorAll('svg[role="slider"], #dial .knob')]`
+const knobs = await js(`${KNOBS}.map((k) => k.id || k.closest('[id]').id)`)
+assert.ok(knobs.length >= 10, `only ${knobs.length} knobs found: ${knobs}`)
+const mouse = (type, x, y) =>
+  cdp('Input.dispatchMouseEvent', {
+    type,
+    x,
+    y,
+    button: 'left',
+    buttons: type === 'mouseReleased' ? 0 : 1,
+    clickCount: 1,
+  })
+for (const [i, name] of knobs.entries()) {
+  const el = `${KNOBS}[${i}]`
+  const { x, y, min, max } = await js(
+    `(() => { const k = ${el}; k.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = k.getBoundingClientRect(); return { x: r.left + r.width * 0.62, y: r.top + r.height / 2, min: +(k.getAttribute('aria-valuemin') ?? -128), max: +(k.getAttribute('aria-valuemax') ?? 127) } })()`,
+  )
+  const at = () => js(`+${el}.getAttribute('aria-valuenow')`)
+  const start = await at()
+  await mouse('mousePressed', x, y)
+  assert.equal(await at(), start, `${name}: a press moved it`)
+  await mouse('mouseMoved', x + 40, y)
+  assert.equal(await at(), start, `${name}: a sideways drag moved it`)
+  await mouse('mouseMoved', x, y - 300)
+  assert.equal(await at(), max, `${name}: 300 px up must reach its end`)
+  await mouse('mouseMoved', x, y - 280)
+  const back = await at()
+  assert.ok(back < max, `${name}: turning back from the end did nothing`)
+  await mouse('mouseMoved', x, y + 20)
+  assert.equal(await at(), min, `${name}: 300 px down must reach its start`)
+  await mouse('mouseReleased', x, y + 20)
+  await mouse('mouseMoved', x, y - 50)
+  assert.equal(await at(), min, `${name}: it turns after the release`)
+}
+console.log(
+  `ok - ${knobs.length} lab knobs turn by dragging up and down: ${knobs.join(', ')}`,
+)
+
+// inside the editor every link within the page carries the docs' address, and a click stays in the page
+await cdp('Page.navigate', { url: `${b.origin}${DOCS_PATH}` })
+const FRAME = `document.querySelector('iframe.manual-frame')`
+await until('the docs inside the editor, links rewritten', () =>
+  js(
+    `${FRAME}?.contentDocument.querySelector('nav.toc a[href="${DOCS_PATH}#chip"]') ? true : null`,
+  ),
+)
+assert.deepEqual(
+  await js(
+    `[...${FRAME}.contentDocument.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).filter((h) => h.startsWith('#'))`,
+  ),
+  [],
+  "links that show the embedded file's name",
+)
+await js(`window.__stayed = true`)
+for (const id of ['chip', 'config']) {
+  await js(
+    `${FRAME}.contentDocument.querySelector('nav.toc a[href="${DOCS_PATH}#${id}"]').click()`,
+  )
+  await until(`the side panel's link to #${id}`, () =>
+    js(
+      `(window.__stayed && location.pathname + location.hash === '${DOCS_PATH}#${id}' && ${FRAME}.contentWindow.location.hash === '#${id}' && Math.abs(${FRAME}.contentDocument.getElementById('${id}').getBoundingClientRect().top) < 200) || null`,
+    ),
+  )
+}
+console.log("ok - the docs' links read /docs and move within the page")
 
 const openLibrary = (opener, kits) =>
   `(() => { document.querySelector('[role=dialog] button[title="Close"]')?.click(); document.querySelector('button[title=${JSON.stringify(opener)}]').click(); ${kits ? `[...document.querySelectorAll('.browser-tabs a')].find((a) => a.textContent === 'Kits').click();` : ''} return true })()`

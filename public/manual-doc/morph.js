@@ -2,7 +2,7 @@ import { tr } from './lang.js'
 import { register, snapshot, toggleSound, update } from './audio.js'
 import { drawSpectrum, drawWave, REDRAW } from './draw.js'
 import { fwData, nearestScene, scenePositions } from './fw.js'
-import { PANEL_SWEEP } from './knob.js'
+import { dragUpDown, PANEL_SWEEP } from './knob.js'
 import { mulRatio } from './num.js'
 import { carriersOf, inst, noteScene, op, PERIOD, SLOT_OF_OP } from './opn2.js'
 
@@ -71,21 +71,12 @@ const MORPH_NOTE = { gate: 1.2, loop: 1.6, seconds: 0.8 }
     knob.setAttribute('aria-valuetext', tr('closest to ', 'más cerca de ') + 'ABCD'[nearestScene(pos, SCENE_POS)] + ' · ' + pos)
   }
   function setPos(v) { pos = Math.max(0, Math.min(255, Math.round(v))); drawKnob(); draw() }
+  // a tap on a letter goes to its scene; a drag from there turns on from it
   knob.addEventListener('pointerdown', (e) => {
     const sc = e.target.closest('.scene')
-    if (sc) { setPos(+sc.dataset.v); return }
-    knob.setPointerCapture(e.pointerId)
-    const move = (ev) => {
-      const r = knob.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height * (125 / 250)
-      let d = (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI + 90
-      if (d > 180) d -= 360
-      if (Math.abs(d) > SWEEP) d = d > 0 ? SWEEP : -SWEEP
-      setPos(((d + SWEEP) / (2 * SWEEP)) * 255)
-    }
-    move(e)
-    knob.onpointermove = move
-    knob.onpointerup = knob.onpointercancel = () => { knob.onpointermove = null }
+    if (sc && e.button === 0) setPos(+sc.dataset.v)
   })
+  dragUpDown(knob, () => pos, setPos, [0, 255])
   knob.addEventListener('wheel', (e) => { e.preventDefault(); setPos(pos + (e.deltaY < 0 ? 3 : -3)) }, { passive: false })
   knob.addEventListener('keydown', (e) => {
     const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 17, PageDown: -17 }[e.key]

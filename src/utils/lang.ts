@@ -13,8 +13,8 @@ export const LANG_NAME: Record<Lang, string> = { es: 'Español', en: 'English' }
 const TEXT = {
   languageGroup: { es: 'Idioma de la ayuda', en: 'Help language' },
   languageHint: {
-    es: 'Idioma del tutorial y de las novedades; el editor sigue en inglés',
-    en: 'Language of the tutorial and the release notes; the editor stays in English',
+    es: 'Idioma de los docs y de las novedades; el editor sigue en inglés',
+    en: 'Language of the docs and the release notes; the editor stays in English',
   },
 } as const satisfies Record<string, Record<Lang, string>>
 export type TextKey = keyof typeof TEXT

@@ -8,14 +8,15 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ADMIN_HASH,
+  DOCS_PATH,
+  LEGACY_DOCS_PATH,
   MANUAL_FILE,
-  MANUAL_PATH,
   manualSectionUrl,
   SYSTEM_PATH,
 } from '../src/use-hash-view.ts'
 import { manualSources } from './manual-sources.mjs'
 
-const PUBLIC_PATHS = [SYSTEM_PATH, MANUAL_PATH]
+const PUBLIC_PATHS = [SYSTEM_PATH, LEGACY_DOCS_PATH, DOCS_PATH]
 
 import { CAPTURE_RESTS_VALUE } from '../src/monitor/calibration.ts'
 
@@ -83,26 +84,6 @@ const srcFiles = (dir) =>
 
 console.log(`\n${passed} passed`)
 
-// the manual ships unfinished: it must say so on top
-{
-  const manual = readFileSync(
-    new URL(`../public${MANUAL_FILE}`, import.meta.url),
-    'utf8',
-  )
-  assert.match(
-    manual,
-    /id="wip-banner"[^>]*>[^<]*under construction/,
-    `${MANUAL_FILE} must carry the under-construction banner`,
-  )
-  // .shell is a two-column grid: a sibling of <main> becomes a grid cell
-  assert.match(
-    manual,
-    /<main>\s*<div class="wip-banner"/,
-    'the banner must be the first child of <main>',
-  )
-  console.log('manual banner ok')
-}
-
 // Workbox precache (cleanURLs) and Netlify both answer /x with public/x.html or public/x/index.html
 {
   const pub = new URL('../public/', import.meta.url)
@@ -129,15 +110,15 @@ console.log(`\n${passed} passed`)
   const dup = ids.filter((id, i) => ids.indexOf(id) !== i)
   assert.deepEqual(dup, [], `duplicate ids break section links: ${dup}`)
   assert.equal(
-    manual.match(/const MANUAL_ROUTE = '([^']+)'/)?.[1],
-    MANUAL_PATH,
-    'the manual copies links to MANUAL_PATH',
+    manual.match(/const DOCS_ROUTE = '([^']+)'/)?.[1],
+    DOCS_PATH,
+    'the manual copies links to DOCS_PATH',
   )
 
-  assert.equal(manualSectionUrl('/manual', '', '#mod'), '/manual#mod')
-  assert.equal(manualSectionUrl('/manual/', '#chip', '#mod'), '/manual#mod')
+  assert.equal(manualSectionUrl('/docs', '', '#mod'), '/docs#mod')
+  assert.equal(manualSectionUrl('/docs/', '#chip', '#mod'), '/docs#mod')
   assert.equal(
-    manualSectionUrl('/manual', ADMIN_HASH, '#mod'),
+    manualSectionUrl('/docs', ADMIN_HASH, '#mod'),
     null,
     'admin mode keeps #admin',
   )
@@ -147,12 +128,12 @@ console.log(`\n${passed} passed`)
     'only on the manual tab',
   )
   assert.equal(
-    manualSectionUrl('/manual', '', ADMIN_HASH),
+    manualSectionUrl('/docs', '', ADMIN_HASH),
     null,
     'the manual cannot turn admin on',
   )
-  assert.equal(manualSectionUrl('/manual', '', 'javascript:alert(1)'), null)
-  assert.equal(manualSectionUrl('/manual', '', 42), null)
+  assert.equal(manualSectionUrl('/docs', '', 'javascript:alert(1)'), null)
+  assert.equal(manualSectionUrl('/docs', '', 42), null)
   console.log(`section links: ${h3.length} h3 with unique ids, relay rules ok`)
 }
 

@@ -727,7 +727,7 @@ ok(
   `${sweepEditor.n} editor, ${sweepBrowser.n} instrument-browser and ${sweepSystem.n} System controls readable under the pointer (>= ${MIN_CONTRAST}:1)`,
 )
 
-// the header: Editor and System centred, the active one bright and bold; ES|EN and ☰ right, Manual in ☰, Monitor too for admin
+// the header: Editor, System and Docs centred, the active one bright and bold; ES|EN and ☰ right, Monitor in ☰ for admin
 {
   await open(null)
   const header = () =>
@@ -752,23 +752,19 @@ ok(
   })`
   const first = await header()
   assert.equal(first.landmark, 'Work areas', 'the areas are a named nav')
-  assert.deepEqual(first.areas, ['Editor', 'System'], 'centred areas')
-  assert.deepEqual(
-    first.end,
-    [],
-    'right side: no loose links, Manual lives in ☰',
-  )
+  assert.deepEqual(first.areas, ['Editor', 'System', 'Docs'], 'centred areas')
+  assert.deepEqual(first.end, [], 'right side: no loose links')
   assert.equal(first.menu, true, 'the ☰ menu is there without admin too')
   assert.equal(first.selects, 0, 'no MIDI control in the header')
   const hex = readTheme()['pure-white'].slice(1)
   const pairs = hex.length === 3 ? [...hex].map((c) => c + c) : hex.match(/../g)
   const BRIGHT = `rgb(${pairs.map((h) => Number.parseInt(h, 16)).join(', ')})`
   const boxes = new Map()
-  for (const view of ['System', 'Manual', 'Editor']) {
+  for (const view of ['System', 'Docs', 'Editor']) {
     await toView(view)
     const h = await header()
     assert.deepEqual(h.current, [view], `${view}: aria-current on it alone`)
-    const tab = h.looks.find((l) => l.name !== view && l.name !== 'Manual')
+    const tab = h.looks.find((l) => l.name !== view)
     for (const l of h.looks) {
       const active = l.name === view
       assert.equal(
@@ -784,7 +780,7 @@ ok(
       assert.equal(
         l.size,
         tab.size,
-        `${view} shown: ${l.name} is ${l.size}, the inactive tab ${tab.name} is ${tab.size}: Manual and the areas share one text size`,
+        `${view} shown: ${l.name} is ${l.size}, the inactive tab ${tab.name} is ${tab.size}: the areas share one text size`,
       )
       const was = boxes.get(l.name) ?? boxes.set(l.name, l).get(l.name)
       assert.deepEqual(
@@ -817,7 +813,6 @@ ok(
     'Rubik, self-hosted and at weight 400, letters the section titles, X/Y/Z, voices and scenes',
   )
   const USER_ITEMS = [
-    'Manual',
     'Release notes',
     'Report a bug',
     'Editor source on GitHub',
@@ -840,16 +835,14 @@ ok(
   assert.deepEqual(
     userItems.map(([t]) => t),
     USER_ITEMS,
-    'user: ☰ holds Manual and the outside links, no Monitor',
+    'user: ☰ holds the bug report and the outside links, neither Docs nor Monitor',
   )
   assert.deepEqual(
     userItems.filter(([, href]) => href === null).map(([t]) => t),
     ['Report a bug'],
     '☰: Report a bug is the one item that opens a form in place, not a link',
   )
-  for (const [t, href, target] of userItems
-    .slice(1)
-    .filter(([, href]) => href !== null))
+  for (const [t, href, target] of userItems.filter(([, href]) => href !== null))
     assert.ok(
       /^https:\/\/github\.com\/tercerbrazo\/cv2612_(editor|fw)\b|changelog-doc/.test(
         href,
@@ -991,7 +984,7 @@ ok(
       } else await open()
       assert.deepEqual(
         await js(room),
-        { bad: [], n: admin ? 6 : 5, fits: true },
+        { bad: [], n: admin ? 7 : 6, fits: true },
         `${admin ? 'admin' : 'user'} header at ${width}px: the ES/EN switch (at most ${SLOT_W}px) and ☰ must fit without overlap`,
       )
     }
@@ -1013,7 +1006,7 @@ ok(
   await toView('Editor')
   await js(`location.hash = ''`)
   ok(
-    'header: Editor | System centred, bold, bright and underlined only when active, aria-current follows the view, Manual in ☰, no MIDI control in it; the MIDI bar and System output row stay put; ☰ for everyone with Manual, release notes, bug report and the public repo, Monitor in it for admin only, a menu button (↓, End, Escape, Enter); ES|EN within 70px then ☰ last, no overlap at 1400 and 1100 px',
+    'header: Editor | System | Docs centred, bold, bright and underlined only when active, aria-current follows the view, no MIDI control in it; the MIDI bar and System output row stay put; ☰ for everyone with release notes, bug report and the public repo, Monitor in it for admin only, a menu button (↓, End, Escape, Enter); ES|EN within 70px then ☰ last, no overlap at 1400 and 1100 px',
   )
 }
 
@@ -2054,7 +2047,7 @@ ok(
     await js(`window.__stayed === true`),
     'the ? does not reload the page',
   )
-  assert.equal(await js(`location.pathname + location.hash`), '/manual#mod')
+  assert.equal(await js(`location.pathname + location.hash`), '/docs#mod')
   const frameHash = `document.querySelector('iframe.manual-frame').contentWindow.location.hash`
   await js(`location.hash = '#feedback'`)
   await until('a pasted section reaching the tutorial', () =>
@@ -2062,7 +2055,7 @@ ok(
   )
   await js(`${frameHash} = '#algoritmos'`)
   await until('the section the tutorial reports, in the URL', () =>
-    js(`location.pathname + location.hash === '/manual#algoritmos' || null`),
+    js(`location.pathname + location.hash === '/docs#algoritmos' || null`),
   ).catch(async (e) => {
     const at = await js(`[location.pathname + location.hash, ${frameHash}]`)
     throw new Error(`${e.message}; editor at ${at[0]}, tutorial at ${at[1]}`)
@@ -2075,7 +2068,7 @@ ok(
   )
   assert.equal(await js(activeView), 'System', '#programmer opens System')
   ok(
-    'on /manual a pasted section scrolls the tutorial and its section lands in the URL; #programmer becomes #admin on System',
+    'on /docs a pasted section scrolls the tutorial and its section lands in the URL; #programmer becomes #admin on System',
   )
   await js(`location.hash = ''`)
   await toView('Editor')
@@ -3891,7 +3884,7 @@ ok(
   assert.deepEqual(
     unCached,
     [],
-    `the PWA does not precache, so /manual offline lacks: ${unCached}`,
+    `the PWA does not precache, so /docs offline lacks: ${unCached}`,
   )
   // whatever a stylesheet pulls by url() (the Rubik font) must be precached too, or offline it falls back
   const cssFiles = [
@@ -6460,7 +6453,7 @@ ok(
     [TITLE.liveOn],
     'Live switched on: the notice says what it does',
   )
-  for (const name of ['System', 'Manual', 'Editor']) {
+  for (const name of ['System', 'Docs', 'Editor']) {
     await toTab(name)
     await js('window.scrollTo(0, document.documentElement.scrollHeight)')
     await settle(`${name} scrolled`)
@@ -6920,7 +6913,7 @@ ok(
   await pick(2, 1)
   await settle('a pick with Live off')
   assert.equal((await sent()).length, 1, 'Live switched off sends nothing')
-  for (const name of ['System', 'Manual', 'Editor']) {
+  for (const name of ['System', 'Docs', 'Editor']) {
     await toTab(name)
     assert.equal(await badge(), null, `Live off: no LIVE badge on ${name}`)
   }
@@ -7758,10 +7751,10 @@ ok(
       },
     ],
     [
-      'Manual',
+      'Docs',
       async () => {
         await fresh()
-        await toView('Manual')
+        await toView('Docs')
         // sections parse before the labs' modules run and fill their buttons: wait for load
         await until('the tutorial, its labs running', () =>
           js(tutorialLoaded()),
@@ -7849,7 +7842,7 @@ ok(
       await size(900)
       await reach()
       await sleep(300)
-      const tutorial = name === 'Manual'
+      const tutorial = name === 'Docs'
       if (tutorial)
         await js(
           `(() => { const f = document.querySelector('iframe'); f.style.height = f.contentDocument.documentElement.scrollHeight + 'px' })()`,
