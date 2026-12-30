@@ -84,26 +84,6 @@ const srcFiles = (dir) =>
 
 console.log(`\n${passed} passed`)
 
-// the manual ships unfinished: it must say so on top
-{
-  const manual = readFileSync(
-    new URL(`../public${MANUAL_FILE}`, import.meta.url),
-    'utf8',
-  )
-  assert.match(
-    manual,
-    /id="wip-banner"[^>]*>[^<]*under construction/,
-    `${MANUAL_FILE} must carry the under-construction banner`,
-  )
-  // .shell is a two-column grid: a sibling of <main> becomes a grid cell
-  assert.match(
-    manual,
-    /<main>\s*<div class="wip-banner"/,
-    'the banner must be the first child of <main>',
-  )
-  console.log('manual banner ok')
-}
-
 // Workbox precache (cleanURLs) and Netlify both answer /x with public/x.html or public/x/index.html
 {
   const pub = new URL('../public/', import.meta.url)

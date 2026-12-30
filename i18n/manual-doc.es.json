@@ -74,7 +74,6 @@
  "<a href=\"#reference\">MIDI chart and versions</a>": "<a href=\"#reference\">Tabla MIDI y versiones</a>",
  "<a href=\"#glossary\">Glossary</a>": "<a href=\"#glossary\">Glosario</a>",
  "<a href=\"#reading\">Further reading</a>": "<a href=\"#reading\">Para leer más</a>",
- "Docs under construction: some sections may be incomplete or change.": "Docs en construcción: puede haber secciones incompletas o que cambien.",
  "<img class=\"logo\" src=\"logo.svg\" alt=\"Tercer Brazo\">\n    <span class=\"silk\">Docs <span data-fw=\"version\"></span></span>": "<img class=\"logo\" src=\"logo.svg\" alt=\"Tercer Brazo\">\n    <span class=\"silk\">Docs <span data-fw=\"version\"></span></span>",
  "A 6-voice, 4-operator FM synthesizer for Eurorack, built on the chip of the Sega Mega Drive / Genesis. Four scenes you blend with one knob, CV, <a class=\"g\" href=\"#g-gate\">gate</a> and MIDI.": "Sintetizador FM de 6 voces y 4 operadores para Eurorack, con el chip de la Sega Mega Drive / Genesis. Cuatro escenas que se funden con una perilla, CV, <a class=\"g\" href=\"#g-gate\">gate</a> y MIDI.",
  "Width": "Ancho",

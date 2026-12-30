@@ -133,7 +133,6 @@ h3 { font: 700 var(--step-1)/1.25 var(--f-mono); margin: var(--s6) 0 var(--s2); 
 .anchor { margin-left: var(--s2); text-decoration: none; opacity: 0.35; vertical-align: middle; cursor: pointer; font-size: var(--step--1); }
 h2:hover .anchor, h3:hover .anchor, .anchor:focus-visible { opacity: 1; }
 .anchor-toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: var(--s2) var(--s3); font-size: var(--step--1); z-index: 20; }
-.wip-banner { position: sticky; top: 0; z-index: 10; background: var(--bg); color: var(--warn); border: 1px solid var(--warn); text-align: center; padding: var(--s2) var(--s4); font-weight: 700; }
 
 /* steps */
 :root { --badge: 1.6rem; }
@@ -507,7 +506,7 @@ footer { color: var(--muted); font-size: var(--step--1); padding-block: var(--s7
     --muted: color-mix(in srgb, var(--pure-black) 62%, var(--pure-white)); --line: color-mix(in srgb, var(--pure-black) 35%, var(--pure-white));
     --zebra: color-mix(in srgb, var(--pure-black) 6%, var(--pure-white)); --raise: var(--zebra); --led-off: var(--zebra); color-scheme: light; }
   body { background: var(--pure-white); }
-  nav.toc, .wip-banner, .anchor, .scroll-hint, .lab-controls, .lab-head .btn, .lab .hint, .kbd-wrap, .kbd-foot, .mt-try, .mt-head, .rc-actions { display: none !important; }
+  nav.toc, .anchor, .scroll-hint, .lab-controls, .lab-head .btn, .lab .hint, .kbd-wrap, .kbd-foot, .mt-try, .mt-head, .rc-actions { display: none !important; }
   .shell { display: block; }
   .logo { filter: none; }
   .lab-body, .morph-top { grid-template-columns: minmax(0, 1fr); }
