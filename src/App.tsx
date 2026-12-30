@@ -112,7 +112,7 @@ const TAB_PATH: Partial<Record<Tab, string>> = {
 // the tutorial section the URL names, if the URL is the tutorial's
 const manualAt = () =>
   isManualPage() && location.hash !== ADMIN_HASH ? location.hash : ''
-// logo left, work areas centred, ES|EN and the ☰ menu right (Docs in it; Monitor too for admin)
+// logo left, work areas centred, ES|EN and the ☰ menu right (Monitor in it, for admin)
 const BugReportHost = () => {
   const { open } = useSnapshot(bugUi)
   if (!open) return null
@@ -198,7 +198,6 @@ const Header = ({
       <div className="header-end">
         <LangSwitch />
         <MoreMenu label="Menu" active={active === 'monitor'}>
-          {link('manual', true)}
           {away(changelogUrl(undefined, lang), 'Release notes')}
           <button
             type="button"
@@ -217,8 +216,8 @@ const Header = ({
     </header>
   )
 }
-// centred in the header; Docs and Monitor are in the ☰ menu
-const AREAS: Tab[] = ['editor', 'system']
+// centred in the header; Monitor is in the ☰ menu
+const AREAS: Tab[] = ['editor', 'system', 'manual']
 
 const App = () => {
   const snap = useSnapshot(state)
@@ -267,9 +266,7 @@ const App = () => {
     }
   }, [])
 
-  const tabs: Tab[] = admin
-    ? [...AREAS, 'manual', 'monitor']
-    : [...AREAS, 'manual']
+  const tabs: Tab[] = admin ? [...AREAS, 'monitor'] : AREAS
   const activeView: Tab = tabs.includes(tab) ? tab : 'editor'
   viewUi.shown = activeView
   // System mounts on first visit and then stays: a flash runs on past a tab switch

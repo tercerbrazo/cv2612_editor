@@ -713,7 +713,7 @@ ok(
   `${sweepEditor.n} editor, ${sweepBrowser.n} instrument-browser and ${sweepSystem.n} System controls readable under the pointer (>= ${MIN_CONTRAST}:1)`,
 )
 
-// the header: Editor and System centred, the active one bright and bold; ES|EN and ☰ right, Manual in ☰, Monitor too for admin
+// the header: Editor, System and Docs centred, the active one bright and bold; ES|EN and ☰ right, Monitor in ☰ for admin
 {
   await open(null)
   const header = () =>
@@ -738,12 +738,8 @@ ok(
   })`
   const first = await header()
   assert.equal(first.landmark, 'Work areas', 'the areas are a named nav')
-  assert.deepEqual(first.areas, ['Editor', 'System'], 'centred areas')
-  assert.deepEqual(
-    first.end,
-    [],
-    'right side: no loose links, Manual lives in ☰',
-  )
+  assert.deepEqual(first.areas, ['Editor', 'System', 'Docs'], 'centred areas')
+  assert.deepEqual(first.end, [], 'right side: no loose links')
   assert.equal(first.menu, true, 'the ☰ menu is there without admin too')
   assert.equal(first.selects, 0, 'no MIDI control in the header')
   const hex = readTheme()['pure-white'].slice(1)
@@ -754,7 +750,7 @@ ok(
     await toView(view)
     const h = await header()
     assert.deepEqual(h.current, [view], `${view}: aria-current on it alone`)
-    const tab = h.looks.find((l) => l.name !== view && l.name !== 'Docs')
+    const tab = h.looks.find((l) => l.name !== view)
     for (const l of h.looks) {
       const active = l.name === view
       assert.equal(
@@ -770,7 +766,7 @@ ok(
       assert.equal(
         l.size,
         tab.size,
-        `${view} shown: ${l.name} is ${l.size}, the inactive tab ${tab.name} is ${tab.size}: Manual and the areas share one text size`,
+        `${view} shown: ${l.name} is ${l.size}, the inactive tab ${tab.name} is ${tab.size}: the areas share one text size`,
       )
       const was = boxes.get(l.name) ?? boxes.set(l.name, l).get(l.name)
       assert.deepEqual(
@@ -803,7 +799,6 @@ ok(
     'Rubik, self-hosted and at weight 400, letters the section titles, X/Y/Z, voices and scenes',
   )
   const USER_ITEMS = [
-    'Docs',
     'Release notes',
     'Report a bug',
     'Editor source on GitHub',
@@ -826,16 +821,14 @@ ok(
   assert.deepEqual(
     userItems.map(([t]) => t),
     USER_ITEMS,
-    'user: ☰ holds Manual and the outside links, no Monitor',
+    'user: ☰ holds the bug report and the outside links, neither Docs nor Monitor',
   )
   assert.deepEqual(
     userItems.filter(([, href]) => href === null).map(([t]) => t),
     ['Report a bug'],
     '☰: Report a bug is the one item that opens a form in place, not a link',
   )
-  for (const [t, href, target] of userItems
-    .slice(1)
-    .filter(([, href]) => href !== null))
+  for (const [t, href, target] of userItems.filter(([, href]) => href !== null))
     assert.ok(
       /^https:\/\/github\.com\/tercerbrazo\/cv2612_(editor|fw)\b|changelog-doc/.test(
         href,
@@ -977,7 +970,7 @@ ok(
       } else await open()
       assert.deepEqual(
         await js(room),
-        { bad: [], n: admin ? 6 : 5, fits: true },
+        { bad: [], n: admin ? 7 : 6, fits: true },
         `${admin ? 'admin' : 'user'} header at ${width}px: the ES/EN switch (at most ${SLOT_W}px) and ☰ must fit without overlap`,
       )
     }
@@ -999,7 +992,7 @@ ok(
   await toView('Editor')
   await js(`location.hash = ''`)
   ok(
-    'header: Editor | System centred, bold, bright and underlined only when active, aria-current follows the view, Docs in ☰, no MIDI control in it; the MIDI bar and System output row stay put; ☰ for everyone with Docs, release notes, bug report and the public repo, Monitor in it for admin only, a menu button (↓, End, Escape, Enter); ES|EN within 70px then ☰ last, no overlap at 1400 and 1100 px',
+    'header: Editor | System | Docs centred, bold, bright and underlined only when active, aria-current follows the view, no MIDI control in it; the MIDI bar and System output row stay put; ☰ for everyone with release notes, bug report and the public repo, Monitor in it for admin only, a menu button (↓, End, Escape, Enter); ES|EN within 70px then ☰ last, no overlap at 1400 and 1100 px',
   )
 }
 
