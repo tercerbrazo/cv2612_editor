@@ -63,7 +63,7 @@
       <dt>Width</dt><dd>8 HP</dd>
       <dt>Depth</dt><dd>36 mm</dd>
       <dt>+5 V draw</dt><dd>not used</dd>
-      <dt>Voices</dt><dd>6 · YM2612, FM 4-op</dd>
+      <dt>Voices</dt><dd>6 · YM2612 or YM3438, FM 4-op</dd>
       <dt>Chip sampling</dt><dd><span data-fw="ym-rate">55,6 kHz</span></dd>
       <dt>DAC</dt><dd>9 bits</dd>
       <dt>Outputs</dt><dd>L and R, AC-coupled (high-pass ~1.9 Hz)</dd>
@@ -169,7 +169,8 @@
 
 <section id="chip">
   <h2><span class="silk num"></span>The YM2612 chip</h2>
-  <p class="lede prose">The module uses a Yamaha YM2612 (OPN2), the sound chip of the Sega Mega Drive / Genesis: a cut-down version of the YM2608 (OPNA).</p>
+  <p class="lede prose">The module uses a Yamaha YM2612 (OPN2), the sound chip of the Sega Mega Drive / Genesis, or its CMOS sibling, the YM3438 (OPN2C). Both are a cut-down version of the YM2608 (OPNA).</p>
+  <p class="prose"><b>YM2612 or YM3438.</b> They have the same voices, operators and parameters, so every patch works on both. What changes is the output converter: the YM2612's adds some grit to quiet sounds and tails, and the YM3438's is cleaner. These docs say YM2612 for either one.</p>
   <h3 id="lo-que-tiene">What it has</h3>
   <ul class="prose">
     <li><b>6 FM channels</b>, each with <b>4 operators</b>: on the module, each channel is a <a class="g" href="#g-voz">voice</a>.</li>
