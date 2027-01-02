@@ -1,0 +1,40 @@
+name: deploy
+
+# Cloudflare copy of the site (scripts/deploy-cloudflare.sh); Netlify deploys on its own.
+# Secrets: CLOUDFLARE_API_TOKEN (Workers Scripts: Edit) and CLOUDFLARE_ACCOUNT_ID.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# one at a time, never cut halfway; of those waiting only the newest runs
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  cloudflare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+      YARN_NODE_LINKER: node-modules
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable && yarn install --immutable
+      - name: unit suites
+        run: yarn test
+      - name: the cf CLI, at the version mise.toml pins
+        run: npm install --global "cf@$(sed -n 's/^"npm:cf" = "\(.*\)"$/\1/p' mise.toml)"
+      - name: build and deploy
+        run: bash scripts/deploy-cloudflare.sh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
