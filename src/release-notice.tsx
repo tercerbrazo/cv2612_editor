@@ -21,6 +21,7 @@ export const ReleaseNotice = ({ toSystem }: { toSystem: () => void }) => {
       <span>{releaseNoticeText(has, FW_VERSION_LATEST)}</span>{' '}
       <button
         type="button"
+        className="card-action primary"
         onClick={() => {
           done()
           toSystem()
@@ -28,7 +29,7 @@ export const ReleaseNotice = ({ toSystem }: { toSystem: () => void }) => {
       >
         Update
       </button>{' '}
-      <button type="button" onClick={done}>
+      <button type="button" className="card-action" onClick={done}>
         Dismiss
       </button>
     </div>

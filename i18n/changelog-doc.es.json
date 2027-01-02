@@ -188,5 +188,6 @@
  "v2.9 is the stable version since 2026-12-29: the firmware picker of <b>System</b> offers it to everyone, and the editor names it in a notice on opening.": "v2.9 es la versión estable desde el 29/12/2026: el selector de firmware de <b>System</b> se la ofrece a todos, y el editor la nombra en un aviso al abrirse.",
  "<a href=\"#v2.9\">v2.9</a>": "<a href=\"#v2.9\">v2.9</a>",
  "v2.9 <span class=\"silk\">64c06ca · 2026-12-28</span>": "v2.9 <span class=\"silk\">64c06ca · 28/12/2026</span>",
+ "Flat look: square corners and no shadows on panels, buttons and boxes.": "Aspecto plano: esquinas rectas y sin sombras en paneles, botones y cuadros.",
  "If the module was last flashed or read from this browser with an older firmware, a notice on opening says so and leads to <b>System</b> to update it; Dismiss hides it until the next stable release.": "Si desde este navegador se grabó o leyó por última vez un firmware más viejo en el módulo, al abrirse un aviso lo dice y lleva a <b>System</b> para actualizarlo; Dismiss lo oculta hasta la próxima versión estable."
 }
