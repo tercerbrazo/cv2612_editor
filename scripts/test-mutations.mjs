@@ -52,10 +52,10 @@ const MUTATIONS = [
     ['browser'],
   ],
   [
-    'bug report: a server error reads as sent',
+    'bug report: the link drops the versions',
     'src/utils/bugReport.ts',
-    'if (!res.ok) throw',
-    'if (false) throw',
+    'template: BUG_TEMPLATE, ...versions',
+    'template: BUG_TEMPLATE',
     ['bug-report'],
   ],
   [

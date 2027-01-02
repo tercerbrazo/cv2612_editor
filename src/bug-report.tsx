@@ -1,108 +1,42 @@
-import React, { useState } from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { usePopupEscape } from './escape'
 import { useFwTarget } from './fwTargetStore'
 import { Dialog } from './modal'
-import { type BugReport, sendBugReport } from './utils/bugReport'
-import { errorText } from './utils/errorText'
+import { bugIssueUrl, INSTAGRAM } from './utils/bugReport'
 import { VERSION } from './utils/version.gen'
 
-type Status =
-  | { kind: 'editing' }
-  | { kind: 'sending' }
-  | { kind: 'sent' }
-  | { kind: 'failed'; error: string }
-
 export const BugReportDialog = ({ onClose }: { onClose: () => void }) => {
-  const target = useFwTarget()
-  const [report, setReport] = useState<BugReport>({
-    what: '',
-    steps: '',
-    firmware: target.version,
-    editor: VERSION,
-    contact: '',
-  })
-  const [status, setStatus] = useState<Status>({ kind: 'editing' })
+  const firmware = useFwTarget().version
+  const box = useRef<HTMLDivElement | null>(null)
   usePopupEscape(onClose)
-  const field =
-    (name: keyof BugReport) =>
-    (ev: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      setReport({ ...report, [name]: ev.target.value })
-  const send = async (ev: React.FormEvent) => {
-    ev.preventDefault()
-    setStatus({ kind: 'sending' })
-    try {
-      await sendBugReport(report)
-      setStatus({ kind: 'sent' })
-    } catch (e) {
-      setStatus({ kind: 'failed', error: errorText(e) })
-    }
-  }
+  // opens with no action focused: the dialog would mark its first link, Instagram
+  useLayoutEffect(() => box.current?.focus(), [])
   return (
-    <Dialog className="modal-content bug-report" label="Report a bug">
+    <Dialog className="bug-report" boxRef={box} label="Report a bug">
       <h2>Report a bug</h2>
-      {status.kind === 'sent' ? (
-        <>
-          <p role="status">Sent, thanks. We read every report.</p>
-          <div className="actions">
-            <button
-              type="button"
-              className="card-action primary"
-              onClick={onClose}
-            >
-              Close
-            </button>
-          </div>
-        </>
-      ) : (
-        <form onSubmit={send}>
-          <label>
-            What went wrong
-            <textarea
-              required
-              rows={4}
-              value={report.what}
-              onChange={field('what')}
-            />
-          </label>
-          <label>
-            How to make it happen (optional)
-            <textarea rows={3} value={report.steps} onChange={field('steps')} />
-          </label>
-          <div className="row">
-            <label>
-              Module firmware
-              <input value={report.firmware} onChange={field('firmware')} />
-            </label>
-            <label>
-              Editor
-              <input value={report.editor} readOnly />
-            </label>
-          </div>
-          <label>
-            Email, if you want an answer (optional)
-            <input
-              type="email"
-              value={report.contact}
-              onChange={field('contact')}
-            />
-          </label>
-          {status.kind === 'failed' && (
-            <p role="alert">Not sent: {status.error}. Try again in a moment.</p>
-          )}
-          <div className="actions">
-            <button type="button" className="card-action" onClick={onClose}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="card-action primary"
-              disabled={status.kind === 'sending'}
-            >
-              {status.kind === 'sending' ? 'Sending…' : 'Send'}
-            </button>
-          </div>
-        </form>
-      )}
+      <p>
+        Describe the problem in a GitHub issue, so we can track it and reply to
+        you there.
+      </p>
+      <p className="aside">
+        No GitHub account?{' '}
+        <a href={INSTAGRAM} target="_blank" rel="noopener">
+          Message us on Instagram
+        </a>
+      </p>
+      <footer>
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <a
+          className="primary"
+          href={bugIssueUrl({ firmware, editor: VERSION })}
+          target="_blank"
+          rel="noopener"
+        >
+          Report
+        </a>
+      </footer>
     </Dialog>
   )
 }

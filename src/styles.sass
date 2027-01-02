@@ -844,40 +844,64 @@ svg.icon
   .modal-content
     background: $black
     padding: 10px
-  // the bug report: one column of labelled fields, actions on the right
+  // the bug report: flat, one line of text and its two actions
   .bug-report
-    width: 460px
-    padding: 16px 20px
+    box-sizing: border-box
+    width: 400px
+    max-width: calc(100vw - 32px)
+    padding: 28px
+    background: $grey-16
+    font-size: 16px
+    line-height: 1.5
+    outline: 0
     h2
       margin: 0 0 12px
-    form
-      display: flex
-      flex-direction: column
-      gap: 10px
-    label
-      display: flex
-      flex-direction: column
-      gap: 4px
+      color: $pure-white
+      font: 400 22px/1.2 $font-panel
+    p
+      margin: 0
+      line-height: inherit
+    .aside
+      margin-top: 12px
+      font-size: 14px
       color: $grey-60
-    textarea, input
-      box-sizing: border-box
-      width: 100%
-      padding: 6px
-      font: inherit
-      color: $white
-      background: $grey-16
-      border: 1px solid $grey-27
-    input[readonly]
-      color: $grey-60
-    .row
+      a
+        color: inherit
+        text-underline-offset: 3px
+        &:hover
+          color: $white
+    footer
       display: flex
-      gap: 10px
-      label
+      gap: 12px
+      margin-top: 28px
+      button, a
         flex: 1
-    .actions
-      display: flex
-      justify-content: flex-end
-      gap: 10px
+        box-sizing: border-box
+        height: 40px
+        padding: 0
+        border: 0
+        border-radius: 0
+        background: $grey-27
+        color: $white
+        font: 400 16px/40px 'Inconsolata', monospace
+        text-align: center
+        text-decoration: none
+        cursor: pointer
+        &:hover
+          background: $grey-33
+      .primary
+        background: $primary
+        color: $pure-black
+        &:hover
+          background: color.adjust($primary, $lightness: 6%)
+    // keyboard focus is a colour, not a ring
+    a:focus-visible, button:focus-visible
+      outline: 0
+    .aside a:focus-visible
+      color: $primary
+    footer a:focus-visible, footer button:focus-visible
+      background: $white
+      color: $black
 
 // the Instrument and Patch libraries: one look
 #browser, #patch-library
