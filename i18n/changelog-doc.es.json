@@ -191,5 +191,6 @@
  "The input that plays the edited instrument from a keyboard is now called <b>Controller In</b>; it was MIDI In, like the module's jack.": "La entrada que toca el instrumento editado desde un teclado ahora se llama <b>Controller In</b>; era MIDI In, como el jack del módulo.",
  "Flat look: square corners and no shadows on panels, buttons and boxes.": "Aspecto plano: esquinas rectas y sin sombras en paneles, botones y cuadros.",
  "Operator 4 is pink: its orange was hard to tell from operator 1's amber.": "El operador 4 es rosa: su naranja se confundía con el ámbar del operador 1.",
+ "The first section is called <b>Global</b>; it was Module, like the box with Sync and Verify.": "La primera sección se llama <b>Global</b>; era Module, como el cuadro de Sync y Verify.",
  "If the module was last flashed or read from this browser with an older firmware, a notice on opening says so and leads to <b>System</b> to update it; Dismiss hides it until the next stable release.": "Si desde este navegador se grabó o leyó por última vez un firmware más viejo en el módulo, al abrirse un aviso lo dice y lleva a <b>System</b> para actualizarlo; Dismiss lo oculta hasta la próxima versión estable."
 }

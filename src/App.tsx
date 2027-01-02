@@ -318,9 +318,8 @@ const App = () => {
         </section>
         <section className="panel module" {...keyScope('settings')}>
           <nav className="section-bar">
-            <span>Module</span>
+            <span>Global</span>
           </nav>
-          <h4 className="subhead">Global</h4>
           <Settings />
           <h4 className="subhead">
             Modulation
