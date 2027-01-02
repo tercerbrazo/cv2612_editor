@@ -1,87 +1,33 @@
 /*
- * Tests for the in-editor bug report's wire format (src/utils/bugReport.ts).
+ * Tests for the editor's bug report link (src/utils/bugReport.ts) against the issue form it opens.
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
-  BUG_FIELDS,
-  BUG_FORM_NAME,
-  BUG_HONEYPOT,
-  bugReportBody,
-  sendBugReport,
+  BUG_TEMPLATE,
+  bugIssueUrl,
+  EDITOR_REPO,
 } from '../src/utils/bugReport.ts'
 
-let n = 0
-const ok = (name) => {
-  n++
-  console.log(`ok - ${name}`)
-}
+const versions = { firmware: 'v2.3', editor: 'v2.9' }
+const url = new URL(bugIssueUrl(versions))
+assert.equal(url.origin + url.pathname, `${EDITOR_REPO}/issues/new`)
+assert.deepEqual(
+  Object.fromEntries(url.searchParams),
+  { template: BUG_TEMPLATE, ...versions },
+  'the address names the issue form and carries both versions',
+)
 
-const report = {
-  what: 'no sound & a hiss = bad',
-  steps: 'load "Sine"\nplay C4',
-  firmware: 'v2.3',
-  editor: 'v2.9',
-  contact: '',
-}
-
-{
-  const sent = new URLSearchParams(bugReportBody(report))
-  assert.deepEqual(
-    [...sent.keys()],
-    ['form-name', BUG_HONEYPOT, ...BUG_FIELDS],
-    'the body carries the form name, an empty honeypot and every field, in that order',
+const form = readFileSync(
+  new URL(`../.github/ISSUE_TEMPLATE/${BUG_TEMPLATE}`, import.meta.url),
+  'utf8',
+)
+const ids = [...form.matchAll(/^ {4}id: (\S+)$/gm)].map((m) => m[1])
+for (const id of Object.keys(versions))
+  assert.ok(
+    ids.includes(id),
+    `${BUG_TEMPLATE} has no field ${id}: GitHub would leave it empty`,
   )
-  assert.equal(sent.get('form-name'), BUG_FORM_NAME)
-  assert.equal(
-    sent.get(BUG_HONEYPOT),
-    '',
-    'the honeypot goes empty: Netlify drops a filled one as spam',
-  )
-  for (const f of BUG_FIELDS)
-    assert.equal(
-      sent.get(f),
-      report[f],
-      `${f} survives the encoding, &, = and newlines included`,
-    )
-  ok('body: form name, empty honeypot, every field round-trips')
-}
-
-const realFetch = globalThis.fetch
-try {
-  const calls = []
-  globalThis.fetch = async (url, init) => {
-    calls.push([url, init])
-    return { ok: true, status: 200 }
-  }
-  await sendBugReport(report)
-  assert.equal(calls.length, 1, 'one POST per report')
-  const [url, init] = calls[0]
-  assert.deepEqual(
-    [url, init.method, init.headers['Content-Type'], init.body],
-    ['/', 'POST', 'application/x-www-form-urlencoded', bugReportBody(report)],
-    'Netlify Forms takes an urlencoded POST to the site root',
-  )
-  ok('send: one urlencoded POST to /')
-
-  for (const status of [404, 500]) {
-    globalThis.fetch = async () => ({ ok: false, status })
-    await assert.rejects(
-      sendBugReport(report),
-      new RegExp(`answered ${status}`),
-      `a ${status} must reach the dialog as an error, never read as sent`,
-    )
-  }
-  globalThis.fetch = async () => {
-    throw new TypeError('Failed to fetch')
-  }
-  await assert.rejects(
-    sendBugReport(report),
-    /Failed to fetch/,
-    'offline: the error reaches the dialog',
-  )
-  ok('send: a 404, a 500 or no network is an error, not a silent success')
-} finally {
-  globalThis.fetch = realFetch
-}
-
-console.log(`\n${n} bug-report checks passed`)
+console.log(
+  `ok - bug report: ${BUG_TEMPLATE} opens with the firmware and editor versions filled in`,
+)

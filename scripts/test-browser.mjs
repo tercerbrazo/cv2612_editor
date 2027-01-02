@@ -845,7 +845,7 @@ ok(
   assert.deepEqual(
     userItems.filter(([, href]) => href === null).map(([t]) => t),
     ['Report a bug'],
-    '☰: Report a bug is the one item that opens a form in place, not a link',
+    '☰: Report a bug is the one item that opens a dialog in place, not a link',
   )
   for (const [t, href, target] of userItems
     .slice(1)
@@ -998,7 +998,7 @@ ok(
   // the release notes' «Report it here» lands on /?bug: the form opens, and closing it drops the query
   await cdp('Page.navigate', { url: `${ORIGIN}/?bug` })
   await until('/?bug opens the bug report', () =>
-    js(`!!document.querySelector('.bug-report form') || null`),
+    js(`!!document.querySelector('.bug-report') || null`),
   )
   await click(
     `[...document.querySelectorAll('.bug-report button')].find((b) => b.textContent === 'Cancel')`,
@@ -1212,74 +1212,28 @@ ok(
     wantOffer[0].id,
     'the stable is the default',
   )
-  // Report a bug (☰): a form in the editor, the module firmware prefilled, posted to Netlify
-  const { bugReportBody } = await import('../src/utils/bugReport.ts')
-  await js(`(() => {
-    window.__bugPosts = []
-    window.__bugAnswers = [404, 200]
-    const real = window.fetch
-    window.fetch = (url, init) => {
-      if (init?.method === 'POST' && url === '/') { window.__bugPosts.push(init.body); return Promise.resolve(new Response('', { status: window.__bugAnswers.shift() })) }
-      return real(url, init)
-    }
-  })()`)
+  // Report a bug (☰): a GitHub issue with the versions filled in, or Instagram
+  const { bugIssueUrl, INSTAGRAM } = await import('../src/utils/bugReport.ts')
   const firmware = await js(
     `document.querySelector('[data-ui="fw-target"] select').value`,
   )
   await click(`document.querySelector('.more-menu > button')`)
   await click(`document.querySelector('[data-ui="bug-report"]')`)
-  await until('the bug report form', () =>
-    js(`!!document.querySelector('.bug-report form') || null`),
+  await until('the bug report', () =>
+    js(`!!document.querySelector('.bug-report') || null`),
   )
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('.bug-report input')].slice(0, 2).map((i) => i.value)`,
-    ),
-    [firmware, VERSION],
-    'the bug form opens with the module firmware picked on System and the editor version',
-  )
-  await js(`(() => {
-    const t = document.querySelector('.bug-report textarea')
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'no sound')
-    t.dispatchEvent(new Event('input', { bubbles: true }))
-    document.querySelector('.bug-report form').requestSubmit()
-  })()`)
-  await until('the failed send', () =>
-    js(
-      `document.querySelector('.bug-report [role="alert"]')?.textContent || null`,
-    ),
-  )
-  assert.deepEqual(
-    await js(
-      `[document.querySelector('.bug-report [role="alert"]').textContent, document.querySelector('.bug-report textarea').value, !!document.querySelector('.bug-report [role="status"]')]`,
+      `[...document.querySelectorAll('.bug-report a')].map((a) => [a.textContent, a.href, a.target])`,
     ),
     [
-      'Not sent: the server answered 404. Try again in a moment.',
-      'no sound',
-      false,
+      ['Message us on Instagram', INSTAGRAM, '_blank'],
+      ['Report', bugIssueUrl({ firmware, editor: VERSION }), '_blank'],
     ],
-    'a 404 says not sent, keeps what was typed and never reads as sent',
-  )
-  await js(`document.querySelector('.bug-report form').requestSubmit()`)
-  await until('the report is sent', () =>
-    js(
-      `document.querySelector('.bug-report [role="status"]')?.textContent || null`,
-    ),
-  )
-  const posted = bugReportBody({
-    what: 'no sound',
-    steps: '',
-    firmware,
-    editor: VERSION,
-    contact: '',
-  })
-  assert.deepEqual(
-    await js('window.__bugPosts'),
-    [posted, posted],
-    'Send posts the Netlify form, every field by its BUG_FIELDS name; the retry after a 404 posts it again',
+    'the issue opens with the module firmware picked on System and the editor version; Instagram is the other way',
   )
   await click(
-    `[...document.querySelectorAll('.bug-report button')].find((b) => b.textContent === 'Close')`,
+    `[...document.querySelectorAll('.bug-report button')].find((b) => b.textContent === 'Cancel')`,
   )
   await until('the bug report closes', () =>
     js(`!document.querySelector('.bug-report') || null`),
