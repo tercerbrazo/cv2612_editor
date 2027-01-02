@@ -13,7 +13,7 @@ Edge: firmware updates need MIDI SysEx access, and the ISP flasher needs Web Ser
 
 | Path | |
 |---|---|
-| `/` | Patch editor: module settings and X/Y/Z bindings, four patches × six voices, operators, envelopes, LFO, sequencer. Instrument library with ▶ preview on an emulated YM2612, MIDI In to play the edited instrument from a keyboard, import of `.dmp`, `.tfi`, `.vgi` and `.fui`, export, share links |
+| `/` | Patch editor: module settings and X/Y/Z bindings, four patches × six voices, operators, envelopes, LFO, sequencer. Instrument library with ▶ preview on an emulated YM2612, Controller In to play the edited instrument from a keyboard, import of `.dmp`, `.tfi`, `.vgi` and `.fui`, export, share links |
 | `/system` | Firmware update over MIDI (SysEx bootloader) or ISP, calibration, and the instrument bank that the config-mode dial selects |
 | `/manual` | The tutorial, with interactive FM labs |
 | `#admin` | Monitor: live telemetry and the calibration wizard, for bench work |
@@ -57,7 +57,7 @@ locally. `yarn check:netlify` builds `HEAD` the same way; run it before pushing.
 - **Monitor** (`#admin`, `src/monitor/`): reads the debug build's telemetry through the same
   Arduino; `frames.ts` splits binary frames from text lines, `useTelemetry.ts` owns the port, and
   the calibration wizard and checklist are pure functions over the samples.
-- **MIDI In** (`src/midi-in.tsx`, `src/audio/live.ts`): notes from a chosen input play the
+- **Controller In** (`src/midi-in.tsx`, `src/audio/live.ts`): notes from a chosen input play the
   instrument being edited on the tutorial's chip worklet, six voices with ownership so a held note
   is never stolen by a quick tap. Nothing is sent to the module.
 - **Emulator**: `src/audio/opn2.wasm` (Nuked OPN2) renders the instrument ▶ preview through

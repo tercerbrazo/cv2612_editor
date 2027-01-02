@@ -796,7 +796,11 @@ ok(
   }
   assert.deepEqual(
     await js(midi),
-    { bar: ['MIDI Out', 'MIDI In', 'Speed', 'Module'], out: true, system: 1 },
+    {
+      bar: ['MIDI Out', 'Controller In', 'Speed', 'Module'],
+      out: true,
+      system: 1,
+    },
     'the MIDI bar keeps its four fields with MIDI Out first, System its output row',
   )
   // the panel's lettering where the module's panel has it: section titles, X/Y/Z, voices and scenes, never bold

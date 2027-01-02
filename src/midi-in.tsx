@@ -45,14 +45,14 @@ export const MidiIn = () => {
   }, [])
 
   return (
-    <MidiField caption="MIDI In" led={activity}>
+    <MidiField caption="Controller In" led={activity}>
       <select
         className="in"
-        title="MIDI In: play the edited instrument from a keyboard"
+        title="Controller In: play the edited instrument from a keyboard"
         value={selected}
         onChange={(ev) => MidiIO.setMidiInId(ev.target.value)}
       >
-        <option value="">No MIDI In</option>
+        <option value="">No controller</option>
         {inputs.map((i) => (
           <option key={i.id} value={i.id}>
             {i.name}
