@@ -38,6 +38,13 @@ const MUTATIONS = [
     ['browser-release-notice'],
   ],
   [
+    'release notice: a firmware only picked counts as flashed',
+    'src/utils/releaseNotice.ts',
+    "(from === 'flash' || from === 'read') && ",
+    '',
+    ['browser-release-notice'],
+  ],
+  [
     'release notice: Update leaves it unrecorded',
     'src/release-notice.tsx',
     '          done()\n          toSystem()',
