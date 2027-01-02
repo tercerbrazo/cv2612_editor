@@ -41,7 +41,9 @@ import { ENV_VIEW, envelopeCurve, kcodeOf, midiToHz, pitchWrites, keyWrite, ymPi
       const r = fw.recipes[card.dataset.recipe]
       if (!r) throw new Error(`recipes: no data for ${card.dataset.recipe}`)
       card.querySelectorAll('[data-dial]').forEach((b) => (b.textContent = r.dial))
-      card.querySelector('.rc-open').href = r.link
+      // the editor at this address, not the one the link was generated with
+      const link = new URL(r.link)
+      card.querySelector('.rc-open').href = link.pathname + link.search
       const arp = card.id === 'rc-arp', NOTES = [0, 4, 7, 12, 7, 4], STEP_S = 0.26, ARP_GATE = 0.18
       // the arpeggio: one note every STEP_S, each its own key-on, looping
       const arpAt = () => NOTES.flatMap((n, i) => {
