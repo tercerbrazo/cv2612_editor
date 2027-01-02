@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Builds the working tree and deploys it to Cloudflare Workers, next to the Netlify site, which it never touches.
 # usage: deploy-cloudflare.sh [--dry-run]     (--dry-run builds and checks, uploads nothing)
-# Needs the cf CLI (npm install --global cf@latest), signed in (cf auth login), and node >= 22.19:
-#   mise exec node@22.19.0 -- bash scripts/deploy-cloudflare.sh --dry-run
+# Needs node and the cf CLI from mise.toml (mise install), signed in once: mise exec -- cf auth login
+#   mise exec -- bash scripts/deploy-cloudflare.sh --dry-run
 set -euo pipefail
 case "${1:-}" in '' | --dry-run) ;; *) sed -n '3p' "$0"; exit 2 ;; esac
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 node -e 'const [a, b] = process.versions.node.split("."); process.exit(a > 22 || (a == 22 && b >= 19) ? 0 : 1)' ||
   { echo "node $(node -v) is too old for cf: needs 22.19 or newer"; exit 1; }
-command -v cf > /dev/null || { echo "no cf CLI: npm install --global cf@latest"; exit 1; }
+command -v cf > /dev/null || { echo "no cf CLI: mise install, then run this through mise exec --"; exit 1; }
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT

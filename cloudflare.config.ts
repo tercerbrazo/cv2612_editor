@@ -2,7 +2,7 @@
 // A plain object, as defineConfig() returns it: the cf CLI is not a dependency of this repo.
 export default {
   worker: {
-    name: 'editor',
+    name: 'cv2612',
     compatibilityDate: '2026-12-01',
     workersDev: true,
   },
