@@ -9,7 +9,6 @@ import {
   OPERATOR_PARAMS,
   SettingParamEnum,
 } from '../src/enums.ts'
-import { ALL_CATEGORIES } from '../src/utils/categories.ts'
 import { calculate_crc32 } from '../src/utils/checksum.ts'
 import { DEFAULT_BANK } from '../src/utils/defaultBank.gen.ts'
 import { heardDetune } from '../src/utils/detune.ts'
@@ -154,7 +153,7 @@ const randomState = (user = 'u') => {
     pid: 'p0',
     selection: [{ sid: 0, cid: 0 }],
     browserOn: false,
-    browserCategory: ALL_CATEGORIES,
+    browserCategory: [],
     browserType: 'instruments',
   }
 }

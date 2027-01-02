@@ -7,22 +7,10 @@ import { XButton } from './x-button'
 
 type OperatorProps = {
   op: OperatorId
-  // AM is inert (no LFO, or channel AMS=0) — de-emphasise the per-op AM slider
-  amInert?: boolean
   // true=carrier (TL is volume), false=modulator (TL is timbre), undefined=mixed selection
   carrier?: boolean
-  // this is operator 1 (the only one with feedback)
-  feedbackOp?: boolean
-  // fb=0 on the channel: the feedback operator is a pure sine
-  fbZero?: boolean
 }
-const Operator = ({
-  op,
-  amInert = false,
-  carrier,
-  feedbackOp = false,
-  fbZero = false,
-}: OperatorProps) => {
+const Operator = ({ op, carrier }: OperatorProps) => {
   const digit = OP_TO_DIGIT[op]
   const tl = (
     <Slider
@@ -62,18 +50,6 @@ const Operator = ({
             {carrier ? 'carrier' : 'mod'}
           </span>
         )}
-        {feedbackOp && (
-          <span
-            className={fbZero ? 'op-fb off' : 'op-fb'}
-            title={
-              fbZero
-                ? 'operator 1 carries feedback (FB=0: pure sine)'
-                : 'operator 1 carries feedback'
-            }
-          >
-            fb
-          </span>
-        )}
         <XButton
           className="op-reset"
           title={`Reset operator ${digit} to Init`}
@@ -88,7 +64,7 @@ const Operator = ({
       {rates}
       <div className="op-minor">
         <Slider id="rs" op={op} />
-        <Slider id="am" op={op} inert={amInert} />
+        <Slider id="am" op={op} />
       </div>
     </div>
   )

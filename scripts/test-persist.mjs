@@ -95,9 +95,9 @@ ok(`${ids.length} factory ids, stable and unique, Init = ${INIT_INSTRUMENT_ID}`)
   assert.equal(s.version, CURRENT_VERSION)
   assert.equal(r.dangling, 0, 'no channel lost its instrument')
   assert.equal(v15.browserCategory, '', 'the fixture saved no category')
-  assert.equal(
+  assert.deepEqual(
     s.browserCategory,
-    'ALL',
+    [],
     'a save from before categories shows the whole library, not none of it',
   )
   const mineBefore = Object.values(v15.library).filter((e) => !e.system)

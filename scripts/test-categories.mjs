@@ -5,7 +5,6 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BANK_LR } from '../src/flasher/bank.ts'
 import {
-  ALL_CATEGORIES,
   CATEGORIES,
   factoryCategory,
   groupByCategory,
@@ -116,15 +115,20 @@ COMMUNITY.forEach((c, k) => {
     )
   for (const c of CATEGORIES.filter((c) => c !== USER_CATEGORY))
     assert.doesNotThrow(() => factoryLibrary(one(c)))
-  assert.equal(toCategoryFilter(''), ALL_CATEGORIES)
-  assert.equal(toCategoryFilter('nope'), ALL_CATEGORIES)
-  assert.equal(toCategoryFilter('BASS'), 'BASS')
+  for (const stale of ['', 'nope', 'ALL', undefined, null, {}, ['nope']])
+    assert.deepEqual(toCategoryFilter(stale), [])
+  assert.deepEqual(toCategoryFilter('BASS'), ['BASS'], 'an older save')
+  assert.deepEqual(
+    toCategoryFilter(['LEAD', 'nope', 'BASS', 'BASS']),
+    ['BASS', 'LEAD'],
+    'the known ones, once each',
+  )
   ok(
     'an unknown category, or USER, stops the factory file from loading; a stale saved filter shows ALL',
   )
 }
 
-// ALL's groups, derived here from the file: the uncategorized first, then CATEGORIES order
+// the pickers' groups, derived here from the file: the uncategorized first, then CATEGORIES order
 {
   const lib = Object.values(factoryLibrary(FACTORY_JSON))
   const cats = factoryCategories(FACTORY_JSON)
@@ -148,7 +152,10 @@ COMMUNITY.forEach((c, k) => {
     'every factory entry in exactly one group',
   )
   const present = presentCategories(lib, of)
-  assert.deepEqual(present, ['ALL', ...want.slice(1).map(([c]) => c)])
+  assert.deepEqual(
+    present,
+    want.slice(1).map(([c]) => c),
+  )
   for (const empty of ['ARP', 'NOISE', USER_CATEGORY])
     assert.ok(!present.includes(empty), `${empty} has nothing: not offered`)
   assert.ok(
@@ -158,23 +165,35 @@ COMMUNITY.forEach((c, k) => {
     'USER offered once the user has an instrument',
   )
   ok(
-    `ALL groups the factory in ${got.length} groups (${got.map(([c, n]) => `${c ?? 'untitled'} ${n.length}`).join(', ')}); the Category list offers ${present.length - 1} non-empty categories`,
+    `the pickers group the factory in ${got.length} groups (${got.map(([c, n]) => `${c ?? 'untitled'} ${n.length}`).join(', ')}); the library offers ${present.length} non-empty categories`,
+  )
+}
+
+{
+  const sass = readFileSync(
+    new URL('../src/styles.sass', import.meta.url),
+    'utf8',
+  )
+  assert.match(
+    sass,
+    new RegExp(`^\\$categories: ${CATEGORIES.length}$`, 'm'),
+    'styles.sass draws a colour for each category',
   )
 }
 
 {
   assert.deepEqual(toBrowserView(undefined, undefined), {
     browserType: 'instruments',
-    browserCategory: ALL_CATEGORIES,
+    browserCategory: [],
   })
   assert.deepEqual(toBrowserView('library', 'BASS'), {
     browserType: 'instruments',
-    browserCategory: 'BASS',
+    browserCategory: ['BASS'],
   })
-  assert.deepEqual(toBrowserView('patch', 'LEAD').browserType, 'patch')
+  assert.deepEqual(toBrowserView('patch', 'LEAD').browserType, 'instruments')
   assert.deepEqual(toBrowserView('toString', '').browserType, 'instruments')
   ok(
-    'a saved browser tab: library is Instruments, patch stays, anything else Instruments',
+    'a saved browser tab: Kits stays, anything else, the old patch tab too, is Instruments',
   )
 }
 

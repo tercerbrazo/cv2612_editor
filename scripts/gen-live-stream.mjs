@@ -9,7 +9,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { drainWire } from './browser-harness.mjs'
+import { drainWire, LOAD_INSTRUMENT } from './browser-harness.mjs'
 
 const [chrome, url, outdir] = process.argv.slice(2)
 if (!chrome || !url || !outdir) {
@@ -141,8 +141,7 @@ const cell = (sid, cid) =>
 const opRange = (op, i) =>
   `document.querySelectorAll('.channel .operator')[${op}].querySelectorAll('input[type=range]')[${i}]`
 const chRange = (i) =>
-  `document.querySelectorAll('.channel > .four-cols > .col')[0].querySelectorAll('input[type=range]')[${i}]`
-const picker = q('section.instrument nav.section-bar > select')
+  `document.querySelectorAll('.channel-strip input[type=range]')[${i}]`
 const sync = q('a[title="Sync MIDI"]')
 
 const steps = async () => {
@@ -152,28 +151,19 @@ const steps = async () => {
   await mark('synced')
 
   // one cell: library instrument, channel params, an operator, algorithm
-  await select(
-    picker,
-    await js(
-      `[...${picker}.options].find((o) => o.textContent.trim() === 'DX Piano 01').value`,
-    ),
-  )
+  await js(LOAD_INSTRUMENT('DX Piano 01'))
   await setValue(chRange(0), 5) // lfo
   await setValue(chRange(3), 3) // fb
   await setValue(opRange(1, 2), 40) // OP2 tl
-  await click(qa('.algo-strip button', 4))
+  await click(q('.algo-picked'))
+  await click(qa('.algo-strip [role="option"]', 4))
 
   // multi-cell: A1..B3, then one operator param for all six
   await click(cell(1, 2), 8)
   await setValue(opRange(0, 0), 7) // OP1 mul
   // another cell gets a different instrument
   await click(cell(3, 5))
-  await select(
-    picker,
-    await js(
-      `[...${picker}.options].find((o) => o.textContent.trim() === 'Solid Bass')?.value ?? ${picker}.options[3].value`,
-    ),
-  )
+  await js(LOAD_INSTRUMENT('Solid Bass'))
 
   // ctrl+click takes B3 out; then a mixed slider unified by a real thumb press
   await click(cell(1, 2), 2)

@@ -31,11 +31,13 @@ export const TITLE = {
   renameFactory:
     'Rename: a factory instrument becomes your own copy under the new name',
   copyInstrument: 'Save as: these settings as a new library instrument',
-  createInstrument: 'New instrument',
   browse:
-    'Instrument library: browse and audition sounds, and rename, duplicate, export, share, create and import them',
+    'Instrument library: browse and audition sounds, and rename, duplicate, export, share and import them',
   patchLibrary:
     'Patch library: switch patches, start one from a kit, and rename, duplicate, export, share, delete, create and import them',
+  loadInstrument:
+    'The selected cells play this instrument; Enter does it too, and a double click also closes the library',
+  openPatch: 'Play and edit this patch, and close the library',
   copyLibraryEntry: 'Duplicate: a copy of this instrument under a new name',
   recallInstrument:
     'DAW clip: a .mid of the CCs that load this sound on all six voices of the four scenes. Put it at the start of a song; it does not save into the module',
@@ -47,7 +49,7 @@ export const TITLE = {
   liveNoOut: 'Live needs a MIDI Out: pick one in the MIDI bar',
   revert: 'Discard the edits: back to the library instrument',
   dragSound:
-    'Drag this sound, unsaved edits included, onto a cell, a scene letter or the Instrument bar',
+    'Drag to copy this sound, unsaved edits included, onto a cell, a scene letter or the Instrument bar',
   voice: (n: number) =>
     `Voice ${n}: double-click to select it in the four scenes, ctrl to add`,
   scene: (letter: string, out: boolean, live: boolean) =>

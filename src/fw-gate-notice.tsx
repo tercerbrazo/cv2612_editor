@@ -15,7 +15,7 @@ export const FwGateNotice = () => {
   const text = gateNoticeText(target, nextLabel)
   if (!text) return null
   return (
-    <div className="share-notice warn fw-gate-notice" role="status">
+    <div className="share-notice fw-gate-notice" role="status">
       <span>{text}</span>
     </div>
   )

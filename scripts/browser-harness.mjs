@@ -389,3 +389,32 @@ export async function startBrowser({ port }) {
     close,
   }
 }
+
+// page code: the name field of Rename or Save as, typed and confirmed with what window.prompt answers (null: nothing)
+export const TYPE_NAME = `(() => {
+  const i = document.querySelector('.name-field input')
+  if (!i) return null
+  const answer = window.prompt('name', i.value)
+  i.value = answer ?? i.value
+  if (answer === null) i.blur()
+  else i.form.requestSubmit()
+  return true
+})()`
+
+// page code: picks `name` in the instrument or patch library, as Enter on its row, and closes it
+const fromLibrary = (section, root) => (name) =>
+  `(async () => {
+  const settle = () => new Promise((r) => setTimeout(r, 30))
+  document.querySelector('section.${section} nav.section-bar button[aria-label$=library]').click()
+  await settle()
+  const rows = [...document.querySelectorAll('${root} .instrument-entry > a')]
+  const a = rows.find((a) => a.textContent === ${JSON.stringify(name)})
+  if (!a) throw new Error('not in the library: ' + ${JSON.stringify(name)})
+  a.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  a.click()
+  await settle()
+  document.querySelector('${root} .library-head .x-button')?.click()
+  await settle()
+})()`
+export const LOAD_INSTRUMENT = fromLibrary('instrument', '#browser')
+export const OPEN_PATCH = fromLibrary('patch', '#patch-library')

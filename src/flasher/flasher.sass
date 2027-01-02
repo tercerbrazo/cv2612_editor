@@ -17,7 +17,7 @@ $frame-pad: 10px
     margin: 12px 0
     // inside the sections' frame line, so its label and value sit on their columns
     padding: 0 ($frame-border + $frame-pad)
-    font-size: 0.75em
+    font-size: $text
     text-align: left
     .label
       flex: none
@@ -45,7 +45,7 @@ $frame-pad: 10px
         width: $label-col
       select
         min-width: 0
-        width: 5em
+        width: 6em
     .bank-slots
       display: grid
       grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))
@@ -61,7 +61,7 @@ $frame-pad: 10px
       &.pending .pos::after
         content: "•"
         margin-left: 3px
-        font-weight: bold
+        font-weight: $strong
         color: $amber
       .pos
         width: 2em
@@ -70,6 +70,9 @@ $frame-pad: 10px
       select
         flex: 1
         min-width: 0
+        // full names in a narrow box: room for the caret only
+        padding: 0 20px 0 5px
+        text-overflow: ellipsis
       > button
         @extend %icon-button
       // hidden, not removed: every row keeps the same select width
@@ -90,9 +93,7 @@ $frame-pad: 10px
         gap: 8px 10px
         padding: 10px
         border: 1px solid $primary
-        border-radius: 4px
         background: $black
-        box-shadow: 0 4px 16px rgba($pure-black, 0.6)
         form
           display: flex
           gap: 6px
@@ -110,17 +111,16 @@ $frame-pad: 10px
           margin-right: 0.6em
   details.flasher
     border: $frame-border solid $grey-20
-    border-radius: 4px
     padding: 8px $frame-pad $frame-pad
     margin: 12px 0
     box-sizing: border-box
     text-align: left
-    font-size: 0.75em
+    font-size: $text
     summary
       text-align: left
       color: $primary
-      font-weight: bold
-      font-size: 1em
+      font-weight: $strong
+      font-size: $text
       cursor: pointer
     &[open] > summary
       margin-bottom: 10px
@@ -178,7 +178,7 @@ $frame-pad: 10px
         background: $primary
         color: $black
         border: 1px solid $primary
-        font-weight: bold
+        font-weight: $strong
     label.choice
       display: inline-flex
       align-items: center
@@ -201,7 +201,7 @@ $frame-pad: 10px
       &.on
         border-color: $primary
     .path-title
-      font-weight: bold
+      font-weight: $strong
     .module-report
       display: grid
       grid-template-columns: max-content 1fr
@@ -230,7 +230,7 @@ $frame-pad: 10px
         background: $primary
         color: $black
         border: 1px solid $primary
-        font-weight: bold
+        font-weight: $strong
       button.secondary
         background: transparent
         color: $salmon
@@ -263,6 +263,8 @@ $frame-pad: 10px
     height: $control-h
     box-sizing: border-box
     font-size: inherit
+  select
+    padding-left: 8px
   label.file
     display: inline-flex
     align-items: center

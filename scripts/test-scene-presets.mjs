@@ -180,16 +180,16 @@ const copy = () => JSON.parse(RAW)
 }
 
 {
-  const kits = { browserType: 'kits', browserCategory: 'ALL' }
+  const kits = { browserType: 'kits', browserCategory: [] }
   assert.deepEqual(toBrowserView('library', 'SCENES'), kits)
   assert.deepEqual(toBrowserView('patch', 'SCENES'), kits)
   assert.deepEqual(toBrowserView('kits', 'BASS'), {
     browserType: 'kits',
-    browserCategory: 'BASS',
+    browserCategory: ['BASS'],
   })
   assert.deepEqual(toBrowserView('library', 'scenes'), {
     browserType: 'instruments',
-    browserCategory: 'ALL',
+    browserCategory: [],
   })
   ok('a saved SCENES filter opens the Kits tab, the Category back on ALL')
 }

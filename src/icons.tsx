@@ -20,20 +20,27 @@ export const Icon = ({ name }: { name: IconName }) => (
 export const Action = ({
   icon,
   label = icon,
+  text,
   title,
   onClick,
   disabled = false,
   pressed,
+  primary = false,
+  wide = false,
 }: {
   icon: IconName
   label?: string
+  text?: string // shown beside the icon
   title: string
   onClick: () => void
   disabled?: boolean
   pressed?: boolean // a toggle; undefined for a one-shot action
+  primary?: boolean // what the panel is for: full width, in the accent
+  wide?: boolean // full width
 }) => (
   <button
     type="button"
+    className={text && `text${primary ? ' primary wide' : wide ? ' wide' : ''}`}
     aria-label={label}
     aria-pressed={pressed}
     title={title}
@@ -41,5 +48,6 @@ export const Action = ({
     onClick={onClick}
   >
     <Icon name={icon} />
+    {text}
   </button>
 )

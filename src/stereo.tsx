@@ -1,39 +1,34 @@
-import React, { type FC } from 'react'
+import React from 'react'
 import { useSnapshot } from 'valtio'
 import { state } from './context'
 
-type StereoProps = {
-  cid: ChannelId
-}
+// where a voice plays, by its routing bits; a click steps to the next
+const STEPS = ['Muted', 'OUT 1', 'OUT 2', 'OUT 1 and 2']
 
-const OUT1 = 0b01
-const OUT2 = 0b10
-
-const Stereo: FC<StereoProps> = ({ cid }) => {
+// a voice's outputs, small beside its number
+export const Stereo = ({ cid }: { cid: ChannelId }) => {
   const snap = useSnapshot(state)
-
-  const val = snap.patches[snap.pid].routing[cid]
-
-  const toggle1 = () => {
-    state.patches[state.pid].routing[cid] ^= OUT1
-  }
-
-  const toggle2 = () => {
-    state.patches[state.pid].routing[cid] ^= OUT2
-  }
-
+  const routing = snap.patches[snap.pid].routing[cid]
+  const next = ((routing + 1) % STEPS.length) as Routing
   return (
-    <div className="stereo">
-      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: mouse-only control; keyboard access is its own change */}
-      <div onClick={toggle1} className={`out ${val & OUT1 ? 'on' : ''}`}>
-        1
-      </div>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: mouse-only control; keyboard access is its own change */}
-      <div onClick={toggle2} className={`out ${val & OUT2 ? 'on' : ''}`}>
-        2
-      </div>
-    </div>
+    <button
+      type="button"
+      className="stereo"
+      aria-label={`voice ${cid + 1} output: ${STEPS[routing]}`}
+      title={`Voice ${cid + 1}: ${STEPS[routing]}. Click for ${STEPS[next]}`}
+      onClick={() => {
+        state.patches[state.pid].routing[cid] = next
+      }}
+    >
+      {routing === 0 ? (
+        <span className="muted">muted</span>
+      ) : (
+        [1, 2].map((out) => (
+          <span key={out} className={routing & out ? 'on' : undefined}>
+            {out}
+          </span>
+        ))
+      )}
+    </button>
   )
 }
-
-export { Stereo }

@@ -19,7 +19,7 @@ import { RescueNotice } from './rescue-notice'
 import SceneCard from './scene-card'
 import { SendCutNotice } from './send-cut-notice'
 import Sequencer from './sequencer'
-import { openSharedLinkOnce, ShareNotice } from './share-notice'
+import { openSharedLinkOnce, Toast } from './share-notice'
 import Slider from './slider'
 import { StorageNotice } from './storage-notice'
 import { inertIf, TabNotice, useReadOnly } from './tab-notice'
@@ -302,7 +302,7 @@ const App = () => {
       <StorageNotice />
       <TabNotice />
       <SendCutNotice />
-      <ShareNotice editorShown={activeView === 'editor'} />
+      <Toast />
       <TooltipLayer />
       <InstrumentCard />
       <PatchCard />
@@ -318,9 +318,8 @@ const App = () => {
         </section>
         <section className="panel module" {...keyScope('settings')}>
           <nav className="section-bar">
-            <span>Module</span>
+            <span>Global</span>
           </nav>
-          <h4 className="subhead">Global</h4>
           <Settings />
           <h4 className="subhead">
             Modulation

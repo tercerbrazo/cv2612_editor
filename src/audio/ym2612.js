@@ -136,6 +136,16 @@ export function pitchWrites(ch, fnum, block) {
   ]
 }
 
+/**
+ * The LFO every channel shares; 0 is off, 1..7 its rate, as a scene stores it.
+ * @returns {Write}
+ */
+export const lfoWrite = (/** @type {number} */ lfo) => [
+  0,
+  0x22,
+  lfo === 0 ? 0 : 8 | lfo,
+]
+
 /** @returns {Write} key on (all four operators) or off for channel 0..5 */
 export const keyWrite = (
   /** @type {number} */ ch,

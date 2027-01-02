@@ -38,6 +38,7 @@ import {
   drainWire,
   FW_MAIN_TARGET,
   servesBuild,
+  TYPE_NAME,
   watchClick,
 } from './browser-harness.mjs'
 
@@ -557,9 +558,11 @@ async function session(seed) {
       async () => {
         const al = int(8)
         return (
+          (await click(`document.querySelector('.algo-picked')`)) &&
           (await click(
-            `document.querySelectorAll('.algo-strip button')[${al}]`,
-          )) && `algorithm ${al}`
+            `document.querySelectorAll('.algo-strip [role="option"]')[${al}]`,
+          )) &&
+          `algorithm ${al}`
         )
       },
     ],
@@ -567,11 +570,11 @@ async function session(seed) {
       4,
       'stereo',
       async () => {
-        const k = int(12)
+        const k = int(6)
         return (
           (await click(
-            `document.querySelectorAll('.instruments-matrix .stereo .out')[${k}]`,
-          )) && `stereo out ${k}`
+            `document.querySelectorAll('.instruments-matrix .stereo')[${k}]`,
+          )) && `outputs of voice ${k + 1}`
         )
       },
     ],
@@ -705,17 +708,6 @@ async function session(seed) {
     ],
     [5, 'Live', async () => (await click(LIVE)) && 'Live toggle'],
     [
-      3,
-      'patch select',
-      async () => {
-        const opts = await options(q('nav.section-bar select'))
-        return (
-          (await selectValue(q('nav.section-bar select'), pick(opts))) &&
-          'patch select'
-        )
-      },
-    ],
-    [
       2,
       'patch new/duplicate/rename/delete',
       async () => {
@@ -730,25 +722,19 @@ async function session(seed) {
         if (which === 'new')
           return (
             (await click(
-              `document.querySelector('#patch-library > nav button[aria-label="new"]')`,
+              `document.querySelector('#patch-library .library-actions button[aria-label="new"]')`,
             )) && 'patch new'
           )
         const rows = `document.querySelectorAll('#patch-library nav.instrument-entry')`
         const n = await js(`${rows}.length`)
         if (!n) return null
         const row = `${rows}[${int(n)}]`
-        if (which === 'pick')
-          return (
-            (await click(`${row}.querySelector('a')`)) && 'patch library pick'
-          )
-        const at = await center(`${row}.querySelector('a')`)
-        if (!at) return null
-        await mouse('mouseMoved', at)
-        return (
-          (await click(
-            `${row}.querySelector('button[aria-label="${which}"]')`,
-          )) && `patch ${which}`
+        if (!(await click(`${row}.querySelector('a')`))) return null
+        const pressed = await click(
+          `document.querySelector('#patch-library .item button[aria-label="${which === 'pick' ? 'load' : which}"]')`,
         )
+        if (which === 'rename') await js(TYPE_NAME)
+        return pressed && `patch ${which}`
       },
     ],
     [
@@ -760,19 +746,9 @@ async function session(seed) {
     ],
     [
       4,
-      'instrument select',
-      async () => {
-        const sel = `document.querySelector('nav.section-bar select[aria-label="instrument"]')`
-        const opts = (await options(sel)).filter(Boolean)
-        await window_answer(rnd() < 0.7)
-        return (await selectValue(sel, pick(opts))) && 'instrument select'
-      },
-    ],
-    [
-      4,
       'instrument action',
       async () => {
-        const which = pick(['save', 'revert', 'rename', 'duplicate', 'new'])
+        const which = pick(['save', 'revert', 'rename', 'duplicate'])
         await window_answer(rnd() < 0.8, rnd() < 0.8 ? `I${int(5)}` : null)
         if (which === 'save' || which === 'revert')
           return (
@@ -780,28 +756,21 @@ async function session(seed) {
               `document.querySelector('.panel.instrument button[title=${JSON.stringify(TITLE[which])}]')`,
             )) && `instrument ${which}`
           )
-        // the rest is in the Library: new in its header, the others on the edited sound's row
+        // the rest is in the Library's side panel, on the picked sound
         if (!(await js(`!!document.querySelector('#browser')`)))
           return (
             (await click(
               `document.querySelector('.panel.instrument button[title=${JSON.stringify(TITLE.browse)}]')`,
             )) && 'browse'
           )
-        if (which === 'new')
-          return (
-            (await click(
-              `document.querySelector('#browser > nav button[aria-label="new"]')`,
-            )) && 'instrument new'
-          )
-        const row = `document.querySelector('#browser nav.instrument-entry.current')`
-        const at = await center(`${row}?.querySelector('a')`)
-        if (!at) return null
-        await mouse('mouseMoved', at)
-        return (
-          (await click(
-            `${row}.querySelector('button[aria-label="${which}"]')`,
-          )) && `instrument ${which}`
+        await click(
+          `document.querySelector('#browser nav.instrument-entry.current > a')`,
         )
+        const pressed = await click(
+          `document.querySelector('#browser .item button[aria-label="${which}"]')`,
+        )
+        if (which === 'rename') await js(TYPE_NAME)
+        return pressed && `instrument ${which}`
       },
     ],
     [
@@ -820,11 +789,19 @@ async function session(seed) {
         if (rnd() < 0.3)
           return (
             (await click(
-              `document.querySelectorAll('#browser .browser-tabs a')[${int(3)}]`,
+              `document.querySelectorAll('#browser .browser-tabs a')[${int(2)}]`,
             )) && 'browser tab'
           )
-        const ITEMS =
-          '#browser .instrument-entry > a, #browser td.cell, #browser .instrument-entry button'
+        if (rnd() < 0.15) {
+          const sel = `document.querySelector('#browser select[aria-label="pick from patch"]')`
+          const cells = (await options(sel)).filter(Boolean)
+          return (
+            cells.length > 0 &&
+            (await selectValue(sel, pick(cells))) &&
+            'pick from patch'
+          )
+        }
+        const ITEMS = '#browser .instrument-entry > a, #browser .item button'
         const n = await js(
           `document.querySelectorAll(${JSON.stringify(ITEMS)}).length`,
         )
@@ -872,9 +849,12 @@ async function session(seed) {
         const what = await js(
           `${SCENES}.querySelectorAll('nav a')[${i}].textContent`,
         )
+        if (!(await click(`${SCENES}.querySelectorAll('nav a')[${i}]`)))
+          return null
         return (
-          (await click(`${SCENES}.querySelectorAll('nav a')[${i}]`)) &&
-          `preset ${what}`
+          (await click(
+            `${SCENES}.querySelector('button[aria-label="load"]')`,
+          )) && `preset ${what}`
         )
       },
     ],
@@ -1031,13 +1011,10 @@ async function session(seed) {
       2,
       'browser category',
       async () => {
-        const sel = `document.querySelector('#browser nav select')`
-        const opts = await options(sel)
-        return (
-          opts.length > 0 &&
-          (await selectValue(sel, pick(opts))) &&
-          'browser category'
-        )
+        const all = `document.querySelectorAll('#browser .categories button')`
+        const n = await js(`${all}.length`)
+        if (!n) return null
+        return (await click(`${all}[${int(n)}]`)) && 'browser category'
       },
     ],
     [
@@ -1078,7 +1055,7 @@ async function session(seed) {
           if (what === 'Live') await js(`${LIVE}.click()`)
           else if (what === 'stereo')
             await js(
-              `document.querySelectorAll('.instruments-matrix .stereo .out')[3]?.click()`,
+              `document.querySelectorAll('.instruments-matrix .stereo')[3]?.click()`,
             )
           else if (what === 'seq')
             await js(
@@ -1086,7 +1063,7 @@ async function session(seed) {
             )
           else
             await js(
-              `document.querySelectorAll('.algo-strip button')[${i % 8}]?.click()`,
+              `document.querySelectorAll('.algo-strip [role="option"]')[${i % 8}]?.click()`,
             )
         }
         return `rapid ${what} x${n}`
@@ -1283,9 +1260,7 @@ async function session(seed) {
     // Escape: the top popup only
     if (label === 'Escape') {
       const open = (u) =>
-        (u.browser ? (u.browserType === 'patch' ? 2 : 1) : 0) +
-        (u.patchLibrary ? 1 : 0) +
-        u.card
+        (u.browser ? 1 : 0) + (u.patchLibrary ? 1 : 0) + u.card
       if (
         open(before) > 0 &&
         open(after) !== open(before) - 1 &&

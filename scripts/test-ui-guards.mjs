@@ -57,6 +57,12 @@ for (const [view, shown, scope, acts] of [
     keyForView(view, shown, target(scope)) === acts,
     `keyForView(${view}, shown ${shown}, focus in ${scope}) must be ${acts}`,
   )
+check(
+  keyForView('editor', 'editor', target('settings'), true) &&
+    !keyForView('editor', 'editor', target('system'), true) &&
+    !keyForView('editor', 'system', target('settings'), true),
+  'keyForView with settings: the settings too, on the same view only',
+)
 
 // listenForView: a handler hears its event only while its view is shown, and not after cleanup
 const listening = new Map()

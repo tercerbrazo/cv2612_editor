@@ -1,6 +1,6 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { proxy, useSnapshot } from 'valtio'
-import { deepClone, subscribeKey } from 'valtio/utils'
+import { deepClone } from 'valtio/utils'
 import {
   addSharedInstrument,
   importPatchFile,
@@ -15,7 +15,7 @@ import {
 } from './context'
 import { useNoticeEscape } from './escape'
 import { libraryUi } from './library-ui'
-import { BRIEF_NOTICE_MS } from './notice-timing'
+import { toastMs } from './notice-timing'
 import { TITLE } from './section-actions'
 import { ownsEditor } from './tab-owner'
 import { copyName, toName } from './utils/names'
@@ -45,8 +45,8 @@ export const shareUi = proxy<{
   pendingScene: SharedScene | null
   // the notice offers Undo for the edit it reports
   offersUndo: boolean
-  // an Undid / Redid: it times out, and a popup opened after it does not carry it
-  brief: boolean
+  // counts what was said: the same text again is a new toast
+  said: number
 }>({
   text: '',
   error: false,
@@ -55,12 +55,12 @@ export const shareUi = proxy<{
   pendingPatch: null,
   pendingScene: null,
   offersUndo: false,
-  brief: false,
+  said: 0,
 })
 
 export const say = (text: string, error = false) => {
   shareUi.offersUndo = false
-  shareUi.brief = false
+  shareUi.said++
   shareUi.text = text
   shareUi.error = error
 }
@@ -133,31 +133,17 @@ const linkParamsIn = (url: string): boolean => {
   }
 }
 
-export const PASTE_LINK_HELP = `Paste an instrument, patch or scene link: the whole address or just its ?${SHARE_PARAM}=, ?${PATCH_PARAM}= or ?${SCENE_PARAM}= part`
-
-// what the address bar does with a link, from pasted text; false when it is no editor link
-export function openPastedLink(text: string): boolean {
-  const url = pastedLinkUrl(text)
-  if (url === null || !linkParamsIn(url)) {
-    say(
-      `Not an editor link: it needs ?${SHARE_PARAM}=, ?${PATCH_PARAM}= or ?${SCENE_PARAM}=`,
-      true,
-    )
-    return false
-  }
-  if (!openLinkUrl(url)) return false
-  state.browserOn = false // the libraries would cover the card
-  libraryUi.patchOn = false
-  return true
-}
-
 // Ctrl+V outside a text field: a link on the clipboard opens its card; other text is left alone
 export function pasteEventLink(e: ClipboardEvent, own: string | null): boolean {
   const text = e.clipboardData?.getData('text/plain') ?? ''
   if (text === own) return false // the cell this tab copied: pasted as a cell, no card
   const url = pastedLinkUrl(text)
   if (url === null || !linkParamsIn(url)) return false
-  openPastedLink(text) // a link that fails to decode is still a link: said, never pasted as cells
+  // a link that fails to decode is still a link: said, never pasted as cells
+  if (openLinkUrl(url)) {
+    state.browserOn = false // the libraries would cover the card
+    libraryUi.patchOn = false
+  }
   return true
 }
 
@@ -236,26 +222,15 @@ export const dismissPendingScene = () => {
   shareUi.pendingScene = null
 }
 
-let briefs = 0
 // Ctrl+Z, Ctrl+Shift+Z and the notice's Undo; false when there is nothing to take back
 const stepBack = (step: () => string | null, done: string) => () => {
   if (!ownsEditor()) return false
   const label = step()
   if (label === null) return false
   say(`${done}: ${label}`)
-  shareUi.brief = true
-  const mine = ++briefs
-  setTimeout(() => {
-    if (shareUi.brief && briefs === mine) say('')
-  }, BRIEF_NOTICE_MS)
   return true
 }
 
-const dropBrief = (open: boolean) => {
-  if (open && shareUi.brief) say('')
-}
-subscribeKey(state, 'browserOn', dropBrief, true)
-subscribeKey(libraryUi, 'patchOn', dropBrief, true)
 export const undoLast = stepBack(undoEdit, 'Undid')
 export const redoLast = stepBack(redoEdit, 'Redid')
 
@@ -299,30 +274,37 @@ export function copyPatchOrSceneLink(pid = state.pid) {
     )
 }
 
-// shown inside a library popup while one is open (the modal would cover it), above the app otherwise
-// one notice on screen: the browser's while it is showing, else the page's
-export const ShareNotice = ({
-  inBrowser = false,
-  editorShown = true,
-}: {
-  inBrowser?: boolean
-  editorShown?: boolean
-}) => {
+// What just happened, said over whatever is on screen: it leaves on its own, or with ×, and waits while
+// the pointer or the keyboard is on it. What the user must answer is a banner in the page, never a toast.
+export const Toast = () => {
   const ui = useSnapshot(shareUi)
   const undo = useSnapshot(undoUi)
-  const snap = useSnapshot(state)
-  // only the Live notice takes Escape, after the grid's hold and selection
-  useNoticeEscape(() => say(''), !inBrowser && ui.text === TITLE.liveOn)
-  const lib = useSnapshot(libraryUi)
-  const libraryOpen = snap.browserOn || lib.patchOn
-  if (!ui.text || (libraryOpen && editorShown) !== inBrowser) return null
+  const [held, setHeld] = useState(false)
+  // only the Live toast takes Escape, after the grid's hold and selection
+  useNoticeEscape(() => say(''), ui.text === TITLE.liveOn)
+  const offersUndo = ui.offersUndo && undo.undo > 0
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said restarts the time of a text said again
+  useEffect(() => {
+    if (!ui.text) return setHeld(false)
+    if (held) return
+    const leave = setTimeout(
+      () => say(''),
+      toastMs(ui.text, ui.error || offersUndo),
+    )
+    return () => clearTimeout(leave)
+  }, [ui.text, ui.error, ui.said, offersUndo, held])
+  if (!ui.text) return null
   return (
     <div
-      className={`share-notice say-notice${ui.error ? ' error' : ''}`}
+      className={`toast say-notice${ui.error ? ' error' : ''}`}
       role="status"
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
     >
       <span>{ui.text}</span>
-      {ui.offersUndo && undo.undo > 0 && (
+      {offersUndo && (
         <button
           type="button"
           className="card-action primary"
@@ -331,7 +313,7 @@ export const ShareNotice = ({
           Undo
         </button>
       )}
-      <XButton title="Dismiss" onClick={() => say('')} />
+      <XButton title="Dismiss" large onClick={() => say('')} />
     </div>
   )
 }

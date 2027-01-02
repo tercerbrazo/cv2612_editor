@@ -1,8 +1,6 @@
 import { proxy } from 'valtio'
-import { noteOff, noteOn } from './live'
+import { type Heard, noteOff, noteOn } from './live'
 import { ARPEGGIO, ARPEGGIO_STEP_S, HELD_NOTE } from './patterns'
-
-type Inst = Parameters<typeof noteOn>[1]
 
 export const HOLDS = { note: HELD_NOTE, arpeggio: ARPEGGIO } as const
 export type Hold = keyof typeof HOLDS
@@ -21,7 +19,7 @@ const release = () => {
 // plays with whatever get() returns at each step, until stopHold(); one note is held throughout
 export function startHold(
   hold: Hold,
-  get: () => Inst,
+  get: () => Heard,
   onError: (e: Error) => void,
 ) {
   stopHold()

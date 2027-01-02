@@ -14,25 +14,37 @@ export function keyForView(
   view: View,
   shown: View,
   target: EventTarget | null,
+  settings = false,
 ): boolean {
   if (shown !== view) return false
   const region =
     target && 'closest' in target
       ? (target as Element).closest(`[${KEY_SCOPE}]`)
       : null
-  return !region || region.getAttribute(KEY_SCOPE) === view
+  const scope = region?.getAttribute(KEY_SCOPE)
+  return !region || scope === view || (settings && scope === 'settings')
 }
 
 type ViewEvents = {
   keydown?: (e: KeyboardEvent) => void
+  keyup?: (e: KeyboardEvent) => void
   copy?: (e: ClipboardEvent) => void
   paste?: (e: ClipboardEvent) => void
 }
 
-// listens on the document; returns the cleanup
-export function listenForView(view: View, handlers: ViewEvents): () => void {
+// listens on the document; returns the cleanup. `settings`: from the settings' controls too
+export function listenForView(
+  view: View,
+  handlers: ViewEvents,
+  settings = false,
+): () => void {
   const on = (e: Event) => {
-    if (!keyForView(view, viewUi.shown, e.target)) return
+    // a key let go is heard from anywhere, so what it started always ends
+    if (
+      e.type !== 'keyup' &&
+      !keyForView(view, viewUi.shown, e.target, settings)
+    )
+      return
     ;(handlers[e.type as keyof ViewEvents] as (e: Event) => void)(e)
   }
   const types = Object.keys(handlers)
@@ -41,3 +53,11 @@ export function listenForView(view: View, handlers: ViewEvents): () => void {
     for (const t of types) document.removeEventListener(t, on)
   }
 }
+
+// a field with its own text undo; a select has none, so Ctrl+Z there undoes the pick it made
+export const editsText = (t: EventTarget | null) =>
+  t instanceof HTMLElement &&
+  (t.isContentEditable ||
+    t instanceof HTMLTextAreaElement ||
+    (t instanceof HTMLInputElement &&
+      !['range', 'checkbox', 'radio', 'button'].includes(t.type)))

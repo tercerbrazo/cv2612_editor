@@ -1,4 +1,5 @@
-// The newest stable firmware is announced on opening the editor, once: Dismiss and Update both retire it.
+// The newest stable firmware is announced on opening the editor only when this browser remembers an older one
+// in the module, and once: Dismiss and Update both retire it.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { SYSTEM_PATH } from '../src/use-hash-view.ts'
@@ -45,9 +46,30 @@ const click = (label) =>
     `[...document.querySelectorAll('.release-notice button')].find((x) => x.textContent === ${JSON.stringify(label)}).click()`,
   )
 
+const remember = (version, from) =>
+  js(
+    `localStorage.setItem(${JSON.stringify(STORAGE_KEY.fwTarget)}, ${JSON.stringify(JSON.stringify({ v: 1, version, from }))})`,
+  )
+const OLD = 'v2.3'
+
 await load()
-await until('the release notice on a first visit', () => notice())
-assert.equal(await notice(), releaseNoticeText(FW_VERSION_LATEST))
+assert.equal(await notice(), null, 'a first visit is told to update')
+for (const [version, from, why] of [
+  [FW_VERSION_LATEST, 'flash', 'the module has the latest'],
+  ['main', 'flash', 'an unreleased build is newer'],
+  [null, 'flash', 'an image without a version'],
+  [OLD, 'pick', 'a pick is not what the module holds'],
+]) {
+  await remember(version, from)
+  await load()
+  assert.equal(await notice(), null, `notice shown although ${why}`)
+}
+for (const from of ['read', 'flash']) {
+  await remember(OLD, from)
+  await load()
+  await until(`the notice for an older module (${from})`, () => notice())
+  assert.equal(await notice(), releaseNoticeText(OLD, FW_VERSION_LATEST))
+}
 await click('Dismiss')
 await until(
   'the notice gone after Dismiss',
@@ -82,7 +104,7 @@ assert.equal(
 
 assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
-  `ok - ${FW_VERSION_LATEST} announced on opening, once; Dismiss and Update retire it, Update opens System`,
+  `ok - ${FW_VERSION_LATEST} announced on opening only over an older module flashed or read here, once; Dismiss and Update retire it, Update opens System`,
 )
 await b.close()
 process.exit(0)

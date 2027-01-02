@@ -4,7 +4,13 @@ import assert from 'node:assert/strict'
 import { COMMANDS_CHANNEL } from '../src/enums.ts'
 import { TITLE } from '../src/section-actions.ts'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
-import { drainWire, sleep, startBrowser, until } from './browser-harness.mjs'
+import {
+  drainWire,
+  LOAD_INSTRUMENT,
+  sleep,
+  startBrowser,
+  until,
+} from './browser-harness.mjs'
 
 const b = await startBrowser({
   port: Number(process.env.BROWSER_TEST_PORT) || 4614,
@@ -70,10 +76,7 @@ const toView = async (name) => {
 }
 
 // two picks in A1: one step to undo and, after it, one to redo
-const pick = (name) =>
-  js(
-    `(() => { const sel = document.querySelector('section.instrument nav.section-bar > select'); sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); const o = [...sel.options].find((o) => o.textContent === ${JSON.stringify(name)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, o.value); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-  )
+const pick = (name) => js(LOAD_INSTRUMENT(name))
 await pick('Harp')
 const d1 = await until('Harp picked and saved', async () => {
   const d = await doc()

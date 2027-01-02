@@ -21,7 +21,7 @@ assert.deepEqual(
   'a bare × button outside XButton',
 )
 assert.equal(
-  readFileSync('src/x-button.tsx', 'utf8').match(/^\s*×\s*$/gm)?.length,
+  readFileSync('src/x-button.tsx', 'utf8').match(/^(?!\s*\/\/).*×/gm)?.length,
   1,
   'XButton holds the glyph',
 )

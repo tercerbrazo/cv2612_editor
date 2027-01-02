@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CV2612 release notes</title>
 <link rel="stylesheet" href="manual-doc/manual.css">
-<style id="theme-tokens">:root { --black: #222; --white: #ddd; --primary: #3ed107; --red: #ff5252; --amber: #e8b23a; --cyan: #81e5ff; --blue: #7b9bff; --orange: #ff9800; --green: #4caf50; --sky: #42a5f5; --yellow: #e8e15a; --teal: #4dd0e1; --vermilion: #e5533d; --salmon: #ff8a80; --lavender: #c39bff; --wine: #6d3a36; --rust: #7a3500; --mint: #2f9e68; --led-blue: #4d84ff; --knob-hw: #73d216; --hw-panel: #fafaf8; --hw-ink: #000; --hw-cut: #008000; --hw-nut-boxed: #333; --hw-led-rim: #1a1a1a; --hw-led: #0078d9; --hw-led-hi: #0085fe; --hw-led-glint: #00ceb3; --grey-9: #161616; --grey-16: #282828; --grey-20: #333; --grey-27: #444; --grey-29: #4a4a4a; --grey-33: #555; --grey-40: #666; --grey-47: #777; --grey-53: #888; --grey-54: #8a8a8a; --grey-60: #999; --grey-73: #bbb; --grey-80: #ccc; --pure-white: #fff; --pure-black: #000; }</style>
+<style id="theme-tokens">:root { --black: #222; --white: #ddd; --primary: #3ed107; --red: #ff5252; --amber: #e8b23a; --cyan: #81e5ff; --blue: #7b9bff; --orange: #ff9800; --green: #4caf50; --sky: #42a5f5; --yellow: #e8e15a; --teal: #4dd0e1; --vermilion: #e5533d; --salmon: #ff8a80; --lavender: #c39bff; --pink: #ff7ab0; --wine: #6d3a36; --rust: #7a3500; --mint: #2f9e68; --led-blue: #4d84ff; --knob-hw: #73d216; --hw-panel: #fafaf8; --hw-ink: #000; --hw-cut: #008000; --hw-nut-boxed: #333; --hw-led-rim: #1a1a1a; --hw-led: #0078d9; --hw-led-hi: #0085fe; --hw-led-glint: #00ceb3; --grey-9: #161616; --grey-16: #282828; --grey-20: #333; --grey-27: #444; --grey-29: #4a4a4a; --grey-33: #555; --grey-40: #666; --grey-47: #777; --grey-53: #888; --grey-54: #8a8a8a; --grey-60: #999; --grey-73: #bbb; --grey-80: #ccc; --pure-white: #fff; --pure-black: #000; }</style>
 
 <div class="shell">
 <nav class="toc" aria-label="Versions">
@@ -41,18 +41,42 @@
   </ul>
   <h3>Editor</h3>
   <ul class="prose">
-    <li>On opening, a notice names the newest stable firmware and leads to <b>System</b> to update the module; Dismiss hides it until the next stable release.</li>
-    <li>Inconsolata, the editor's typeface, ships with it too: offline it no longer falls back to a wider font that pushed SAVE STATE out of its bar and cut long names.</li>
-    <li>Section titles, the X/Y/Z letters, voices 1–6 and scenes A–D use Rubik, the lettering on the module's panel; the font ships with the editor, so it works offline.</li>
+    <li>If the module was last flashed or read from this browser with an older firmware, a notice on opening says so and leads to <b>System</b> to update it; Dismiss hides it until the next stable release.</li>
+    <li>New typeface in the editor, JetBrains Mono, in three sizes; it ships with the editor, so it looks the same offline.</li>
+    <li>Tidier alignment: slider labels end at the same distance from their slider, scene letters A–D are centred, and the arrow of every dropdown has room on its right.</li>
+    <li>The algorithm shows only the picked diagram, larger, and a click on it opens the eight in a grid, arrow keys included. Arrows show the output and operator 1's feedback, faint at fb 0.</li>
+    <li>The instrument and patch libraries fill the window: the list on the left and, on the right, a panel with the picked item and every action, by name. A click only picks; Load, Enter or a double click loads. Arrows move over the list and the panel, Space previews a sound, Tab changes tab.</li>
+    <li>Instrument library: the categories are all in view and can be combined, each in its own colour; the list is alphabetical after Init instead of grouped, with each instrument's category beside its name.</li>
+    <li><b>Copy from Patch</b> is no longer a tab of the instrument library: <b>Pick from patch</b>, a dropdown on the panel, lists the cells of the open patch.</li>
+    <li>In the instrument library, the instrument you are editing turns yellow while the cell has unsaved edits.</li>
+    <li>Messages such as <b>Link copied</b> or <b>Undid</b> float over the page, leave on their own after a few seconds and wait while the pointer is on them; × closes them. They no longer push the page down. Warnings that need an answer stay in the page, in amber or red.</li>
+    <li>The Patch and Instrument bars no longer have a dropdown: they show the name, amber while it has unsaved changes, and the library button, now a books icon, is the way to pick another.</li>
+    <li>The handle that drags a copy of a sound is a copy icon, seen with the pointer on a cell or on the Instrument bar.</li>
+    <li>The outputs of each voice are one small button beside its number: each click steps through muted, OUT 1, OUT 2 and both.</li>
+    <li>The patch grid no longer tints the whole scene of the edited cell, and the Instrument bar no longer repeats its scene and voice: the cell, its scene letter and its voice number show it.</li>
+    <li>No instrument control is dimmed any more: not in a muted voice, nor <b>ams</b>, <b>fms</b> and <b>am</b> while they have no effect.</li>
+    <li>The notes you play in the editor (the libraries' piano, a controller, the computer's keys, ▶ and ⟳ on the Instrument bar) use the scene's LFO and the voice's outputs: OUT 1 on the left, OUT 2 on the right, and a muted voice is silent.</li>
+    <li>The instrument library no longer has a <b>New</b> button: duplicate Init to start from scratch.</li>
+    <li><b>Save as</b> is enabled only when the instrument has unsaved changes; the library's Duplicate copies one as it is. The name is typed in the bar, and a sound the library already has is pointed out first.</li>
+    <li><b>Controller In</b> can be this computer's keyboard: with <b>Computer Keyboard</b> picked, the keys A to ; play the edited instrument, and Z and X change the octave.</li>
+    <li>Rename edits the name in place, on the library's panel: Enter keeps it, Escape puts it back.</li>
+    <li>The <b>Paste a link</b> field is gone from the instrument library: Ctrl+V opens a link, with the library open or not.</li>
+    <li>A piano at the foot of the instrument library's panel plays the picked instrument, with the mouse or the keys A to ;, and Z and X for the octave. Controller In plays it too while the library is open.</li>
+    <li>No outline around the focused control: in the libraries and the algorithm grid, what has the keyboard is tinted instead.</li>
     <li>The preview's arpeggio plays at 100 BPM, down from 125.</li>
     <li>The editor looks for a new version every time it loads, Ctrl+Shift+R included, and every hour while it stays open; a forced reload used to leave the old version in charge offline, with only the firmwares it had stored.</li>
     <li>Header: CV2612 in the module panel's own lettering beside the Tercer Brazo mark, with its version; the version still opens these notes.</li>
     <li>A ☰ menu at the right of the header, for everyone: Manual, release notes, Report a bug and the source on GitHub (Monitor too with #admin). Manual leaves the header's right side.</li>
     <li>Report a bug opens a short form inside the editor, with your module's firmware and the editor version filled in; no GitHub account needed. The link on the System page goes, and these notes' «Report it here» opens the same form.</li>
+    <li>The input that plays the edited instrument from a keyboard is now called <b>Controller In</b>; it was MIDI In, like the module's jack.</li>
+    <li>Flat look: square corners and no shadows on panels, buttons and boxes.</li>
+    <li>Operator 4 is pink: its orange was hard to tell from operator 1's amber.</li>
+    <li>The first section is called <b>Global</b>; it was Module, like the box with Sync and Verify.</li>
     <li>Release notes: right after a release, the empty «Unreleased» section and empty groups no longer show.</li>
   </ul>
   <h3>Manual</h3>
   <ul class="prose">
+    <li><b>Play modes</b> keyboard: Z and X change octave, instead of − and +, and the keys go on to ;.</li>
     <li>The panel drawing loses the LEARN label over the button: the module's panel has none.</li>
   </ul>
 </section>

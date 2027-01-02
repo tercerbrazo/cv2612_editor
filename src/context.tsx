@@ -20,11 +20,7 @@ import { NOT_OWNER, onTakeOver, ownsEditor } from './tab-owner'
 import { EDITED_MARK, UserName } from './user-name'
 import { askName } from './utils/askName'
 import { type BankFile, placeBank } from './utils/bankFile'
-import {
-  ALL_CATEGORIES,
-  type Category,
-  USER_CATEGORY,
-} from './utils/categories'
+import { type Category, USER_CATEGORY } from './utils/categories'
 import { initialSettings, ONE_VOICE_PER_STEP } from './utils/defaultSettings'
 import { drivingAxis } from './utils/drivingAxis'
 import { factoryState } from './utils/factoryReset'
@@ -139,7 +135,7 @@ const initialState: State = {
   pid: initialPatch.id,
   selection: [{ sid: 0, cid: 0 } as ChannelRef],
   browserOn: false,
-  browserCategory: ALL_CATEGORIES,
+  browserCategory: [],
   browserType: 'instruments',
 }
 
@@ -662,9 +658,9 @@ function renamePatch(pid: string, raw: string) {
 }
 
 // the library's one way in: a name that breaks the rule throws, never lands as an entry
-function addToLibrary(raw: string, inst?: Instrument) {
+function addToLibrary(raw: string, inst: Instrument) {
   const name = nameAmong(state.library, raw)
-  const instrument = deepClone(inst ? inst : initialInstrument)
+  const instrument = deepClone(inst)
   const id = crypto.randomUUID()
 
   state.library[id] = {
@@ -677,16 +673,17 @@ function addToLibrary(raw: string, inst?: Instrument) {
   return id
 }
 
-// ✎ everywhere: renames your own; a factory sound is never renamed, it becomes your copy
-// (with `edits` when a cell holds them). Returns the id now named, undefined when cancelled.
-function renameInstrument(id: string, edits?: Instrument): string | undefined {
-  const entry = state.library[id]
+// what a rename starts from: your own name, or for a factory sound the one its copy would get
+const renameFrom = (id: string): string => {
+  const { name, system } = state.library[id]
   const taken = Object.values(state.library).map((e) => e.name)
-  const name = askName(
-    'Instrument name:',
-    entry.system ? copyName(taken, entry.name) : entry.name,
-  )
-  if (!name) return undefined
+  return system ? copyName(taken, name) : name
+}
+
+// ✎ everywhere: renames your own; a factory sound is never renamed, it becomes your copy
+// (with `edits` when a cell holds them). Returns the id now named.
+function renameInstrument(id: string, name: Name, edits?: Instrument): string {
+  const entry = state.library[id]
   labelNextEdit(`rename ${entry.name}`)
   if (entry.system) return addToLibrary(name, edits ?? entry.instrument)
   entry.name = nameAmong(state.library, name, id)
@@ -1022,6 +1019,7 @@ export {
   pasteSelected,
   pasteSharedScene,
   redoEdit,
+  renameFrom,
   renameInstrument,
   renamePatch,
   resetBank,

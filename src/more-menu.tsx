@@ -1,10 +1,5 @@
-import React, {
-  type ReactNode,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react'
+import React, { type ReactNode, useId, useRef, useState } from 'react'
+import { useOutsidePress } from './use-outside-press'
 
 // APG menu button: Enter/Space/↓ open on the first item, ↑ on the last; Escape and Tab close
 export const MoreMenu = ({
@@ -38,16 +33,7 @@ export const MoreMenu = ({
     setOpen(false)
     if (refocus) button.current?.focus()
   }
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as Node
-      if (!menu.current?.contains(t) && !button.current?.contains(t))
-        setOpen(false)
-    }
-    document.addEventListener('pointerdown', onDown)
-    return () => document.removeEventListener('pointerdown', onDown)
-  }, [open])
+  useOutsidePress(open, [menu, button], () => setOpen(false))
 
   return (
     <div className="more-menu">

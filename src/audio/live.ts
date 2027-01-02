@@ -6,6 +6,7 @@ import {
   channelWrites,
   keyWrite,
   levelGain,
+  lfoWrite,
   makeChip,
   midiToHz,
   momentaryMax,
@@ -16,6 +17,8 @@ import {
 } from './ym2612.js'
 
 type Inst = Parameters<typeof renderPreview>[1]
+// an instrument as a cell plays it: with its scene's LFO, on its voice's outputs
+export type Heard = { inst: Inst; lfo: number; routing: Routing }
 
 // the tutorial's chip worklet: the same emulator as the preview, but running while keys are held
 const WORKLET = '/manual-doc/chip-worklet.js'
@@ -67,13 +70,18 @@ const voice = () =>
     throw e
   }))
 
-const scene = (inst: Inst) => ({
-  writes: Array.from({ length: VOICES }, (_, ch) =>
-    channelWrites(inst, ch),
-  ).flat(),
+const scene = ({ inst, lfo }: Heard) => ({
+  writes: [
+    lfoWrite(lfo),
+    ...Array.from({ length: VOICES }, (_, ch) =>
+      channelWrites(inst, ch),
+    ).flat(),
+  ],
 })
+// OUT 1 on the left, OUT 2 on the right; the emulated chip itself is mono
+const pan = ({ routing }: Heard) => [routing & 1, (routing >> 1) & 1]
 
-// one held note of this instrument, levelled to the preview's loudness
+// one held note of this instrument, its LFO off, levelled to the preview's loudness
 async function levelFor(inst: Inst) {
   const key = JSON.stringify(inst)
   if (key === levelled) return gain
@@ -98,16 +106,17 @@ async function levelFor(inst: Inst) {
 }
 
 // the channel is taken before any await, so a note-off that lands meanwhile finds it
-export async function noteOn(note: number, inst: Inst) {
+export async function noteOn(note: number, heard: Heard) {
   const ch = poly.noteOn(note)
   if (ch < 0) return
   wake()
   const n = await voice()
-  const g = await levelFor(inst)
+  const g = await levelFor(heard.inst)
   if (poly.sounding(ch) !== note) return // released or stolen while loading
   const { fnum, block } = ymPitch(midiToHz(note))
   n.port.postMessage({
-    scene: scene(inst),
+    scene: scene(heard),
+    pan: pan(heard),
     live: [
       keyWrite(ch, false),
       ...pitchWrites(ch, fnum, block),
@@ -136,9 +145,13 @@ async function keysOff(chs: number[]) {
 }
 
 // an edit while notes sound: the worklet rewrites only the registers that changed
-export async function liveInstrument(inst: Inst) {
+export async function liveInstrument(heard: Heard) {
   if (!node || heldNotes().length === 0) return
-  ;(await node).port.postMessage({ scene: scene(inst), gain })
+  ;(await node).port.postMessage({
+    scene: scene(heard),
+    pan: pan(heard),
+    gain,
+  })
 }
 
 export const heldNotes = () =>

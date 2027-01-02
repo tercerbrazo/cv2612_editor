@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { STORAGE_KEY } from '../src/utils/storage.ts'
-import { drainWire } from './browser-harness.mjs'
+import { drainWire, OPEN_PATCH } from './browser-harness.mjs'
 
 const [chrome, url, outdir] = process.argv.slice(2)
 if (!chrome || !url || !outdir) {
@@ -182,7 +182,11 @@ const q = (s) => `document.querySelector(${JSON.stringify(s)})`
 const SYNC = q('a[title="Sync MIDI"]')
 const VERIFY = q('a[title="Verify State Checksum"]')
 const RC = `[...document.querySelectorAll('.dropdown')].find((d) => d.querySelector('label')?.textContent === 'rc').querySelector('select')`
-const patchSelect = q('nav.section-bar select')
+// the patches in the order saved
+const patchName = (i) =>
+  js(
+    `Object.values(JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY.lastState)})).patches)[${i}].name`,
+  )
 const closeLibrary = `document.querySelector('#browser .x-button')?.click()`
 const drain = (what = 'a step') =>
   drainWire(js, 'window.__out.length', { what, sends: false, quietMs: 300 })
@@ -254,14 +258,10 @@ const steps = async () => {
   await step('Escape', () => key('Escape'))
   await step('drag C1..A4', () => drag([2, 0], [0, 3]))
   await step('drag D6..D1', () => drag([3, 5], [3, 0]))
-  await step('patch 2', async () =>
-    select(patchSelect, await js(`${patchSelect}.options[1].value`)),
-  )
+  await step('patch 2', async () => js(OPEN_PATCH(await patchName(1))))
   await step('click B4 in patch 2', () => pick(1, 3))
   await step('VERIFY in patch 2', () => press(VERIFY))
-  await step('patch 1', async () =>
-    select(patchSelect, await js(`${patchSelect}.options[0].value`)),
-  )
+  await step('patch 1', async () => js(OPEN_PATCH(await patchName(0))))
   for (const rc of [4, 16, 0, 9, 16])
     await step(`receive channel ${rc === 16 ? 'OMNI' : rc + 1}`, () =>
       select(RC, rc),

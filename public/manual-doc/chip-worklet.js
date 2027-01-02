@@ -1,8 +1,9 @@
 import { makeChip, makeResampler, YM_SAMPLE_RATE } from './ym2612.js'
 
 // The labs' only sound: opn2.wasm (compiled on the page, passed in processorOptions) resampled to the context rate.
-// A message is { scene?, retrigger?, live?, gain }; see audio.js, which is the only sender.
+// A message is { scene?, retrigger?, live?, gain, pan? }; sent by audio.js and by the editor's src/audio/live.ts.
 const GLIDE_S = 0.3 // gain changes glide, so a re-measured level never pumps
+const PAN_GLIDE_S = 0.005 // an output switched on or off without a click
 const DC_HZ = 5 // the module's output is AC-coupled; the emulated DAC carries a DC offset
 
 class ChipProcessor extends AudioWorkletProcessor {
@@ -19,6 +20,9 @@ class ChipProcessor extends AudioWorkletProcessor {
     this.gain = 0
     this.target = 0
     this.glide = 1 - Math.exp(-1 / (GLIDE_S * sampleRate))
+    this.pan = [1, 1] // left, right: 1 on, 0 off
+    this.panTarget = [1, 1]
+    this.panGlide = 1 - Math.exp(-1 / (PAN_GLIDE_S * sampleRate))
     this.dcR = 1 - (2 * Math.PI * DC_HZ) / sampleRate
     this.dcX = 0
     this.dcY = 0
@@ -37,6 +41,7 @@ class ChipProcessor extends AudioWorkletProcessor {
     }
     if (m.live) this.write(m.live)
     this.target = m.gain
+    if (m.pan) this.panTarget = m.pan
   }
   write(writes) {
     for (const [p, r, v] of writes) if (r !== 0x28) this.regs.set((p << 8) | r, v)
@@ -79,7 +84,14 @@ class ChipProcessor extends AudioWorkletProcessor {
       this.gain += (this.target - this.gain) * this.glide
       this.mono[i] = this.dcY * this.gain
     }
-    for (const ch of out) ch.set(this.mono)
+    out.forEach((ch, c) => {
+      let g = this.pan[c]
+      for (let i = 0; i < ch.length; i++) {
+        g += (this.panTarget[c] - g) * this.panGlide
+        ch[i] = this.mono[i] * g
+      }
+      this.pan[c] = g
+    })
     return true
   }
 }

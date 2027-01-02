@@ -18,8 +18,11 @@ export const CATEGORIES = [
   'USER',
 ] as const
 export type Category = (typeof CATEGORIES)[number]
-export const ALL_CATEGORIES = 'ALL'
-export type CategoryFilter = typeof ALL_CATEGORIES | Category
+// the library shows the categories switched on; none on shows everything
+export type CategoryFilter = Category[]
+// its colour: a place on the hue wheel that src/styles.sass draws
+export const categoryClass = (c: Category | null) =>
+  c ? `category-${CATEGORIES.indexOf(c)}` : ''
 // what the user made or imported; never written in the factory file
 export const USER_CATEGORY: Category = 'USER'
 
@@ -36,17 +39,19 @@ export function factoryCategory(name: string, c: unknown): Category | null {
   return c
 }
 
-// a saved filter from before categories existed ('') or a renamed one shows everything
-export const toCategoryFilter = (c: unknown): CategoryFilter =>
-  CATEGORIES.includes(c as Category) ? (c as Category) : ALL_CATEGORIES
+// a saved filter: one category's name in older saves, '' before they existed; an unknown one goes
+export const toCategoryFilter = (saved: unknown): CategoryFilter => {
+  const on: unknown[] = Array.isArray(saved) ? saved : [saved]
+  return CATEGORIES.filter((c) => on.includes(c))
+}
 
-// ALL, then the categories something is in, in CATEGORIES order
+// the categories something is in, in CATEGORIES order
 export const presentCategories = <T>(
   entries: readonly T[],
   categoryOf: (e: T) => Category | null,
-): CategoryFilter[] => {
+): Category[] => {
   const used = new Set(entries.map(categoryOf))
-  return [ALL_CATEGORIES, ...CATEGORIES.filter((c) => used.has(c))]
+  return CATEGORIES.filter((c) => used.has(c))
 }
 
 // an instrument <select>'s last group
@@ -68,7 +73,6 @@ export const groupByCategory = <T>(
 export const BROWSER_TABS = {
   instruments: 'Instruments',
   kits: 'Kits',
-  patch: 'Copy from Patch',
 } as const
 export type BrowserTab = keyof typeof BROWSER_TABS
 // the kits' Category entry in preview builds, before they had their own tab

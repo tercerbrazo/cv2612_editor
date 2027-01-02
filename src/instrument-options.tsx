@@ -20,15 +20,13 @@ export const librarySelectGroups = (
 
 export const InstrumentOptions = ({
   entries,
-  nameOf = (e) => e.name,
 }: {
   entries: readonly Snapshot<LibraryEntry>[]
-  nameOf?: (e: Snapshot<LibraryEntry>) => string
 }): React.ReactNode =>
   librarySelectGroups(entries).map(({ label, entries }) => {
     const options = entries.map((e) => (
       <option key={e.id} value={e.id}>
-        {nameOf(e)}
+        {e.name}
       </option>
     ))
     return label ? (

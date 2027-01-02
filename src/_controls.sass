@@ -1,9 +1,28 @@
+@use "sass:meta"
+@use "sass:string"
 @use "theme" as *
+
+// three text sizes: section titles and tabs, everything else, captions
+$text-title: 15px
+$text: 13px
+$text-small: 11px
+$strong: 500
+$tracking: -0.02em
 
 // one box for every picker, slider and icon button, in the Editor and on the System page
 $control-h: 25px
 $label-w: 32px
+// between a label and its control
+$label-gap: 6px
 $control-w: 190px
+
+// a picker's caret, drawn here: the browser's own sits against the right border
+$caret-room: 24px
+@mixin caret($c)
+  $hex: string.slice(meta.inspect($c), 2)
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23#{$hex}' stroke-width='1.6'%3E%3Cpath d='M1 .8 5 4.8 9 .8'/%3E%3C/svg%3E")
+  background-repeat: no-repeat
+  background-position: right 9px center
 
 // a toolbar action: square, thin frame, no fill until hover
 %icon-button
@@ -11,10 +30,9 @@ $control-w: 190px
   width: $control-h
   height: $control-h
   border: 1px solid $grey-40
-  border-radius: 4px
   background: none
   color: $grey-73
-  font-size: 17px
+  font-size: $text-title
   padding: 0
   display: inline-flex
   align-items: center
