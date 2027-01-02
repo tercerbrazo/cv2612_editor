@@ -22,7 +22,7 @@
           opacity: 1
           cursor: default
       span
-        font-size: 0.75em
+        font-size: $text
         text-align: left
         white-space: nowrap
         padding: 2px 8px 2px 0
@@ -37,7 +37,7 @@
         &.q-badge
           border: 1px solid $grey-47
           padding: 0 7px
-          font-weight: bold
+          font-weight: $strong
           color: $grey-60
           &.on
             color: $black
@@ -45,7 +45,7 @@
             border-color: $orange
 
     .hint
-      font-size: 0.75em
+      font-size: $text
       color: $amber
       margin: 8px 0
 
@@ -57,14 +57,14 @@
       margin-bottom: 12px
       box-sizing: border-box
       text-align: left
-      font-size: 0.75em
+      font-size: $text
       // an h5 and a summary are the same thing to the reader: the panel title
       h5, summary
         text-align: left
         margin: 0
         color: $primary
-        font-weight: bold
-        font-size: 1em
+        font-weight: $strong
+        font-size: $text
       h5
         margin: 0 0 8px
       summary
@@ -81,7 +81,7 @@
         background: $black
         color: $white
         border: 1px solid $grey-33
-        font-size: 1em
+        font-size: $text
         font-family: inherit
         height: $control-h
         box-sizing: border-box
@@ -109,7 +109,7 @@
         background: $black
         color: $white
         border: 1px solid $grey-33
-        font-size: 1em
+        font-size: $text
         font-family: inherit
         padding: 3px 4px
       .note-name
@@ -147,7 +147,7 @@
           &.fail .detail
             color: $red
       .verdict
-        font-weight: bold
+        font-weight: $strong
         &.pass
           color: $primary
         &.fail
@@ -166,19 +166,19 @@
         color: $grey-33
         .vn
           display: block
-          font-size: 0.8em
+          font-size: $text
           color: $grey-33
         .nn
           display: block
-          font-weight: bold
+          font-weight: $strong
         .hz
           display: block
-          font-size: 0.85em
+          font-size: $text
           color: $grey-47
         // cents offset = non-MIDI pitch shift; amber when |c| >= 3
         .cents
           display: block
-          font-size: 0.85em
+          font-size: $text
           color: $grey-33
           &.shift
             color: $orange
@@ -192,7 +192,7 @@
             color: rgba($pure-black, 0.65)
           .cents.shift
             color: $rust
-            font-weight: bold
+            font-weight: $strong
       .decomp
         margin-top: 8px
         color: $grey-60
@@ -233,7 +233,7 @@
         margin-bottom: 8px
         .cal-progress
           color: $grey-60
-          font-size: 0.85em
+          font-size: $text
         .cal-exit
           margin-left: auto
       .cal-stepline
@@ -244,7 +244,7 @@
         padding: 0
         margin: 0 0 10px
         li
-          font-size: 0.75em
+          font-size: $text
           padding: 2px 8px
           border: 1px solid $grey-20
           color: $grey-47
@@ -287,7 +287,7 @@
           opacity: 0.5
       .cal-summary
         .cal-hint
-          font-weight: 600
+          font-weight: $strong
 
     .monitor-body
       display: flex
@@ -302,7 +302,7 @@
         h5
           text-align: left
           margin: 2px 0
-          font-size: 0.7em
+          font-size: $text-small
           font-weight: normal
           color: $grey-60
         canvas
@@ -314,7 +314,7 @@
         .legend
           display: flex
           gap: 16px
-          font-size: 0.7em
+          font-size: $text-small
           margin-top: 2px
           span
             display: inline-flex
@@ -324,7 +324,7 @@
             // jack-aware chips: .on = connected (bold, series color set
             // inline), .off = disconnected (greyed out)
             &.on
-              font-weight: bold
+              font-weight: $strong
             &.off
               color: $grey-33
           i
@@ -336,7 +336,7 @@
           display: flex
           gap: 14px
           flex-wrap: wrap
-          font-size: 0.62em
+          font-size: $text-small
           color: $grey-60
           margin-top: 2px
           span
@@ -352,7 +352,7 @@
     .live
       width: 290px
       flex: none
-      font-size: 0.72em
+      font-size: $text-small
       border: 1px solid $grey-20
       padding: 8px 10px
       box-sizing: border-box
@@ -418,7 +418,7 @@
       border: 1px solid $grey-20
       height: 190px
       overflow-y: auto
-      font-size: 0.7em
+      font-size: $text-small
       line-height: 1.45
       padding: 4px 8px
       .t
@@ -433,4 +433,4 @@
   width: 100%
   min-height: 8em
   margin-top: 8px
-  font: 12px monospace
+  font: inherit

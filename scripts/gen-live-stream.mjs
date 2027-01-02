@@ -141,7 +141,7 @@ const cell = (sid, cid) =>
 const opRange = (op, i) =>
   `document.querySelectorAll('.channel .operator')[${op}].querySelectorAll('input[type=range]')[${i}]`
 const chRange = (i) =>
-  `document.querySelectorAll('.channel > .four-cols > .col')[0].querySelectorAll('input[type=range]')[${i}]`
+  `document.querySelectorAll('.channel-strip input[type=range]')[${i}]`
 const picker = q('section.instrument nav.section-bar > select')
 const sync = q('a[title="Sync MIDI"]')
 
@@ -161,7 +161,8 @@ const steps = async () => {
   await setValue(chRange(0), 5) // lfo
   await setValue(chRange(3), 3) // fb
   await setValue(opRange(1, 2), 40) // OP2 tl
-  await click(qa('.algo-strip button', 4))
+  await click(q('.algo-picked'))
+  await click(qa('.algo-strip [role="option"]', 4))
 
   // multi-cell: A1..B3, then one operator param for all six
   await click(cell(1, 2), 8)

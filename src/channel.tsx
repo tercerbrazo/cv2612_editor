@@ -26,11 +26,6 @@ const Channel = () => {
   // carrier set for the selected algorithm (null if the selection mixes algos)
   const als = snap.selection.map((s) => patch.scenes[s.sid].channels[s.cid].al)
   const carriers = als.every((a) => a === als[0]) ? CARRIER_OPS[als[0]] : null
-  // feedback is only on operator 1 (S1); fb=0 → pure sine
-  const fbZero = snap.selection.every(
-    (s) => patch.scenes[s.sid].channels[s.cid].fb === 0,
-  )
-
   return (
     <div
       className={muted ? 'channel muted' : 'channel'}
@@ -39,8 +34,12 @@ const Channel = () => {
       <div className="channel-strip">
         <div className="col">
           <Slider id="lfo" />
+        </div>
+        <div className="col">
           <Slider id="ams" inert={amsInert} />
           <Slider id="fms" inert={lfoOff} />
+        </div>
+        <div className="col">
           <Slider id="fb" />
         </div>
         <AlgorithmPicker />
@@ -52,8 +51,6 @@ const Channel = () => {
               op={o}
               amInert={amInert}
               carrier={carriers ? carriers.includes(o) : undefined}
-              feedbackOp={o === 0}
-              fbZero={fbZero}
             />
           </div>
         ))}

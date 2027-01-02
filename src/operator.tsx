@@ -11,18 +11,8 @@ type OperatorProps = {
   amInert?: boolean
   // true=carrier (TL is volume), false=modulator (TL is timbre), undefined=mixed selection
   carrier?: boolean
-  // this is operator 1 (the only one with feedback)
-  feedbackOp?: boolean
-  // fb=0 on the channel: the feedback operator is a pure sine
-  fbZero?: boolean
 }
-const Operator = ({
-  op,
-  amInert = false,
-  carrier,
-  feedbackOp = false,
-  fbZero = false,
-}: OperatorProps) => {
+const Operator = ({ op, amInert = false, carrier }: OperatorProps) => {
   const digit = OP_TO_DIGIT[op]
   const tl = (
     <Slider
@@ -60,18 +50,6 @@ const Operator = ({
             }
           >
             {carrier ? 'carrier' : 'mod'}
-          </span>
-        )}
-        {feedbackOp && (
-          <span
-            className={fbZero ? 'op-fb off' : 'op-fb'}
-            title={
-              fbZero
-                ? 'operator 1 carries feedback (FB=0: pure sine)'
-                : 'operator 1 carries feedback'
-            }
-          >
-            fb
           </span>
         )}
         <XButton

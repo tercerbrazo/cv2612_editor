@@ -10,12 +10,9 @@ const controlH = readFileSync(
 if (!controlH) throw new Error('ui-audit: no $control-h in src/_controls.sass')
 export const CONTROL_H = Number(controlH[1])
 
-// Every font size the app renders, in px, as measured: the app has no type tokens yet (the tutorial
-// has --step-*). A new size fails until it is added here on purpose.
-export const FONT_SCALE = [
-  10.2, 10.5, 10.8, 11, 11.952, 12, 12.4, 13, 14, 14.04, 15, 16, 17, 18, 20,
-  23.4, 25.6, 30, 38.4, 104,
-]
+// Every font size rendered, in px: the editor's three ($text-small, $text, $text-title in
+// src/_controls.sass), then the tutorial's (--step-*). A new size fails until it is added here on purpose.
+export const FONT_SCALE = [11, 13, 15, 12, 14, 16, 20, 25.6, 38.4, 104]
 
 // what floats over the page: what lies under one is hidden, not checked
 export const OVERLAYS =

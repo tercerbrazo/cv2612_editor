@@ -57,7 +57,7 @@ const InstrumentCard = () => {
       </header>
 
       <div className="card-top">
-        <AlgorithmView al={inst.al} />
+        <AlgorithmView al={inst.al} fb={inst.fb} />
         <dl className="card-channel">
           <dt>algorithm</dt>
           <dd>{inst.al}</dd>

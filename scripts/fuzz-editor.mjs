@@ -557,9 +557,11 @@ async function session(seed) {
       async () => {
         const al = int(8)
         return (
+          (await click(`document.querySelector('.algo-picked')`)) &&
           (await click(
-            `document.querySelectorAll('.algo-strip button')[${al}]`,
-          )) && `algorithm ${al}`
+            `document.querySelectorAll('.algo-strip [role="option"]')[${al}]`,
+          )) &&
+          `algorithm ${al}`
         )
       },
     ],
@@ -1086,7 +1088,7 @@ async function session(seed) {
             )
           else
             await js(
-              `document.querySelectorAll('.algo-strip button')[${i % 8}]?.click()`,
+              `document.querySelectorAll('.algo-strip [role="option"]')[${i % 8}]?.click()`,
             )
         }
         return `rapid ${what} x${n}`

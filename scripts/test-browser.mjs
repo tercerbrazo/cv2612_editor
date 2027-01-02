@@ -493,6 +493,20 @@ const click = async (selector, modifiers = 0) => {
   await mouse('mousePressed', at, modifiers)
   await mouse('mouseReleased', at, modifiers)
 }
+// the algorithm: its button opens the grid of eight, a click there picks and shuts it
+const ALGO = `document.querySelector('.algo-picked')`
+const algoOption = (n) =>
+  `document.querySelector('.algo-grid [aria-label="algorithm ${n}"]')`
+const algoOpen = () => js(`!document.querySelector('.algo-grid').hidden`)
+const algoKey = async (key) => {
+  for (const type of ['keyDown', 'keyUp'])
+    await cdp('Input.dispatchKeyEvent', { type, key, code: key })
+}
+const pickAlgorithm = async (n) => {
+  if (!(await algoOpen())) await click(ALGO)
+  await until('the algorithm grid', async () => (await algoOpen()) || null)
+  await click(algoOption(n))
+}
 // the Library popups: the bars keep the everyday actions, the rest sits in a popup's rows and header
 const INST_LIB = '#browser'
 const PATCH_LIB = '#patch-library'
@@ -773,7 +787,7 @@ ok(
       const active = l.name === view
       assert.equal(
         active,
-        l.weight === '700' && l.color === BRIGHT,
+        l.weight === '500' && l.color === BRIGHT,
         `${view} shown: ${l.name} (${l.weight} ${l.color}) must be bold and bright only if it is the active one`,
       )
       assert.equal(
@@ -803,22 +817,22 @@ ok(
     },
     'the MIDI bar keeps its four fields with MIDI Out first, System its output row',
   )
-  // the panel's lettering where the module's panel has it: section titles, X/Y/Z, voices and scenes, never bold
+  // one typeface, self-hosted: section titles a touch heavier, X/Y/Z, voices and scenes never bold
   assert.deepEqual(
     await js(`document.fonts.ready.then(() => {
       const sel = ['nav.section-bar > span:first-child', '.modulation .axis label', '.instruments-matrix th > button.voice', '.instruments-matrix td.scene button']
-      return { loaded: document.fonts.check('16px Rubik'), looks: sel.map((s) => { const e = document.querySelector(s); if (!e) return s + ': missing'; const c = getComputedStyle(e); return s + ': ' + c.fontFamily.split(',')[0].replace(/"/g, '') + ' ' + c.fontWeight }) }
+      return { loaded: [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'JetBrains Mono' && f.status === 'loaded'), looks: sel.map((s) => { const e = document.querySelector(s); if (!e) return s + ': missing'; const c = getComputedStyle(e); return s + ': ' + c.fontFamily.split(',')[0].replace(/"/g, '') + ' ' + c.fontWeight }) }
     })`),
     {
       loaded: true,
       looks: [
-        'nav.section-bar > span:first-child: Rubik 400',
-        '.modulation .axis label: Rubik 400',
-        '.instruments-matrix th > button.voice: Rubik 400',
-        '.instruments-matrix td.scene button: Rubik 400',
+        'nav.section-bar > span:first-child: JetBrains Mono 500',
+        '.modulation .axis label: JetBrains Mono 400',
+        '.instruments-matrix th > button.voice: JetBrains Mono 400',
+        '.instruments-matrix td.scene button: JetBrains Mono 400',
       ],
     },
-    'Rubik, self-hosted and at weight 400, letters the section titles, X/Y/Z, voices and scenes',
+    'JetBrains Mono, self-hosted, letters the section titles at 500 and X/Y/Z, voices and scenes at 400',
   )
   const USER_ITEMS = [
     'Manual',
@@ -1412,13 +1426,13 @@ ok(
   for (const d of [1, 2, 3, 4])
     assert.ok(
       await js(
-        `!!document.querySelector('.algo-strip button.active svg.algorithm .op${d}')`,
+        `!!document.querySelector('.algo-picked svg.algorithm .op${d}')`,
       ),
       `diagram box ${d} carries its operator colour`,
     )
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('.algo-strip button')].map((b) => [...b.querySelectorAll('svg.algorithm g')].map((g) => (g.querySelector('rect') ? '' : '!') + g.textContent).sort().join(''))`,
+      `[...document.querySelectorAll('.algo-grid [role="option"]')].map((b) => [...b.querySelectorAll('svg.algorithm g:not(.algo-fb)')].map((g) => (g.querySelector('rect') ? '' : '!') + g.textContent).sort().join(''))`,
     ),
     Array(8).fill('1234'),
     'each of the eight diagrams draws its four numbered boxes',
@@ -1978,28 +1992,62 @@ ok(
     'A1 clean again',
     async () => (await cellName()) === 'DX Piano 01' || null,
   )
-  // al is picked from its diagrams; in learn mode the same click binds al instead
+  // al is picked from a grid of diagrams; in learn mode a click on its button binds al instead
   const activeAl = () =>
-    js(
-      `Number(document.querySelector('.algo-strip button.active .n')?.textContent)`,
-    )
-  const alButton = (n) =>
-    `document.querySelector('.algo-strip button[aria-label="algorithm ${n}"]')`
+    js(`Number(document.querySelector('.algo-picked .n')?.textContent)`)
   assert.equal(await activeAl(), 1, 'DX Piano 01 is algorithm 1')
-  assert.equal(
-    await js(`document.querySelectorAll('.algo-strip button').length`),
-    8,
-    'all eight diagrams are on show',
+  assert.equal(await algoOpen(), false, 'only the picked diagram shows')
+  await click(ALGO)
+  await until('the algorithm grid', async () => (await algoOpen()) || null)
+  assert.deepEqual(
+    await js(
+      `(() => { const all = [...document.querySelectorAll('.algo-grid [role="option"]')]; return { shown: all.filter((b) => b.getBoundingClientRect().height > 0).length, selected: all.filter((b) => b.getAttribute('aria-selected') === 'true').map((b) => b.getAttribute('aria-label')) } })()`,
+    ),
+    { shown: 8, selected: ['algorithm 1'] },
+    'the grid shows all eight and marks the picked one',
   )
-  await click(alButton(4))
+  // arrows walk the grid without picking; Escape shuts it and gives the focus back
+  const focused = () => js(`document.activeElement.getAttribute('aria-label')`)
+  await until(
+    'the picked one focused',
+    async () => (await focused()) === 'algorithm 1' || null,
+  )
+  for (const [k, want] of [
+    ['ArrowDown', 'algorithm 5'],
+    ['ArrowDown', 'algorithm 5'],
+    ['ArrowRight', 'algorithm 6'],
+    ['ArrowUp', 'algorithm 2'],
+    ['Home', 'algorithm 0'],
+    ['End', 'algorithm 7'],
+  ]) {
+    await algoKey(k)
+    assert.equal(await focused(), want, `${k} in the algorithm grid`)
+  }
+  await algoKey('Escape')
+  await until(
+    'the grid shut by Escape',
+    async () => !(await algoOpen()) || null,
+  )
+  assert.equal(await focused(), 'algorithm: 1', 'Escape returns to the button')
+  assert.equal(await activeAl(), 1, 'looking around picks nothing')
+  // a press elsewhere shuts it too
+  await click(ALGO)
+  await until('the algorithm grid', async () => (await algoOpen()) || null)
+  await click(`document.querySelector('nav.section-bar > span')`)
+  await until(
+    'the grid shut by a press outside',
+    async () => !(await algoOpen()) || null,
+  )
+  await pickAlgorithm(4)
   await until(
     'algorithm 4 picked',
     async () => (await activeAl()) === 4 || null,
   )
-  await click(alButton(1))
+  assert.equal(await algoOpen(), false, 'a pick shuts the grid')
+  await pickAlgorithm(1)
   await until('algorithm 1 again', async () => (await activeAl()) === 1 || null)
   await click(`document.querySelector('a[title="Bind parameters to X"]')`)
-  await click(alButton(4))
+  await click(ALGO)
   await until('al bound to X', () =>
     js(`!!document.querySelector('.algo-strip label i.x') || null`),
   )
@@ -2008,13 +2056,14 @@ ok(
     1,
     'a learn-mode click binds, it does not pick',
   )
+  assert.equal(await algoOpen(), false, 'nor does it open the grid')
   const bindX = () => js(`document.querySelector('.axis.x a.bind').textContent`)
   assert.equal(await bindX(), 'done · 1', 'the X button counts what X drives')
   assert.ok(
     await js(`!!document.querySelector('.learn-hint')`),
     'binding shows how to finish',
   )
-  await click(alButton(4))
+  await click(ALGO)
   await until('al unbound', () =>
     js(`!document.querySelector('.algo-strip label i.x') || null`),
   )
@@ -2091,8 +2140,6 @@ ok(
     await click(
       `document.querySelectorAll('.channel .operator .envelope svg')[${i}]`,
     )
-  await click(`document.querySelector('.algo-strip button.active')`)
-  await sleep(200)
   assert.deepEqual(await ops(), before, 'clicking the pictures changes nothing')
   assert.equal(await cellName(), 'DX Piano 01')
   await click(
@@ -2108,6 +2155,33 @@ ok(
     [before[0], before[2], before[3]],
     'the other operators keep their values',
   )
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('.algo-grid svg.algorithm')].map((s) => s.querySelectorAll('.head.out').length)`,
+    ),
+    Array(8).fill(1),
+    'each diagram points its output',
+  )
+  // the feedback loop on operator 1's box: faint at fb 0, lit above it
+  const loops = () =>
+    js(
+      `({ picked: document.querySelector('.algo-picked .algo-fb').classList.contains('off') ? 'faint' : 'lit', all: document.querySelectorAll('.algo-strip .algo-fb').length })`,
+    )
+  const setFb = (v) =>
+    js(
+      `(() => { const r = [...document.querySelectorAll('.channel .slider')].find((s) => s.dataset.param === 'fb').querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    )
+  for (const [v, picked] of [
+    [5, 'lit'],
+    [0, 'faint'],
+  ]) {
+    await setFb(v)
+    await until(
+      `the feedback loop ${picked} at fb ${v}`,
+      async () => (await loops()).picked === picked || null,
+    )
+  }
+  assert.equal((await loops()).all, 9, 'all eight and the picked one draw it')
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
     `document.querySelector('#browser .instrument-entry a[title="Init"]')`,
@@ -2120,7 +2194,7 @@ ok(
   for (const o of await ops())
     assert.match(o, INIT_OP, `every operator Init: ${o}`)
   ok(
-    'operator columns: numbered, shape-only envelopes, pictures inert, × resets one operator',
+    'operator columns: numbered, shape-only envelopes, pictures inert, × resets one operator, the feedback loop on operator 1 faint at fb 0',
   )
 }
 
@@ -3326,7 +3400,15 @@ ok(
     for (const n of q('nav.section-bar')) row('section bar', q(':scope > span, :scope > span .grip svg, :scope > select, .toolbar button', n))
     for (const c of q('.slider, .dropdown')) { const l = c.querySelector(':scope > label'), k = c.querySelector('select, input'); row('control ' + l.textContent.trim(), [l, k]) }
     for (const s of q('.slider')) { count('values'); const i = R(s.querySelector('input')), v = ink(s.querySelector('span')); const d = v.left + v.width / 2 - (i.left + i.width / 2); if (Math.abs(d) > TOL) bad.push('slider ' + s.querySelector('label').textContent.trim() + ': value text ' + d.toFixed(1) + 'px off its track centre') }
-    column('section titles, subheads and first-column labels', [...q('section.panel nav.section-bar > span:first-child'), ...q('section.panel h4.subhead'), ...q('section.panel .four-cols > .col:first-child > .slider > label, section.panel .four-cols > .col:first-child > .dropdown > label, .channel-strip > .col > .slider > label')])
+    column('section titles and subheads', [...q('section.panel nav.section-bar > span:first-child'), ...q('section.panel h4.subhead')])
+    column('gaps from a label to its control', q('.slider > label, .dropdown > label'), (l) => R(l.parentElement.querySelector('select, input')).left - ink(l).right)
+    for (const b of q('.instruments-matrix td.scene button')) { count('scene letters'); const g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(), c = R(b.closest('td')), d = t.left + t.width / 2 - (c.left + c.width / 2); if (Math.abs(d) > TOL) bad.push('scene letter ' + b.textContent + ' is ' + d.toFixed(1) + 'px off its column centre') }
+    for (const a of q('.algo-picked')) {
+      count('algorithm')
+      const r = R(a), s = q('.channel-strip .slider input').map(R), e = q('.channel .four-cols > .col:last-child .slider input').map(R)
+      const off = [r.top - Math.min(...s.map((x) => x.top)), r.height - 93, r.right - e[0].right]
+      if (off.some((d) => Math.abs(d) > TOL)) bad.push('the algorithm does not line up with the sliders around it: top, height, right off by ' + off.map((d) => d.toFixed(1)))
+    }
     column('Patch and Instrument pickers', q('nav.section-bar > select'))
     for (const a of q('.modulation .axis')) column('bind row under its picker', [a.querySelector('.dropdown select'), a.querySelector('.bind-row')], (e) => R(e).left)
     box('toolbar action', q('.toolbar button:not(.text):not(.x-button)'), H, H)
@@ -3897,7 +3979,7 @@ ok(
     [],
     `the PWA does not precache, so /manual offline lacks: ${unCached}`,
   )
-  // whatever a stylesheet pulls by url() (the Rubik font) must be precached too, or offline it falls back
+  // whatever a stylesheet pulls by url() (the fonts) must be precached too, or offline it falls back
   const cssFiles = [
     ...readdirSync(join(outDir, 'assets'))
       .filter((f) => f.endsWith('.css'))
@@ -3917,6 +3999,7 @@ ok(
     [
       'fonts/inconsolata-400.woff2',
       'fonts/inconsolata-700.woff2',
+      'fonts/jetbrains-mono.woff2',
       'fonts/rubik-400.woff2',
     ].filter((f) => !pulled.includes(f)),
     [],
@@ -8974,11 +9057,9 @@ const openPage = async () => {
 // a full storage: the edit is kept in the page and the user is told, with a backup to download
 {
   await open(null)
-  const ALG = (n) =>
-    `document.querySelector('.algo-strip button[aria-label="algorithm ${n}"]')`
   const notice = () =>
     js(`document.querySelector('.storage-notice')?.textContent ?? null`)
-  await click(ALG(5))
+  await pickAlgorithm(5)
   await sleep(300)
   assert.equal(await notice(), null, 'fixture: no notice while saving works')
   // fill the origin: another app on it, or a library grown to the quota
@@ -9040,8 +9121,6 @@ const openPage = async () => {
   const pick = (v) =>
     selectOption(js, `document.querySelector('select.out')`, v, 'MIDI Out')
   const out = () => js(`document.querySelector('select.out').value`)
-  const ALG = (n) =>
-    `document.querySelector('.algo-strip button[aria-label="algorithm ${n}"]')`
   await until('both Outs listed', () =>
     js(`document.querySelectorAll('select.out option').length === 3 || null`),
   )
@@ -9091,7 +9170,7 @@ const openPage = async () => {
     'Not Connected picked, then a reload: the editor picked the old device again',
   )
   await js('window.__sent = []')
-  await click(ALG(5))
+  await pickAlgorithm(5)
   await drainWire(js, 'window.__sent.length', {
     what: 'an edit with Not Connected',
     sends: false,
@@ -9200,9 +9279,7 @@ const openPage = async () => {
   await open(null)
   await js(`localStorage.setItem(${SK.unreadable}, ${JSON.stringify(v14)})`)
   await reloaded(() => cdp('Page.reload'), 'the editor', EDITOR)
-  await click(
-    `document.querySelector('.algo-strip button[aria-label="algorithm 5"]')`,
-  )
+  await pickAlgorithm(5)
   await until('a save', () => js(`localStorage.getItem(${SK.lastState})`))
   const other = await openPage()
   await other.cdp('Page.navigate', { url: `${ORIGIN}/` })
@@ -9243,7 +9320,7 @@ const openPage = async () => {
   )
   // an edit saves the fresh state over lastState: the newer save must still be kept
   await other.js(
-    `document.querySelector('.algo-strip button[aria-label="algorithm 1"]').click()`,
+    `document.querySelector('.algo-grid [aria-label="algorithm 1"]').click()`,
   )
   await sleep(400)
   const after = await kept()
@@ -9275,7 +9352,7 @@ const openPage = async () => {
   )
   await other.js(`localStorage.removeItem('zz-fill-0')`)
   await other.js(
-    `document.querySelector('.algo-strip button[aria-label="algorithm 2"]').click()`,
+    `document.querySelector('.algo-grid [aria-label="algorithm 2"]').click()`,
   )
   await sleep(400)
   const last = await other.js(`localStorage.getItem(${SK.lastState})`)
@@ -9960,9 +10037,7 @@ const openPage = async () => {
   // the instrument editor: the algorithm, undone and redone, the module told each time
   const alOf = (s) => cellOf(s, 1, 1).al
   const nextAl = (alOf(pasted) + 1) % 8
-  await click(
-    `document.querySelector('.algo-strip button[aria-label="algorithm ${nextAl}"]')`,
-  )
+  await pickAlgorithm(nextAl)
   const withAl = await changed(pasted, 'the algorithm picked')
   assert.equal(alOf(withAl), nextAl)
   const alUndo = await sentBy(() => ctrl('z'))
@@ -10066,13 +10141,7 @@ const openPage = async () => {
         )
       },
     ],
-    [
-      'algorithm',
-      () =>
-        click(
-          `document.querySelector('.algo-strip button[aria-label="algorithm ${int(8)}"]')`,
-        ),
-    ],
+    ['algorithm', () => pickAlgorithm(int(8))],
     [
       'pick',
       () =>

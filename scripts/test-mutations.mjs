@@ -52,10 +52,17 @@ const MUTATIONS = [
     ['browser-release-notice'],
   ],
   [
+    'algorithm: in learn mode its button opens the grid instead of binding',
+    'src/algorithm.tsx',
+    "if (learn) toggleParamBinding('al', 0)\n          else if (open)",
+    'if (open)',
+    ['browser'],
+  ],
+  [
     'the voice numbers bold again',
     'src/styles.sass',
-    '      font-family: $font-panel\n      font-weight: normal',
-    '      font-family: $font-panel',
+    '      font: inherit\n      font-weight: normal',
+    '      font: inherit\n      font-weight: bold',
     ['browser'],
   ],
   [

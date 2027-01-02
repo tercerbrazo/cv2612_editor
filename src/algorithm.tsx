@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { AxisMark } from './axis-mark'
 import {
   toggleParamBinding,
@@ -6,6 +6,7 @@ import {
   useBinding,
   useParam,
 } from './context'
+import { useOutsidePress } from './use-outside-press'
 import {
   ALGORITHMS,
   algorithmCells,
@@ -24,16 +25,44 @@ const COLS = Math.max(
 )
 const ROWS = Math.max(...ALGORITHMS.map((al) => algorithmCells(al).length))
 
+// what the loop rises above its box: room for it over the top row
+const LOOP_H = 7
+
+// operator 1 feeds itself in every algorithm: out of its right side, over it, back in through the top
+const FeedbackLoop = ({
+  x,
+  y,
+  className,
+}: {
+  x: number
+  y: number
+  className: string
+}) => {
+  const right = x + 2 * HALF_W
+  const top = y - 2 * HALF_H
+  return (
+    <g className={className}>
+      <path
+        d={`M${right} ${y - 3.5}H${right + 3.5}V${top - LOOP_H + 1}H${x}V${top - 3.5}`}
+      />
+      <path className="head" d={`M${x} ${top - 0.5}l-2.2 -3.5h4.4z`} />
+    </g>
+  )
+}
+
 // byOperator: each box in its operator's colour (the cards below); else carriers green, modulators grey.
 // Drawn as SVG from the ASCII map: box glyphs in a <pre> come apart where the font lacks them (phones).
 export const AlgorithmView = ({
   al,
   mixed = false,
   byOperator = false,
+  fb,
 }: {
   al: number
   mixed?: boolean
   byOperator?: boolean
+  // the feedback level, where there is one to show: at 0 the loop is faint
+  fb?: number
 }) => {
   const rows = algorithmCells(al)
   const owner = boxOwners(rows)
@@ -84,10 +113,17 @@ export const AlgorithmView = ({
     }
     return out.join('')
   }
+  const op1 = boxes.find((b) => b.d === '1')
+  // the output: the one wire that runs off the end of its line
+  const outRow = rows.findIndex(
+    (r, y) => !owner[y][r.length - 1] && LINKS[r[r.length - 1]]?.includes('r'),
+  )
+  const outX = (ox + 2 * rows[outRow].length) * HALF_W
+  const outY = (oy + 2 * outRow + 1) * HALF_H
   return (
     <svg
       className={`algorithm${mixed ? ' mixed' : ''}${byOperator ? ' by-op' : ''}`}
-      viewBox={`0 0 ${COLS * 2 * HALF_W} ${ROWS * 2 * HALF_H}`}
+      viewBox={`0 ${-LOOP_H} ${COLS * 2 * HALF_W} ${ROWS * 2 * HALF_H + LOOP_H}`}
       role="img"
       aria-label={`algorithm ${al}`}
     >
@@ -98,6 +134,14 @@ export const AlgorithmView = ({
           d={join(h, true) + join(v, false)}
         />
       ))}
+      <path className="head out" d={`M${outX + 3} ${outY}l-3.5 -2.2v4.4z`} />
+      {op1 && (
+        <FeedbackLoop
+          x={op1.x * HALF_W}
+          y={op1.y * HALF_H}
+          className={fb === 0 ? 'algo-fb off' : 'algo-fb'}
+        />
+      )}
       {boxes.map(({ x, y, d }) => (
         <g key={d} className={classOf(d)}>
           <rect
@@ -115,39 +159,118 @@ export const AlgorithmView = ({
   )
 }
 
-// al: the eight diagrams side by side, click one; in learn mode the click binds al to X/Y/Z instead
+const GRID_COLS = 4
+
+// al: the picked diagram, two columns wide; it opens the eight in a grid. In learn mode the click binds al instead.
+// Listbox keys: arrows move in the grid, Enter or Space picks, Escape and Tab close
 export const AlgorithmPicker = () => {
   const { value, mixed, ccHint } = useParam('al', 0)
+  const fb = useParam('fb', 0)
   const { bindingIndex, mark, bindingId } = useBinding('al', 0)
   const learn = bindingIndex !== undefined && bindingId !== undefined
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const grid = useRef<HTMLDivElement>(null)
+  const id = useId()
+  useOutsidePress(open, [grid, button], () => setOpen(false))
+  const focusOption = (al: number) =>
+    grid.current
+      ?.querySelectorAll<HTMLElement>('[role="option"]')
+      [al]?.focus({ preventScroll: true })
+  const show = () => {
+    setOpen(true)
+    requestAnimationFrame(() => focusOption(value))
+  }
+  const close = () => {
+    setOpen(false)
+    button.current?.focus({ preventScroll: true })
+  }
+  const last = ALGORITHMS.length - 1
   return (
     <div
       className={`algo-strip ${learn ? 'learn' : ''}`}
-      data-title={`${getParamMeta('al').title} - ${ccHint}`}
+      data-title={open ? undefined : `${getParamMeta('al').title} - ${ccHint}`}
     >
       {/* biome-ignore lint/a11y/noLabelWithoutControl: caption beside its control, not a form label */}
       <label>
         al
         <AxisMark {...mark} />
       </label>
-      {ALGORITHMS.map((al) => {
-        const on = !mixed && al === value
-        return (
-          <button
-            type="button"
-            key={al}
-            className={on ? 'active' : ''}
-            aria-label={`algorithm ${al}`}
-            aria-pressed={on}
-            onClick={() =>
-              learn ? toggleParamBinding('al', 0) : updateParam('al', 0, al)
-            }
-          >
-            <span className="n">{al}</span>
-            <AlgorithmView al={al} byOperator={on} />
-          </button>
-        )
-      })}
+      <button
+        ref={button}
+        type="button"
+        className="algo-picked"
+        aria-label={mixed ? 'algorithm: mixed' : `algorithm: ${value}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => {
+          if (learn) toggleParamBinding('al', 0)
+          else if (open) setOpen(false)
+          else show()
+        }}
+        onKeyDown={(e) => {
+          if (learn || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
+          e.preventDefault()
+          show()
+        }}
+      >
+        <span className="n">{mixed ? '–' : value}</span>
+        <AlgorithmView
+          al={value}
+          mixed={mixed}
+          byOperator={!mixed}
+          fb={fb.mixed ? undefined : fb.value}
+        />
+      </button>
+      <div
+        ref={grid}
+        id={id}
+        className="algo-grid"
+        role="listbox"
+        aria-label="algorithm"
+        hidden={!open}
+        onKeyDown={(e) => {
+          const at = [
+            ...e.currentTarget.querySelectorAll('[role="option"]'),
+          ].indexOf(document.activeElement as HTMLElement)
+          const to: Record<string, number> = {
+            ArrowLeft: at - 1,
+            ArrowRight: at + 1,
+            ArrowUp: at - GRID_COLS,
+            ArrowDown: at + GRID_COLS,
+            Home: 0,
+            End: last,
+          }
+          if (e.key === 'Tab') return setOpen(false)
+          if (e.key !== 'Escape' && !(e.key in to)) return
+          e.preventDefault()
+          e.stopPropagation()
+          if (e.key === 'Escape') return close()
+          if (to[e.key] >= 0 && to[e.key] <= last) focusOption(to[e.key])
+        }}
+      >
+        {ALGORITHMS.map((al) => {
+          const on = !mixed && al === value
+          return (
+            <button
+              type="button"
+              key={al}
+              role="option"
+              className={on ? 'active' : ''}
+              aria-label={`algorithm ${al}`}
+              aria-selected={on}
+              onClick={() => {
+                updateParam('al', 0, al)
+                close()
+              }}
+            >
+              <span className="n">{al}</span>
+              <AlgorithmView al={al} byOperator={on} />
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
