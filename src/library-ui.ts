@@ -6,8 +6,10 @@ export const PATCH_LIBRARY_TABS = {
 } as const
 export type PatchLibraryTab = keyof typeof PATCH_LIBRARY_TABS
 
-// the Patch Library popup: not saved, it opens on Patches
+// not saved: the Patch Library opens on Patches
 export const libraryUi = proxy({
   patchOn: false,
   patchTab: 'patches' as PatchLibraryTab,
+  // the instrument library's row last reached: what the piano and Controller In play there
+  heard: '',
 })

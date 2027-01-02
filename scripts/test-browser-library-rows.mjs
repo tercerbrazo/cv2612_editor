@@ -119,6 +119,131 @@ for (const [name, opener, root, create] of LISTS) {
   )
 }
 
+// the keyboard: open on the current sound, arrows walk the rows, Space previews, Enter loads, no ring
+{
+  const press = async (key, code = key, windowsVirtualKeyCode = 0) => {
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp('Input.dispatchKeyEvent', {
+        type,
+        key,
+        code,
+        windowsVirtualKeyCode,
+        ...(type === 'keyDown' && key === 'Enter' ? { text: '\r' } : {}),
+      })
+    await sleep(60)
+  }
+  const at = () =>
+    js(
+      `(() => { const a = document.activeElement, r = a.getBoundingClientRect(); return { name: a.textContent, row: a.matches('.instrument-entry > a'), x: Math.round(r.left), y: Math.round(r.top), outline: getComputedStyle(a).outlineStyle } })()`,
+    )
+  await js(`document.querySelector('button[title="${TITLE.browse}"]').click()`)
+  await until('the library', () =>
+    js(`!!document.querySelector('#browser') || null`),
+  )
+  const full = await js(
+    `(() => { const r = document.querySelector('#browser').getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight })()`,
+  )
+  assert.ok(full, 'the library fills the window')
+  const first = await at()
+  assert.ok(first.row, 'opening focuses a row')
+  assert.ok(
+    await js(`document.activeElement.closest('.current') !== null`),
+    'the current one',
+  )
+  await js(`document.querySelector('#browser .instrument-entry > a').focus()`)
+  const top = await at()
+  await press('ArrowDown')
+  const down = await at()
+  assert.ok(
+    down.row && down.x === top.x && down.y > top.y,
+    '↓ keeps the column',
+  )
+  await press('ArrowRight')
+  const right = await at()
+  assert.ok(right.row && right.x > down.x, '→ goes to the next column')
+  await press('ArrowLeft')
+  assert.equal((await at()).name, down.name, '← comes back')
+  await press('ArrowUp')
+  assert.equal((await at()).name, top.name, '↑ comes back')
+  await press('ArrowUp')
+  assert.equal(
+    await js(`document.activeElement.matches('.library-tools select')`),
+    true,
+    '↑ from the top row reaches the tools',
+  )
+  await js(`document.querySelector('#browser .instrument-entry > a').focus()`)
+  await press('ArrowDown')
+  assert.equal((await at()).outline, 'none', 'no focus ring')
+  const playing = () =>
+    js(
+      `document.querySelector('#browser button.preview.playing')?.closest('nav').querySelector('a').textContent ?? null`,
+    )
+  await press(' ', 'Space', 32)
+  await until('Space previews the row', async () =>
+    (await playing()) === down.name ? true : null,
+  )
+  await press(' ', 'Space', 32)
+  await until('Space stops it', async () =>
+    (await playing()) === null ? true : null,
+  )
+  await press('Enter', 'Enter', 13)
+  await until('Enter loads the row', () =>
+    js(
+      `document.querySelector('#browser .instrument-entry.current > a')?.textContent === ${JSON.stringify(down.name)} || null`,
+    ),
+  )
+  // the piano plays the highlighted row; Z and X move it, and a key ends the note it started
+  const piano = () =>
+    js(
+      `(() => { const p = document.querySelector('#browser .piano'); return { name: p.querySelector('.piano-name').textContent, down: [...p.querySelectorAll('.down')].map((k) => +k.dataset.note) } })()`,
+    )
+  const key = (type, k, code) =>
+    cdp('Input.dispatchKeyEvent', { type, key: k, code }).then(() => sleep(60))
+  assert.equal((await piano()).name, down.name, 'the piano names the row')
+  await key('keyDown', 'a', 'KeyA')
+  assert.deepEqual((await piano()).down, [60], 'A is C4')
+  await key('keyDown', 'x', 'KeyX')
+  await key('keyDown', ';', 'Semicolon')
+  assert.deepEqual((await piano()).down, [60, 88], 'X is an octave up')
+  await key('keyUp', 'a', 'KeyA')
+  await key('keyUp', ';', 'Semicolon')
+  assert.deepEqual((await piano()).down, [], 'each key ends its own note')
+  await key('keyDown', 'z', 'KeyZ')
+  const c4 = await js(
+    `(() => { const r = document.querySelector('.piano [data-note="60"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom - 8 } })()`,
+  )
+  const mouse = (type) =>
+    cdp('Input.dispatchMouseEvent', {
+      type,
+      ...c4,
+      button: 'left',
+      buttons: type === 'mousePressed' ? 1 : 0,
+      clickCount: 1,
+    }).then(() => sleep(60))
+  await mouse('mousePressed')
+  assert.deepEqual((await piano()).down, [60], 'a click plays its key')
+  await mouse('mouseReleased')
+  assert.deepEqual((await piano()).down, [], 'and lets it go')
+  assert.equal((await at()).name, down.name, 'the row keeps the focus')
+  await unhover()
+  // Tab goes round the tabs
+  const tab = () =>
+    js(`document.querySelector('#browser .browser-tabs a.active').dataset.tab`)
+  for (const want of ['kits', 'patch', 'instruments']) {
+    await press('Tab', 'Tab', 9)
+    assert.equal(await tab(), want, 'Tab changes tab')
+  }
+  assert.ok((await at()).row, 'back on a row')
+  const corner = await js(
+    `innerWidth - document.querySelector('#browser .x-button').getBoundingClientRect().right`,
+  )
+  assert.ok(corner < 30, `close is ${corner} px from the right edge`)
+  await press('Escape', 'Escape', 27)
+  await until('Escape closes the library', () =>
+    js(`!document.querySelector('#browser') || null`),
+  )
+}
+
 // a touch screen cannot hover: the actions stay shown, beside the name rather than over it
 await cdp('Emulation.setTouchEmulationEnabled', { enabled: true })
 // the page before the reload must not answer for the one after it

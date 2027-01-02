@@ -25,6 +25,7 @@ export function keyForView(
 
 type ViewEvents = {
   keydown?: (e: KeyboardEvent) => void
+  keyup?: (e: KeyboardEvent) => void
   copy?: (e: ClipboardEvent) => void
   paste?: (e: ClipboardEvent) => void
 }

@@ -91,17 +91,18 @@ import { channelWrites, keyWrite, midiToHz, pitchWrites, ymPitch } from './ym261
   kbd.addEventListener('pointerdown', (e) => { const k = e.target.closest('[data-n]'); if (k) { e.preventDefault(); kbd.setPointerCapture?.(e.pointerId); press(+k.dataset.n); kbd.dataset.p = k.dataset.n } })
   const up = () => { if (kbd.dataset.p) { release(+kbd.dataset.p); delete kbd.dataset.p } }
   kbd.addEventListener('pointerup', up); kbd.addEventListener('pointercancel', up)
-  // computer keys, the usual DAW layout: A=C, W=C#, S=D ... K=C of the next octave
-  const KEYS = 'awsedftgyhujk'
+  // computer keys by position, as the editor's piano: home row white, the row above black; Z and X change octave
+  const KEYS = ['KeyA', 'KeyW', 'KeyS', 'KeyE', 'KeyD', 'KeyF', 'KeyT', 'KeyG', 'KeyY', 'KeyH', 'KeyU', 'KeyJ', 'KeyK', 'KeyO', 'KeyL', 'KeyP', 'Semicolon']
+  const byKey = new Map() // each key ends the note it started, whatever the octave is by then
   const inView = () => { const r = box.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 }
   addEventListener('keydown', (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !inView() || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return
-    const i = KEYS.indexOf(e.key.toLowerCase())
-    if (i >= 0 && LOW + 12 + octave * 12 + i <= HIGH) { e.preventDefault(); press(LOW + 12 + octave * 12 + i) }
-    if (e.key === '-') octave = -1
-    if (e.key === '+' || e.key === '=') octave = 0
+    if (e.code === 'KeyZ') octave = -1
+    if (e.code === 'KeyX') octave = 0
+    const i = KEYS.indexOf(e.code), n = LOW + 12 + octave * 12 + i
+    if (i >= 0 && n <= HIGH) { e.preventDefault(); byKey.set(e.code, n); press(n) }
   })
-  addEventListener('keyup', (e) => { const i = KEYS.indexOf(e.key.toLowerCase()); if (i >= 0) release(LOW + 12 + octave * 12 + i) })
+  addEventListener('keyup', (e) => { if (byKey.has(e.code)) { release(byKey.get(e.code)); byKey.delete(e.code) } })
   $('mode-latch').addEventListener('click', (e) => {
     latch = !latch; e.currentTarget.setAttribute('aria-pressed', latch)
     if (!latch) [...down].forEach((n) => release(n, true))

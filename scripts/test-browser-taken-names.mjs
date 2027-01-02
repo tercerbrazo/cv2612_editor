@@ -34,7 +34,7 @@ const act = async (what, list, button, answer, expect, entry) => {
   const before = await saved()
   await js(`window.__answers.push(${JSON.stringify(answer)})`)
   const pressed = await js(
-    `(() => { const scope = ${entry ? `[...document.querySelectorAll('nav.instrument-entry')].find((n) => n.querySelector('a')?.title === ${JSON.stringify(entry)})` : 'document'}; const b = scope?.querySelector(${JSON.stringify(button)}); b?.click(); return !!b })()`,
+    `(() => { const scope = ${entry ? `[...document.querySelectorAll('nav.instrument-entry')].find((n) => n.querySelector('a')?.dataset.name === ${JSON.stringify(entry)})` : 'document'}; const b = scope?.querySelector(${JSON.stringify(button)}); b?.click(); return !!b })()`,
   )
   assert.ok(pressed, `fixture: ${what}: its button ${button} is on screen`)
   const after = await until(`${what} saved`, async () => {
@@ -55,7 +55,7 @@ const act = async (what, list, button, answer, expect, entry) => {
 const keeps = async (what, list, button, answer, entry) => {
   await js(`window.__answers.push(${JSON.stringify(answer)})`)
   await js(
-    `[...document.querySelectorAll('nav.instrument-entry')].find((n) => n.querySelector('a')?.title === ${JSON.stringify(entry)})?.querySelector(${JSON.stringify(button)})?.click()`,
+    `[...document.querySelectorAll('nav.instrument-entry')].find((n) => n.querySelector('a')?.dataset.name === ${JSON.stringify(entry)})?.querySelector(${JSON.stringify(button)})?.click()`,
   )
   await until('the answer taken', () =>
     js('window.__answers.length === 0 || null'),

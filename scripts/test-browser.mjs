@@ -1401,7 +1401,7 @@ ok(
   await open(null)
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
-    `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
+    `document.querySelector('#browser .instrument-entry a[data-name="DX Piano 01"]')`,
   )
   await closeLibrary(INST_LIB)
   const cellName = () =>
@@ -1570,7 +1570,7 @@ ok(
   // a click in the Library loads the sound and leaves the Library open, to try the next one
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
-    `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
+    `document.querySelector('#browser .instrument-entry a[data-name="DX Piano 01"]')`,
   )
   await until(
     'back on DX Piano 01',
@@ -1680,7 +1680,7 @@ ok(
   assert.equal(await tl4Value(), '77', 'the copy keeps the edits')
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
-    `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
+    `document.querySelector('#browser .instrument-entry a[data-name="DX Piano 01"]')`,
   )
   await closeLibrary(INST_LIB)
   await until(
@@ -2184,7 +2184,7 @@ ok(
   assert.equal((await loops()).all, 9, 'all eight and the picked one draw it')
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
-    `document.querySelector('#browser .instrument-entry a[title="Init"]')`,
+    `document.querySelector('#browser .instrument-entry a[data-name="Init"]')`,
   )
   await closeLibrary(INST_LIB)
   await until(
@@ -2225,7 +2225,7 @@ ok(
   )
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
   await click(
-    `document.querySelector('#browser .instrument-entry a[title="DX Piano 01"]')`,
+    `document.querySelector('#browser .instrument-entry a[data-name="DX Piano 01"]')`,
   )
   await closeLibrary(INST_LIB)
   // a tap faster than the engine loads must not leave a key held
@@ -2350,6 +2350,25 @@ ok(
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
     identifier: fake.identifier,
   })
+  // with the library open, the row reached, before it is loaded; on closing, the cell again
+  const algorithmOf = async (k) => {
+    await js(`window.__posted.length = 0`)
+    await js(`window.__keys([0x90, ${k}, 100])`)
+    const al = await until(`note ${k} keys on`, () =>
+      js(
+        `(() => { const m = window.__posted.find((m) => m.live?.some(([, r, v]) => r === 0x28 && (v & 0xf0) === 0xf0)); return m ? [m.scene.writes.find(([p, r]) => p === 0 && r === 0xb0)[2] & 7] : null })()`,
+      ),
+    )
+    await js(`window.__keys([0x80, ${k}, 0])`)
+    return al[0]
+  }
+  await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
+  await js(
+    `document.querySelector('#browser .instrument-entry a[data-name="Init"]').focus()`,
+  )
+  assert.equal(await algorithmOf(60), 7, 'the library: the highlighted row')
+  await closeLibrary(INST_LIB)
+  assert.equal(await algorithmOf(60), 1, 'the library closed: the cell')
   ok(
     'MIDI In: a keyboard plays the edited instrument, edits sound while held; a full chip steals the oldest note, the pedal keeps released keys',
   )
@@ -3403,7 +3422,7 @@ ok(
     column('section titles and subheads', [...q('section.panel nav.section-bar > span:first-child'), ...q('section.panel h4.subhead')])
     column('gaps from a label to its control', q('.slider > label, .dropdown > label'), (l) => R(l.parentElement.querySelector('select, input')).left - ink(l).right)
     for (const b of q('.instruments-matrix td.scene button')) { count('scene letters'); const g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(), c = R(b.closest('td')), d = t.left + t.width / 2 - (c.left + c.width / 2); if (Math.abs(d) > TOL) bad.push('scene letter ' + b.textContent + ' is ' + d.toFixed(1) + 'px off its column centre') }
-    for (const a of q('.algo-picked')) {
+    for (const a of q('.algo-picked').filter(shown)) {
       count('algorithm')
       const r = R(a), s = q('.channel-strip .slider input').map(R), e = q('.channel .four-cols > .col:last-child .slider input').map(R)
       const off = [r.top - Math.min(...s.map((x) => x.top)), r.height - 93, r.right - e[0].right]
@@ -3427,9 +3446,9 @@ ok(
       for (const e of items) { const r = R(e); if (r.left < hr.left - TOL || r.right > hr.right + TOL) bad.push('spills out of the header: ' + name(e)) }
     }
     // instrument browser
-    for (const n of q('#browser > nav, #patch-library > nav')) row('browser header', q(':scope > span, :scope > select, :scope > button, .browser-tabs a, .toolbar button', n))
+    for (const n of q('#browser > nav, #patch-library > nav')) row('browser header', q('.field select, :scope > button, .browser-tabs a, .paste-link > *, .toolbar button', n))
     for (const n of q('#browser nav.instrument-entry, #patch-library nav.instrument-entry')) row('browser entry', [n.querySelector('a'), ...q('.toolbar button', n)])
-    box('browser picker', q('#browser > nav select'), undefined, H)
+    box('browser controls', q('#browser > nav select, #browser > nav input, #browser > nav .text, #patch-library > nav .text'), undefined, 30)
     // System
     for (const s of q('.bank-slot')) row('bank position', q(':scope > .pos, :scope > select, :scope > button', s))
     box('bank action', q('.bank-slot > button'), H, H)
@@ -5195,7 +5214,7 @@ ok(
     await js(
       `[...document.querySelectorAll('#patch-library > nav .toolbar button')].map((b) => b.getAttribute('aria-label') ?? b.title)`,
     ),
-    ['new', 'import', 'Close'],
+    ['new', 'import'],
     'the header holds what acts on no row',
   )
   const only = (await names())[0]
@@ -5321,7 +5340,7 @@ ok(
       `document.querySelector('.instruments-matrix td.cell.active').textContent`,
     )
   const entry = (name) =>
-    `document.querySelector('#browser .instrument-entry a[title=${JSON.stringify(name)}]')`
+    `document.querySelector('#browser .instrument-entry a[data-name=${JSON.stringify(name)}]')`
   const currentName = () =>
     js(`${currentRow(INST_LIB)}?.querySelector('a').textContent ?? null`)
   await openLibrary(INST_LIB)
@@ -5329,7 +5348,7 @@ ok(
     await js(
       `[...document.querySelectorAll('#browser > nav .toolbar button')].map((b) => b.getAttribute('aria-label') ?? b.title)`,
     ),
-    ['new', 'import', 'export library', 'Close'],
+    ['new', 'import', 'export library'],
     'the header holds what acts on no row',
   )
   for (const name of ['DX Piano 01', 'SyncLead', 'Init']) {
@@ -5536,7 +5555,7 @@ ok(
     `!!document.querySelector('button[title="${TITLE.browse}"]')`,
   )
   const entry = (name) =>
-    `document.querySelector('#browser .instrument-entry a[title=${JSON.stringify(name)}]')`
+    `document.querySelector('#browser .instrument-entry a[data-name=${JSON.stringify(name)}]')`
   const sentBy = async (action) => {
     await drainWire(js, 'window.__sent.length', {
       what: 'before a pick',
@@ -9481,7 +9500,7 @@ const openPage = async () => {
   assert.equal(await js(`!!${setSeq}`), false, 'no Set SEQ outside Kits')
   const views = () =>
     js(
-      `[!!document.querySelector('#browser nav select'), !!document.querySelector('#browser [data-ui="kits"]'), !!document.querySelector('#browser td.cell'), document.querySelectorAll('#browser .instrument-entry a[title="Init"]').length]`,
+      `[!!document.querySelector('#browser nav select'), !!document.querySelector('#browser [data-ui="kits"]'), !!document.querySelector('#browser td.cell'), document.querySelectorAll('#browser .instrument-entry a[data-name="Init"]').length]`,
     )
   const barTop = () =>
     js(
@@ -9572,9 +9591,10 @@ const openPage = async () => {
     [base.patches, base.settings],
     'a kit preview changes nothing',
   )
-  assert.match(
+  assert.equal(
     await js(`${presetLink('Drum Kit')}.title`),
-    new RegExp(`^Fill scene C with 1 ${kit.voices[0]}, 2 ${kit.voices[1]}`),
+    '',
+    'a kit has no tooltip',
   )
   assert.equal(
     await js(`${setSeq}.title`),

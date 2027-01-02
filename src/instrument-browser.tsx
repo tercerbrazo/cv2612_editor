@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { PreviewButton } from './audio/PreviewButton'
 import {
@@ -26,7 +26,11 @@ import {
   exportLibrary,
   importInstruments,
 } from './instrument-files'
+import { onLibraryKey, useFocusCurrentRow } from './library-keys'
+import { libraryUi } from './library-ui'
+import { edited, heard, heardEntry } from './midi-in'
 import { Dialog } from './modal'
+import { Piano } from './piano'
 import { TITLE } from './section-actions'
 import {
   copyCellLink,
@@ -53,25 +57,11 @@ import { INSTRUMENT_FORMATS } from './utils/readInstrumentFile'
 import { presetChannels } from './utils/scenePresets'
 import { XButton } from './x-button'
 
-// the browser's columns, filled top to bottom; rows with actions take three, to keep their names
-export const ACTION_COLS = 3
+// rows in as many columns as fit, filled top to bottom
 export const grid = <T,>(
   items: readonly T[],
   entry: (item: T) => React.ReactNode,
-  cols = 4,
-) => {
-  const perCol = Math.ceil(items.length / cols)
-  return (
-    <div className="four-cols">
-      {Array.from({ length: cols }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: positional slot: the index is its identity
-        <div className="col" key={i}>
-          {items.slice(i * perCol, (i + 1) * perCol).map(entry)}
-        </div>
-      ))}
-    </div>
-  )
-}
+) => <div className="library-cols">{items.map(entry)}</div>
 
 const IMPORT_TITLE = `Import instruments into the library: ${INSTRUMENT_FORMATS.map((f) => `.${f.ext} (${f.app})`).join(', ')}`
 
@@ -112,7 +102,6 @@ export const kitVoices = (scene: string) =>
 
 export const presetEntry = (
   name: string,
-  title: string,
   scene: string,
   onPick: () => void,
 ): React.ReactNode => (
@@ -120,7 +109,6 @@ export const presetEntry = (
     {/* biome-ignore lint/a11y/useValidAnchor: link used as a button; its handler calls preventDefault */}
     <a
       href="#"
-      title={title}
       onClick={(ev) => {
         ev.preventDefault()
         onPick()
@@ -136,6 +124,8 @@ export const presetEntry = (
 
 const ScenePresets = () => {
   const snap = useSnapshot(state)
+  const list = useRef<HTMLDivElement>(null)
+  useFocusCurrentRow(list)
   const letter = sceneLetter(lastSelected(snap.selection).sid)
 
   const pickScene = (name: string) => {
@@ -148,17 +138,12 @@ const ScenePresets = () => {
   }
 
   return (
-    <div className="instruments-list" data-ui="kits">
+    <div className="instruments-list" data-ui="kits" ref={list}>
       <h4 className="library-section">
         Scene kits → voices 1–6 of scene {letter}
       </h4>
       {grid(PRESETS.scenes, (p) =>
-        presetEntry(
-          p.name,
-          `Fill scene ${letter} with ${p.voices.map((v, i) => `${i + 1} ${v}`).join(', ')}`,
-          p.name,
-          () => pickScene(p.name),
-        ),
+        presetEntry(p.name, p.name, () => pickScene(p.name)),
       )}
     </div>
   )
@@ -167,6 +152,8 @@ const ScenePresets = () => {
 const LibraryBrowser = ({ category }: { category: string }) => {
   const snap = useSnapshot(state)
   const ui = useSnapshot(shareUi)
+  const list = useRef<HTMLDivElement>(null)
+  useFocusCurrentRow(list)
 
   // a link-opened instrument lands in "Your instruments", below the fold: bring it into view
   // biome-ignore lint/correctness/useExhaustiveDependencies: ui.highlight is the trigger; the query reads its result in the DOM
@@ -191,7 +178,7 @@ const LibraryBrowser = ({ category }: { category: string }) => {
 
   const entry = (inst: (typeof entries)[number]) => {
     const current = inst.id === cellOrigin
-    const edited = current && single
+    const inCell = current && single
     return (
       <nav
         className={`instrument-entry${current ? ' current' : ''}${inst.id === ui.highlight ? ' shared' : ''}`}
@@ -200,8 +187,11 @@ const LibraryBrowser = ({ category }: { category: string }) => {
         {/* biome-ignore lint/a11y/useValidAnchor: link used as a button; its handler calls preventDefault */}
         <a
           href="#"
-          title={inst.name}
+          data-name={inst.name}
           aria-current={current || undefined}
+          onFocus={() => {
+            libraryUi.heard = inst.id
+          }}
           onClick={(ev) => {
             ev.preventDefault()
             // a double click's second click: the first one already applied
@@ -221,7 +211,7 @@ const LibraryBrowser = ({ category }: { category: string }) => {
               icon="rename"
               title={inst.system ? TITLE.renameFactory : TITLE.renameInstrument}
               onClick={() => {
-                if (!edited) return void renameInstrument(inst.id)
+                if (!inCell) return void renameInstrument(inst.id)
                 const cell = editedCell()
                 const id = renameInstrument(cell.origin, cell)
                 if (id) cell.origin = id
@@ -235,9 +225,9 @@ const LibraryBrowser = ({ category }: { category: string }) => {
             />
             <Action
               icon="export"
-              title={edited ? TITLE.exportInstrument : TITLE.exportLibraryEntry}
+              title={inCell ? TITLE.exportInstrument : TITLE.exportLibraryEntry}
               onClick={() =>
-                edited
+                inCell
                   ? exportInstrument(
                       editedCell(),
                       channelName(editedCell(), state.library),
@@ -253,7 +243,7 @@ const LibraryBrowser = ({ category }: { category: string }) => {
               label="daw clip"
               title={TITLE.recallInstrument}
               onClick={() =>
-                edited
+                inCell
                   ? exportInstrumentRecall(
                       editedCell(),
                       channelName(editedCell(), state.library),
@@ -281,19 +271,19 @@ const LibraryBrowser = ({ category }: { category: string }) => {
   }
 
   return (
-    <div className="instruments-list">
+    <div className="instruments-list" ref={list}>
       {category === ALL_CATEGORIES
         ? groupByCategory(factory, categoryOf).map((g) => (
             <React.Fragment key={g.category ?? ''}>
               {g.category && <h4 className="library-section">{g.category}</h4>}
-              {grid(g.entries, entry, ACTION_COLS)}
+              {grid(g.entries, entry)}
             </React.Fragment>
           ))
-        : grid(factory, entry, ACTION_COLS)}
+        : grid(factory, entry)}
       {yours.length > 0 && (
         <>
           <h4 className="library-section">Your instruments</h4>
-          {grid(yours, entry, ACTION_COLS)}
+          {grid(yours, entry)}
         </>
       )}
     </div>
@@ -373,6 +363,7 @@ const PasteLink = () => {
 
 export const Browser = () => {
   const snap = useSnapshot(state)
+  useSnapshot(libraryUi).heard // the piano's name follows it
 
   const closeAction = () => {
     state.browserOn = false
@@ -396,10 +387,14 @@ export const Browser = () => {
     : ALL_CATEGORIES
 
   return (
-    <Dialog className="modal-content" label={BROWSER_TABS[snap.browserType]}>
-      <div id="browser">
-        <ShareNotice inBrowser />
-        <nav>
+    <Dialog
+      className="library-page"
+      backdrop="modal page"
+      label={BROWSER_TABS[snap.browserType]}
+    >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: keys of the rows and tabs inside */}
+      <div id="browser" onKeyDown={onLibraryKey}>
+        <nav className="library-head">
           <div className="browser-tabs" data-ui="browser-tabs">
             {(Object.keys(BROWSER_TABS) as BrowserTab[]).map((t) => (
               // biome-ignore lint/a11y/useValidAnchor: tab used as a button, like the view tabs
@@ -417,9 +412,12 @@ export const Browser = () => {
               </a>
             ))}
           </div>
+          <XButton title="Close" large onClick={closeAction} />
+        </nav>
+        <nav className="library-tools">
           {snap.browserType === 'instruments' && (
-            <>
-              <span>Category:</span>
+            <label className="field">
+              Category
               <select
                 onChange={(ev) => {
                   state.browserCategory = toCategoryFilter(ev.target.value)
@@ -432,15 +430,15 @@ export const Browser = () => {
                   </option>
                 ))}
               </select>
-            </>
+            </label>
           )}
-          <div className="spacer" />
           <PasteLink />
           <div className="toolbar">
             {snap.browserType === 'kits' && (
               <Action
                 icon="steps"
                 label="set seq one voice per step"
+                text="SEQ: one voice per step"
                 title={TITLE.seqOneVoicePerStep}
                 onClick={() => {
                   setSeqOneVoicePerStep()
@@ -453,24 +451,26 @@ export const Browser = () => {
             <Action
               icon="create"
               label="new"
+              text="New"
               title={TITLE.createInstrument}
               onClick={createInstrument}
             />
             <Action
               icon="import"
+              text="Import"
               title={IMPORT_TITLE}
               onClick={importInstruments}
             />
             <Action
               icon="export"
               label="export library"
+              text="Export library"
               title={TITLE.exportLibrary}
               onClick={exportLibrary}
             />
-            <XButton title="Close" onClick={closeAction} />
           </div>
         </nav>
-        <br />
+        <ShareNotice inBrowser />
         {snap.browserType === 'patch' ? (
           <PatchBrowser />
         ) : snap.browserType === 'kits' ? (
@@ -478,6 +478,10 @@ export const Browser = () => {
         ) : (
           <LibraryBrowser category={category} />
         )}
+        <Piano
+          name={heardEntry()?.name ?? channelName(edited(), state.library)}
+          sound={heard}
+        />
       </div>
     </Dialog>
   )

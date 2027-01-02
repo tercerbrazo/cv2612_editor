@@ -3,6 +3,7 @@ import { subscribe } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import { liveInstrument, noteOff, noteOn, pedal } from './audio/live'
 import { state } from './context'
+import { libraryUi } from './library-ui'
 import { MidiField } from './midi-field'
 import MidiIO from './midi-io'
 import { say } from './share-notice'
@@ -14,7 +15,17 @@ export const edited = () => {
   return deepClone(state.patches[state.pid].scenes[sid].channels[cid])
 }
 
-// a keyboard on the chosen input plays the edited instrument on the emulated chip
+// what a keyboard plays: the row reached in the open instrument library, else the edited instrument
+export const heardEntry = () =>
+  state.browserOn && state.browserType === 'instruments'
+    ? state.library[libraryUi.heard]
+    : undefined
+export const heard = () => {
+  const entry = heardEntry()
+  return entry ? deepClone(entry.instrument) : edited()
+}
+
+// a keyboard on the chosen input plays it on the emulated chip
 export const MidiIn = () => {
   const [inputs, setInputs] = useState<MIDIInput[]>([])
   const [selected, setSelected] = useState('')
@@ -32,11 +43,11 @@ export const MidiIn = () => {
       setActivity(true)
       clearTimeout(blink)
       blink = setTimeout(() => setActivity(false), 100)
-      play(on ? noteOn(note, edited()) : noteOff(note))
+      play(on ? noteOn(note, heard()) : noteOff(note))
     })
     const offPedal = MidiIO.sub('midiPedal', ({ down }) => play(pedal(down)))
     const offEdit = subscribe(state, () => {
-      liveInstrument(edited())
+      liveInstrument(heard())
     })
     return () => {
       for (const off of [offInputs, offNote, offPedal, offEdit]) off()
@@ -48,7 +59,7 @@ export const MidiIn = () => {
     <MidiField caption="Controller In" led={activity}>
       <select
         className="in"
-        title="Controller In: play the edited instrument from a keyboard"
+        title="Controller In: play the edited instrument, or the one picked in the open library, from a keyboard"
         value={selected}
         onChange={(ev) => MidiIO.setMidiInId(ev.target.value)}
       >

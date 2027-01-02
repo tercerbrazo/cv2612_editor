@@ -34,6 +34,10 @@ body
   &, a, a:visited
     color: $white
 
+// no focus ring anywhere: what has the keyboard wears its hover look instead
+*:focus, *:focus-visible
+  outline: none
+
 html,body
   margin: 0
   padding: 0
@@ -518,6 +522,8 @@ p
           display: none
         button
           height: 80px
+          &:focus-visible
+            background: $grey-27
           &.active
             border-color: $primary
             .n
@@ -884,6 +890,10 @@ svg.icon
   .modal-content
     background: $black
     padding: 10px
+  // a library covers the window: a page with a way back, not a box over one
+  &.page
+    align-items: stretch
+    background: $black
   // the bug report: one column of labelled fields, actions on the right
   .bug-report
     width: 460px
@@ -919,50 +929,142 @@ svg.icon
       justify-content: flex-end
       gap: 10px
 
-// the Instrument and Patch libraries: one look
+// the Instrument and Patch libraries: one look, a full page with room around everything
+$lib-pad: 24px
+$lib-h: 30px
+$lib-row: 32px
+// solid tints, so the actions over a name's end can wear the row's colour
+$lib-tint: color.mix($primary, $black, 10%)
+$lib-tint-strong: color.mix($primary, $black, 18%)
+
+.library-page
+  flex: 1
+  min-width: 0
+  outline: none
+// one scrollbar, the list's
+html:has(.modal.page)
+  overflow: hidden
 #browser, #patch-library
-  width: $column-w
-  // the picker box, centred in a bar that is taller than it
-  > nav select
-    height: $control-h
-    align-self: center
-    margin: 0 5px
-    font-size: $text
-  // the view tabs' look, sized to their labels so the bar does not shift between tabs
+  display: flex
+  flex-direction: column
+  height: 100%
+  > nav
+    flex: none
+    width: 100%
+    margin: 0
+    align-items: center
+    padding: 0 $lib-pad
+    border: 0
+  // the tabs as the title, close in the corner
+  .library-head
+    justify-content: space-between
+    height: 52px
+    border-bottom: 1px solid $grey-27
+    .x-button
+      display: flex
+      align-items: center
+      justify-content: center
+      width: 36px
+      height: 36px
+      flex: none
+      margin: 0 -11px 0 auto
+      padding: 0
+      color: $grey-73
+      &:hover
+        color: $pure-white
+        background: $grey-27
+      .icon
+        width: 16px
+        height: 16px
   .browser-tabs
     display: flex
+    align-self: stretch
+    gap: 28px
     a
       flex: none
-      padding: 0.5em 1.2em
-  > nav > .spacer
-    flex: 1
+      height: auto
+      padding: 0
+      line-height: 52px
+      font-size: $text-title
+      color: $grey-60
+      &:hover
+        color: $white
+        background: none
+      &.active
+        color: $pure-white
+        background: none
+        box-shadow: inset 0 -2px 0 $pure-white
+  // what acts on no row: the filter on the left, the rest on the right
+  .library-tools
+    gap: 24px
+    height: 62px
+    .field
+      display: flex
+      align-items: center
+      gap: 10px
+      color: $grey-60
+    select
+      width: 160px
+      height: $lib-h
+      margin: 0
+      font-size: $text
+      padding-left: 10px
+      text-align: left
+      text-align-last: left
+    .toolbar
+      margin: 0 0 0 auto
+      gap: 8px
+    .toolbar button, .paste-link button
+      box-sizing: border-box
+      height: $lib-h
+      display: inline-flex
+      align-items: center
+      gap: 8px
+      padding: 0 12px
+      border: 1px solid $grey-40
+      background: none
+      color: $white
+      font: inherit
+      white-space: nowrap
+      cursor: pointer
+      &:hover:not(:disabled)
+        background: $grey-27
+        color: $pure-white
+      &:disabled
+        color: $grey-47
+        cursor: default
   .paste-link
     display: flex
-    align-self: center
     align-items: center
-    gap: 5px
-    margin: 0 5px
+    gap: 8px
     input
       box-sizing: border-box
-      width: 9.5em
-      height: $control-h
-      padding: 0 6px
+      width: 150px
+      height: $lib-h
+      padding: 0 10px
       border: 0
       font-size: $text
 
-  // every tab as tall as the list, so the tab bar stays put
   .instruments-list, .patch-view
-    height: 50vh
+    box-sizing: border-box
+    flex: 1
+    min-height: 0
+    overflow-y: auto
+    padding: 0 $lib-pad $lib-pad
   .instruments-list
-    overflow-y: scroll
     scrollbar-color: $grey-40 $black
-    scrollbar-gutter: stable
+  // as many as fit, each wide enough for a name beside its actions
+  .library-cols
+    columns: 290px
+    column-gap: 24px
+    .instrument-entry
+      break-inside: avoid
   nav.instrument-entry
     border: 0
     font-size: $text
     align-items: center
     // as tall as its actions: the overlay spans the row's box, so no list edge or next row cuts it
-    min-height: $control-h
+    min-height: $lib-row
     // from the left, as wide as its text: the actions overlay the row's end, not a short name
     a
       flex: 0 1 auto
@@ -972,23 +1074,31 @@ svg.icon
       white-space: nowrap
       text-overflow: ellipsis
       text-align: left
-      padding: 0 0.4em
+      // the line is the row: nothing cuts a descender
+      height: auto
+      line-height: $lib-row
+      padding: 0 10px
       &:hover
         background: none
         color: inherit
     // the row is the hover target: the same tint as the current one
-    &:hover
-      background: color.change($primary, $alpha: 0.1)
+    &:hover, &:focus-within
+      background: $lib-tint
+      .row-actions
+        background: $lib-tint
     // one group of actions: the group spacing, not the gap between groups
     .toolbar
       flex: none
       // the row's height, for the actions' backdrop: no auto margins from the shared toolbar
       align-self: stretch
       margin-block: 0
+      align-items: center
       position: relative
       display: flex
       flex-wrap: nowrap
-      gap: 6px
+      gap: 2px
+      button
+        border: 0
     // over the name's end, left of ▶, so the name keeps the whole cell until a row is pointed at
     .row-actions
       position: absolute
@@ -997,8 +1107,8 @@ svg.icon
       bottom: 0
       display: flex
       align-items: center
-      gap: 6px
-      padding: 0 6px
+      gap: 2px
+      padding: 0 4px
       background: $black
       visibility: hidden
     &:hover, &:focus-within
@@ -1013,10 +1123,14 @@ svg.icon
         visibility: visible
     // the patch playing, or the sound in the cell being edited
     &.current
-      background: color.change($primary, $alpha: 0.1)
+      background: $lib-tint
+      .row-actions
+        background: $lib-tint
       box-shadow: inset 3px 0 0 $primary
     &.shared
-      background: color.change($primary, $alpha: 0.18)
+      background: $lib-tint-strong
+      .row-actions
+        background: $lib-tint-strong
       box-shadow: inset 3px 0 0 $primary
       animation: sharedPulse 0.8s ease-in-out 3
       @media (prefers-reduced-motion: reduce)
@@ -1025,15 +1139,66 @@ svg.icon
         color: $primary
         font-weight: $strong
   .share-notice
-    margin: 0 0 8px
-  // one line over its group: a label on a rule, not a box
+    margin: 0 $lib-pad 16px
+  // a quiet caption over its group
   .library-section
-    margin: 12px 0 4px
-    padding: 0 0 2px
-    border-bottom: 1px solid $grey-40
+    margin: 20px 0 6px
+    padding: 0 10px
     font-weight: normal
-    font-size: $text
+    font-size: $text-small
+    color: $grey-60
     text-transform: uppercase
+    &:first-child
+      margin-top: 0
+
+// the library's piano, along the bottom of the page
+.piano
+  flex: none
+  padding: 12px $lib-pad $lib-pad
+  border-top: 1px solid $grey-27
+  background: $grey-16
+  user-select: none
+  .piano-head
+    display: flex
+    justify-content: space-between
+    margin-bottom: 10px
+    font-size: $text-small
+    color: $grey-60
+  .piano-name
+    font-size: $text
+    color: $white
+  kbd
+    font: inherit
+    color: $white
+  .piano-keys
+    position: relative
+    height: 96px
+    touch-action: none
+  .white, .black
+    box-sizing: border-box
+    position: absolute
+    top: 0
+    display: flex
+    align-items: flex-end
+    justify-content: center
+    padding-bottom: 6px
+    font-size: $text-small
+    cursor: pointer
+  .white
+    height: 100%
+    background: $white
+    color: $black
+    border-right: 1px solid $grey-16
+  .black
+    z-index: 1
+    height: 60%
+    background: $black
+    color: $white
+    border: 1px solid $grey-16
+    border-top: 0
+  .down
+    background: $primary
+    color: $black
 
 // the app header: work areas centred as text, active bright and bold (Novation Components)
 $header-h: 56px
@@ -1112,9 +1277,6 @@ $brand-gap: 14px
         font-weight: $strong
     nav.view-tabs a.active, .header-end > a.active
       box-shadow: inset 0 -2px 0 currentColor
-    a:focus-visible, button:focus-visible
-      outline: 2px solid $primary
-      outline-offset: 2px
   // ES | EN: a segmented radio group, the language of the tutorial and the release notes
   .lang-switch
     display: flex
@@ -1138,9 +1300,6 @@ $brand-gap: 14px
         background: $grey-27
         color: $pure-white
         font-weight: $strong
-      &:has(input:focus-visible)
-        outline: 2px solid $primary
-        outline-offset: -2px
     input
       position: absolute
       inset: 0

@@ -6,6 +6,7 @@ import {
   useBinding,
   useParam,
 } from './context'
+import { usePopupEscape } from './escape'
 import { useOutsidePress } from './use-outside-press'
 import {
   ALGORITHMS,
@@ -185,6 +186,7 @@ export const AlgorithmPicker = () => {
     setOpen(false)
     button.current?.focus({ preventScroll: true })
   }
+  usePopupEscape(close, open)
   const last = ALGORITHMS.length - 1
   return (
     <div
@@ -243,10 +245,9 @@ export const AlgorithmPicker = () => {
             End: last,
           }
           if (e.key === 'Tab') return setOpen(false)
-          if (e.key !== 'Escape' && !(e.key in to)) return
+          if (!(e.key in to)) return
           e.preventDefault()
           e.stopPropagation()
-          if (e.key === 'Escape') return close()
           if (to[e.key] >= 0 && to[e.key] <= last) focusOption(to[e.key])
         }}
       >

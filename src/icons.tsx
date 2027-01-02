@@ -20,6 +20,7 @@ export const Icon = ({ name }: { name: IconName }) => (
 export const Action = ({
   icon,
   label = icon,
+  text,
   title,
   onClick,
   disabled = false,
@@ -27,6 +28,7 @@ export const Action = ({
 }: {
   icon: IconName
   label?: string
+  text?: string // shown beside the icon
   title: string
   onClick: () => void
   disabled?: boolean
@@ -34,6 +36,7 @@ export const Action = ({
 }) => (
   <button
     type="button"
+    className={text && 'text'}
     aria-label={label}
     aria-pressed={pressed}
     title={title}
@@ -41,5 +44,6 @@ export const Action = ({
     onClick={onClick}
   >
     <Icon name={icon} />
+    {text}
   </button>
 )

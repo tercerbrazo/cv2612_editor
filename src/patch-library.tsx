@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { useSnapshot } from 'valtio'
 import { deepClone } from 'valtio/utils'
 import {
@@ -13,7 +13,8 @@ import {
 } from './context'
 import { usePopupEscape } from './escape'
 import { Action } from './icons'
-import { ACTION_COLS, grid, presetEntry } from './instrument-browser'
+import { grid, presetEntry } from './instrument-browser'
+import { onLibraryKey, useFocusCurrentRow } from './library-keys'
 import {
   libraryUi,
   PATCH_LIBRARY_TABS,
@@ -62,99 +63,96 @@ const renamePatchAction = (pid: string) => {
 const PatchList = () => {
   const snap = useSnapshot(state)
   const linkScene = selectedScene(snap.selection)
+  const list = useRef<HTMLDivElement>(null)
+  useFocusCurrentRow(list)
   const lastOne = Object.keys(snap.patches).length < 2
 
   return (
-    <div className="instruments-list" data-ui="patch-list">
-      {grid(
-        Object.values(snap.patches),
-        (p) => {
-          const current = p.id === snap.pid
-          return (
-            <nav
-              className={`instrument-entry${current ? ' current' : ''}`}
-              key={p.id}
+    <div className="instruments-list" data-ui="patch-list" ref={list}>
+      {grid(Object.values(snap.patches), (p) => {
+        const current = p.id === snap.pid
+        return (
+          <nav
+            className={`instrument-entry${current ? ' current' : ''}`}
+            key={p.id}
+          >
+            {/* biome-ignore lint/a11y/useValidAnchor: link used as a button; its handler calls preventDefault */}
+            <a
+              href="#"
+              data-name={p.name}
+              aria-current={current || undefined}
+              onClick={(ev) => {
+                ev.preventDefault()
+                state.pid = p.id
+                libraryUi.patchOn = false
+              }}
             >
-              {/* biome-ignore lint/a11y/useValidAnchor: link used as a button; its handler calls preventDefault */}
-              <a
-                href="#"
-                title={p.name}
-                aria-current={current || undefined}
-                onClick={(ev) => {
-                  ev.preventDefault()
-                  state.pid = p.id
-                  libraryUi.patchOn = false
-                }}
-              >
-                <UserName name={p.name} />
-              </a>
-              <div className="toolbar">
-                <div className="row-actions">
-                  <Action
-                    icon="rename"
-                    title={TITLE.renamePatch}
-                    onClick={() => renamePatchAction(p.id)}
-                  />
-                  <Action
-                    icon="copy"
-                    label="duplicate"
-                    title={TITLE.copyPatch}
-                    onClick={() => copyPatchAction(p.id)}
-                  />
-                  <Action
-                    icon="export"
-                    title={TITLE.exportPatch}
-                    onClick={() => exportPatch(p.id)}
-                  />
-                  <Action
-                    icon="clip"
-                    label="daw clip"
-                    title={TITLE.recallPatch}
-                    onClick={() => exportPatchRecall(p.id)}
-                  />
-                  <Action
-                    icon="link"
-                    label="share link"
-                    title={
-                      current && linkScene !== null
-                        ? TITLE.shareScene(sceneLetter(linkScene))
-                        : TITLE.sharePatch
-                    }
-                    onClick={() => copyPatchOrSceneLink(p.id)}
-                  />
-                  <Action
-                    icon="delete"
-                    title={TITLE.deletePatch}
-                    disabled={lastOne}
-                    onClick={() => deletePatchAction(p.id)}
-                  />
-                </div>
+              <UserName name={p.name} />
+            </a>
+            <div className="toolbar">
+              <div className="row-actions">
+                <Action
+                  icon="rename"
+                  title={TITLE.renamePatch}
+                  onClick={() => renamePatchAction(p.id)}
+                />
+                <Action
+                  icon="copy"
+                  label="duplicate"
+                  title={TITLE.copyPatch}
+                  onClick={() => copyPatchAction(p.id)}
+                />
+                <Action
+                  icon="export"
+                  title={TITLE.exportPatch}
+                  onClick={() => exportPatch(p.id)}
+                />
+                <Action
+                  icon="clip"
+                  label="daw clip"
+                  title={TITLE.recallPatch}
+                  onClick={() => exportPatchRecall(p.id)}
+                />
+                <Action
+                  icon="link"
+                  label="share link"
+                  title={
+                    current && linkScene !== null
+                      ? TITLE.shareScene(sceneLetter(linkScene))
+                      : TITLE.sharePatch
+                  }
+                  onClick={() => copyPatchOrSceneLink(p.id)}
+                />
+                <Action
+                  icon="delete"
+                  title={TITLE.deletePatch}
+                  disabled={lastOne}
+                  onClick={() => deletePatchAction(p.id)}
+                />
               </div>
-            </nav>
-          )
-        },
-        ACTION_COLS,
-      )}
+            </div>
+          </nav>
+        )
+      })}
     </div>
   )
 }
 
-const PatchKits = () => (
-  <div className="instruments-list" data-ui="patch-kits">
-    <h4 className="library-section">Patch kits → a new patch</h4>
-    {grid(PRESETS.patches, (p) =>
-      presetEntry(
-        p.name,
-        `New patch with ${p.scenes.map((s, i) => `${sceneLetter(i)} ${s}`).join(', ')}`,
-        p.scenes[0],
-        () => {
+const PatchKits = () => {
+  const list = useRef<HTMLDivElement>(null)
+  useFocusCurrentRow(list)
+  return (
+    <div className="instruments-list" data-ui="patch-kits" ref={list}>
+      <h4 className="library-section">Patch kits → a new patch</h4>
+      {grid(PRESETS.patches, (p) =>
+        presetEntry(p.name, p.scenes[0], () => {
           const name = addPatchPreset(p.name)
           if (name) say(`New patch ${name}: ${p.name}`)
-        },
-      ),
-    )}
-  </div>
-)
+        }),
+      )}
+    </div>
+  )
+}
 
 export const PatchLibrary = () => {
   const ui = useSnapshot(libraryUi)
@@ -166,12 +164,13 @@ export const PatchLibrary = () => {
 
   return (
     <Dialog
-      className="modal-content"
+      className="library-page"
+      backdrop="modal page"
       label={`Patch library: ${PATCH_LIBRARY_TABS[ui.patchTab]}`}
     >
-      <div id="patch-library" className="library">
-        <ShareNotice inBrowser />
-        <nav>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: keys of the rows and tabs inside */}
+      <div id="patch-library" onKeyDown={onLibraryKey}>
+        <nav className="library-head">
           <div className="browser-tabs" data-ui="patch-library-tabs">
             {(Object.keys(PATCH_LIBRARY_TABS) as PatchLibraryTab[]).map((t) => (
               // biome-ignore lint/a11y/useValidAnchor: tab used as a button, like the view tabs
@@ -189,23 +188,26 @@ export const PatchLibrary = () => {
               </a>
             ))}
           </div>
-          <div className="spacer" />
+          <XButton title="Close" large onClick={close} />
+        </nav>
+        <nav className="library-tools">
           <div className="toolbar">
             <Action
               icon="create"
               label="new"
+              text="New"
               title={TITLE.createPatch}
               onClick={createPatchAction}
             />
             <Action
               icon="import"
+              text="Import"
               title={TITLE.importPatch}
               onClick={importPatch}
             />
-            <XButton title="Close" onClick={close} />
           </div>
         </nav>
-        <br />
+        <ShareNotice inBrowser />
         {ui.patchTab === 'kits' ? <PatchKits /> : <PatchList />}
       </div>
     </Dialog>
