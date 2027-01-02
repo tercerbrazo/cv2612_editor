@@ -1,12 +1,13 @@
-import { type KeyboardEvent, type RefObject, useLayoutEffect } from 'react'
+import type { KeyboardEvent } from 'react'
 
 const ROW = '.instrument-entry > a'
 const TAB = '.browser-tabs a'
-const TOOL = '.library-tools :is(select, .toolbar button)'
+const PANEL = '.library-panel'
+const BUTTONS = `${PANEL} button:not(:disabled)`
 
-// the row an arrow leads to, by where the rows are on screen: ↑ ↓ keep to the column, across
-// groups, while it has a row there; ← → go to the nearest row of the next column
-const rowBeside = (from: HTMLElement, rows: HTMLElement[], key: string) => {
+// what an arrow leads to, by where things are on screen: ↑ ↓ keep to the column while it has more;
+// ← → go to the nearest one of the next column
+const beside = (from: HTMLElement, rows: HTMLElement[], key: string) => {
   const at = from.getBoundingClientRect()
   const vertical = key === 'ArrowUp' || key === 'ArrowDown'
   const sign = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1
@@ -30,18 +31,38 @@ const rowBeside = (from: HTMLElement, rows: HTMLElement[], key: string) => {
   return best
 }
 
-// a library's keys: arrows walk the rows, Space plays the row's preview, Enter is the row's click;
-// Tab and Shift+Tab on a row or a tab change tab. ↑ from the first row reaches the tools, where Tab
-// steps as usual. Fields, pickers and buttons keep their own keys
+// the panel's buttons sit in lines of unequal ones: ← → stay on the line, ↑ ↓ go to the next line
+const onPanel = (from: HTMLElement, buttons: HTMLElement[], key: string) => {
+  const x = (e: HTMLElement) => e.getBoundingClientRect().left
+  const y = (e: HTMLElement) => e.getBoundingClientRect().top
+  const by = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1
+  const vertical = key === 'ArrowUp' || key === 'ArrowDown'
+  const ahead = (e: HTMLElement) =>
+    by * (vertical ? y(e) - y(from) : x(e) - x(from))
+  const off = (e: HTMLElement) =>
+    Math.abs(vertical ? x(e) - x(from) : y(e) - y(from))
+  return buttons
+    .filter((e) => ahead(e) > 1 && (vertical || off(e) < 1))
+    .sort((a, b) => ahead(a) - ahead(b) || off(a) - off(b))[0]
+}
+
+// a library's keys: arrows walk the rows and, past the last column, the side panel's buttons;
+// Space plays the picked row's preview, Enter loads it; Tab and Shift+Tab on a row or a tab change
+// tab, elsewhere they step as usual. Text fields keep their own keys
 export const onLibraryKey = (e: KeyboardEvent<HTMLElement>) => {
   if (e.altKey || e.ctrlKey || e.metaKey) return
   if (e.shiftKey && e.key !== 'Tab') return
   const t = e.target as HTMLElement
+  if (t.matches('input')) return
+  const all = (sel: string) => [
+    ...e.currentTarget.querySelectorAll<HTMLElement>(sel),
+  ]
   const arrow = e.key.startsWith('Arrow')
-  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>(ROW)]
-  const row = t.closest('.instrument-entry')?.querySelector<HTMLElement>(ROW)
+  const rows = all(ROW)
+  const row = t.matches(ROW) ? t : undefined
+  const picked = rows.find((r) => r.matches('.picked > a')) ?? rows[0]
   let to: HTMLElement | undefined
-  const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>(TAB)]
+  const tabs = all(TAB)
   const onTab = t.matches(TAB)
   const turn = (by: number) => {
     const active = tabs.findIndex((a) => a.matches('.active'))
@@ -50,45 +71,32 @@ export const onLibraryKey = (e: KeyboardEvent<HTMLElement>) => {
     to.focus()
     to.click()
   }
-  if (e.key === 'Tab' && (onTab || t.matches(ROW))) {
+  if (e.key === 'Tab' && (onTab || row)) {
     // the dialog's own Tab would move on from here
     e.stopPropagation()
     e.preventDefault()
     return turn(e.shiftKey ? -1 : 1)
   }
-  if (row && arrow)
-    to =
-      rowBeside(row, rows, e.key) ??
-      (e.key === 'ArrowUp'
-        ? (e.currentTarget.querySelector<HTMLElement>(TOOL) ?? undefined)
-        : undefined)
-  else if (row && e.key === 'Home') to = rows[0]
+  if (row && arrow) {
+    to = beside(row, rows, e.key)
+    if (!to && e.key === 'ArrowRight')
+      to =
+        e.currentTarget.querySelector<HTMLElement>(
+          `${PANEL} .item .toolbar button`,
+        ) ?? undefined
+  } else if (row && e.key === 'Home') to = rows[0]
   else if (row && e.key === 'End') to = rows.at(-1)
-  else if (t.matches(ROW) && e.key === ' ') {
-    if (!e.repeat)
-      row?.parentElement
-        ?.querySelector<HTMLButtonElement>('button.preview')
-        ?.click()
-  } else if (
-    (onTab || t.matches('.library-tools button')) &&
-    e.key === 'ArrowDown'
-  )
-    to = rows.find((r) => r.matches('.current > a')) ?? rows[0]
+  else if (row && e.key === ' ') {
+    if (!e.repeat) all(`${PANEL} button.preview`)[0]?.click()
+  } else if (arrow && t.matches(BUTTONS))
+    to =
+      onPanel(t, all(BUTTONS), e.key) ??
+      (e.key === 'ArrowLeft' ? picked : undefined)
+  else if (onTab && e.key === 'ArrowDown') to = picked
   else if (onTab && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))
     return turn(e.key === 'ArrowRight' ? 1 : -1)
   else return
   // at an edge nothing moves, the list included
   e.preventDefault()
   to?.focus()
-}
-
-// a list opens on what is playing, else on its first row, so the arrows work at once
-export const useFocusCurrentRow = (root: RefObject<HTMLElement | null>) => {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on opening
-  useLayoutEffect(() => {
-    const row =
-      root.current?.querySelector<HTMLElement>('.current > a') ??
-      root.current?.querySelector<HTMLElement>(ROW)
-    row?.focus()
-  }, [])
 }

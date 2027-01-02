@@ -345,6 +345,13 @@
    "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
   },
   {
+   "term": "Pick from patch",
+   "rule": "keep",
+   "en": "Pick from patch",
+   "es": "Pick from patch",
+   "reason": "editor UI label, quoted exactly as the editor shows it (the editor is English-only)"
+  },
+  {
    "term": "Init",
    "rule": "keep",
    "en": "Init",

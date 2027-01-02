@@ -30,10 +30,11 @@ import {
 } from './share-notice'
 import { Stereo } from './stereo'
 import { ownsEditor } from './tab-owner'
+import { UserName } from './user-name'
 import { followMessage, releaseMessage } from './utils/follow'
 import { followUi, lastCell, lastSelected } from './utils/lastCell'
 import { STORAGE_KEY, writeItem } from './utils/storage'
-import { listenForView } from './view-keys'
+import { editsText, listenForView } from './view-keys'
 
 // rc from the live state: a render snapshot keeps the old one until something re-renders
 const playScene = (sid: number) => {
@@ -120,53 +121,32 @@ export const LiveBadge = ({ toEditor }: { toEditor: () => void }) => {
 
 const NavBar = () => {
   const snap = useSnapshot(state)
-  const handlePatchChange: React.ChangeEventHandler<HTMLSelectElement> = (
-    ev,
-  ) => {
-    ev.preventDefault()
-    state.pid = ev.target.value
-  }
 
   return (
     <nav className="section-bar">
       <span>Patch</span>
-      <select aria-label="patch" onChange={handlePatchChange} value={snap.pid}>
-        {Object.values(snap.patches).map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+      <strong className="bar-name">
+        <UserName name={snap.patches[snap.pid].name} />
+      </strong>
       <div className="toolbar">
         <div className="group">
           <LiveButton />
         </div>
         {/* in the Instrument bar's Library column, so both rows line up */}
         <div className="group">
-          <button
-            type="button"
-            className="text library"
-            aria-label="patch library"
+          <Action
+            icon="library"
+            label="patch library"
             title={TITLE.patchLibrary}
             onClick={() => {
               libraryUi.patchOn = true
             }}
-          >
-            Library
-          </button>
+          />
         </div>
       </div>
     </nav>
   )
 }
-
-// a field with its own text undo; a select has none, so Ctrl+Z there undoes the pick it made
-const editsText = (t: EventTarget | null) =>
-  t instanceof HTMLElement &&
-  (t.isContentEditable ||
-    t instanceof HTMLTextAreaElement ||
-    (t instanceof HTMLInputElement &&
-      !['range', 'checkbox', 'radio', 'button'].includes(t.type)))
 
 // a field where Ctrl+C / Ctrl+V edit text; sliders and buttons leave the keys to the cells
 const typesText = (t: EventTarget | null) =>

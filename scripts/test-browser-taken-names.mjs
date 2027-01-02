@@ -2,7 +2,14 @@
 // gets " (2)", " (3)"... as an import does, with no dialog; renaming to its own name keeps it.
 import assert from 'node:assert/strict'
 import { TITLE } from '../src/section-actions.ts'
-import { startBrowser, until } from './browser-harness.mjs'
+import { STORAGE_KEY } from '../src/utils/storage.ts'
+import {
+  LOAD_INSTRUMENT,
+  sleep,
+  startBrowser,
+  TYPE_NAME,
+  until,
+} from './browser-harness.mjs'
 
 const b = await startBrowser({
   port: Number(process.env.BROWSER_TEST_PORT) || 4617,
@@ -22,20 +29,41 @@ await until(
   30000,
 )
 
-// the names the editor shows: the Instrument and Patch pickers list every entry
+// every entry's name, as saved
 const saved = () =>
   js(
-    `(() => { const names = (sel) => [...document.querySelectorAll(sel + ' option')].map((o) => o.textContent).filter((t) => t !== '—'); return { library: names('section.instrument nav.section-bar > select'), patches: names('select[aria-label=patch]') } })()`,
+    `(() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY.lastState)})); const names = (o) => Object.values(o ?? {}).map((e) => e.name); return { library: names(s?.library), patches: names(s?.patches) } })()`,
   )
 const dupes = (names) => names.filter((n, i) => names.indexOf(n) !== i)
 const failures = []
-// presses `button` (a CSS selector, inside the entry named `entry` if given) answering `answer`
+// presses `button` (a CSS selector), with the row named `entry` picked first if given
+const press = async (button, entry) => {
+  if (entry) {
+    await js(
+      `[...document.querySelectorAll('nav.instrument-entry > a')].find((a) => a.dataset.name === ${JSON.stringify(entry)})?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))`,
+    )
+    await until(`${entry} on the panel`, () =>
+      js(
+        `document.querySelector('.library-panel .item h3')?.textContent === ${JSON.stringify(entry)} || null`,
+      ),
+    )
+  }
+  const pressed = await js(
+    `(() => { const b = document.querySelector(${JSON.stringify(button)}); b?.click(); return !!b })()`,
+  )
+  // Rename has no dialog: the answer is typed over the name
+  if (
+    button.includes(TITLE.renameInstrument) ||
+    button.includes(TITLE.renamePatch)
+  )
+    await until('the name field', () => js(TYPE_NAME))
+  return pressed
+}
+// presses it answering `answer`
 const act = async (what, list, button, answer, expect, entry) => {
   const before = await saved()
   await js(`window.__answers.push(${JSON.stringify(answer)})`)
-  const pressed = await js(
-    `(() => { const scope = ${entry ? `[...document.querySelectorAll('nav.instrument-entry')].find((n) => n.querySelector('a')?.dataset.name === ${JSON.stringify(entry)})` : 'document'}; const b = scope?.querySelector(${JSON.stringify(button)}); b?.click(); return !!b })()`,
-  )
+  const pressed = await press(button, entry)
   assert.ok(pressed, `fixture: ${what}: its button ${button} is on screen`)
   const after = await until(`${what} saved`, async () => {
     const s = await saved()
@@ -54,9 +82,7 @@ const act = async (what, list, button, answer, expect, entry) => {
 // renaming to the name it already has changes nothing, so nothing is saved
 const keeps = async (what, list, button, answer, entry) => {
   await js(`window.__answers.push(${JSON.stringify(answer)})`)
-  await js(
-    `[...document.querySelectorAll('nav.instrument-entry')].find((n) => n.querySelector('a')?.dataset.name === ${JSON.stringify(entry)})?.querySelector(${JSON.stringify(button)})?.click()`,
-  )
+  await press(button, entry)
   await until('the answer taken', () =>
     js('window.__answers.length === 0 || null'),
   )
@@ -67,9 +93,13 @@ const keeps = async (what, list, button, answer, entry) => {
     )
 }
 
-const start = await saved()
-const factory = start.library[0]
-const patch = start.patches[0]
+// the open ones: nothing is saved before the first edit
+const open = (section) =>
+  js(
+    `document.querySelector('section.${section} .bar-name')?.textContent ?? null`,
+  )
+const factory = await open('instrument')
+const patch = await open('patch')
 assert.ok(
   factory && patch,
   'fixture: a library entry and a patch to clash with',
@@ -81,9 +111,9 @@ await until('the instrument library', () =>
 )
 const created = `${factory} (2)`
 await act(
-  'New instrument',
+  'Duplicate a factory one',
   'library',
-  `button[title="${TITLE.createInstrument}"]`,
+  `button[title="${TITLE.copyLibraryEntry}"]`,
   factory,
   created,
 )
@@ -152,9 +182,67 @@ await act(
 )
 
 assert.deepEqual(failures, [], failures.join('\n'))
+
+// Save as names the copy in the bar; an edit that is already a sound of the library says so first
+await js(`document.querySelector('#patch-library .x-button')?.click()`)
+await js(`window.prompt = () => { throw new Error('a dialog') }`)
+const bar = (sel) =>
+  js(
+    `document.querySelector('section.instrument nav.section-bar ${sel}')?.textContent ?? null`,
+  )
+const field = () =>
+  js(
+    `(() => { const i = document.activeElement; return i.matches('section.instrument .name-field input') ? [i.value, i.value.slice(i.selectionStart, i.selectionEnd)] : null })()`,
+  )
+const pressKey = async (k, code) => {
+  for (const type of ['keyDown', 'keyUp'])
+    await cdp('Input.dispatchKeyEvent', {
+      type,
+      key: k,
+      code: k,
+      windowsVirtualKeyCode: code,
+      text: type === 'keyDown' && k === 'Enter' ? '\r' : undefined,
+    })
+  await sleep(100)
+}
+const SAVE_AS = `document.querySelector('section.instrument button[aria-label="save as…"]')`
+const edit = async () => {
+  await js(LOAD_INSTRUMENT('Harp'))
+  await js(
+    `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '99'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+  )
+  await until('Save as enabled', () => js(`!${SAVE_AS}.disabled || null`))
+  await js(`${SAVE_AS}.click()`)
+  return until('the name field', field)
+}
+assert.deepEqual(
+  await edit(),
+  ['Harp (2)', 'Harp (2)'],
+  'a free name, selected',
+)
+assert.equal(await bar('.same-sound'), null, 'a new sound: no warning')
+await pressKey('Escape', 27)
+assert.equal(await bar('.bar-name'), 'Harp (*)', 'Escape adds nothing')
+await js(`${SAVE_AS}.click()`)
+await until('the name field again', field)
+await cdp('Input.insertText', { text: 'Harp 99' })
+await pressKey('Enter', 13)
+assert.equal(
+  await bar('.bar-name'),
+  'Harp 99',
+  'Enter: the cell plays the copy',
+)
+await edit()
+assert.equal(
+  await bar('.same-sound'),
+  'Same sound as Harp 99',
+  'the same edit again: warned while naming it',
+)
+await pressKey('Enter', 13)
+assert.equal(await bar('.bar-name'), 'Harp (2)', 'and still saved if wanted')
 assert.deepEqual(b.exceptions, [], `page errors: ${b.exceptions.join(' | ')}`)
 console.log(
-  'ok - New, Rename and Duplicate with a taken name number it, for instruments and patches; no dialog',
+  'ok - New, Rename and Duplicate with a taken name number it, for instruments and patches; Save as names it in the bar and warns of a sound already there',
 )
 await b.close()
 process.exit(0)

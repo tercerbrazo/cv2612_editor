@@ -51,10 +51,10 @@ const openLibrary = (opener, kits) =>
   `(() => { document.querySelector('[role=dialog] button[title="Close"]')?.click(); document.querySelector('button[title=${JSON.stringify(opener)}]').click(); ${kits ? `[...document.querySelectorAll('.browser-tabs a')].find((a) => a.textContent === 'Kits').click();` : ''} return true })()`
 const AREAS = {
   'patch-bar': {
-    root: `document.querySelector('select[aria-label="patch"]')?.closest('nav')`,
+    root: `document.querySelector('section.patch nav.section-bar')`,
   },
   'instrument-bar': {
-    root: `document.querySelector('select[aria-label="instrument"]')?.closest('nav')`,
+    root: `document.querySelector('section.instrument nav.section-bar')`,
   },
   'patch-library': {
     open: openLibrary(TITLE.patchLibrary),

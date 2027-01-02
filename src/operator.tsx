@@ -7,12 +7,10 @@ import { XButton } from './x-button'
 
 type OperatorProps = {
   op: OperatorId
-  // AM is inert (no LFO, or channel AMS=0) — de-emphasise the per-op AM slider
-  amInert?: boolean
   // true=carrier (TL is volume), false=modulator (TL is timbre), undefined=mixed selection
   carrier?: boolean
 }
-const Operator = ({ op, amInert = false, carrier }: OperatorProps) => {
+const Operator = ({ op, carrier }: OperatorProps) => {
   const digit = OP_TO_DIGIT[op]
   const tl = (
     <Slider
@@ -66,7 +64,7 @@ const Operator = ({ op, amInert = false, carrier }: OperatorProps) => {
       {rates}
       <div className="op-minor">
         <Slider id="rs" op={op} />
-        <Slider id="am" op={op} inert={amInert} />
+        <Slider id="am" op={op} />
       </div>
     </div>
   )

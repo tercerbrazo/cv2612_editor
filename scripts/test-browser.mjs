@@ -99,9 +99,12 @@ import {
   clickThrough,
   drainWire,
   FW_MAIN_TARGET,
+  LOAD_INSTRUMENT,
+  OPEN_PATCH,
   SPANISH_BROWSER,
   selectOption,
   servesBuild,
+  TYPE_NAME,
 } from './browser-harness.mjs'
 import { defaultAsks, publicOffer, shippedCatalog } from './catalog-expect.mjs'
 import { FACTORY_JSON, FACTORY_SOUNDS } from './factory-bank.mjs'
@@ -531,20 +534,29 @@ const closeLibrary = async (lib) => {
 // the row of the patch playing, or of the sound in the last clicked cell
 const currentRow = (lib) =>
   `document.querySelector('${lib} nav.instrument-entry.current')`
-const rowButton = (row, label) =>
-  `${row}?.querySelector('button[aria-label="${label}"]')`
-// a row's actions show on hover, over the name's end: point at its start
-const pointAtRow = async (row) =>
-  mouse(
-    'mouseMoved',
-    await js(
-      `(() => { const a = ${row}.querySelector('a'); a.scrollIntoView({ block: 'center' }); const r = a.getBoundingClientRect(); return [r.x + 4, r.y + r.height / 2] })()`,
-    ),
+// the picked item's buttons, on the library's side panel
+const panelButton = (label) =>
+  `document.querySelector('[role=dialog] .library-panel .item button[aria-label="${label}"]')`
+// a click picks a row; its actions are then on the panel
+const pickRow = async (row) => {
+  await js(`${row}.scrollIntoView({ block: 'center' })`)
+  await click(`${row}.querySelector('a')`)
+  await until(`${row} picked`, () =>
+    js(`${row}.classList.contains('picked') || null`),
   )
-const clickRow = async (row, label) => {
-  await pointAtRow(row)
-  await click(rowButton(row, label))
 }
+const clickRow = async (row, label) => {
+  await pickRow(row)
+  await click(panelButton(label))
+  if (label === 'rename') await until('the name field', () => js(TYPE_NAME))
+}
+const instrumentRow = (name) =>
+  `document.querySelector('#browser .instrument-entry a[data-name=${JSON.stringify(name)}]').closest('nav')`
+const loadInstrument = (name) => clickRow(instrumentRow(name), 'load')
+const fromPatch = (sid, cid) =>
+  js(
+    `(() => { const s = document.querySelector('#browser select[aria-label="pick from patch"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${sid}:${cid}'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  )
 // one action on the current row, the popup closed again after
 const currentAction = async (lib, label) => {
   await openLibrary(lib)
@@ -554,7 +566,7 @@ const currentAction = async (lib, label) => {
 const headerAction = async (lib, label) => {
   await openLibrary(lib)
   await click(
-    `document.querySelector('${lib} > nav .toolbar button[aria-label="${label}"]')`,
+    `document.querySelector('${lib} .library-actions button[aria-label="${label}"]')`,
   )
   await closeLibrary(lib)
 }
@@ -1055,65 +1067,25 @@ ok(
   // a hovered control's title moves to data-tip-title while its tooltip shows
   const BROWSE = `document.querySelector('button[title="${TITLE.browse}"], button[data-tip-title="${TITLE.browse}"]')`
   const BROWSER = `document.querySelector('#browser')`
-  const browserView = () =>
-    js(
-      `!${BROWSER} ? 'closed' : document.querySelector('#browser td.cell') ? 'patch' : 'instruments'`,
-    )
+  const browserView = () => js(`${BROWSER} ? 'open' : 'closed'`)
   const openBrowser = async () => {
     await click(BROWSE)
     await until('the browser', async () =>
-      (await browserView()) === 'instruments' ? true : null,
-    )
-  }
-  const toPatchView = async () => {
-    await click(browserTab('patch'))
-    await until('Copy from Patch', async () =>
-      (await browserView()) === 'patch' ? true : null,
+      (await browserView()) === 'open' ? true : null,
     )
   }
   await openBrowser()
   const before = await until('a saved state', content)
   await esc()
   assert.equal(await browserView(), 'closed', 'Escape closes the browser')
-  // nested: Copy from Patch goes first, the browser stays
   await openBrowser()
-  await toPatchView()
-  await esc()
-  assert.equal(
-    await browserView(),
-    'instruments',
-    'Escape on Copy from Patch closes it and leaves the browser open',
-  )
+  // focus in the browser's own select: Escape is still a cancel
+  await js(`document.querySelector('#browser .library-panel select').focus()`)
   await esc()
   assert.equal(
     await browserView(),
     'closed',
-    'a second Escape closes the browser',
-  )
-  // opened straight into Copy from Patch, the stack is the same
-  await openBrowser()
-  await toPatchView()
-  await click(`document.querySelector('#browser button[title="Close"]')`)
-  await until('the browser closed', async () =>
-    (await browserView()) === 'closed' ? true : null,
-  )
-  await click(BROWSE)
-  await until('the browser back on Copy from Patch', async () =>
-    (await browserView()) === 'patch' ? true : null,
-  )
-  await esc()
-  assert.equal(
-    await browserView(),
-    'instruments',
-    'reopened on Copy from Patch: Escape still closes Copy from Patch first',
-  )
-  // focus in the browser's own field: Escape is still a cancel
-  await js(`document.querySelector('#browser nav select').focus()`)
-  await esc()
-  assert.equal(
-    await browserView(),
-    'closed',
-    'Escape from the category field closes the browser',
+    'Escape from the select closes the browser',
   )
   await sleep(300)
   assert.equal(
@@ -1204,7 +1176,7 @@ ok(
     'Escape on the card adds nothing',
   )
   ok(
-    'Escape cancels the innermost popup: browser, Copy from Patch, shared card, tooltip; a popup takes it before a hold or a selection',
+    'Escape cancels the innermost popup: browser, shared card, tooltip; a popup takes it before a hold or a selection',
   )
 }
 
@@ -1400,9 +1372,7 @@ ok(
 {
   await open(null)
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
-  await click(
-    `document.querySelector('#browser .instrument-entry a[data-name="DX Piano 01"]')`,
-  )
+  await loadInstrument('DX Piano 01')
   await closeLibrary(INST_LIB)
   const cellName = () =>
     js(
@@ -1444,12 +1414,12 @@ ok(
   assert.equal(peaks.length, 4)
   for (const [i, y] of peaks.entries())
     assert.ok(y < 2, `operator ${i + 1} envelope peaks at the top, at y=${y}`)
-  // the Instrument bar names the cell and what is in it, and holds the instrument actions
+  // the Instrument bar names what is in the cell, not the cell, and holds the instrument actions
   assert.deepEqual(
     await js(
-      `[document.querySelector('nav.section-bar .cell-ref').textContent, document.querySelector('section.instrument nav.section-bar > select').selectedOptions[0].textContent]`,
+      `[document.querySelector('nav.section-bar .cell-ref')?.textContent ?? null, document.querySelector('section.instrument .bar-name').textContent]`,
     ),
-    ['scene A · voice 1', 'DX Piano 01'],
+    [null, 'DX Piano 01'],
   )
   assert.ok(
     await js(
@@ -1503,11 +1473,7 @@ ok(
     )
   const textButton = (t) =>
     `document.querySelector('section.instrument nav.section-bar .toolbar button[aria-label="${t}"]')`
-  assert.deepEqual(
-    await actions(),
-    ['save as…'],
-    'a clean sound offers only a copy',
-  )
+  assert.deepEqual(await actions(), [], 'a clean sound has nothing to save')
   await setTl4(60)
   await until('dirty', async () => (await cellName()) !== 'DX Piano 01' || null)
   assert.deepEqual(
@@ -1520,11 +1486,17 @@ ok(
     'reverted',
     async () => (await cellName()) === 'DX Piano 01' || null,
   )
-  assert.deepEqual(await actions(), ['save as…'])
+  assert.deepEqual(await actions(), [], 'nor does a reverted one')
+  await setTl4(60)
+  await until(
+    'dirty again for a copy',
+    async () => (await cellName()) !== 'DX Piano 01' || null,
+  )
   await js(
     `window.__asked = null; window.prompt = (_, d) => ((window.__asked = d), d)`,
   )
   await click(textButton('save as…'))
+  await until('the name field', () => js(TYPE_NAME))
   await until(
     'saved as a copy',
     async () => (await cellName()) === 'DX Piano 01 (2)' || null,
@@ -1534,7 +1506,7 @@ ok(
     'DX Piano 01 (2)',
     'save as… offers a free name',
   )
-  await setTl4(60)
+  await setTl4(61)
   await until(
     'the copy dirty',
     async () => (await cellName()) !== 'DX Piano 01 (2)' || null,
@@ -1549,7 +1521,7 @@ ok(
     'saved',
     async () => (await cellName()) === 'DX Piano 01 (2)' || null,
   )
-  assert.deepEqual(await actions(), ['save as…'])
+  assert.deepEqual(await actions(), [], 'saved: nothing to save')
   await setTl4(10)
   await click(textButton('save'))
   await until(
@@ -1563,15 +1535,14 @@ ok(
     async () => (await cellName()) !== 'DX Piano 01 (2)' || null,
   )
   await click(textButton('save as…'))
+  await until('the name field', () => js(TYPE_NAME))
   await until(
     'save as… takes the edit',
     async () => (await cellName()) === 'DX Piano 01 (3)' || null,
   )
   // a click in the Library loads the sound and leaves the Library open, to try the next one
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
-  await click(
-    `document.querySelector('#browser .instrument-entry a[data-name="DX Piano 01"]')`,
-  )
+  await loadInstrument('DX Piano 01')
   await until(
     'back on DX Piano 01',
     async () => (await cellName()) === 'DX Piano 01' || null,
@@ -1600,24 +1571,12 @@ ok(
       .map((b) => b.right),
     'every Patch action sits in the column of its Instrument twin',
   )
-  const [libraries, icons] = [...flat(patchBar), ...flat(instBar)].reduce(
-    ([t, i], b) => (b.text ? [[...t, b], i] : [t, [...i, b]]),
-    [[], []],
-  )
-  for (const b of icons)
+  for (const b of [...flat(patchBar), ...flat(instBar)])
     assert.deepEqual(
       [b.w, b.h, b.icon, b.text],
       [25, 25, [14, 14, 0, 0], ''],
       `${b.label}: a 25px box with a centred 14px drawn icon, no typed glyph`,
     )
-  assert.deepEqual(
-    libraries.map((b) => [b.label, b.text, b.h, b.w === libraries[0].w]),
-    [
-      ['patch library', 'Library', 25, true],
-      ['library', 'Library', 25, true],
-    ],
-    'each bar ends in a «Library» text button, one size in both',
-  )
   // ▶ holds one note and ⟳ loops an arpeggio; Escape, the button again, or another cell stops them
   const holdBtn = `document.querySelector('section.instrument button[aria-label="arpeggio"]')`
   const noteBtn = `document.querySelector('section.instrument button[aria-label="note"]')`
@@ -1679,9 +1638,7 @@ ok(
   )
   assert.equal(await tl4Value(), '77', 'the copy keeps the edits')
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
-  await click(
-    `document.querySelector('#browser .instrument-entry a[data-name="DX Piano 01"]')`,
-  )
+  await loadInstrument('DX Piano 01')
   await closeLibrary(INST_LIB)
   await until(
     'back on the factory sound',
@@ -1689,18 +1646,15 @@ ok(
   )
   assert.equal(await tl4Value(), factoryTl, 'the factory sound is untouched')
   // ⧉ on the open patch's Library row duplicates it under a free name
-  const patchSelect = `document.querySelector('section.patch nav.section-bar > select')`
-  const firstPid = await js(`${patchSelect}.value`)
+  const patchName = () =>
+    js(`document.querySelector('section.patch .bar-name').textContent`)
+  const firstPatch = await patchName()
   await currentAction(PATCH_LIB, 'duplicate')
   await until(
     'patch duplicated',
-    async () => (await js(`${patchSelect}.value`)) !== firstPid || null,
+    async () => (await patchName()) !== firstPatch || null,
   )
-  assert.equal(
-    await js(`${patchSelect}.selectedOptions[0].textContent`),
-    'Init (2)',
-    'the duplicate gets a free name',
-  )
+  assert.equal(await patchName(), 'Init (2)', 'the duplicate gets a free name')
   assert.equal(
     await cellName(),
     'DX Piano 01',
@@ -1723,9 +1677,11 @@ ok(
       (await js(`${gridCell(1, 1)}.textContent`)) === 'DX Piano 01 (*)' || null,
   )
   // the dropped-on cell is the one being edited now, so further edits go to the copy
-  assert.equal(
-    await js(`document.querySelector('nav.section-bar .cell-ref').textContent`),
-    'scene B · voice 2',
+  assert.deepEqual(
+    await js(
+      `[${gridCell(1, 1)}.classList.contains('active'), document.querySelectorAll('.instruments-matrix td.cell.active').length]`,
+    ),
+    [true, 1],
     'the drop selects the cell it landed on',
   )
   assert.equal(await tl4Value(), '66', 'B2 holds A1 with its edits')
@@ -1764,7 +1720,7 @@ ok(
         gridCell(2, 4),
       )
     ).includes(CELL_DRAG),
-    'the Instrument bar ⠿ starts a real drag carrying the cell',
+    'the Instrument bar ⧉ handle starts a real drag carrying the cell',
   )
   await until(
     'a real drop on C5',
@@ -1776,14 +1732,14 @@ ok(
     (
       await realDrag(`${gridCell(2, 4)}.querySelector('.grip')`, gridCell(3, 5))
     ).includes(CELL_DRAG),
-    'a cell ⠿ starts a real drag carrying the cell',
+    'a cell ⧉ handle starts a real drag carrying the cell',
   )
   await until(
     'a real drop on D6',
     async () =>
       (await js(`${gridCell(3, 5)}.textContent`)) === 'DX Piano 01 (*)' || null,
   )
-  // a cell's own ⠿ carries it the same way: onto another cell, or onto the Instrument bar
+  // a cell's own ⧉ handle carries it the same way: onto another cell, or onto the Instrument bar
   const dragCell = (from, to) =>
     js(
       `(() => { const dt = new DataTransfer(); const fire = (el, type) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt })); const grip = ${from}.querySelector('.grip'); grip.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); fire(grip, 'dragstart'); const to = ${to}; fire(to, 'dragover'); fire(to, 'drop'); const later = ${gridCell(3, 5)}; later.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: to })) })()`,
@@ -1799,7 +1755,7 @@ ok(
   assert.equal(
     await activeCells(),
     1,
-    'dragging a ⠿ does not start a range selection',
+    'dragging a ⧉ handle does not start a range selection',
   )
   await click(gridCell(3, 0))
   await dragCell(
@@ -1813,9 +1769,7 @@ ok(
   )
   assert.equal(await tl4Value(), '66', 'D1 got B2 with its edits')
   await click(gridCell(0, 0))
-  await js(
-    `(() => { const s = ${patchSelect}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(firstPid)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-  )
+  await js(OPEN_PATCH(firstPatch))
   // grid selection as in a spreadsheet: shift+click spans a rectangle, ctrl+click takes a cell out
   const cell = (sid, cid) =>
     `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
@@ -1926,7 +1880,7 @@ ok(
   await click(cell(3, 5))
   await click(cell(0, 0))
   assert.equal(await selected(), 'A1')
-  // a pick over unsaved edits asks nothing: the picker, the library and Copy from Patch; Ctrl+Z brings them back
+  // a pick over unsaved edits asks nothing: Enter and a click in the library, and Pick from patch; Ctrl+Z brings them back
   const tl4 = (v) =>
     js(
       `(() => { const r = document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '${v}'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
@@ -1949,9 +1903,7 @@ ok(
       async () => (await cellName()) === 'DX Piano 01 (*)' || null,
     )
   }
-  await js(
-    `(() => { const sel = document.querySelector('section.instrument nav.section-bar > select'); const other = [...sel.options].find((o) => !o.selected).value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, other); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-  )
+  await js(LOAD_INSTRUMENT('Trumpet'))
   await until(
     'the picked instrument',
     async () => !(await cellName()).startsWith('DX Piano 01') || null,
@@ -1970,11 +1922,7 @@ ok(
     'a library pick leaves the library open',
   )
   await backToEdited('a library pick')
-  await click(browserTab('patch'))
-  await until('the patch cells', () =>
-    js(`document.querySelectorAll('#browser td.cell').length || null`),
-  )
-  await js(`document.querySelectorAll('#browser td.cell')[5].click()`)
+  await fromPatch(0, 5)
   await until(
     'the copy from the patch',
     async () => (await cellName()) !== 'DX Piano 01 (*)' || null,
@@ -2183,9 +2131,7 @@ ok(
   }
   assert.equal((await loops()).all, 9, 'all eight and the picked one draw it')
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
-  await click(
-    `document.querySelector('#browser .instrument-entry a[data-name="Init"]')`,
-  )
+  await loadInstrument('Init')
   await closeLibrary(INST_LIB)
   await until(
     'Init in the active cell',
@@ -2224,9 +2170,7 @@ ok(
     'MIDI In',
   )
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
-  await click(
-    `document.querySelector('#browser .instrument-entry a[data-name="DX Piano 01"]')`,
-  )
+  await loadInstrument('DX Piano 01')
   await closeLibrary(INST_LIB)
   // a tap faster than the engine loads must not leave a key held
   await js(`window.__keys([0x90, 62, 100]); window.__keys([0x80, 62, 0])`)
@@ -2367,6 +2311,19 @@ ok(
     `document.querySelector('#browser .instrument-entry a[data-name="Init"]').focus()`,
   )
   assert.equal(await algorithmOf(60), 7, 'the library: the highlighted row')
+  const pickAl = async (n) => {
+    await closeLibrary(INST_LIB)
+    await pickAlgorithm(n)
+    await openLibrary(INST_LIB)
+    await pickRow(currentRow(INST_LIB))
+  }
+  await pickAl(5)
+  assert.equal(
+    await algorithmOf(60),
+    5,
+    'the library: the edited one plays its unsaved edits',
+  )
+  await pickAl(1)
   await closeLibrary(INST_LIB)
   assert.equal(await algorithmOf(60), 1, 'the library closed: the cell')
   ok(
@@ -2403,7 +2360,6 @@ ok(
 {
   await open(fixtureV15)
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
-  const CATEGORY = `document.querySelector('#browser nav select')`
   const names = () =>
     js(
       `[...document.querySelectorAll('#browser .instrument-entry a')].map((a) => a.textContent)`,
@@ -2412,93 +2368,108 @@ ok(
     .filter((e) => !e.system)
     .map((e) => e.name)
   await until('the library', async () => (await names()).length || null)
-  assert.equal(await js(`${CATEGORY}.value`), 'ALL')
-  assert.equal(
-    (await names()).length,
-    FACTORY_SOUNDS.length + mine.length,
-    'ALL lists every factory and user instrument',
-  )
-  const show = async (c) => {
-    await js(
-      `(() => { const s = ${CATEGORY}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(c)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+  const filters = () =>
+    js(
+      `[...document.querySelectorAll('#browser .categories button')].map((b) => [b.textContent, b.getAttribute('aria-pressed') === 'true'])`,
     )
-    await sleep(200)
+  const on = async () =>
+    (await filters()).filter(([, p]) => p).map(([name]) => name)
+  const toggle = async (c) => {
+    await click(
+      `[...document.querySelectorAll('#browser .categories button')].find((b) => b.textContent === ${JSON.stringify(c)})`,
+    )
     return (await names()).sort()
   }
-  const bass = FACTORY_JSON.filter((e) => e.category === 'BASS').map(
-    (e) => e.name,
+  const all = FACTORY_SOUNDS.length + mine.length
+  assert.deepEqual(await on(), ['ALL'])
+  const listed = await names()
+  assert.equal(
+    listed.length,
+    all,
+    'ALL lists every factory and user instrument',
   )
-  assert.equal(bass.length, 11)
   assert.deepEqual(
-    await show('BASS'),
-    bass.sort(),
-    'BASS lists its 11, no other',
+    listed,
+    [
+      'Init',
+      ...listed
+        .filter((n) => n !== 'Init')
+        .sort((a, b) => a.localeCompare(b, 'en', { numeric: true })),
+    ],
+    'Init, then one alphabetical list',
   )
-  assert.deepEqual(await show('USER'), mine.sort(), 'USER lists the user’s own')
-  const titles = () =>
-    js(
-      `[...document.querySelectorAll('#browser .instruments-list h4')].map((h) => h.textContent)`,
-    )
-  assert.deepEqual(
-    await titles(),
-    ['Your instruments'],
-    'USER: no group titles',
+  assert.equal(
+    await js(
+      `document.querySelectorAll('#browser .instruments-list h4').length`,
+    ),
+    0,
+    'not grouped by category',
   )
-  await show('BASS')
-  assert.deepEqual(await titles(), [], 'one category: no group titles')
-  assert.equal((await show('ALL')).length, FACTORY_SOUNDS.length + mine.length)
-  // the list and the groups, derived from the factory file in CATEGORIES order
+  // the toggles, derived from the factory file in CATEGORIES order
   const used = CATEGORIES.filter(
     (c) =>
       FACTORY_JSON.some((e) => e.category === c) ||
       (c === USER_CATEGORY && mine.length > 0),
   )
   assert.deepEqual(
-    await js(`[...${CATEGORY}.options].map((o) => o.value)`),
+    (await filters()).map(([name]) => name),
     ['ALL', ...used],
-    'the Category list: ALL and the categories something is in',
+    'a toggle for ALL and for each category something is in',
   )
   const skipped = CATEGORIES.filter((c) => !used.includes(c))
   assert.ok(skipped.includes('ARP'), 'fixture: ARP is empty')
-  const factoryGroups = [null, ...CATEGORIES]
-    .map((c) => [
-      c,
-      FACTORY_JSON.filter((e) => (e.category ?? null) === c)
-        .map((e) => e.name)
-        .sort(),
-    ])
-    .filter(([, names]) => names.length)
-  const shown = await js(`(() => {
-    const out = [[null, []]]
-    for (const el of document.querySelectorAll('#browser .instruments-list h4, #browser .instruments-list nav.instrument-entry a')) {
-      if (el.tagName === 'H4') out.push([el.textContent, []])
-      else out.at(-1)[1].push(el.textContent)
-    }
-    return out.map(([t, n]) => [t, n.sort()])
-  })()`)
+  const of = (c) =>
+    FACTORY_JSON.filter((e) => e.category === c).map((e) => e.name)
+  assert.equal(of('BASS').length, 11)
   assert.deepEqual(
-    shown,
-    [...factoryGroups, ['Your instruments', mine.sort()]],
-    'ALL: the uncategorized first and untitled, each category under its title in CATEGORIES order, the user’s own last',
-  )
-  // a title is a thin rule, not the bordered box: no taller than an entry row
-  const look = await js(`(() => {
-    const h = document.querySelector('#browser .instruments-list h4'), s = getComputedStyle(h)
-    const row = document.querySelector('#browser nav.instrument-entry').getBoundingClientRect().height
-    return { h: h.getBoundingClientRect().height, row, top: s.borderTopWidth, left: s.borderLeftWidth, bottom: s.borderBottomWidth }
-  })()`)
-  assert.ok(
-    look.h <= look.row,
-    `a group title is ${look.h} px tall, an entry row ${look.row} px`,
+    await toggle('BASS'),
+    of('BASS').sort(),
+    'BASS lists its 11, no other',
   )
   assert.deepEqual(
-    [look.top, look.left],
-    ['0px', '0px'],
-    'a group title has no box around it',
+    await toggle('KEYS'),
+    [...of('BASS'), ...of('KEYS')].sort(),
+    'KEYS too: both',
+  )
+  assert.deepEqual(await on(), ['BASS', 'KEYS'])
+  assert.deepEqual(
+    await js(
+      `[...document.querySelectorAll('#browser .instrument-entry.picked')].length`,
+    ),
+    1,
+    'one is picked, whatever the filter',
+  )
+  await toggle('BASS')
+  assert.deepEqual(await toggle('KEYS'), (await names()).sort())
+  assert.deepEqual(await on(), ['ALL'], 'the last one off is ALL again')
+  assert.deepEqual(
+    await toggle(USER_CATEGORY),
+    mine.sort(),
+    'USER lists the user’s own',
+  )
+  // a filter never hides what was just made, nor is it dropped for the user's own
+  await js(`window.prompt = () => 'Kept in view'`)
+  const create = () =>
+    click(
+      `document.querySelector('#browser .item button[aria-label="duplicate"]')`,
+    )
+  await create()
+  assert.deepEqual(await on(), [USER_CATEGORY])
+  await toggle(USER_CATEGORY)
+  await toggle('BASS')
+  await js(`window.prompt = () => 'Seen too'`)
+  await create()
+  assert.deepEqual(await on(), ['ALL'], 'the filter that would hide it goes')
+  assert.equal(
+    await js(
+      `document.querySelector('#browser .instrument-entry.picked > a').textContent`,
+    ),
+    'Seen too',
+    'the new one is picked',
   )
   await click(`document.querySelector('#browser button[title="Close"]')`)
   ok(
-    `Category: BASS lists its 11 factory instruments, USER the user’s own; ${skipped.join(' ')} not offered (empty); ALL in ${factoryGroups.length} groups under ${factoryGroups.length - 1} titles of ${look.h} px (rows ${look.row} px)`,
+    `Category: toggles add up (BASS 11, BASS and KEYS ${of('BASS').length + of('KEYS').length}), none on is ALL; one alphabetical list after Init; ${skipped.join(' ')} not offered (empty); a new instrument is always in view and picked`,
   )
 }
 
@@ -2518,41 +2489,34 @@ assert.equal(
 )
 ok('a version 15 save opens with its user instrument and the factory bank')
 
-// every row's ▶ is visible, and the row does not shift when its other buttons appear
-const ROW = (name) =>
-  `[...document.querySelectorAll('#browser nav.instrument-entry')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(name)})`
-const play = (name) => `${ROW(name)}.querySelector('button.preview')`
-const hidden = await js(
-  `[...document.querySelectorAll('#browser button.preview')].filter((b) => getComputedStyle(b).visibility !== 'visible' || b.getBoundingClientRect().width === 0).length`,
-)
-assert.equal(hidden, 0, `${hidden} ▶ buttons are not visible`)
-const widthBefore = await js(
-  `${ROW('SyncLead')}.querySelector('a').getBoundingClientRect().width`,
-)
-await hover(play('SyncLead'))
-assert.equal(
+// the panel's Preview plays the picked row; hovered, it is legible
+const play = `document.querySelector('#browser .library-panel button.preview')`
+const pickByName = async (name) => {
   await js(
-    `${ROW('SyncLead')}.querySelector('a').getBoundingClientRect().width`,
-  ),
-  widthBefore,
-  'the row keeps its width on hover',
-)
+    `(() => { const a = ${instrumentRow(name)}.querySelector('a'); a.scrollIntoView({ block: 'center' }); a.focus() })()`,
+  )
+  await until(`${name} on the panel`, () =>
+    js(
+      `document.querySelector('#browser .library-panel .item h3').textContent === ${JSON.stringify(name)} || null`,
+    ),
+  )
+}
+await pickByName('SyncLead')
+await hover(play)
 const look = await js(
-  `(() => { const s = getComputedStyle(${play('SyncLead')}); return [s.color, s.backgroundColor] })()`,
+  `(() => { const s = getComputedStyle(${play}); return [s.color, s.backgroundColor] })()`,
 )
 assert.notEqual(
   look[0],
   look[1],
   `the hovered ▶ is drawn in its own background colour: ${look}`,
 )
-ok(
-  `all ${rows.length} ▶ visible; hovered ▶ ${look[0]} on ${look[1]}; row width steady`,
-)
+ok(`hovered ▶ ${look[0]} on ${look[1]}`)
 
 // the tooltip: opaque, untinted, not clipped by the scrolling list, no native duplicate
 const tip = await until('the tooltip', () =>
   js(
-    `(() => { const t = document.querySelector('.tooltip-layer'); if (!t || getComputedStyle(t).visibility !== 'visible') return null; const s = getComputedStyle(t), r = t.getBoundingClientRect(); return { text: t.textContent, opacity: s.opacity, filter: s.filter, inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, native: ${play('SyncLead')}.getAttribute('title') } })()`,
+    `(() => { const t = document.querySelector('.tooltip-layer'); if (!t || getComputedStyle(t).visibility !== 'visible') return null; const s = getComputedStyle(t), r = t.getBoundingClientRect(); return { text: t.textContent, opacity: s.opacity, filter: s.filter, inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, native: ${play}.getAttribute('title') } })()`,
   ),
 )
 assert.deepEqual(tip, {
@@ -2567,7 +2531,7 @@ await until('the tooltip to close', () =>
   js(`!document.querySelector('.tooltip-layer')`),
 )
 assert.equal(
-  await js(`${play('SyncLead')}.getAttribute('title')`),
+  await js(`${play}.getAttribute('title')`),
   'Preview (emulated YM2612)',
   'the title comes back',
 )
@@ -2603,25 +2567,28 @@ ok(
 
 // ▶ turns into a steady ■ from the click until its sample ends, moves to the next one played, and a click on ■ stops
 await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
-const playing = `[...document.querySelectorAll('#browser button.preview.playing')].map((b) => b.closest('nav').querySelector('a').textContent)`
-const glyph = (name) => js(`${play(name)}.getAttribute('aria-label')`)
-await click(play('SyncLead'))
+const playing = `[...document.querySelectorAll('#browser button.preview.playing')].map((b) => b.closest('section').querySelector('h3').textContent)`
+const glyph = () => js(`${play}.getAttribute('aria-label')`)
+await pickByName('SyncLead')
+await click(play)
 assert.deepEqual(await js(playing), ['SyncLead'], '■ from the click')
-assert.equal(await glyph('SyncLead'), 'stop')
+assert.equal(await glyph(), 'stop')
 assert.equal(
-  await js(`getComputedStyle(${play('SyncLead')}).animationName`),
+  await js(`getComputedStyle(${play}).animationName`),
   'none',
   'steady, no blink',
 )
 await sleep(300)
-await click(play('SyncLead'))
+await click(play)
 assert.deepEqual(await js(playing), [], 'a click on ■ stops')
-assert.equal(await glyph('SyncLead'), 'play')
+assert.equal(await glyph(), 'play')
 await sleep(300)
 assert.deepEqual(await js(playing), [], 'stays stopped')
-await click(play('SyncLead'))
+await click(play)
 await sleep(500)
-await click(play('Chimes B'))
+await pickByName('Chimes B')
+assert.deepEqual(await js(playing), [], 'another row: its own ▶')
+await click(play)
 assert.deepEqual(
   await until('Chimes B to take over', () =>
     js(playing).then((p) => p[0] === 'Chimes B' && p),
@@ -2958,7 +2925,7 @@ ok(
     )
     assert.equal(
       await notice(),
-      'already in your library: Pasted Bell×',
+      'already in your library: Pasted Bell',
       'a reused instrument is reported as such',
     )
 
@@ -2988,7 +2955,7 @@ ok(
         null,
     )
     assert.equal(await libSize(), n0 + 2)
-    assert.equal(await notice(), 'Imported: File Lead×')
+    assert.equal(await notice(), 'Imported: File Lead')
 
     const broken = join(work, 'broken.tfi')
     writeFileSync(broken, Buffer.from([1, 2, 3]))
@@ -3416,7 +3383,7 @@ ok(
     const box = (what, els, w, h) => { for (const e of els.filter(shown)) { count('boxes'); const r = R(e); if ((w !== undefined && Math.abs(r.width - w) > 0.5) || Math.abs(r.height - h) > 0.5) bad.push(what + ': ' + name(e) + ' is ' + r.width.toFixed(1) + 'x' + r.height.toFixed(1) + ', not ' + (w ?? '*') + 'x' + h) } }
     const q = (s, root = document) => [...root.querySelectorAll(s)]
     // Editor
-    for (const n of q('nav.section-bar')) row('section bar', q(':scope > span, :scope > span .grip svg, :scope > select, .toolbar button', n))
+    for (const n of q('nav.section-bar')) row('section bar', q(':scope > span, :scope > .grip svg, .toolbar button', n))
     for (const c of q('.slider, .dropdown')) { const l = c.querySelector(':scope > label'), k = c.querySelector('select, input'); row('control ' + l.textContent.trim(), [l, k]) }
     for (const s of q('.slider')) { count('values'); const i = R(s.querySelector('input')), v = ink(s.querySelector('span')); const d = v.left + v.width / 2 - (i.left + i.width / 2); if (Math.abs(d) > TOL) bad.push('slider ' + s.querySelector('label').textContent.trim() + ': value text ' + d.toFixed(1) + 'px off its track centre') }
     column('section titles and subheads', [...q('section.panel nav.section-bar > span:first-child'), ...q('section.panel h4.subhead')])
@@ -3428,10 +3395,10 @@ ok(
       const off = [r.top - Math.min(...s.map((x) => x.top)), r.height - 93, r.right - e[0].right]
       if (off.some((d) => Math.abs(d) > TOL)) bad.push('the algorithm does not line up with the sliders around it: top, height, right off by ' + off.map((d) => d.toFixed(1)))
     }
-    column('Patch and Instrument pickers', q('nav.section-bar > select'))
+    column('space from title to name', q('nav.section-bar > .bar-name'), (e) => R(e).left - R(e.previousElementSibling).right)
     for (const a of q('.modulation .axis')) column('bind row under its picker', [a.querySelector('.dropdown select'), a.querySelector('.bind-row')], (e) => R(e).left)
-    box('toolbar action', q('.toolbar button:not(.text):not(.x-button)'), H, H)
-    box('picker', q('.slider input, .dropdown select, nav.section-bar > select, nav.midi .field select'), undefined, H)
+    box('toolbar action', q('.toolbar button:not(.text):not(.x-button)').filter((e) => !e.closest('.library-panel')), H, H)
+    box('picker', q('.slider input, .dropdown select, nav.midi .field select'), undefined, H)
     // header: 56px, one centre line, areas centred on the page column, nothing wraps or spills
     for (const h of q('.app-header')) {
       count('headers')
@@ -3446,9 +3413,10 @@ ok(
       for (const e of items) { const r = R(e); if (r.left < hr.left - TOL || r.right > hr.right + TOL) bad.push('spills out of the header: ' + name(e)) }
     }
     // instrument browser
-    for (const n of q('#browser > nav, #patch-library > nav')) row('browser header', q('.field select, :scope > button, .browser-tabs a, .paste-link > *, .toolbar button', n))
-    for (const n of q('#browser nav.instrument-entry, #patch-library nav.instrument-entry')) row('browser entry', [n.querySelector('a'), ...q('.toolbar button', n)])
-    box('browser controls', q('#browser > nav select, #browser > nav input, #browser > nav .text, #patch-library > nav .text'), undefined, 30)
+    for (const n of q('#browser > nav, #patch-library > nav')) row('browser header', q('.browser-tabs a', n))
+    for (const n of q('#browser nav.instrument-entry, #patch-library nav.instrument-entry')) row('browser entry', q(':scope > *', n))
+    box('library panel', q('.library-panel :is(.toolbar button, select)'), undefined, 30)
+    for (const p of q('.library-panel')) { column('library panel left', q('h3, .toolbar button:nth-child(2), .toolbar .wide', p).filter((e) => R(e).width > 200), (e) => R(e).left) }
     // System
     for (const s of q('.bank-slot')) row('bank position', q(':scope > .pos, :scope > select, :scope > button', s))
     box('bank action', q('.bank-slot > button'), H, H)
@@ -3522,7 +3490,7 @@ ok(
     columns: 34,
     boxes: 1080,
     values: 490,
-    scrollers: 2000,
+    scrollers: 1700,
   }))
     assert.ok(
       (tally[k] ?? 0) >= min,
@@ -3549,10 +3517,10 @@ ok(
   )
   await click(`document.querySelectorAll('.instruments-matrix td.cell')[4]`)
   await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
-  const entry = `document.querySelector('#browser nav.instrument-entry')`
+  const panel = `document.querySelector('#browser .library-panel')`
   for (const n of [1, 2])
-    await still(`the browser's ▶ (${n})`, entry, 'a, button', () =>
-      click(`${entry}.querySelector('button.preview')`),
+    await still(`the browser's ▶ (${n})`, panel, 'h3, button', () =>
+      click(`${panel}.querySelector('button.preview')`),
     )
   await click(`document.querySelector('#browser button[title="Close"]')`)
   await toView('System')
@@ -4753,10 +4721,7 @@ ok(
   await until('the saved entry listed under its cut name', () =>
     js(`!!${row} || null`),
   )
-  await pointAtRow(row)
-  await click(
-    `${row}.querySelector('button[title="${TITLE.shareLibraryEntry}"]')`,
-  )
+  await clickRow(row, 'share link')
   const text = await until('the link notice', () =>
     js(
       `[...document.querySelectorAll('.say-notice')].map((e) => e.textContent).join(' ') || null`,
@@ -4854,9 +4819,7 @@ ok(
       '',
       'the link leaves the address bar at once',
     )
-    const before = await js(
-      `document.querySelector('section.patch nav.section-bar > select').options.length`,
-    )
+    const before = Object.keys((await saved())?.patches ?? { one: 0 }).length
     await click(`document.querySelector('.patch-card .card-actions .primary')`)
     await until('the card closed', () =>
       js(`!document.querySelector('.patch-card') || null`),
@@ -4919,9 +4882,7 @@ ok(
     `document.querySelectorAll('.instruments-matrix td.scene')[${sid}].querySelector('button')`
   const shareTitle = async () => {
     await openLibrary(PATCH_LIB)
-    const t = await js(
-      `${rowButton(currentRow(PATCH_LIB), 'share link')}.title`,
-    )
+    const t = await js(`${panelButton('share link')}.title`)
     await closeLibrary(PATCH_LIB)
     return t
   }
@@ -5176,26 +5137,27 @@ ok(
   )
 }
 
-// Patch Library: the bar keeps the picker, LIVE and «Library»; the popup creates, renames, switches
+// Patch Library: the bar keeps the name, LIVE and «Library»; the popup creates, renames, switches
 // and deletes (by name, moving to the neighbour first, never the last one), and stays open on a pick
 {
   await open(null)
   const names = () =>
     js(
-      `[...document.querySelector('nav.section-bar select').options].map((o) => o.text)`,
+      `[...document.querySelectorAll('#patch-library nav.instrument-entry a')].map((a) => a.textContent)`,
     )
   const current = () =>
-    js(
-      `(() => { const s = document.querySelector('nav.section-bar select'); return s.options[s.selectedIndex].text })()`,
-    )
+    js(`document.querySelector('section.patch .bar-name').textContent`)
   const stored = async () =>
     Object.values(
       JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)).patches,
     ).map((p) => p.name)
   const row = (name) =>
     `[...document.querySelectorAll('#patch-library nav.instrument-entry')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(name)})`
-  const DEL = (name) => rowButton(row(name), 'delete')
-  const NEW = `document.querySelector('#patch-library > nav .toolbar button[aria-label="new"]')`
+  const canDelete = async (name) => {
+    await pickRow(row(name))
+    return js(`!${panelButton('delete')}.disabled`)
+  }
+  const NEW = `document.querySelector('#patch-library .library-actions button[aria-label="new"]')`
   assert.deepEqual(
     await js(
       `[...document.querySelectorAll('section.patch nav.section-bar button')].map((b) => b.getAttribute('aria-label'))`,
@@ -5212,18 +5174,19 @@ ok(
   )
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('#patch-library > nav .toolbar button')].map((b) => b.getAttribute('aria-label') ?? b.title)`,
+      `[...document.querySelectorAll('#patch-library .library-actions button')].map((b) => b.getAttribute('aria-label') ?? b.title)`,
     ),
     ['new', 'import'],
-    'the header holds what acts on no row',
+    'the Library section holds what acts on no row',
   )
   const only = (await names())[0]
   assert.equal((await names()).length, 1, 'a fresh editor has one patch')
   assert.deepEqual(
     await js(
-      `[...${row(only)}.querySelectorAll('button')].map((b) => [b.getAttribute('aria-label'), b.disabled])`,
+      `[...document.querySelectorAll('#patch-library .item button')].map((b) => [b.getAttribute('aria-label'), b.disabled])`,
     ),
     [
+      ['load', false],
       ['rename', false],
       ['duplicate', false],
       ['export', false],
@@ -5231,7 +5194,7 @@ ok(
       ['share link', false],
       ['delete', true],
     ],
-    'every patch action on its row; the last patch cannot be deleted',
+    'every patch action on the panel; the last patch cannot be deleted',
   )
   await js(`window.prompt = () => 'Second'`)
   await click(NEW)
@@ -5240,10 +5203,7 @@ ok(
   assert.deepEqual(await names(), [only, 'Second', 'Third'])
   assert.equal(await current(), 'Third', 'a new patch is the one playing')
   assert.ok(await isOpen(PATCH_LIB), 'new leaves the Library open')
-  assert.ok(
-    !(await js(`${DEL('Third')}.disabled`)),
-    'enabled with more than one patch',
-  )
+  assert.ok(await canDelete('Third'), 'enabled with more than one patch')
   // a row acts on its own patch, not on the one playing
   await js(`window.prompt = () => 'Second B'`)
   await clickRow(row('Second'), 'rename')
@@ -5267,14 +5227,16 @@ ok(
   await clickRow(row('Third'), 'delete')
   assert.deepEqual(await names(), [only, 'Second B'])
   assert.equal(await current(), 'Second B', 'moves to the previous patch')
-  // a click on a row switches to it and closes the Library; row actions leave it open
-  assert.ok(await isOpen(PATCH_LIB), 'row actions leave the Library open')
-  await click(`${row(only)}.querySelector('a')`)
-  await until('switched by a click', async () =>
+  // a click only picks; Open switches to it and closes the Library; the other actions leave it open
+  assert.ok(await isOpen(PATCH_LIB), 'the actions leave the Library open')
+  await pickRow(row(only))
+  assert.equal(await current(), 'Second B', 'a click only picks')
+  await click(panelButton('load'))
+  await until('switched by Open', async () =>
     (await current()) === only ? true : null,
   )
   await until(
-    'a pick closes the Library',
+    'Open closes the Library',
     async () => !(await isOpen(PATCH_LIB)) || null,
   )
   await openLibrary(PATCH_LIB)
@@ -5288,10 +5250,7 @@ ok(
     }),
     ['Second B'],
   )
-  assert.ok(
-    await js(`${DEL('Second B')}.disabled`),
-    'disabled again at one patch',
-  )
+  assert.ok(!(await canDelete('Second B')), 'disabled again at one patch')
   // deleting a patch that is not playing keeps the one playing
   await js(`window.prompt = () => 'Fourth'`)
   await click(NEW)
@@ -5327,12 +5286,12 @@ ok(
     async () => !(await isOpen(PATCH_LIB)) || null,
   )
   ok(
-    'Patch Library: the bar keeps picker, LIVE and Library; new, rename, delete act on their row (confirm by name, cancel keeps it, neighbour, last one stays), a pick switches and closes it, row actions keep it open, patch kits there, Escape closes',
+    'Patch Library: the bar keeps the name, LIVE and Library; rename and delete act on the picked patch (confirm by name, cancel keeps it, neighbour, last one stays), a click only picks, Open switches and closes it, the other actions keep it open, patch kits there, Escape closes',
   )
 }
 
-// Instrument Library: a pick loads the sound and the popup stays open, to try one after another
-// while something plays; ↑/↓ on the closed picker change the sound live; Escape closes
+// Instrument Library: Load puts the sound in the cell and the popup stays open, to try one after another
+// while something plays; Escape closes
 {
   await open(null)
   const cellName = () =>
@@ -5341,18 +5300,23 @@ ok(
     )
   const entry = (name) =>
     `document.querySelector('#browser .instrument-entry a[data-name=${JSON.stringify(name)}]')`
+  const row = (name) =>
+    `[...document.querySelectorAll('#browser nav.instrument-entry')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(name)})`
   const currentName = () =>
     js(`${currentRow(INST_LIB)}?.querySelector('a').textContent ?? null`)
   await openLibrary(INST_LIB)
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('#browser > nav .toolbar button')].map((b) => b.getAttribute('aria-label') ?? b.title)`,
+      `[...document.querySelectorAll('#browser .library-actions .toolbar button')].map((b) => b.getAttribute('aria-label') ?? b.title)`,
     ),
-    ['new', 'import', 'export library'],
-    'the header holds what acts on no row',
+    ['import', 'export library'],
+    'the last section holds what acts on no row',
   )
   for (const name of ['DX Piano 01', 'SyncLead', 'Init']) {
-    await click(entry(name))
+    const was = await cellName()
+    await pickRow(row(name))
+    assert.equal(await cellName(), was, 'a click only picks')
+    await click(panelButton('load'))
     await until(
       `${name} in the cell`,
       async () => (await cellName()) === name || null,
@@ -5362,18 +5326,16 @@ ok(
   }
   assert.deepEqual(
     await js(
-      `[...${currentRow(INST_LIB)}.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))`,
+      `[...document.querySelectorAll('#browser .item .toolbar button')].map((b) => b.getAttribute('aria-label'))`,
     ),
-    ['play', 'rename', 'duplicate', 'export', 'daw clip', 'share link'],
-    'every instrument action on its row',
+    ['load', 'play', 'rename', 'duplicate', 'export', 'daw clip', 'share link'],
+    'every instrument action on the panel',
   )
   // a row that is not the edited sound acts on its library entry; the cell keeps its sound
   const libraryNames = () =>
     js(
       `[...document.querySelectorAll('#browser .instrument-entry a')].map((a) => a.textContent)`,
     )
-  const row = (name) =>
-    `[...document.querySelectorAll('#browser nav.instrument-entry')].find((n) => n.querySelector('a').textContent === ${JSON.stringify(name)})`
   await js(`window.prompt = (_, d) => d`)
   await clickRow(row('SyncLead'), 'duplicate')
   await until(
@@ -5405,16 +5367,16 @@ ok(
     ),
   )
   await cdp('Browser.setDownloadBehavior', { behavior: 'default' })
-  // ✚ in the header: a new instrument the selected cell then plays, the Library still open
+  // one of the user's own to work on: a copy of Init, loaded
   await js(`window.prompt = () => 'Fresh One'`)
-  await click(
-    `document.querySelector('#browser > nav .toolbar button[aria-label="new"]')`,
-  )
+  await clickRow(row('Init'), 'duplicate')
+  await until('the copy listed', () => js(`!!${row('Fresh One')} || null`))
+  await clickRow(row('Fresh One'), 'load')
   await until(
-    'the new instrument in the cell',
+    'the copy in the cell',
     async () => (await cellName()) === 'Fresh One' || null,
   )
-  assert.ok(await isOpen(INST_LIB), 'new leaves the Library open')
+  assert.ok(await isOpen(INST_LIB), 'the Library still open')
   // ⧉ on the edited sound's row copies the saved instrument, never the cell's unsaved edits
   const setTl = (v) =>
     js(
@@ -5424,6 +5386,24 @@ ok(
   await until(
     'Fresh One edited',
     async () => (await cellName()) !== 'Fresh One' || null,
+  )
+  await until('its row marked as edited', () =>
+    js(`${currentRow(INST_LIB)}.classList.contains('edited') || null`),
+  )
+  assert.equal(
+    await js(
+      `document.querySelectorAll('#browser nav.instrument-entry.edited').length`,
+    ),
+    1,
+    'no other row is',
+  )
+  await pickRow(currentRow(INST_LIB))
+  assert.match(
+    await js(
+      `document.querySelector('#browser .edited-note')?.textContent ?? ''`,
+    ),
+    /^Edited in A1$/,
+    'the panel says where',
   )
   await js(`window.prompt = (_, d) => d`)
   await clickRow(currentRow(INST_LIB), 'duplicate')
@@ -5483,59 +5463,40 @@ ok(
     async () => (await cellName()) === 'SyncLead' || null,
   )
   await openLibrary(INST_LIB)
-  await click(
-    `document.querySelector('#browser .browser-tabs a[data-tab="patch"]')`,
-  )
-  await click(`document.querySelectorAll('#browser td.cell')[0]`)
-  assert.ok(await isOpen(INST_LIB), 'Copy from Patch leaves it open too')
-  const pressEscape = async () => {
-    for (const type of ['keyDown', 'keyUp'])
-      await cdp('Input.dispatchKeyEvent', {
-        type,
-        key: 'Escape',
-        code: 'Escape',
-        windowsVirtualKeyCode: 27,
-      })
-  }
-  await pressEscape()
+  // a cell of the patch, from the dropdown: its sound in the selected cell, its instrument picked
+  await loadInstrument('Harp')
+  await fromPatch(3, 5)
   await until(
-    'Escape back on Instruments',
-    async () => (await activeTab()) === 'instruments' || null,
+    'D6 in the cell',
+    async () => (await cellName()) === 'Init' || null,
   )
-  assert.ok(await isOpen(INST_LIB), 'the first Escape only leaves the tab')
-  await pressEscape()
-  await until('Escape closes it', async () => !(await isOpen(INST_LIB)) || null)
-  // the picker groups the factory by category, yours last, and ↓ on it changes the sound
-  const PICKER = `document.querySelector('section.instrument nav.section-bar > select')`
-  const groups = await js(
-    `[...${PICKER}.querySelectorAll('optgroup')].map((g) => g.label)`,
+  assert.ok(await isOpen(INST_LIB), 'Pick from patch leaves it open too')
+  assert.equal(
+    await js(`document.querySelector('#browser .item h3').textContent`),
+    'Init',
+    'and its instrument is the picked one',
   )
-  assert.ok(groups.length > 1, `grouped by category: ${groups}`)
-  await js(`${PICKER}.focus()`)
-  const before = await js(`${PICKER}.selectedIndex`)
+  assert.deepEqual(
+    await js(
+      `(() => { const s = document.querySelector('#browser select[aria-label="pick from patch"]'); return [s.value, s.selectedOptions[0].textContent, [...s.querySelectorAll('optgroup')].map((g) => g.label + ' ' + g.children.length)] })()`,
+    ),
+    ['', 'Pick from patch', ['A', 'B', 'C', 'D'].map((l) => `Scene ${l} 6`)],
+    'it lists the 24 cells and goes back to its label',
+  )
   for (const type of ['keyDown', 'keyUp'])
     await cdp('Input.dispatchKeyEvent', {
       type,
-      key: 'ArrowDown',
-      code: 'ArrowDown',
-      windowsVirtualKeyCode: 40,
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
     })
-  const after = await until('↓ moves the picker', async () => {
-    const i = await js(`${PICKER}.selectedIndex`)
-    return i !== before ? i : null
-  })
-  assert.equal(after, before + 1, 'one step down')
-  assert.equal(
-    await cellName(),
-    await js(`${PICKER}.selectedOptions[0].textContent`),
-    'the cell plays the instrument ↓ picked',
-  )
+  await until('Escape closes it', async () => !(await isOpen(INST_LIB)) || null)
   ok(
-    'Instrument Library: a pick loads the sound and stays open (three in a row, Copy from Patch too), its row marked and holding every instrument action; another row duplicates, renames and exports its own entry; ✚ makes one the cell plays; Escape goes back to Instruments, then closes; the picker is grouped by category and ↓ changes the sound live',
+    'Instrument Library: a click only picks, Load loads the sound and stays open (three in a row, Pick from patch too), its row marked, every instrument action on the panel; another row duplicates, renames and exports its own entry; Escape closes',
   )
 }
 
-// a double click in the Instrument Library sends the module what one click sends, nothing twice
+// a double click in the Instrument Library sends the module what Load sends, nothing twice
 {
   const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `(() => {
@@ -5567,20 +5528,20 @@ ok(
     return js('window.__sent')
   }
   await openLibrary(INST_LIB)
-  const once = await sentBy(() => click(entry('SyncLead')))
-  assert.ok(once.length > 0, 'fixture: a pick reaches the module')
-  await sentBy(() => click(entry('Init')))
+  const once = await sentBy(() => loadInstrument('SyncLead'))
+  assert.ok(once.length > 0, 'fixture: a load reaches the module')
+  await sentBy(() => loadInstrument('Init'))
   const twice = await sentBy(async () => {
     await js(`${entry('SyncLead')}.scrollIntoView({ block: 'center' })`)
     await doubleClick(entry('SyncLead'))
   })
-  assert.deepEqual(twice, once, 'a double click sends what one click sends')
+  assert.deepEqual(twice, once, 'a double click sends what Load sends')
   assert.ok(!(await isOpen(INST_LIB)), 'and closes the Library')
   await cdp('Page.removeScriptToEvaluateOnNewDocument', {
     identifier: fake.identifier,
   })
   ok(
-    `Instrument Library double click: ${once.length} MIDI messages, the same as one click, and the Library closes`,
+    `Instrument Library double click: ${once.length} MIDI messages, the same as Load, and the Library closes`,
   )
 }
 
@@ -5590,7 +5551,7 @@ ok(
   await open(null)
   await openLibrary(INST_LIB)
   await js(`window.prompt = () => 'Mine'`)
-  await headerAction(INST_LIB, 'new')
+  await currentAction(INST_LIB, 'duplicate')
   await until(
     'Mine in the library',
     async () =>
@@ -5616,12 +5577,7 @@ ok(
   const libSize = await js(
     `Object.keys(JSON.parse(localStorage.getItem(${SK.lastState})).library).length`,
   )
-  const onPatch = await sweep()
-  assert.deepEqual(
-    onPatch.map(([label]) => label),
-    ['instrument'],
-    'the Patch page has one: the Instrument bar',
-  )
+  assert.deepEqual(await sweep(), [], 'none in the editor: the library picks')
   await cdp('Page.navigate', { url: `${ORIGIN}/system#admin` })
   await until('the bank panel', () =>
     js(`document.querySelectorAll('.bank-slot').length || null`),
@@ -5629,18 +5585,18 @@ ok(
   await unfold()
   const slots = await js(`document.querySelectorAll('.bank-slot').length`)
   // the editor stays mounted, hidden, beside the System page
-  const onSystem = (await sweep()).filter(([label]) => label !== 'instrument')
+  const onSystem = await sweep()
   assert.deepEqual(
     onSystem.map(([label]) => label),
     Array.from({ length: slots }, (_, i) => `Bank position ${i + 1}`),
     'the System page has one per bank slot',
   )
-  for (const [, n, bad] of [...onPatch, ...onSystem]) {
+  for (const [, n, bad] of onSystem) {
     assert.equal(n, libSize, 'every library instrument is listed')
     assert.deepEqual(bad, [], 'each sits in its category group')
   }
   ok(
-    `instrument selects: ${onPatch.length + onSystem.length} (bar + ${slots} bank slots), all grouped by category, yours last`,
+    `instrument selects: none in the editor, ${slots} bank slots, all grouped by category, yours last`,
   )
 }
 
@@ -5730,9 +5686,7 @@ ok(
     )
 
   // a cell with unsaved edits exports as one .dmp that reads back to exactly that sound
-  await js(
-    `(() => { const s = document.querySelector('section.instrument nav.section-bar > select'); const v = [...s.options].find((o) => o.textContent === 'Sample tfi').value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, v); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-  )
+  await js(LOAD_INSTRUMENT('Sample tfi'))
   await js(
     `(() => { const r = document.querySelectorAll('.channel .operator')[1].querySelectorAll('input[type=range]')[2]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '44'); r.dispatchEvent(new Event('input', { bubbles: true })) })()`,
   )
@@ -6112,14 +6066,8 @@ ok(
   const cells = after.patches[after.pid].scenes
   assert.equal(cells[2].channels[3].origin, added[0].id)
   assert.equal(cells[3].channels[5].origin, added[0].id)
-  assert.ok(
-    await js(
-      `[...document.querySelector('section.instrument nav.section-bar > select').options].some((o) => o.textContent === 'Sample tfi (2)')`,
-    ),
-    'the new sound is in the instrument list',
-  )
   await cdp('Page.setInterceptFileChooserDialog', { enabled: false })
-  // two cells: the picker loads into both, then names what they share; an edit lands in both
+  // two cells: a pick loads into both, then the bar names what they share; an edit lands in both
   const pickCell = async (sid, cid, modifiers) => {
     const { x, y } = await js(
       `(() => { const c = document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]; c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 } })()`,
@@ -6150,14 +6098,12 @@ ok(
   await js(`window.confirm = () => true`)
   await pickCell(1, 1, 0)
   await pickCell(2, 2, 2)
-  const picker = `document.querySelector('section.instrument nav.section-bar > select')`
-  const pickerText = () => js(`${picker}.selectedOptions[0]?.textContent`)
+  const barName = () =>
+    js(`document.querySelector('section.instrument .bar-name').textContent`)
   await until('two cells selected', async () =>
     (await saved()).selection.length === 2 ? true : null,
   )
-  await js(
-    `(() => { const s = ${picker}; const v = [...s.options].find((o) => o.textContent === 'DX Piano 01').value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, v); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-  )
+  await js(LOAD_INSTRUMENT('DX Piano 01'))
   const both = async () => {
     const s = await saved()
     return [
@@ -6173,7 +6119,7 @@ ok(
       ) || null,
   )
   assert.equal(
-    await pickerText(),
+    await barName(),
     'DX Piano 01',
     'two cells from one instrument show its name, not —',
   )
@@ -6192,7 +6138,7 @@ ok(
       : null
   })
   await pickCell(3, 4, 2)
-  assert.equal(await pickerText(), '—', 'a mix of instruments shows —')
+  assert.equal(await barName(), '—', 'a mix of instruments shows —')
   await pickCell(0, 0, 0)
   // Ctrl+C copies the edited cell, unsaved edits included; Ctrl+V fills every selected cell
   const cell = (s, sid, cid) => s.patches[s.pid].scenes[sid].channels[cid]
@@ -6249,7 +6195,7 @@ ok(
     [{ sid: 0, cid: 4 }],
     'Escape keeps the last cell clicked',
   )
-  // the edited cell's scene row is tinted and its scene letter and voice number lit (in the primary colour, not bold), nothing else
+  // the edited cell's scene letter and voice number are lit (in the primary colour, not bold), nothing else
   assert.match(THEME.primary, /^#[0-9a-f]{6}$/i, 'primary as #rrggbb')
   const PRIMARY_RGB = `rgb(${THEME.primary
     .slice(1)
@@ -6269,6 +6215,32 @@ ok(
     },
     'scene A and voice 5 are lit for the cell A5',
   )
+  assert.equal(
+    await js(
+      `new Set([...document.querySelectorAll('.instruments-matrix td.cell:not(.active)')].map((c) => getComputedStyle(c).backgroundColor)).size`,
+    ),
+    1,
+    'no other cell of its scene is coloured',
+  )
+  // one button steps a voice through muted, 1, 2 and both (the outputs that are on, in brackets),
+  // and a muted voice's controls are not dimmed
+  const outs = () =>
+    js(
+      `(() => { const b = document.querySelectorAll('.stereo')[4]; return [...b.childNodes].map((n) => n.className === 'on' ? '[' + n.textContent + ']' : n.textContent).join('') + ' ' + getComputedStyle(document.querySelector('.channel')).opacity })()`,
+    )
+  const steps = [await outs()]
+  for (let i = 0; i < 4; i++) {
+    await click(`document.querySelectorAll('.stereo')[4]`)
+    await sleep(100)
+    steps.push(await outs())
+  }
+  assert.deepEqual(steps, [
+    '[1][2] 1',
+    'muted 1',
+    '[1]2 1',
+    '1[2] 1',
+    '[1][2] 1',
+  ])
   // double-clicking a scene letter selects its six cells, a voice number its four; Ctrl adds
   const letter = (sid) =>
     `document.querySelectorAll('.instruments-matrix td.scene')[${sid}]`
@@ -6309,12 +6281,8 @@ ok(
   await clickLetter(1, 0)
   await clickLetter(3, 2)
   const beforePick = await saved()
-  const pickName = await js(
-    `[...${picker}.options].map((o) => o.textContent).find((n) => n !== '—' && !n.includes('DX Piano 01'))`,
-  )
-  await js(
-    `(() => { const s = ${picker}; const v = [...s.options].find((o) => o.textContent === ${JSON.stringify(pickName)}).value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, v); s.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-  )
+  const pickName = 'Harp'
+  await js(LOAD_INSTRUMENT(pickName))
   const afterPick = await until('scenes B and D loaded', async () => {
     const s = await saved()
     return [...rowOf(s, 1), ...rowOf(s, 3)].every(
@@ -6332,9 +6300,9 @@ ok(
     assert.deepEqual(
       rowOf(afterPick, sid),
       rowOf(beforePick, sid),
-      `the picker leaves scene ${'ABCD'[sid]} alone`,
+      `the pick leaves scene ${'ABCD'[sid]} alone`,
     )
-  // a cell's ⠿ dropped on a scene letter fills that scene, unsaved edits and all
+  // a cell's ⧉ handle dropped on a scene letter fills that scene, unsaved edits and all
   const dropOnLetter = async (from, sid, check) => {
     await js(
       `(() => { const dt = new DataTransfer(); window.__dt = dt; const fire = (el, type) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt })); const grip = document.querySelectorAll('.instruments-matrix tbody tr')[${from[0]}].querySelectorAll('td.cell')[${from[1]}].querySelector('.grip'); fire(grip, 'dragstart'); fire(${letter(sid)}.querySelector('button'), 'dragover') })()`,
@@ -6426,13 +6394,13 @@ ok(
   // in a field that takes text, Ctrl+V is the field's
   await pickCell(0, 0, 0)
   const a1Before = JSON.stringify(cell(await saved(), 0, 0))
-  await js(`${picker}.focus()`)
+  await js(`document.querySelector('.modulation .dropdown select').focus()`)
   await ctrl('v')
   await sleep(300)
   assert.equal(
     JSON.stringify(cell(await saved(), 0, 0)),
     a1Before,
-    'Ctrl+V in the instrument picker leaves the cell alone',
+    'Ctrl+V in a picker leaves the cell alone',
   )
   await js(`document.activeElement.blur()`)
   // the grip under the pointer on the selected cell stays visible against the cell
@@ -6565,6 +6533,10 @@ ok(
     await notices(),
     [TITLE.liveOn],
     'Live switched on: the notice says what it does',
+  )
+  // the pointer on it holds it while the checks below go round the tabs
+  await js(
+    `document.querySelector('.say-notice').dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))`,
   )
   for (const name of ['System', 'Manual', 'Editor']) {
     await toTab(name)
@@ -7778,23 +7750,6 @@ ok(
       '#browser',
     ],
     [
-      'Copy from Patch',
-      async () => {
-        await fresh()
-        await js(
-          `document.querySelector('button[title="${TITLE.browse}"]').click()`,
-        )
-        await until('the browser', () => js(`!!${browserTab('patch')} || null`))
-        await js(`${browserTab('patch')}.click()`)
-        await until('Copy from Patch', () =>
-          js(
-            `!!document.querySelector('[aria-label="Copy from Patch"]') || null`,
-          ),
-        )
-      },
-      '[aria-label="Copy from Patch"]',
-    ],
-    [
       'Kits',
       async () => {
         await fresh()
@@ -8486,7 +8441,7 @@ const openPage = async () => {
   )
 }
 
-// Paste link in the library browser opens the card the address bar would; Ctrl+V does too
+// Ctrl+V of a link opens the card the address bar would, over an open library too
 {
   await open(null)
   const lib = FACTORY_SOUNDS
@@ -8499,19 +8454,24 @@ const openPage = async () => {
   const patchUrl = patchLinkUrl(`${ORIGIN}/`, st.patches[st.pid], st.library)
   const sceneUrl = sceneLinkUrl(`${ORIGIN}/`, st.patches[st.pid], 1, st.library)
   const instUrl = instrumentLinkUrl(`${ORIGIN}/`, 'Pasted Pluck', lib[3])
-  const FIELD = `document.querySelector('#browser .paste-link input')`
   // each open card by its own class: a scene card is also a patch card and an instrument card
   const CARDS = `[...document.querySelectorAll('.modal-content.instrument-card')].map((c) => '.' + [...c.classList].at(-1))`
   const notice = () =>
     js(`document.querySelector('.say-notice')?.textContent ?? ''`)
   const BROWSE = `document.querySelector('button[title="${TITLE.browse}"]')`
+  const clip = (text) =>
+    cdp('Runtime.evaluate', {
+      userGesture: true,
+      awaitPromise: true,
+      expression: `(() => { const t = document.createElement('textarea'); t.value = ${JSON.stringify(text)}; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); document.activeElement?.blur(); return ok })()`,
+    })
   const pasteIn = async (text) => {
+    await clip(text)
     await click(BROWSE)
-    await until('the paste field', () => js(`!!${FIELD} || null`))
-    await js(
-      `(() => { const i = ${FIELD}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event('input', { bubbles: true })) })()`,
+    await until('the library', () =>
+      js(`!!document.querySelector('#browser') || null`),
     )
-    await click(`document.querySelector('#browser .paste-link button')`)
+    await ctrl('v')
   }
   const notNow = async () => {
     await js(
@@ -8572,40 +8532,28 @@ const openPage = async () => {
       JSON.parse(await js(`localStorage.getItem(${SK.lastState})`)).library,
     ).length
   const n0 = await libSize()
+  const LIBRARY_OPEN = `!!document.querySelector('#browser')`
   for (const [text, reason] of [
-    ['hello there', /^Not an editor link/],
-    ['https://example.com/?q=1', /^Not an editor link/],
+    ['hello there', null],
+    ['https://example.com/?q=1', null],
     [`${ORIGIN}/?i=2.garbage`, /^This link is not a valid instrument/],
     ['?p=1.AAAA', /^This link is not a valid patch/],
     ['s=9.zz', /^This link is not a valid scene/],
   ]) {
     await pasteIn(text)
-    assert.match(
-      await until(`the rejection of ${text}`, async () => {
-        const t = await notice()
-        return reason.test(t) ? t : null
-      }),
-      reason,
-    )
+    if (reason)
+      await until(
+        `the rejection of ${text}`,
+        async () => reason.test(await notice()) || null,
+      )
+    else await sleep(300)
     assert.deepEqual(await js(CARDS), [], `${text} opens no card`)
-    assert.deepEqual(
-      await js(
-        `({ open: !!document.querySelector('#browser'), field: ${FIELD}?.value ?? null })`,
-      ),
-      { open: true, field: text },
-      `${text}: the library stays open with the field as pasted, beside the reason`,
-    )
+    assert.ok(await js(LIBRARY_OPEN), `${text}: the library stays open`)
     await click(`document.querySelector('#browser button[title="Close"]')`)
   }
   assert.equal(await libSize(), n0, 'a rejected link adds nothing')
 
   // Ctrl+V with no text field focused: the clipboard's link opens its card
-  const clip = (text) =>
-    cdp('Runtime.evaluate', {
-      userGesture: true,
-      awaitPromise: true,
-      expression: `(() => { const t = document.createElement('textarea'); t.value = ${JSON.stringify(text)}; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); document.activeElement?.blur(); return ok })()`,
-    })
   await clip(patchUrl)
   await ctrl('v')
   assert.deepEqual(
@@ -9476,7 +9424,7 @@ const openPage = async () => {
       : null
   })
 
-  // three tabs; Kits lists the presets, each with its ▶, and is the only one with Set SEQ
+  // two tabs; Kits lists the presets, each with its ▶, and is the only one with Set SEQ
   await click(
     `document.querySelector('nav.section-bar button[title="${TITLE.browse}"]')`,
   )
@@ -9488,19 +9436,19 @@ const openPage = async () => {
       `[...document.querySelectorAll('#browser .browser-tabs a')].map((a) => [a.dataset.tab, a.textContent])`,
     ),
     Object.entries(BROWSER_TABS),
-    'the tabs: Instruments, Kits, Copy from Patch',
+    'the tabs: Instruments and Kits',
   )
   assert.equal(await activeTab(), 'instruments')
   assert.ok(
     await js(
-      `![...document.querySelectorAll('#browser nav select option')].some((o) => o.value === 'SCENES')`,
+      `![...document.querySelectorAll('#browser .categories button')].some((b) => b.textContent === 'SCENES')`,
     ),
-    'the Category list has no SCENES',
+    'the categories have no SCENES',
   )
   assert.equal(await js(`!!${setSeq}`), false, 'no Set SEQ outside Kits')
   const views = () =>
     js(
-      `[!!document.querySelector('#browser nav select'), !!document.querySelector('#browser [data-ui="kits"]'), !!document.querySelector('#browser td.cell'), document.querySelectorAll('#browser .instrument-entry a[data-name="Init"]').length]`,
+      `[!!document.querySelector('#browser .categories'), !!document.querySelector('#browser [data-ui="kits"]'), document.querySelectorAll('#browser .instrument-entry a[data-name="Init"]').length]`,
     )
   const barTop = () =>
     js(
@@ -9513,21 +9461,7 @@ const openPage = async () => {
   )
   assert.equal(await activeTab(), 'kits')
   tops.kits = await barTop()
-  assert.deepEqual(
-    await views(),
-    [false, true, false, 0],
-    'Kits: only the kits',
-  )
-  await click(browserTab('patch'))
-  await until('the patch cells', () =>
-    js(`!!document.querySelector('#browser td.cell') || null`),
-  )
-  assert.deepEqual(
-    await views(),
-    [false, false, true, 0],
-    'Copy from Patch: only the cells',
-  )
-  tops.patch = await barTop()
+  assert.deepEqual(await views(), [false, true, 0], 'Kits: only the kits')
   assert.deepEqual(
     new Set(Object.values(tops)).size,
     1,
@@ -9535,12 +9469,12 @@ const openPage = async () => {
   )
   await click(browserTab('instruments'))
   await until('the instruments', () =>
-    js(`!!document.querySelector('#browser nav select') || null`),
+    js(`!!document.querySelector('#browser .categories') || null`),
   )
   assert.deepEqual(
     await views(),
-    [true, false, false, 1],
-    'Instruments: the select and the library',
+    [true, false, 1],
+    'Instruments: the categories and the library',
   )
   await click(browserTab('kits'))
   await until('the presets listed again', () =>
@@ -9548,10 +9482,10 @@ const openPage = async () => {
   )
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('#browser [data-ui="kits"] h4')].map((h) => h.textContent)`,
+      `document.querySelector('#browser [data-ui="kits"] button[aria-label="load"]').textContent`,
     ),
-    ['Scene kits → voices 1–6 of scene C'],
-    'the patch kits moved to the Patch Library',
+    'Fill scene C',
+    'the button says where the kit goes',
   )
   assert.deepEqual(
     await js(
@@ -9560,24 +9494,21 @@ const openPage = async () => {
     PRESET_FILE.scenes.map((s) => s.name).sort(),
     'every scene kit is listed, nothing else',
   )
-  const kitPlay = (name) =>
-    `${presetLink(name)}.closest('nav').querySelector('button.preview')`
+  // the first is picked: its voices and its ▶ are on the panel
+  const kitPlay = `document.querySelector('#browser [data-ui="kits"] button.preview')`
   assert.deepEqual(
     await js(
-      `[...document.querySelectorAll('#browser [data-ui="kits"] nav.instrument-entry')].filter((n) => { const b = n.querySelector('button.preview'); return !b || getComputedStyle(b).visibility !== 'visible' || !b.getBoundingClientRect().width }).map((n) => n.querySelector('a').textContent)`,
+      `[document.querySelector('#browser .item h3').textContent, ...[...document.querySelectorAll('#browser .item li')].map((l) => l.textContent)]`,
     ),
-    [],
-    'every kit has a visible ▶',
+    ['Drum Kit', ...kit.voices.map((v, i) => `${i + 1} ${v}`)],
+    'the panel lists the voices of the picked kit',
   )
-  await click(kitPlay('Drum Kit'))
+  await click(kitPlay)
   await until('Drum Kit previewing', () =>
-    js(`${kitPlay('Drum Kit')}.classList.contains('playing') || null`),
+    js(`${kitPlay}.classList.contains('playing') || null`),
   )
-  assert.equal(
-    await js(`${kitPlay('Drum Kit')}.getAttribute('aria-label')`),
-    'stop',
-  )
-  await click(kitPlay('Drum Kit'))
+  assert.equal(await js(`${kitPlay}.getAttribute('aria-label')`), 'stop')
+  await click(kitPlay)
   assert.equal(
     await js(
       `document.querySelectorAll('#browser button.preview.playing').length`,
@@ -9657,7 +9588,7 @@ const openPage = async () => {
 
   // Undo puts C back, the unsaved edit included, and tells the module
   await js('window.__sent = []')
-  await click(`document.querySelector('#browser .say-notice .card-action')`)
+  await click(`document.querySelector('.say-notice .card-action')`)
   const undone = await until('C restored', async () => {
     const s = await saved()
     return JSON.stringify(s.patches[s.pid]) ===
@@ -9776,13 +9707,13 @@ const openPage = async () => {
   )
   const patchKit = (name) =>
     `[...document.querySelectorAll('#patch-library [data-ui="patch-kits"] nav a')].find((a) => a.textContent === ${JSON.stringify(name)})`
-  const patchKitPlay = (name) =>
-    `${patchKit(name)}.closest('nav').querySelector('button.preview')`
-  await click(patchKitPlay('Band'))
+  const patchKitPlay = `document.querySelector('#patch-library [data-ui="patch-kits"] button.preview')`
+  await pickRow(`${patchKit('Band')}.closest('nav')`)
+  await click(patchKitPlay)
   await until('Band previewing', () =>
-    js(`${patchKitPlay('Band')}.classList.contains('playing') || null`),
+    js(`${patchKitPlay}.classList.contains('playing') || null`),
   )
-  await click(patchKitPlay('Band'))
+  await click(patchKitPlay)
   assert.equal(
     await js(
       `document.querySelectorAll('#patch-library button.preview.playing').length`,
@@ -9836,7 +9767,7 @@ const openPage = async () => {
     identifier: fake.identifier,
   })
   ok(
-    `kits: three tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene kits and the Patch Library ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), over an unsaved edit without asking, sends exactly the diff, Undo restores the edit and sends that diff; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Clear every step sends one CLEAR_SEQ and zeroes the sequence; Band adds a patch (cancel adds none, a second gets a free name)`,
+    `kits: two tabs, each showing only its view; Kits lists ${PRESET_FILE.scenes.length} scene kits and the Patch Library ${PRESET_FILE.patches.length} patch kits, each with a ▶ that plays and stops; Drum Kit fills the selected scene C only (LFO, routing, settings kept), over an unsaved edit without asking, sends exactly the diff, Undo restores the edit and sends that diff; Set SEQ writes the staircase with 6 steps, sends only the changed steps, keeps the play mode; Clear every step sends one CLEAR_SEQ and zeroes the sequence; Band adds a patch (cancel adds none, a second gets a free name)`,
   )
 }
 
@@ -9859,7 +9790,6 @@ const openPage = async () => {
   const gridCell = (sid, cid) =>
     `document.querySelectorAll('.instruments-matrix tbody tr')[${sid}].querySelectorAll('td.cell')[${cid}]`
   const tlInput = `document.querySelectorAll('.channel .operator')[3].querySelectorAll('input[type=range]')[2]`
-  const picker = `document.querySelector('section.instrument nav.section-bar > select')`
   const action = (title) =>
     `document.querySelector('section.instrument nav.section-bar button[title=${JSON.stringify(title)}]')`
   const cellOf = (s, sid, cid) => s.patches[s.pid].scenes[sid].channels[cid]
@@ -10001,22 +9931,16 @@ const openPage = async () => {
   await backTo(s0, 'and the next one the first')
   await inSync('after undoing two drags')
 
-  // a pick over unsaved edits: no dialog; Ctrl+Z, with the picker still focused, brings the edits back
+  // a pick over unsaved edits: no dialog; Ctrl+Z brings the edits back
   await drag(tlInput, [0.3, 0.9])
   const edited = await changed(s0, 'A1 edited')
-  await js(
-    `(() => { const sel = ${picker}; sel.focus(); sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); const other = [...sel.options].find((o) => o.value && !o.selected && o.textContent === 'Harp').value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, other); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-  )
+  await js(LOAD_INSTRUMENT('Harp'))
   const picked = await changed(edited, 'Harp picked')
   assert.equal(picked.library[cellOf(picked, 0, 0).origin].name, 'Harp')
   assert.deepEqual(await js('window.__asked'), [], 'no dialog')
   await inSync('after the pick')
-  assert.equal(await js(`document.activeElement === ${picker}`), true)
   const pickUndo = await sentBy(() => ctrl('z'))
-  const unpicked = await backTo(
-    edited,
-    'Ctrl+Z on the picker restores the edited sound',
-  )
+  const unpicked = await backTo(edited, 'Ctrl+Z restores the edited sound')
   assert.deepEqual(
     pickUndo,
     diffCcs(picked, unpicked),
@@ -10036,7 +9960,7 @@ const openPage = async () => {
   await backTo(picked, 'Ctrl+Y redoes too')
   await inSync('after redo')
 
-  // Ctrl+C / Ctrl+V into B2, undone and redone; a focused picker keeps Ctrl+C to itself
+  // Ctrl+C / Ctrl+V into B2, undone and redone
   await js('document.activeElement.blur()')
   await ctrl('c')
   await click(gridCell(1, 1))
@@ -10075,7 +9999,10 @@ const openPage = async () => {
 
   // the library: Save as…, Save and rename are steps too; none of them sends a CC
   await js(`window.prompt = (_, d) => d`)
-  const libSent = await sentBy(() => click(action(TITLE.copyInstrument)), false)
+  const libSent = await sentBy(async () => {
+    await click(action(TITLE.copyInstrument))
+    await until('the name field', () => js(TYPE_NAME))
+  }, false)
   const savedAs = await changed(withAl, 'Save as…')
   const copyId = cellOf(savedAs, 1, 1).origin
   assert.equal(savedAs.library[copyId].system, false, 'B2 plays the new copy')
@@ -10105,15 +10032,16 @@ const openPage = async () => {
   const renamed = await changed(editedCopy, 'the rename')
   assert.equal(renamed.library[copyId].name, 'Undo Renamed')
   // Ctrl+Z in a text field is the field's
-  await js(
-    `(() => { const i = document.querySelector('#browser .paste-link input'); i.focus() })()`,
+  await click(panelButton('rename'))
+  await until('the name field', () =>
+    js(`document.activeElement.matches('.name-field input') || null`),
   )
   await ctrl('z')
   await sleep(200)
   assert.equal(
     docOf(await saved()),
     docOf(renamed),
-    'Ctrl+Z in the link field leaves the library alone',
+    'Ctrl+Z in the name field leaves the library alone',
   )
   await js(`document.activeElement.blur()`)
   await ctrl('z')
@@ -10125,7 +10053,7 @@ const openPage = async () => {
   await js(`window.prompt = () => 'Undo Second'`)
   await openLibrary(PATCH_LIB)
   await click(
-    `document.querySelector('#patch-library > nav .toolbar button[aria-label="new"]')`,
+    `document.querySelector('#patch-library .library-actions button[aria-label="new"]')`,
   )
   await closeLibrary(PATCH_LIB)
   const second = await until('the new patch', async () => {
@@ -10165,9 +10093,7 @@ const openPage = async () => {
     [
       'pick',
       () =>
-        js(
-          `(() => { const sel = ${picker}; ${withPointer('sel')}; const o = [...sel.options].filter((o) => o.value); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, o[Math.floor(${rnd()} * o.length)].value); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
-        ),
+        js(LOAD_INSTRUMENT(FACTORY_SOUNDS[int(FACTORY_SOUNDS.length)].name)),
     ],
     [
       'select',
@@ -10191,7 +10117,7 @@ const openPage = async () => {
       'stereo',
       () =>
         click(
-          `document.querySelectorAll('.instruments-matrix th .stereo .out')[${int(12)}]`,
+          `document.querySelectorAll('.instruments-matrix th .stereo')[${int(6)}]`,
         ),
     ],
     [
@@ -10202,6 +10128,7 @@ const openPage = async () => {
           `window.prompt = () => 'Fuzz ${seed}-' + Math.random().toString(36).slice(2, 7)`,
         )
         await click(action(TITLE.copyInstrument))
+        await until('the name field', () => js(TYPE_NAME))
       },
     ],
     [
@@ -10224,7 +10151,9 @@ const openPage = async () => {
       'switch',
       () =>
         js(
-          `(() => { const sel = document.querySelector('select[aria-label="patch"]'); const o = [...sel.options].find((o) => !o.selected); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, o.value); sel.dispatchEvent(new Event('change', { bubbles: true })) })()`,
+          OPEN_PATCH(
+            Object.values(cur.patches).find((p) => p.id !== cur.pid).name,
+          ),
         ),
     ],
   ]
@@ -10288,7 +10217,7 @@ const openPage = async () => {
     identifier: fake.identifier,
   })
   ok(
-    `undo: no dialog over unsaved edits; one Ctrl+Z per drag, pick (picker focused), paste, algorithm, Save as…, Save and rename; Ctrl+Shift+Z and Ctrl+Y redo; the module gets exactly the diff back; not from a text field; nothing to undo after a patch switch; fuzz seed ${seed}: ${STEPS} steps (${Object.entries(
+    `undo: no dialog over unsaved edits; one Ctrl+Z per drag, pick, paste, algorithm, Save as…, Save and rename; Ctrl+Shift+Z and Ctrl+Y redo; the module gets exactly the diff back; not from a text field; nothing to undo after a patch switch; fuzz seed ${seed}: ${STEPS} steps (${Object.entries(
       counts,
     )
       .map(([k, v]) => `${k} ${v}`)
@@ -10311,7 +10240,8 @@ const openPage = async () => {
     ['patch', 'SCENES', 'kits', 'ALL'],
     ['library', 'ARP', 'instruments', 'ALL'],
     ['library', 'BASS', 'instruments', 'BASS'],
-    ['patch', 'BASS', 'patch', 'BASS'],
+    ['patch', 'BASS', 'instruments', 'BASS'],
+    ['instruments', ['KEYS', 'ARP', 'BASS'], 'instruments', 'BASS,KEYS'],
   ]) {
     await open(JSON.stringify({ ...fresh, browserType, browserCategory }))
     await click(`document.querySelector('button[title="${TITLE.browse}"]')`)
@@ -10324,7 +10254,9 @@ const openPage = async () => {
     await click(browserTab('instruments'))
     assert.equal(
       await until('the Category', () =>
-        js(`document.querySelector('#browser nav select')?.value`),
+        js(
+          `[...document.querySelectorAll('#browser .categories [aria-pressed="true"]')].map((b) => b.textContent).join() || null`,
+        ),
       ),
       category,
       `saved ${was}: the Category shows ${category}`,
@@ -10332,7 +10264,7 @@ const openPage = async () => {
     await click(`document.querySelector('#browser button[title="Close"]')`)
   }
   ok(
-    'saved browser views: SCENES opens Kits (Category ALL), an empty category ALL, library is Instruments, patch stays',
+    'saved browser views: SCENES opens Kits (Category ALL), an empty category ALL, library and the old patch tab are Instruments',
   )
 }
 

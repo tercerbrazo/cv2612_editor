@@ -317,7 +317,6 @@ p
         font-size: $text-title
         font-weight: $strong
         color: $pure-white
-        margin-right: 8px
     .instruments
       margin-top: 0
     &.midi-panel
@@ -355,27 +354,44 @@ p
   nav.section-bar
     margin-bottom: 10px
     align-items: center
-    // the patch picker reads like every other dropdown in the editor
-    > select
-      height: $control-h
-      // wide enough for the longest factory name, so both pickers match
-      min-width: 230px
+    // what is open; its library, at the right, changes it
+    .bar-name
+      min-width: 0
+      overflow: hidden
+      text-overflow: ellipsis
+      white-space: nowrap
       font-size: $text
-      text-align: center
+      font-weight: $strong
+      color: $pure-white
+      &.edited
+        color: $amber
     > span
       padding-top: 4px
       padding-bottom: 4px
-    // one title column, so the Patch and Instrument pickers line up
+    // the same space after every title, whatever its length
     > span:first-child
-      width: 120px
+      width: auto
       flex: none
+      margin-right: 16px
+      padding-right: 0
       text-align: left
       white-space: nowrap
-      // the grip centres on the title, not on its baseline
-      display: inline-flex
-      align-items: center
+    // the name as a field, in the place of the name
+    .name-field input
+      box-sizing: border-box
+      width: 230px
+      height: $control-h
+      margin-left: -6px
+      padding: 0 6px
+      border: 0
+      font-size: $text
+      font-weight: $strong
+    .same-sound
+      color: $amber !important
     .grip
-      margin-left: 2px
+      flex: none
+    &:hover .grip
+      opacity: 1
     &.drop
       outline: 2px dashed $primary
       outline-offset: -2px
@@ -399,18 +415,6 @@ p
         white-space: nowrap
         font-size: $text
         filter: none
-      &.library
-        color: $primary
-        border-color: $primary
-
-  // muted channel (routing off): dim its whole editing area — edits are inaudible
-  .channel.muted
-    opacity: 0.4
-
-  // inert: soft de-emphasis (still editable), not a disabled look
-  .slider.inert
-    label, input, span
-      opacity: 0.6
 
   // the target firmware lacks it: still editable, not sent; the tooltip and the notice say which firmware has it
   .slider.fw-locked, .dropdown.fw-locked
@@ -773,6 +777,9 @@ p
       font: inherit
       font-weight: normal
       cursor: pointer
+    // as much room on both sides of the number: it stays centred, clear of the outputs
+    th > button.voice
+      width: calc(100% - 100px)
     td,th
       text-align: center
       font-size: $text
@@ -785,9 +792,7 @@ p
       &.drop
         outline: 2px dashed $primary
         outline-offset: -2px
-    // where the edited cell sits: its scene row tinted, the scene letter and voice number lit
-    tr.current td.cell:not(.active)
-      background: color.change($primary, $alpha: 0.08)
+    // where the edited cell sits: its scene letter and voice number lit
     tr.current td.scene, th.current > button.voice
       color: $primary
     // the scene the module plays: a breathing ▶ beside its letter, as a playing clip in a DAW
@@ -814,11 +819,7 @@ p
         right: 0
         top: 50%
         transform: translateY(-50%)
-        // opacity, not visibility: a press that leaves the cell must still start the drag
-        opacity: 0
-      &:hover .grip, .grip:focus-visible
-        opacity: 0.55
-      .grip:hover
+      &:hover .grip
         opacity: 1
 
 svg.icon
@@ -838,7 +839,8 @@ svg.icon
   cursor: grab
   // the text colour of whatever it sits on: a fixed colour vanished on the selected cell
   color: inherit
-  opacity: 0.55
+  // opacity, not visibility: a press that leaves the cell must still start the drag
+  opacity: 0
   background: none
   border: 0
   font: inherit
@@ -848,33 +850,54 @@ svg.icon
   line-height: 1
   vertical-align: middle
   display: inline-block
-  &:hover
+  &:focus-visible
     opacity: 1
   // the press must land on the button: #app * would make the svg undraggable
   svg
     display: block
-    fill: currentColor
     pointer-events: none
 
+.instruments-matrix th
+  position: relative
+  height: 24px
+// a voice's outputs, at the right of its number: one button, small and grey, seldom changed
 .stereo
+  position: absolute
+  right: 4px
+  top: 50%
+  transform: translateY(-50%)
+  display: flex
+  justify-content: center
+  align-items: center
+  gap: 2px
+  width: 46px
+  height: 20px
+  padding: 0
+  border: 0
+  background: none
+  color: $grey-60
+  font: inherit
   font-size: $text-small
-  font-weight: $strong
-  .out
-    width: 50%
-    border: 4px solid $black
+  line-height: 1
+  cursor: pointer
+  span
     box-sizing: border-box
-    text-align: center
-    background: color.adjust($black, $lightness: 25%)
-    color: $black
-    display: block
-    float: left
-    cursor: pointer
+    width: 22px
+    height: 18px
+    line-height: 16px
+    border: 1px solid $grey-40
+    // on is the same square, inverted
     &.on
-      background: $primary
+      border-color: $grey-60
+      background: $grey-60
       color: $black
-    &:hover
-      border-color: $primary
-      border-style: dashed
+    // one box as wide as the two squares; amber, as nothing edited in that voice is heard
+    &.muted
+      width: 100%
+      border-color: $amber
+      color: $amber
+  &:hover span
+    border-color: $white
 
 .modal
   position: fixed
@@ -933,8 +956,7 @@ svg.icon
 $lib-pad: 24px
 $lib-h: 30px
 $lib-row: 32px
-// solid tints, so the actions over a name's end can wear the row's colour
-$lib-tint: color.mix($primary, $black, 10%)
+$lib-panel: 320px
 $lib-tint-strong: color.mix($primary, $black, 18%)
 
 .library-page
@@ -944,10 +966,17 @@ $lib-tint-strong: color.mix($primary, $black, 18%)
 // one scrollbar, the list's
 html:has(.modal.page)
   overflow: hidden
+// one hue per category, as light as each other; as many as CATEGORIES has (src/utils/categories.ts)
+$categories: 16
+@for $i from 0 to $categories
+  .category-#{$i}
+    --category: #{color.to-space(color.to-gamut(color.change($salmon, $lightness: 80%, $chroma: 0.12, $hue: 25deg + math.div(360deg, $categories) * $i, $space: oklch), $space: rgb, $method: local-minde), rgb)}
 #browser, #patch-library
-  display: flex
-  flex-direction: column
+  display: grid
+  grid-template: "head head" auto "list panel" minmax(0, 1fr) / minmax(0, 1fr) auto
   height: 100%
+  > nav
+    grid-area: head
   > nav
     flex: none
     width: 100%
@@ -994,185 +1023,284 @@ html:has(.modal.page)
         color: $pure-white
         background: none
         box-shadow: inset 0 -2px 0 $pure-white
-  // what acts on no row: the filter on the left, the rest on the right
-  .library-tools
-    gap: 24px
-    height: 62px
-    .field
-      display: flex
-      align-items: center
-      gap: 10px
-      color: $grey-60
-    select
-      width: 160px
-      height: $lib-h
-      margin: 0
-      font-size: $text
-      padding-left: 10px
-      text-align: left
-      text-align-last: left
-    .toolbar
-      margin: 0 0 0 auto
-      gap: 8px
-    .toolbar button, .paste-link button
-      box-sizing: border-box
-      height: $lib-h
-      display: inline-flex
-      align-items: center
-      gap: 8px
-      padding: 0 12px
-      border: 1px solid $grey-40
-      background: none
-      color: $white
-      font: inherit
-      white-space: nowrap
-      cursor: pointer
-      &:hover:not(:disabled)
-        background: $grey-27
-        color: $pure-white
-      &:disabled
-        color: $grey-47
-        cursor: default
-  .paste-link
+  // the list and, on its right, what it is narrowed by, the picked item and every action
+  .library-body
+    display: contents
+  .library-panel
+    grid-area: panel
     display: flex
-    align-items: center
-    gap: 8px
+    flex-direction: column
+    box-sizing: border-box
+    width: $lib-panel
+    overflow-y: auto
+    scrollbar-color: $grey-40 $black
+    border-left: 1px solid $grey-27
+  .panel-section
+    padding: 12px $lib-pad
+    & + .panel-section
+      border-top: 1px solid $grey-27
+    h3
+      margin: 0 0 8px
+      font-size: $text-small
+      font-weight: normal
+      color: $grey-60
+      text-transform: uppercase
+    header
+      display: flex
+      align-items: baseline
+      gap: 10px
+      height: 24px
+      margin-bottom: 8px
+    &.item h3
+      flex: 1
+      margin: 0
+      overflow: hidden
+      text-overflow: ellipsis
+      white-space: nowrap
+      line-height: 24px
+      font-size: $text-title
+      font-weight: $strong
+      color: $pure-white
+      text-transform: none
+  .name-field
+    height: 24px
+    margin-bottom: 8px
     input
       box-sizing: border-box
-      width: 150px
-      height: $lib-h
-      padding: 0 10px
+      width: calc(100% + 12px)
+      height: 24px
+      // over the name it stands in for
+      margin-left: -6px
+      padding: 0 6px
       border: 0
-      font-size: $text
-
-  .instruments-list, .patch-view
+      font-size: $text-title
+      font-weight: $strong
+  // the picked instrument's facts and, beside them, its algorithm
+  .sound
+    display: flex
+    align-items: center
+    gap: 12px
+    margin-bottom: 12px
+    .facts
+      flex: 1
+      margin: 0
+    svg.algorithm
+      flex: none
+      width: 112px
+      height: 64px
+      color: $grey-73
+  .edited-note
+    flex: none
+    font-size: $text-small
+    color: $amber
+  .categories
+    display: flex
+    flex-wrap: wrap
+    gap: 6px
+    button
+      height: 26px
+      padding: 0 8px
+      border: 1px solid color-mix(in srgb, var(--category, #{$white}) 45%, transparent)
+      background: none
+      color: var(--category, $white)
+      font: inherit
+      font-size: $text-small
+      cursor: pointer
+      &:hover, &:focus-visible
+        background: $grey-27
+      &[aria-pressed="true"]
+        border-color: var(--category, $white)
+        background: var(--category, $white)
+        color: $black
+  .facts
+    margin: 0 0 14px
+    padding: 0
+    list-style: none
+    line-height: 20px
+    span
+      display: inline-block
+      width: 1.5em
+      color: $grey-60
+  dl.facts
+    display: grid
+    grid-template-columns: max-content 1fr
+    column-gap: 14px
+    dt
+      color: $grey-60
+    dd
+      margin: 0
+      min-width: 0
+      overflow-wrap: anywhere
+    .category span
+      width: auto
+      color: var(--category, $white)
+  .toolbar
+    margin: 0
+    display: grid
+    grid-template-columns: 1fr 1fr
+    gap: 8px
+  .toolbar button
     box-sizing: border-box
-    flex: 1
+    display: inline-flex
+    align-items: center
+    justify-content: flex-start
+    gap: 8px
+    width: 100%
+    height: $lib-h
+    padding: 0 10px
+    border: 1px solid $grey-40
+    background: none
+    color: $white
+    font: inherit
+    filter: none
+    white-space: nowrap
+    cursor: pointer
+    &:hover:not(:disabled), &:focus-visible
+      background: $grey-27
+      color: $pure-white
+    &:disabled
+      opacity: 1
+      color: $grey-47
+      cursor: default
+    &.wide
+      grid-column: 1 / -1
+    &.primary
+      border-color: $primary
+      color: $primary
+      &:hover, &:focus-visible
+        background: $lib-tint-strong
+        color: $primary
+    &.playing
+      color: $primary
+  .library-actions select
+    box-sizing: border-box
+    width: 100%
+    height: $lib-h
+    margin-top: 8px
+    padding: 0 $caret-room 0 10px
+    border: 1px solid $grey-40
+    background-color: transparent
+    +caret($grey-73)
+    color: $white
+    font-size: $text
+    &:hover, &:focus-visible
+      background-color: $grey-27
+    option, optgroup
+      background: $black
+      color: $white
+
+  .instruments-list
+    grid-area: list
+    box-sizing: border-box
     min-height: 0
     overflow-y: auto
-    padding: 0 $lib-pad $lib-pad
-  .instruments-list
+    padding: 16px $lib-pad $lib-pad
     scrollbar-color: $grey-40 $black
-  // as many as fit, each wide enough for a name beside its actions
+  // as many as fit, each wide enough for a name and its category
   .library-cols
-    columns: 290px
-    column-gap: 24px
-    .instrument-entry
-      break-inside: avoid
+    columns: 230px
+    column-gap: 16px
   nav.instrument-entry
+    break-inside: avoid
+    display: flex
+    align-items: center
+    // a name too long for both wraps its category out of sight rather than being cut
+    flex-wrap: wrap
+    height: $lib-row
+    overflow: hidden
     border: 0
     font-size: $text
-    align-items: center
-    // as tall as its actions: the overlay spans the row's box, so no list edge or next row cuts it
-    min-height: $lib-row
-    // from the left, as wide as its text: the actions overlay the row's end, not a short name
     a
-      flex: 0 1 auto
-      margin-right: auto
-      min-width: 0
+      // the whole row, its line as tall as it: nothing cuts a descender
+      flex: 1 0 auto
+      box-sizing: border-box
+      max-width: 100%
       overflow: hidden
-      white-space: nowrap
-      text-overflow: ellipsis
-      text-align: left
-      // the line is the row: nothing cuts a descender
       height: auto
       line-height: $lib-row
       padding: 0 10px
+      white-space: nowrap
+      text-overflow: ellipsis
+      text-align: left
       &:hover
         background: none
         color: inherit
-    // the row is the hover target: the same tint as the current one
-    &:hover, &:focus-within
-      background: $lib-tint
-      .row-actions
-        background: $lib-tint
-    // one group of actions: the group spacing, not the gap between groups
-    .toolbar
+    .note
       flex: none
-      // the row's height, for the actions' backdrop: no auto margins from the shared toolbar
-      align-self: stretch
-      margin-block: 0
-      align-items: center
-      position: relative
-      display: flex
-      flex-wrap: nowrap
-      gap: 2px
-      button
-        border: 0
-    // over the name's end, left of ▶, so the name keeps the whole cell until a row is pointed at
-    .row-actions
-      position: absolute
-      right: 100%
-      top: 0
-      bottom: 0
-      display: flex
-      align-items: center
-      gap: 2px
-      padding: 0 4px
-      background: $black
-      visibility: hidden
-    &:hover, &:focus-within
-      .row-actions
-        visibility: visible
-    // a touch screen cannot hover: the actions stay shown, in the row's flow, beside the name
-    @media (hover: none) and (pointer: coarse)
-      .row-actions
-        position: static
-        padding: 0
-        background: none
-        visibility: visible
-    // the patch playing, or the sound in the cell being edited
+      height: auto
+      line-height: $lib-row
+      padding: 0 10px 0 0
+      font-size: $text-small
+      color: var(--category)
+    &:hover
+      background: $grey-20
+    // the sound in the cell being edited, or the patch playing
     &.current
-      background: $lib-tint
-      .row-actions
-        background: $lib-tint
       box-shadow: inset 3px 0 0 $primary
-    &.shared
+    // and it is not as saved: there are edits in the cell
+    &.edited
+      box-shadow: inset 3px 0 0 $amber
+      a
+        color: $amber
+    &.picked
       background: $lib-tint-strong
-      .row-actions
-        background: $lib-tint-strong
-      box-shadow: inset 3px 0 0 $primary
+      &:not(.edited) a
+        color: $pure-white
+      &.edited
+        background: color.mix($amber, $black, 18%)
+    &.shared
       animation: sharedPulse 0.8s ease-in-out 3
       @media (prefers-reduced-motion: reduce)
         animation: none
-      a
-        color: $primary
-        font-weight: $strong
-  .share-notice
-    margin: 0 $lib-pad 16px
-  // a quiet caption over its group
-  .library-section
-    margin: 20px 0 6px
-    padding: 0 10px
-    font-weight: normal
-    font-size: $text-small
-    color: $grey-60
-    text-transform: uppercase
-    &:first-child
-      margin-top: 0
 
-// the library's piano, along the bottom of the page
+// a short window: tighter, so the panel still shows whole
+@media (max-height: 720px)
+  #browser .library-panel
+    .panel-section
+      padding-block: 8px
+    .toolbar
+      gap: 5px
+    .categories
+      gap: 4px 6px
+      button
+        height: 24px
+
+// the picked instrument's piano, at the foot of the side panel
 .piano
+  display: flex
   flex: none
-  padding: 12px $lib-pad $lib-pad
+  gap: 10px
+  margin-top: auto
+  padding: 12px 24px
   border-top: 1px solid $grey-27
-  background: $grey-16
   user-select: none
-  .piano-head
-    display: flex
-    justify-content: space-between
-    margin-bottom: 10px
+  .piano-octave
+    display: grid
+    grid-template-columns: 22px 22px
+    align-content: space-between
+    gap: 0 4px
     font-size: $text-small
     color: $grey-60
-  .piano-name
-    font-size: $text
-    color: $white
-  kbd
-    font: inherit
-    color: $white
+    span
+      grid-column: 1 / -1
+      text-align: center
+    button
+      height: 24px
+      padding: 0
+      border: 1px solid $grey-40
+      background: none
+      color: $white
+      font-size: $text-small
+      cursor: pointer
+      &:hover:not(:disabled)
+        background: $grey-27
+      &:disabled
+        color: $grey-47
+        cursor: default
   .piano-keys
+    flex: 1
     position: relative
-    height: 96px
+    height: 48px
     touch-action: none
   .white, .black
     box-sizing: border-box
@@ -1181,8 +1309,9 @@ html:has(.modal.page)
     display: flex
     align-items: flex-end
     justify-content: center
-    padding-bottom: 6px
+    padding-bottom: 2px
     font-size: $text-small
+    line-height: 1
     cursor: pointer
   .white
     height: 100%
@@ -1401,6 +1530,7 @@ $brand-gap: 14px
 .midi-access-error
   color: $amber
 
+// a banner in the page: it stays until the user answers it or what it says is over
 .share-notice
   display: flex
   gap: 1em
@@ -1408,14 +1538,12 @@ $brand-gap: 14px
   justify-content: space-between
   margin: 8px auto
   padding: 0.5em 1em
-  border: 2px solid $primary
+  border: 2px solid $amber
   color: $white
   overflow-wrap: anywhere
   white-space: pre-line
   &.error
     border-color: $vermilion
-  &.warn
-    border-color: $amber
   // its buttons in the control box, the size of a card action
   button
     flex: none
@@ -1434,6 +1562,38 @@ $brand-gap: 14px
     margin-left: auto
     & + .card-action
       margin-left: 0
+
+// a toast: floats over everything, a library included, and leaves on its own
+.toast
+  position: fixed
+  bottom: 24px
+  left: 50%
+  transform: translateX(-50%)
+  z-index: 20000
+  box-sizing: border-box
+  display: flex
+  align-items: center
+  gap: 16px
+  width: max-content
+  max-width: min(440px, 100vw - 32px)
+  max-height: 50vh
+  overflow-y: auto
+  padding: 10px 16px
+  border-left: 3px solid $primary
+  background: $grey-27
+  color: $white
+  overflow-wrap: anywhere
+  white-space: pre-line
+  &.error
+    border-color: $vermilion
+  span
+    min-width: 0
+  button
+    flex: none
+  .x-button
+    height: $control-h
+    margin-left: auto
+    color: $white
 
 // a card's or a notice's action: one box everywhere, primary filled, secondary framed
 #app .card-action

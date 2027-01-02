@@ -45,8 +45,23 @@
     <li>New typeface in the editor, JetBrains Mono, in three sizes; it ships with the editor, so it looks the same offline.</li>
     <li>Tidier alignment: slider labels end at the same distance from their slider, scene letters A–D are centred, and the arrow of every dropdown has room on its right.</li>
     <li>The algorithm shows only the picked diagram, larger, and a click on it opens the eight in a grid, arrow keys included. Arrows show the output and operator 1's feedback, faint at fb 0.</li>
-    <li>The instrument and patch libraries fill the window, with taller rows, named buttons and as many columns as fit. Arrows move over the list, Space previews a sound, Enter loads it, Tab changes tab.</li>
-    <li>A piano at the bottom of the instrument library plays the highlighted instrument, with the mouse or the keys A to ;, and Z and X for the octave. Controller In plays it too while the library is open.</li>
+    <li>The instrument and patch libraries fill the window: the list on the left and, on the right, a panel with the picked item and every action, by name. A click only picks; Load, Enter or a double click loads. Arrows move over the list and the panel, Space previews a sound, Tab changes tab.</li>
+    <li>Instrument library: the categories are all in view and can be combined, each in its own colour; the list is alphabetical after Init instead of grouped, with each instrument's category beside its name.</li>
+    <li><b>Copy from Patch</b> is no longer a tab of the instrument library: <b>Pick from patch</b>, a dropdown on the panel, lists the cells of the open patch.</li>
+    <li>In the instrument library, the instrument you are editing turns yellow while the cell has unsaved edits.</li>
+    <li>Messages such as <b>Link copied</b> or <b>Undid</b> float over the page, leave on their own after a few seconds and wait while the pointer is on them; × closes them. They no longer push the page down. Warnings that need an answer stay in the page, in amber or red.</li>
+    <li>The Patch and Instrument bars no longer have a dropdown: they show the name, amber while it has unsaved changes, and the library button, now a books icon, is the way to pick another.</li>
+    <li>The handle that drags a copy of a sound is a copy icon, seen with the pointer on a cell or on the Instrument bar.</li>
+    <li>The outputs of each voice are one small button beside its number: each click steps through muted, OUT 1, OUT 2 and both.</li>
+    <li>The patch grid no longer tints the whole scene of the edited cell, and the Instrument bar no longer repeats its scene and voice: the cell, its scene letter and its voice number show it.</li>
+    <li>No instrument control is dimmed any more: not in a muted voice, nor <b>ams</b>, <b>fms</b> and <b>am</b> while they have no effect.</li>
+    <li>The notes you play in the editor (the libraries' piano, a controller, the computer's keys, ▶ and ⟳ on the Instrument bar) use the scene's LFO and the voice's outputs: OUT 1 on the left, OUT 2 on the right, and a muted voice is silent.</li>
+    <li>The instrument library no longer has a <b>New</b> button: duplicate Init to start from scratch.</li>
+    <li><b>Save as</b> is enabled only when the instrument has unsaved changes; the library's Duplicate copies one as it is. The name is typed in the bar, and a sound the library already has is pointed out first.</li>
+    <li><b>Controller In</b> can be this computer's keyboard: with <b>Computer Keyboard</b> picked, the keys A to ; play the edited instrument, and Z and X change the octave.</li>
+    <li>Rename edits the name in place, on the library's panel: Enter keeps it, Escape puts it back.</li>
+    <li>The <b>Paste a link</b> field is gone from the instrument library: Ctrl+V opens a link, with the library open or not.</li>
+    <li>A piano at the foot of the instrument library's panel plays the picked instrument, with the mouse or the keys A to ;, and Z and X for the octave. Controller In plays it too while the library is open.</li>
     <li>No outline around the focused control: in the libraries and the algorithm grid, what has the keyboard is tinted instead.</li>
     <li>The preview's arpeggio plays at 100 BPM, down from 125.</li>
     <li>The editor looks for a new version every time it loads, Ctrl+Shift+R included, and every hour while it stays open; a forced reload used to leave the old version in charge offline, with only the firmwares it had stored.</li>

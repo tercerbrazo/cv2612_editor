@@ -33,6 +33,9 @@ const state: {
   accessError: null,
 }
 
+// the Controller In that is no MIDI device: this computer's own keys
+export const COMPUTER_KEYS = 'computer-keys'
+
 const MINIMUM_THROTTLE = 10
 
 const getInterval = () => {
@@ -137,16 +140,15 @@ const onMessage = (ev: MIDIMessageEvent) => {
 
 let listening: MIDIInput | undefined
 const listen = () => {
-  if (!state.ma) return
-  const input = state.ma.inputs.get(state.midiInId)
+  const input = state.ma?.inputs.get(state.midiInId)
   if (input !== listening) {
     if (listening) listening.onmidimessage = null
     if (input) input.onmidimessage = onMessage
     listening = input
   }
   pub('midiInputs', {
-    inputs: Array.from(state.ma.inputs.values()),
-    selected: input ? state.midiInId : '',
+    inputs: Array.from(state.ma?.inputs.values() ?? []),
+    selected: input || state.midiInId === COMPUTER_KEYS ? state.midiInId : '',
   })
 }
 
@@ -157,6 +159,9 @@ const setMidiInId = (id: string) => {
 }
 
 const init = async () => {
+  // the computer's keys play even where the browser has no MIDI
+  state.midiInId = readItem(STORAGE_KEY.midiInId) ?? ''
+  listen()
   try {
     const ma = await navigator.requestMIDIAccess()
     state.ma = ma
@@ -164,7 +169,6 @@ const init = async () => {
     // restore the last-picked output so a reload doesn't silently lose it —
     // telemetry can keep flowing and hide that stimuli have no output to send to
     state.chosenOutId = loadMidiOutId()
-    state.midiInId = readItem(STORAGE_KEY.midiInId) ?? ''
     state.accessError = null
     refresh()
   } catch (e) {

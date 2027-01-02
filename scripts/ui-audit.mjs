@@ -16,7 +16,7 @@ export const FONT_SCALE = [11, 13, 15, 12, 14, 16, 20, 25.6, 38.4, 104]
 
 // what floats over the page: what lies under one is hidden, not checked
 export const OVERLAYS =
-  '.modal, [role="dialog"], [role="alertdialog"], .share-notice'
+  '.modal, [role="dialog"], [role="alertdialog"], .share-notice, .toast'
 
 // selector -> why it may break a rule; matched with Element.closest
 export const ALLOW = {
@@ -25,13 +25,18 @@ export const ALLOW = {
       'a segment of the axis bind strip; the bordered strip is the control',
     'button.voice':
       'a voice number heading the patch grid, a double-click target',
+    'button.stereo':
+      "a voice's outputs beside its number, kept small on purpose",
     'button.grip': 'a drag handle beside the sound name',
     '.op-reset': "the × in an operator's header row",
   },
+  // not a peer of the buttons beside it: left out of their row
+  row: {
+    'button.stereo':
+      "a voice's outputs, secondary to the voice number they sit beside",
+  },
   overflow: {},
   contrast: {
-    '.slider.inert':
-      'a parameter with no effect right now, dimmed like a disabled control',
     '.anchor': 'a heading anchor: faint at rest, full on hover and focus',
     '.trim.idle': 'an idle trimmer in the tutorial lab, dimmed as inactive',
     '.mod-chain .off':
@@ -101,7 +106,8 @@ export function auditPage({ allow, fontScale, controlH, overlays }) {
   ].filter(seen)
   const buttons = allButtons.filter((b) => !covered(b))
   const byParent = new Map()
-  for (const b of buttons) {
+  const peer = (b) => !Object.keys(allow.row).some((s) => b.matches(s))
+  for (const b of buttons.filter(peer)) {
     const k = b.parentElement
     if (!byParent.has(k)) byParent.set(k, [])
     byParent.get(k).push(b)

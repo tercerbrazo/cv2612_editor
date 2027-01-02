@@ -110,7 +110,13 @@ export const BROWSER_SUITES = [
   ],
   ['browser-taken-names', 'node', TS, 'scripts/test-browser-taken-names.mjs'],
   ['browser-manual-ui', 'node', TS, 'scripts/test-browser-manual-ui.mjs'],
-  ['browser-brief-notice', 'node', TS, 'scripts/test-browser-brief-notice.mjs'],
+  [
+    'browser-computer-keys',
+    'node',
+    TS,
+    'scripts/test-browser-computer-keys.mjs',
+  ],
+  ['browser-toasts', 'node', TS, 'scripts/test-browser-toasts.mjs'],
   [
     'browser-release-notice',
     'node',
@@ -118,7 +124,12 @@ export const BROWSER_SUITES = [
     'scripts/test-browser-release-notice.mjs',
   ],
   ['browser-library-rows', 'node', TS, 'scripts/test-browser-library-rows.mjs'],
-  ['browser-row-actions', 'node', TS, 'scripts/test-browser-row-actions.mjs'],
+  [
+    'browser-library-panel',
+    'node',
+    TS,
+    'scripts/test-browser-library-panel.mjs',
+  ],
   ['browser-module-wire', 'node', TS, 'scripts/test-browser-module-wire.mjs'],
   ['browser-axis-mark', 'node', TS, 'scripts/test-browser-axis-mark.mjs'],
   ['browser-i18n', 'node', TS, 'scripts/test-browser-i18n.mjs'],

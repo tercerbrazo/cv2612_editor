@@ -13,6 +13,7 @@ type Props = PreviewSound & {
   id: string
   className?: string
   label?: string
+  text?: string // beside the icon, the button still named play or stop
 }
 
 // plays the phrase; while it sounds the button shows stop and a click stops it
@@ -20,6 +21,7 @@ export function PreviewButton({
   id,
   className = 'preview',
   label = '',
+  text,
   ...sound
 }: Props) {
   const on = useSnapshot(previewUi).playing === id
@@ -39,6 +41,7 @@ export function PreviewButton({
     >
       <Icon name={on ? 'stop' : 'play'} />
       {label && ` ${on ? 'Stop' : label}`}
+      {text && (on ? 'Stop' : text)}
     </button>
   )
 }

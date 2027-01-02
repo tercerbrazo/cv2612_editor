@@ -18,8 +18,6 @@ import { getParamMeta } from './utils/paramsHelpers'
 type SliderProps = {
   id: Param
   op?: OperatorId
-  // de-emphasise: value reaches the module but is inaudible now. Still editable.
-  inert?: boolean
   // override tooltip (kept short for the fixed bubble): role-aware TL text
   dataTitle?: string
   // a second parameter kept equal to this one, shown under `label`
@@ -27,14 +25,7 @@ type SliderProps = {
   label?: string
 }
 
-const Slider = ({
-  id,
-  op = 0,
-  inert = false,
-  dataTitle,
-  mirror,
-  label = id,
-}: SliderProps) => {
+const Slider = ({ id, op = 0, dataTitle, mirror, label = id }: SliderProps) => {
   const { title, min, max } = getParamMeta(id)
   const { bindingIndex, mark, bindingId } = useBinding(id, op)
   const { value, mixed: ownMixed, ccHint } = useParam(id, op)
@@ -45,8 +36,8 @@ const Slider = ({
 
   const learn = !locked && bindingIndex !== undefined && bindingId !== undefined
   const className = `slider ${learn ? 'learn' : ''} ${mixed ? 'mixed' : ''} ${
-    inert ? 'inert' : ''
-  } ${locked ? 'fw-locked' : ''}`
+    locked ? 'fw-locked' : ''
+  }`
 
   const write = (val: number) => {
     updateParam(id, op, val)
